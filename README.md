@@ -51,7 +51,8 @@ checked against the running game; what differs on the other cars is listed under
   drawn schematically (the game gives their stiffness, not their shape). Each spring is drawn from
   its seat at the adjuster ring, at its real length: the adjuster ring is drawn as a collar under
   the spring, the spring's top end is a ring of its own and the seat above it is grey; a gap
-  between that ring and the seat means the spring is slack.
+  between that ring and the seat means the spring is slack. The damper's rod is drawn whole, at a
+  constant length, inside the body's sleeve.
   Not modelled: tyre grip, body flex, large angles.
   The panel of values in the top left is always there, on every car. The button in its top left corner collapses it
   to one line and opens it again; the **?** in its bottom left corner says what it shows. The main panel has a standing
@@ -184,7 +185,9 @@ checked against the running game; what differs on the other cars is listed under
   bottom right (on at first, the choice kept), shows or hides the ground drawn under and beside the car: unticked, there
   are no tracks, lines across the road (bent with the slope under each wheel) or lines beside them; the timeline's marks and the numbers stay. **Arrows**, next to it (off
   at first, the choice kept), shows or hides the two arrows on the ground, the direction of travel and the g, with their
-  labels. The recording holds how far each spring is
+  labels. **Ride height**, next to it (off at first, the choice kept), shows the ride height at each axle at the moment
+  played, measured square to the ground under the car; outside a replay the labels are always shown. The recording holds
+  how far each spring is
   compressed, not the setup, so the drive is drawn with the setup and tyres selected on the page,
   and a line under it warns when that is most likely not the setup that was driven (the check sees
   the adjuster ring, the spring rate and the anti-roll bars only), judged from the springs at the settled end of a standstill; the panel of values says it too and greys the values worked out from the setup. The warning also says that the replay may not be exact and to select the setup that was driven in the list on the left, and it is always shown whole: where it does not fit on one line it wraps onto more. A changed setup draws the same recorded motion with

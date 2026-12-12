@@ -3,7 +3,7 @@
 // scene here is the Stratos at rest on its default tarmac setup, built the way the page builds it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { Axle, bodyFloor, floorLanes, rideLanes, rideRefOfLanes } from '../js/setups/derived.js';
 import { Corner, rotation } from '../js/setups/kinematics.js';
 import * as view3d from '../js/setups/view3d.js';
@@ -105,7 +105,10 @@ const turnAbout = (axis, angle, p) => {
 // the five spring segments (150, 450, 525, 825, 1200) are the coil's from its seat at the adjuster ring, at its real
 // length (the old helix went from the car end to the hub end), and 750, a ring the bump stop closes on, is in the stops'
 // colour, 2.2 wide (was chassis, 1.4), at the same points; the indices are asBefore's (the added segments taken out).
-// Drive round 150 changes none of the samples.
+// Drive round 150 changes none of the samples. Drive round 151 changes none of them either, but takes two segments out of
+// the list before them: the line of each rear strut joint (the Stratos's rear is a strut), which lay on the damper's
+// line and is now drawn as the damper's body and rod (BEFORE's 698 and 1045: the samples after each sit one index lower,
+// STRUT_LINKS); the four damper bodies (BEFORE's 60, 409, 756 and 1103, none of them a sample) are now 5 wide (were 2.4).
 const BEFORE = {
   count: 1426,
   samples: [[0,"link",1.4,[0.39149998903274535,0.2975080815558775,1.3743400382137299],[0.5915254077384755,0.3111064081237205,1.396860415345377]],[75,"stop",1.3,[0.4483646037467086,0.31382386161987597,1.2640071160842659],[0.4419979810506171,0.308679448590301,1.2585371321719914]],[150,"spring",1.2,[0.43105656367535006,0.33032511818220767,1.3124798857527704],[0.4390462749694555,0.33926135716576084,1.3030462500137536]],[225,"tyre",1.4,[0.8404483483908016,0.00200354738605657,1.347766938688224],[0.839641454313016,0.02388092950242615,1.4103301969112172]],[300,"disc",1.6,[0.6381340410788567,0.37786893125529375,1.3762659528042063],[0.6373667074423615,0.3990705190453168,1.348617070985209]],[375,"stop",1.3,[-0.37152762417008106,0.34816441365157574,1.2818420822777397],[-0.37273270116987073,0.34913756828264264,1.2740575786873198]],[450,"spring",1.2,[-0.4675452017309063,0.23821833658341207,1.3124828658630139],[-0.4571309926438213,0.23228472542695558,1.303047727033869]],[525,"spring",1.2,[-0.3765737492317264,0.35081688009953693,1.251209552795428],[-0.38683566148264653,0.3615893939305489,1.2478433324066451]],[600,"tyre",1.4,[-0.603627112271085,0,1.2159952809132994],[-0.603886213316289,0,1.2818615220733907]],[675,"disc",1.6,[-0.6089053369394467,0.4113796320876536,1.3164146958371798],[-0.6087455562898222,0.4159255221381404,1.2818623276786656]],[750,"stop",2.2,[0.5519007374728954,0.6607766502954442,-0.8749665787575798],[0.5589557430656752,0.6616617073763598,-0.8856078984062451]],[825,"spring",1.2,[0.52845865670826,0.5427928294533215,-0.9287932588542264],[0.5163007955856653,0.5446653835958543,-0.9193589686323311]],[900,"tyre",1.4,[0.8787265657366801,0.3557169977587999,-0.6095826192753926],[0.876648878850767,0.4182458817732807,-0.6314744918975104]],[975,"chassis",1,[0.8745870014534405,0.480282058124912,-0.8981612755037481],[0.8748024490576741,0.47379450824495206,-0.9474663040902032]],[1050,"stop",1.3,[-0.5229371111916358,0.7828938031906701,-0.9214707694313964],[-0.5310590819807063,0.7839126933551701,-0.9160013044385509]],[1125,"stop",1.3,[-0.5620031209633927,0.5811877750035115,-0.8885046664535214],[-0.5565761935843312,0.5805069618643457,-0.8803190359545481]],[1200,"spring",1.2,[-0.5459833016322697,0.6401285604418868,-0.9287931561203168],[-0.5573018775260524,0.6449462182937784,-0.919358862789984]],[1275,"tyre",1.4,[-0.5639003077859521,0.34525631890018654,-0.6095818969789211],[-0.5618226209000391,0.40778520291466736,-0.6314737696010388]],[1350,"disc",1.6,[-0.651321768567149,0.34904537568312854,-1.0137751502392802],[-0.6523909739834335,0.3168654782026016,-1.02711185858464]],[1425,"grid",0.6,[-1.5,0,2.4],[1.5,0,2.4]]],
@@ -116,6 +119,8 @@ const BEFORE = {
   crew: { count: 126, samples: [[0,[0.34903,0.914781843290403,-0.09269],[0.34141795325112867,0.953050186526912,-0.09269]],[27,[0.24903,0.822374784500008,-0.13095834323650904],[0.24903,0.814781843290403,-0.09269000000000001]],[48,[-0.210761656763491,1.0071697965415316,-0.09269],[-0.24903,1.014781843290403,-0.09269]],[80,[-0.05903,0.6747468956643616,-0.16269],[-0.12903,0.18691200789431422,-0.31269]],[101,[0.3,0.7300026666217672,-0.732],[0.3,0.7302273299320332,-0.28200000000000003]]] },
 };
 
+const STRUT_LINKS = [698, 1045]; // drive round 151: BEFORE's indices of the rear strut joints' lines, no longer drawn
+
 /**
  * Drive round 149: the scene's segments with what rounds 149 and 150 added taken out, so that the list lines up with
  * BEFORE's again: per corner, after the spring's coil: the piece of the line that carries the collar (when the ring is
@@ -123,11 +128,13 @@ const BEFORE = {
  * that follow something else: the coil's end ring (16), the collar's two rings (16 + 16) and its 8 lines. Round 150:
  * the upper seat is now taken out as the 16 before that mark, not the 16 after the old seat mark, and the mark is spring
  * 2 wide (was spring 1.6 wide), 56 long (was 32). After each stop plate's ring (kind stop, 2.2 wide), its two diameters.
+ * Drive round 151: after each damper body (kind chassis, 5 wide), the rod's part above its cap (link, 2 wide).
  */
 function asBefore(segs) {
   const out = [];
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
+    if (s.kind === 'link' && s.width === 2 && segs[i - 1]?.kind === 'chassis' && segs[i - 1].width === 5) continue;
     if (s.kind === 'spring' && s.width === 2) {
       out.length -= 16;
       if (out.at(-1).kind === 'chassis' && out.at(-1).width === 1.2) out.pop();
@@ -146,9 +153,13 @@ test('without the new fields the segments are exactly as before', () => {
   const segs = asBefore(buildScene(scene));
   // drive round 124: the floor's rectangle (its four edges, indices 1402 to 1405, just before the grid) is now the
   // Stratos's real profile, drawn in the same place in the list; every other segment as before
-  const floor = floorOf(scene).length, at = i => (i < 1402 ? i : i - 4 + floor);
-  assert.equal(segs.length, BEFORE.count - 4 + floor);
-  assert.deepEqual(segs.slice(1402, 1402 + floor), floorOf(scene));
+  // drive round 151: the two rear strut joints' lines (BEFORE's 698 and 1045) are gone, every segment after each one index lower
+  const floor = floorOf(scene).length, gone = i => STRUT_LINKS.filter(k => i > k).length;
+  const at = i => (i < 1402 ? i : i - 4 + floor) - gone(i);
+  assert.equal(segs.length, BEFORE.count - 4 + floor - STRUT_LINKS.length);
+  assert.deepEqual(segs.slice(1402 - STRUT_LINKS.length, 1402 - STRUT_LINKS.length + floor), floorOf(scene));
+  // drive round 151: the four damper bodies in their places, 5 wide with a core
+  for (const s of [60, 409, 756, 1103]) assert.deepEqual([segs[at(s)].kind, segs[at(s)].width, Array.isArray(segs[at(s)].core)], ['chassis', 5, true], `body ${s}`);
   for (const [s, kind, width, a, b] of BEFORE.samples) {
     const i = at(s);
     assert.equal(segs[i].kind, kind, `segment ${s}`);
@@ -2193,4 +2204,349 @@ test('drive round 150: buildScene: the collar\'s top ring is centred `ring` from
       near(centreOf(sp.bottom), at.map((x, k) => x - 0.016 * sp.n[k]), 1e-9, `${c}: collar bottom`);
     }
   }
+});
+
+// ------------------------------------------------------------------ drive round 151 (A): the damper's rod drawn whole
+
+test('drive round 151 (A): damperRodEnd: with a droop stop the rod ends at the droop rubber\'s base at every length of the line; without one halfway down the body at the design length, moving one for one with the line; never under 0, above the cap when the line is long enough', () => {
+  const { damperRodEnd } = view3d;
+  const close = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-12, `${what}: ${a} vs ${b}`);
+  const length0 = 0.40, capAt = 0.22, droop = { gap: 0.02, Length: 0.03 };
+  // the droop rubber's base as droopStop places it: its tip at the cap less the room left before it touches, the rubber
+  // under the tip, squashed by however much the line is past the touch
+  const base = line => {
+    const free = length0 + droop.gap - line, squash = Math.max(0, -free);
+    return capAt - Math.max(0, free) - Math.max(0.002, droop.Length - squash);
+  };
+  for (const line of [length0, length0 + 0.03, length0 - 0.03]) close(damperRodEnd({ line, length0, capAt, droop }), base(line), `droop, line ${line}`);
+  // the rod with a droop stop: length0 + gap + Length - capAt (0.23 m) long, whatever the line
+  close(0.43 - damperRodEnd({ line: 0.43, length0, capAt, droop }), 0.23, 'its length');
+  // without one: halfway down the body at the design length, then one for one with the line
+  close(damperRodEnd({ line: length0, length0, capAt, droop: null }), capAt / 2, 'no droop stop, at the design length');
+  for (const d of [-0.05, 0.02, 0.07]) close(damperRodEnd({ line: length0 + d, length0, capAt, droop: null }), capAt / 2 + d, `no droop stop, ${d}`);
+  // bottomed at the hub end: never under 0
+  assert.equal(damperRodEnd({ line: 0.1, length0, capAt, droop: null }), 0);
+  assert.equal(damperRodEnd({ line: 0.1, length0, capAt, droop }), 0);
+  // pulled further than the body is long: above the cap, at its real end
+  close(damperRodEnd({ line: 0.6, length0, capAt, droop: null }), 0.6 - (length0 - capAt / 2), 'above the cap');
+  assert.ok(damperRodEnd({ line: 0.6, length0, capAt, droop: null }) > capAt);
+});
+
+/**
+ * Drive round 151 (A): each corner's damper in a scene, FL, FR, RL, RR: its body (the segments of kind chassis 5 wide, one
+ * per corner, in the order of the corners), its core, the rod's part above the cap (the segment right after the body),
+ * and the damper's line from the hub end H to the car end C, worked out as buildScene places the corner's points (on every
+ * car the body is on the damper's line); with what the rod's end should be (damperRodEnd from the corner's stops: the
+ * design length of the stop's line, or of the damper's where no stop is on it, and the droop stop when it is on the damper).
+ */
+function dampersOf(sc, segs = buildScene(sc)) {
+  const L = layout(sc), out = [];
+  for (const [w, z0] of [['front', L.zf], ['rear', L.zr]]) {
+    const ax = sc.axles[w], half = sc.car.track[w] / 2, d = ax.axle.damper;
+    for (const side of [1, -1]) {
+      const st = ax.states?.[side] ?? ax.m.state, yc = ax.heights?.[side] ?? L.bodyY(z0);
+      const W = p => [side * (half - p[0]), yc + p[1], z0 + p[2]];
+      const C = W(Corner.at(st, d.carBody, d.carPoint)), H = W(Corner.at(st, d.hubBody, d.hubPoint));
+      out.push({ w, side, C, H, line: Math.hypot(...sub(C, H)), n: unit(sub(C, H)) });
+    }
+  }
+  const bodies = segs.flatMap((s, i) => (s.kind === 'chassis' && s.width === 5 ? [i] : []));
+  assert.equal(bodies.length, 4, 'one body per corner');
+  return bodies.map((i, c) => {
+    const d = out[c], { up, down } = sc.axles[d.w].axle.stops ?? {}, damper = sc.axles[d.w].axle.damper;
+    const on = [up, down].find(s => s && s.mount !== 'own');
+    const length0 = on ? on.length0 : Math.hypot(...sub(damper.hubPoint, damper.carPoint));
+    const capAt = along(d, segs[i].b);
+    const end = view3d.damperRodEnd({ line: d.line, length0, capAt, droop: down && down.mount === 'damper' ? down : null });
+    return { ...d, body: segs[i], core: segs[i].core, upper: segs[i + 1], index: i, length0, capAt, end };
+  });
+}
+const segLength = s => Math.hypot(...sub(s.b, s.a));
+/** The rod's whole drawn length: its part above the cap and its core. */
+const rodDrawn = d => segLength(d.upper) + d.core.reduce((a, s) => a + segLength(s), 0);
+
+/** Drive round 151 (A): one corner's damper as the brief draws it: the body, the rod above the cap, the rod inside it with its piston. */
+function checkDamper(d, what) {
+  assert.deepEqual([d.body.kind, d.body.width], ['chassis', 5], `${what}: the body, a sleeve 5 wide`);
+  near(d.body.a, d.H, 1e-9, `${what}: the body from the hub end`);
+  assert.ok(offLine(d, d.body.b) < 1e-9 && d.capAt > 0.05, `${what}: to its cap on the line`);
+  assert.deepEqual([d.upper.kind, d.upper.width], ['link', 2], `${what}: the rod above the cap`);
+  near(d.upper.b, d.C, 1e-9, `${what}: up to the car end`);
+  assert.ok(Math.abs(along(d, d.upper.a) - Math.max(d.capAt, d.end)) < 1e-9 && offLine(d, d.upper.a) < 1e-9, `${what}: from the cap, or from the rod's end above it`);
+  assert.ok(Array.isArray(d.core), `${what}: a core`);
+  if (d.end < d.capAt) {
+    const piston = d.core.at(-1);
+    assert.deepEqual([piston.kind, piston.width], ['link', 4], `${what}: the piston`);
+    assert.ok(Math.abs(along(d, piston.b) - d.end) < 1e-9 && offLine(d, piston.b) < 1e-9, `${what}: at the rod's end`);
+    assert.ok(Math.abs(segLength(piston) - Math.min(0.012, d.capAt - d.end)) < 1e-9, `${what}: its last 0.012 m`);
+    near(d.core[0].a, d.body.b, 1e-9, `${what}: the rod inside from the cap`);
+    if (d.capAt - d.end > 0.012) {
+      assert.equal(d.core.length, 2, `${what}: the rod and its piston`);
+      assert.deepEqual([d.core[0].kind, d.core[0].width], ['link', 2]);
+      near(d.core[0].b, piston.a, 1e-12, `${what}: joined`);
+    }
+  } else {
+    assert.deepEqual(d.core, [], `${what}: nothing inside when the rod ends above the cap`);
+  }
+  assert.ok(Math.abs(rodDrawn(d) - (d.line - d.end)) < 1e-9, `${what}: the rod drawn whole`);
+}
+
+test('drive round 151 (A): a strut car: no line from the strut joint, one body per corner 5 wide with a core, the rod up to the car end, its drawn length the same at rest and with the wheel moved', () => {
+  const sc = carScene('skoda-fabia-rs-rally2-2022');
+  for (const w of ['front', 'rear']) assert.ok(sc.axles[w].axle.susp.Joints.some(j => j.Type === 4), `${w}: a strut`);
+  const segs = buildScene(sc);
+  assert.equal(segs.filter(s => s.kind === 'link' && s.width === 2.2).length, 0, 'no line from the strut joint');
+  const rest = dampersOf(sc, segs);
+  rest.forEach((d, c) => checkDamper(d, `rest ${c}`));
+  // with a droop stop on the damper the rod is length0 + gap + Length - capAt long
+  for (const d of rest) {
+    const { down } = sc.axles[d.w].axle.stops;
+    assert.ok(Math.abs(rodDrawn(d) - (d.length0 + down.gap + down.Length - d.capAt)) < 1e-9, `${d.w} ${d.side}: the rod's length`);
+  }
+  for (const travel of [0.03, -0.03]) {
+    const moved = carScene('skoda-fabia-rs-rally2-2022');
+    for (const w of ['front', 'rear']) {
+      const susp = moved.axles[w].axle.susp;
+      moved.axles[w].states = { 1: new Corner(susp).solve(moved.axles[w].m.travel + travel, 0), [-1]: new Corner(susp).solve(moved.axles[w].m.travel + travel, 0) };
+    }
+    dampersOf(moved).forEach((d, c) => {
+      checkDamper(d, `${travel} ${c}`);
+      assert.ok(d.end > 0, 'not bottomed');
+      assert.ok(Math.abs(d.line - rest[c].line) > 0.01, `${travel} ${c}: the line moved`);
+      assert.ok(Math.abs(rodDrawn(d) - rodDrawn(rest[c])) < 1e-9, `${travel} ${c}: the same length: ${rodDrawn(d)} vs ${rodDrawn(rest[c])}`);
+    });
+  }
+});
+
+test('drive round 151 (A): a car with a double wishbone front (the Stratos): its front corners have a rod too', () => {
+  const sc = carScene('lancia-stratos');
+  assert.ok(!sc.axles.front.axle.susp.Joints.some(j => j.Type === 4), 'no strut joint at the front');
+  const [fl, fr] = dampersOf(sc);
+  for (const d of [fl, fr]) checkDamper(d, `front ${d.side}`);
+});
+
+test('drive round 151 (A): every car: one body per corner with its rod, no old grey damper line, no strut joint drawn; a damper with no stop on its line gets a body to 0.55 of its design length, a cap ring and a rod', () => {
+  const slugs = readdirSync(new URL('../setups-data/', import.meta.url)).filter(f => f.endsWith('.game.json')).map(f => f.slice(0, -'.game.json'.length));
+  assert.ok(slugs.length >= 20);
+  let bare = 0;
+  for (const slug of slugs) {
+    const sc = carScene(slug), segs = buildScene(sc);
+    assert.equal(segs.filter(s => s.kind === 'chassis' && s.width === 2.4).length, 0, `${slug}: no old damper line`);
+    assert.equal(segs.filter(s => s.kind === 'link' && s.width === 2.2).length, 0, `${slug}: every strut joint is on its damper line`);
+    for (const d of dampersOf(sc, segs)) {
+      checkDamper(d, `${slug} ${d.w} ${d.side}`);
+      const { up, down } = sc.axles[d.w].axle.stops ?? {};
+      if ([up, down].some(s => s && s.mount !== 'own')) continue;
+      // no stop on the damper's line: the body to 0.55 of its design length (the line's two points as the data gives
+      // them), a cap ring (16, radius 0.02, chassis 1.6) right after the rod, and the rod as without a droop stop
+      bare++;
+      const damper = sc.axles[d.w].axle.damper, length0 = Math.hypot(...sub(damper.hubPoint, damper.carPoint));
+      assert.ok(Math.abs(d.capAt - 0.55 * length0) < 1e-9, `${slug} ${d.w}: the body's length`);
+      assert.ok(Math.abs(d.end - (d.line - (length0 - d.capAt / 2))) < 1e-9 || d.end === 0, `${slug} ${d.w}: the rod`);
+      const ring = segs.slice(d.index + 2, d.index + 18);
+      assert.ok(ring.every(s => s.kind === 'chassis' && s.width === 1.6), `${slug} ${d.w}: the cap ring`);
+      near(centreOf(ring), d.body.b, 1e-9, `${slug} ${d.w}: round the cap`);
+      for (const s of ring) assert.ok(Math.abs(Math.hypot(...sub(s.a, d.body.b)) - 0.02) < 1e-9 && Math.abs(along(d, s.a) - d.capAt) < 1e-9, `${slug} ${d.w}: radius 0.02, across the line`);
+      near(ring[0].a, ring.at(-1).b, 1e-12, `${slug} ${d.w}: closed`);
+    }
+  }
+  assert.ok(bare >= 6, `dampers with no stop on them: ${bare}`);
+});
+
+test('drive round 151 (A): a coilover (the bump stop on the spring line, the damper on it): one body and one rod, nothing more for the damper', () => {
+  const sc = carScene('lancia-stratos'), ax = sc.axles.front.axle;
+  assert.deepEqual([ax.spring.carPoint, ax.spring.hubPoint], [ax.damper.carPoint, ax.damper.hubPoint], 'the damper on the spring\'s line');
+  ax.stops = { up: { ...ax.stops.up, mount: 'spring', line: ax.spring }, down: null };
+  const segs = buildScene(sc);
+  assert.equal(segs.filter(s => s.kind === 'chassis' && s.width === 5).length, 4, 'one body per corner');
+  const [fl, fr] = dampersOf(sc, segs);
+  for (const d of [fl, fr]) {
+    checkDamper(d, `front ${d.side}`);
+    assert.ok(Math.abs(rodDrawn(d) - (d.length0 - d.capAt / 2)) < 1e-9, 'the rod as without a droop stop');
+  }
+});
+
+test('drive round 151 (A): a strut joint that is not on a line with a body and a rod is drawn as before', () => {
+  const sc = carScene('skoda-fabia-rs-rally2-2022'), d = sc.axles.rear.axle.damper;
+  d.carPoint = d.carPoint.map((x, k) => (k === 0 ? x + 0.01 : x));
+  const links = buildScene(sc).filter(s => s.kind === 'link' && s.width === 2.2);
+  assert.equal(links.length, 2, 'the two rear strut joints');
+  const L = layout(sc), ax = sc.axles.rear, half = sc.car.track.rear / 2, j = ax.axle.susp.Joints.find(q => q.Type === 4);
+  [1, -1].forEach((side, k) => {
+    const W = p => [side * (half - p[0]), L.bodyY(L.zr) + p[1], L.zr + p[2]];
+    near(links[k].a, W(Corner.at(ax.m.state, j.Body_1, j.Attachment_Inside)), 1e-12, `${side}: from its car-side point`);
+    near(links[k].b, W(Corner.at(ax.m.state, 'hub', j.Attachment_Outside)), 1e-12, `${side}: to its hub-side point`);
+  });
+});
+
+test('drive round 151 (A): the painter strokes a body\'s core right after the body, in order, each in its own colour and width, whatever the camera', () => {
+  withCanvas((view, calls) => {
+    const sc = carScene('skoda-fabia-rs-rally2-2022'), W = 800, H = 500;
+    view.set(sc);
+    const bodies = buildScene(sc).filter(s => s.core);
+    assert.equal(bodies.length, 4);
+    for (const yaw of [-0.75, 0.6, 2.4, Math.PI, -2]) {
+      view.cam.yaw = yaw;
+      const strokes = strokesOf(view, calls), p = q => view.project(q, W, H).slice(0, 2);
+      for (const b of bodies) {
+        const i = strokes.findIndex(q => q[0] === 'colour--muted' && q[2] === 5 && q.slice(3).join() === [...p(b.a), ...p(b.b)].join());
+        assert.ok(i >= 0, `${yaw}: the body stroked`);
+        assert.ok(b.core.length >= 1);
+        b.core.forEach((c, k) => assert.deepEqual(strokes[i + 1 + k], ['colour--data', 1, c.width, ...p(c.a), ...p(c.b)], `${yaw}: core ${k} right after the body`));
+      }
+    }
+  });
+});
+
+test('drive round 151 (A): `core` is documented with the scene\'s segments, and placed by the pose with the rest of the car', () => {
+  const src = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
+  const doc = src.slice(src.indexOf('The scene as line segments'), src.indexOf('export function buildScene'));
+  assert.match(doc, /\bcore\b/);
+  const roll = { R: [[Math.cos(0.2), Math.sin(0.2), 0], [-Math.sin(0.2), Math.cos(0.2), 0], [0, 0, 1]], t: [0.1, 0.2, -0.3] };
+  const plain = buildScene({ ...scene, pose: IDENTITY }).filter(s => s.core), posed = buildScene({ ...scene, pose: roll }).filter(s => s.core);
+  assert.equal(posed.length, 4);
+  posed.forEach((s, i) => samePoints(s.core, plain[i].core.map(c => ({ a: apply(roll, c.a), b: apply(roll, c.b) })), 1e-12, `core ${i}`));
+});
+
+// ------------------------------------------------------------------ drive round 151 (B): ride height in a replay
+
+/** Drive round 151 (B): the ground under each wheel, the shape of scene.rideGround (side 1 the left). */
+const groundOf = (fl, fr, rl, rr) => ({ front: { 1: fl, [-1]: fr }, rear: { 1: rl, [-1]: rr } });
+/** A rotation of `a` rad about the axis x (k = 0) or z (k = 2) of the view's frame, and a pose of it. */
+const turnAxis = (k, a) => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return k === 0 ? [[1, 0, 0], [0, c, -s], [0, s, c]] : [[c, -s, 0], [s, c, 0], [0, 0, 1]];
+};
+
+test('drive round 151 (B): rideOverGround: the floor point\'s height over the ground measured square to the ground under the car, not straight down', () => {
+  const { rideOverGround } = view3d;
+  const close = (a, b, what, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
+  const half = 0.75, zf = 1.2, zr = -1.3;
+  const flat = groundOf([half, 0, zf], [-half, 0, zf], [half, 0, zr], [-half, 0, zr]);
+  // flat level ground: the floor point's height
+  for (const [P, w] of [[[0.3, 0.12, zf], 'front'], [[-0.5, 0.08, zf + 0.1], 'front'], [[0, 0.1, zr], 'rear']]) {
+    close(rideOverGround(P, flat, w).height, P[1], `flat ${w}`);
+  }
+  near(rideOverGround([0, 0.1, zf], flat, 'front').n, [0, 1, 0], 1e-12, 'the normal: up');
+  // the ground and the car turned together by 10 degrees about the car's long axis, and about its cross axis: as on the flat
+  for (const k of [2, 0]) {
+    const R = turnAxis(k, 10 * Math.PI / 180), t = p => mul(R, p);
+    const turned = groundOf(t(flat.front[1]), t(flat.front[-1]), t(flat.rear[1]), t(flat.rear[-1]));
+    for (const [P, w] of [[[0.3, 0.12, zf], 'front'], [[-0.6, 0.05, zf], 'front'], [[0.2, 0.09, zr], 'rear']]) {
+      close(rideOverGround(t(P), turned, w).height, P[1], `turned about ${k ? 'z' : 'x'}, ${w}`, 1e-9);
+    }
+    near(rideOverGround(t([0, 0.1, zf]), turned, 'front').n, t([0, 1, 0]), 1e-12, 'the normal turned with the ground');
+  }
+  // the ground 50 mm lower under the left wheels, the car level: a floor point at the middle of the car, 0.12 m over the
+  // level line between the right wheels' ground, is 0.025 m further from the ground's line under it there (half of the
+  // 50 mm), and measured square to that slope: times its cosine
+  const low = groundOf([half, -0.05, zf], [-half, 0, zf], [half, -0.05, zr], [-half, 0, zr]);
+  const cos = Math.cos(Math.atan2(0.05, 2 * half));
+  close(rideOverGround([0, 0.12, zf], low, 'front').height, (0.12 + 0.025) * cos, 'the ground lower on the left', 1e-12);
+  // a floor point under the ground: negative
+  assert.ok(rideOverGround([0.2, -0.01, zf], flat, 'front').height < 0);
+  close(rideOverGround([0.2, -0.01, zf], flat, 'front').height, -0.01, 'under the ground');
+});
+
+/** The Stratos's ground under each wheel at rest, flat at y = 0, at the wheels' places. */
+function flatGround(sc) {
+  const L = layout(sc), f = sc.car.track.front / 2, r = sc.car.track.rear / 2;
+  return groundOf([f, 0, L.zf], [-f, 0, L.zf], [r, 0, L.zr], [-r, 0, L.zr]);
+}
+
+test('drive round 151 (B): rideLabels with a pose and the ground under the wheels: four labels, never grounded; on flat ground with the identity pose the same as without a pose; turned with its ground, the same; without the ground, none', () => {
+  const rest = rideLabels(scene), ground = flatGround(scene);
+  const posed = rideLabels({ ...scene, pose: IDENTITY, rideGround: ground });
+  assert.equal(posed.length, 4);
+  assert.deepEqual(posed.map(l => [l.axle, l.side, l.text]), rest.map(l => [l.axle, l.side, l.text]));
+  posed.forEach((l, i) => { near(l.at, rest[i].at, 1e-12, `${l.axle} ${l.side}: at`); assert.equal(l.grounded, false); });
+  assert.deepEqual(Object.keys(posed[0]).sort(), ['at', 'axle', 'grounded', 'side', 'text']);
+  // grounded and the give of the scene are press and lift's: never with a pose
+  const marked = { ...scene, pose: IDENTITY, rideGround: ground, axles: Object.fromEntries(['front', 'rear'].map(w =>
+    [w, { ...scene.axles[w], grounded: { 1: true, [-1]: true }, give: { 1: 0.01, [-1]: 0.01 } }])) };
+  assert.deepEqual(rideLabels(marked).map(l => [l.text, l.grounded]), rest.map(l => [l.text, false]));
+  // the car and its ground turned together (a car standing on a slope): what it reads on the flat
+  for (const R of [turnAxis(2, 0.15), turnAxis(0, -0.12), mul3(turnAxis(2, 0.1), turnAxis(0, 0.08))]) {
+    const pose = { R, t: [0.3, -0.2, 0.5] }, g = p => apply(pose, p);
+    const sloped = groundOf(g(ground.front[1]), g(ground.front[-1]), g(ground.rear[1]), g(ground.rear[-1]));
+    const labels = rideLabels({ ...scene, pose, rideGround: sloped });
+    assert.deepEqual(labels.map(l => l.text), rest.map(l => l.text));
+    labels.forEach((l, i) => near(l.at, g(rest[i].at), 1e-9, `${l.axle} ${l.side}: at, placed`));
+  }
+  // a pose without the ground: none
+  assert.deepEqual(rideLabels({ ...scene, pose: IDENTITY }), []);
+});
+const mul3 = (A, B) => A.map(row => [0, 1, 2].map(c => row[0] * B[0][c] + row[1] * B[1][c] + row[2] * B[2][c]));
+
+test('drive round 151 (B): rideLabels with a pose: a side reads the least of its floor points (its lanes and the middle lane), measured square to the ground; a wheel lower than the others moves its axle\'s labels', () => {
+  const ground = flatGround(scene), L = layout(scene);
+  // the ground 40 mm lower under the front left wheel: the front labels read more, the left more than the right
+  const low = { ...ground, front: { 1: [ground.front[1][0], -0.04, ground.front[1][2]], [-1]: ground.front[-1] } };
+  const at = labels => Object.fromEntries(labels.map(l => [`${l.axle} ${l.side}`, Number(l.text.replace('−', '-').replace(' mm', ''))]));
+  const flatMm = at(rideLabels({ ...scene, pose: IDENTITY, rideGround: ground })), lowMm = at(rideLabels({ ...scene, pose: IDENTITY, rideGround: low }));
+  assert.ok(lowMm['front 1'] > flatMm['front 1'] && lowMm['front -1'] > flatMm['front -1'], 'the front reads more');
+  assert.ok(lowMm['front 1'] > lowMm['front -1'], 'the left more than the right');
+  // worked out from the rule: each floor point of the side, its height over the line between the two ground points, square
+  // to it (the ground's normal across the car, tilted a little along it by the front's lower middle)
+  const half = scene.car.track.front / 2, ax = scene.axles.front;
+  const bodyAt = x => (ax.heights ? ax.heights[-1] + (ax.heights[1] - ax.heights[-1]) * (x + half) / (2 * half) : L.bodyY(L.zf));
+  for (const side of [1, -1]) {
+    const lanes = scene.car.rideLanes.front.filter(l => l.x === 0 || Math.sign(l.x) === side);
+    const want = Math.min(...lanes.map(l => view3d.rideOverGround([l.x, l.y + bodyAt(l.x), L.zf], low, 'front').height));
+    assert.equal(lowMm[`front ${side}`], Math.round(want * 1000), `front ${side}`);
+  }
+  // the rear alike on flat ground: unchanged
+  assert.equal(lowMm['rear 1'], flatMm['rear 1']);
+  // a floor under the ground reads negative, with the page's minus sign, never -0
+  const sunk = { R: IDENTITY.R, t: [0, -0.2, 0] };
+  assert.ok(rideLabels({ ...scene, pose: sunk, rideGround: ground }).every(l => /^−\d+ mm$/.test(l.text)));
+  const hair = { R: IDENTITY.R, t: [0, -scene.car.rideRef.front - L.bodyY(L.zf) - 0.0004, 0] };
+  assert.ok(rideLabels({ ...scene, pose: hair, rideGround: ground }).filter(l => l.axle === 'front').every(l => l.text === '0 mm'));
+});
+
+test('drive round 151 (B): buildScene with a pose draws the ride-height markers only with the ground under the wheels: from the floor\'s height outboard of the tyre down along the ground\'s normal by the label\'s value, a tick in at the top', () => {
+  const ground = flatGround(scene);
+  assert.equal(buildScene({ ...scene, pose: IDENTITY }).filter(s => s.kind === 'mark').length, 0, 'none without the ground');
+  // with the identity pose on flat ground: the markers at rest, the dashed line drawn from its top down
+  const restMarks = buildScene(scene).filter(s => s.kind === 'mark');
+  const posed = buildScene({ ...scene, pose: IDENTITY, rideGround: ground });
+  const marks = posed.filter(s => s.kind === 'mark');
+  assert.equal(marks.length, 8);
+  for (let k = 0; k < 4; k++) {
+    const [line, tick] = [marks[2 * k], marks[2 * k + 1]], [rl, rt] = [restMarks[2 * k], restMarks[2 * k + 1]];
+    assert.deepEqual([line.width, line.dash, tick.width, tick.dash], [1.2, [3, 3], 1.2, undefined]);
+    near(line.a, rl.b, 1e-12, `${k}: the top`); near(line.b, rl.a, 1e-12, `${k}: the ground`);
+    near(tick.a, rt.a, 1e-12, `${k}: the tick's top`); near(tick.b, rt.b, 1e-12, `${k}: the tick in`);
+  }
+  // everything else as without the ground
+  assert.deepEqual(posed.filter(s => s.kind !== 'mark'), buildScene({ ...scene, pose: IDENTITY }));
+  // the car and its ground turned and moved together: the markers turned and moved with them, each from its top along -n
+  // by its label's value, the label at its middle
+  const R = mul3(turnAxis(2, 0.15), turnAxis(0, -0.1)), pose = { R, t: [0.3, -0.2, 0.5] }, g = p => apply(pose, p);
+  const sloped = groundOf(g(ground.front[1]), g(ground.front[-1]), g(ground.rear[1]), g(ground.rear[-1]));
+  const moved = buildScene({ ...scene, pose, rideGround: sloped }).filter(s => s.kind === 'mark');
+  samePoints(moved, marks.map(s => ({ a: g(s.a), b: g(s.b) })), 1e-9, 'moved with the car');
+  const labels = rideLabels({ ...scene, pose, rideGround: sloped }), up = mul(R, [0, 1, 0]);
+  labels.forEach((l, k) => {
+    const line = moved[2 * k], d = sub(line.b, line.a), value = Math.hypot(...d);
+    near(unit(d), up.map(x => -x), 1e-9, `${k}: along -n`);
+    assert.ok(Math.abs(value * 1000 - Number(l.text.replace(' mm', ''))) <= 0.5 + 1e-9, `${k}: by the label's value`);
+    near(l.at, mid(line.a, line.b), 1e-12, `${k}: the label at its middle`);
+  });
+});
+
+test('drive round 151 (B): the view draws the ride-height pills with a pose only when the scene has the ground under the wheels, one per axle on the side nearer the camera', () => {
+  withCanvas((view, calls) => {
+    const pills = sc => { view.set(sc); calls.length = 0; view.draw(); return calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0])).map(c => [c.args[0], c.fillStyle]); };
+    assert.deepEqual(pills({ ...scene, pose: IDENTITY }), []);
+    const shown = pills({ ...scene, pose: IDENTITY, rideGround: flatGround(scene) });
+    assert.deepEqual(shown, pills(scene).map(([t]) => [t, 'colour--accent-text']));
+    assert.equal(shown.length, 2);
+  });
+});
+
+test('drive round 151 (B): scene.rideGround is documented with the scene\'s other fields', () => {
+  const src = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
+  const doc = src.slice(src.indexOf('The scene as line segments'), src.indexOf('export function buildScene'));
+  assert.match(doc, /scene\.rideGround/);
 });

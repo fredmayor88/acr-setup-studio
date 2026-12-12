@@ -262,7 +262,11 @@ export class View3D {
       if (s.kind === 'tyre' && !this.showTyres) continue;
       if (s.floor && !this.showFloor) continue; // drive round 129: the Floor checkbox (fix 1: the page also leaves the floor out of press and lift)
       const a = this.project(s.a, W, H), b = this.project(s.b, W, H);
-      if (a && b) lines.push({ a, b, colour: colours[s.kind], alpha: KIND_ALPHA[s.kind], width: s.width ?? 1, depth: (a[2] + b[2]) / 2, dash: s.dash });
+      if (!a || !b) continue;
+      // drive round 151: a segment's core (a damper's rod inside its body), stroked right after it, each piece its own way
+      const core = s.core?.map(c => ({ a: this.project(c.a, W, H), b: this.project(c.b, W, H), colour: colours[c.kind], alpha: KIND_ALPHA[c.kind], width: c.width ?? 1 }))
+        .filter(c => c.a && c.b);
+      lines.push({ a, b, colour: colours[s.kind], alpha: KIND_ALPHA[s.kind], width: s.width ?? 1, depth: (a[2] + b[2]) / 2, dash: s.dash, core });
     }
     for (const s of crewSegs(this.scene, this.showParts, this.showCrew)) {
       const a = this.project(s.a, W, H), b = this.project(s.b, W, H);
@@ -271,14 +275,17 @@ export class View3D {
     lines.sort((x, y) => y.depth - x.depth);
     ctx.lineCap = 'round';
     for (const l of lines) {
-      ctx.strokeStyle = l.colour;
-      ctx.globalAlpha = l.alpha ?? 1;
-      ctx.lineWidth = l.width;
-      ctx.setLineDash(l.dash || []);
-      ctx.beginPath();
-      ctx.moveTo(l.a[0], l.a[1]);
-      ctx.lineTo(l.b[0], l.b[1]);
-      ctx.stroke();
+      // drive round 151: the line, then its core (when it has one), in order
+      for (const s of l.core ? [l, ...l.core] : [l]) {
+        ctx.strokeStyle = s.colour;
+        ctx.globalAlpha = s.alpha ?? 1;
+        ctx.lineWidth = s.width;
+        ctx.setLineDash(s.dash || []);
+        ctx.beginPath();
+        ctx.moveTo(s.a[0], s.a[1]);
+        ctx.lineTo(s.b[0], s.b[1]);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
     ctx.setLineDash([]);
@@ -302,11 +309,11 @@ export class View3D {
       }
     }
     ctx.restore();
-    // ride heights: for each axle, the label on the side nearer the camera, on a solid pill (none
-    // with a pose, which has no ride-height markers)
+    // ride heights: for each axle, the label on the side nearer the camera, on a solid pill (with a pose only with the
+    // ground under the wheels, scene.rideGround: drive round 151, rideLabels gives none without it)
     ctx.font = '600 12px "SF Mono",Menlo,Consolas,monospace';
     const near = new Map();
-    for (const lab of this.scene.pose ? [] : rideLabels(this.scene)) {
+    for (const lab of rideLabels(this.scene)) {
       const p = this.project(lab.at, W, H);
       if (p && (!near.has(lab.axle) || p[2] < near.get(lab.axle).p[2])) near.set(lab.axle, { lab, p });
     }
@@ -677,10 +684,19 @@ export function layout(scene) {
 }
 
 /**
- * The scene as line segments. Optional, for a moment of a recorded drive:
+ * The scene as line segments: each { a, b, kind, width }, and where given dash (a canvas dash list), floor (true: one of
+ * the floor's) and, drive round 151, core: a list of segments ({ a, b, kind, width }) the view paints, in order, right
+ * after this segment's own stroke, each in its own kind's colour and width, whatever the camera (the segments are painted
+ * far to near by their middles, so two lines on the same axis would come out in either order); a damper body's core is
+ * its rod inside it. The pose places a core's points with the rest. Optional, for a moment of a recorded drive:
  *   scene.pose   { R, t }: every part of the car is placed by p -> R·p + t, from the car's frame at
- *                rest into the level frame. Then there is no ground grid, no ride-height marker,
- *                no tyre flattened at y = 0, and scene.body is not used.
+ *                rest into the level frame. Then there is no ground grid, no ride-height marker
+ *                (but with scene.rideGround), no tyre flattened at y = 0, and scene.body is not used.
+ *   scene.rideGround { front: { 1: [x, y, z], [-1]: [x, y, z] }, rear: { ... } } (drive round 151): with a pose, the
+ *                ground point under each wheel in the level frame (side 1 the left; a wheel in the air has one too),
+ *                handed over while the page's Ride height checkbox is ticked: the ride-height markers are drawn, each
+ *                from the floor's height outboard of the tyre down to the ground square to it (posedRide), and
+ *                rideLabels gives the labels. Missing: no marker and no label with a pose.
  *   scene.under  { front: { 1: y, [-1]: y }, rear: { 1: y, [-1]: y } }: with a pose, the height of
  *                the ground under each wheel in the level frame. A wheel's tyre, once placed by the
  *                pose, is flattened at that height (every point below it raised to it). A wheel
@@ -779,6 +795,10 @@ export function buildScene(scene) {
       const at = turned
         ? (body, p) => (body === 'hub' ? turned(W(Corner.at(st, body, p))) : W(Corner.at(st, body, p)))
         : (body, p) => W(Corner.at(st, body, p));
+      // drive round 151: the lines that get a damper body and its rod (damperLines): a strut joint on one of them is not
+      // drawn, the body and the rod are the strut
+      const { up: bumpDef, down: droopDef } = ax.axle.stops ?? {};
+      const bodied = damperLines(bumpDef, droopDef, ax.axle.damper);
       // links
       const live = ax.axle.corner.axle; // a live axle: { name, width }
       for (const j of susp.Joints) {
@@ -798,14 +818,16 @@ export function buildScene(scene) {
           const tip = moving === 'hub' ? at('hub', [0, 0, 0]) : ball ? at(moving, ball.Attachment_Inside) : null;
           if (tip) segs.push({ a: inn, b: tip, kind: 'link', width: 1.8 }, { a: out, b: tip, kind: 'link', width: 1.8 });
         }
-        if (j.Type === 4) segs.push({ a: at(j.Body_1, j.Attachment_Inside), b: at('hub', j.Attachment_Outside), kind: 'link', width: 2.2 });
+        if (j.Type === 4 && !bodied.some(l => sameLine(l, { carBody: j.Body_1, carPoint: j.Attachment_Inside, hubBody: 'hub', hubPoint: j.Attachment_Outside }))) {
+          segs.push({ a: at(j.Body_1, j.Attachment_Inside), b: at('hub', j.Attachment_Outside), kind: 'link', width: 2.2 });
+        }
         if (j.Body_1 === '' || j.Body_1 === undefined) carPoints[which].push(W(j.Attachment_Inside));
       }
       // the beam of a live axle, from this wheel to the middle of the car
       if (live) segs.push({ a: at(live.name, [0, 0, 0]), b: at(live.name, [live.width / 2, 0, 0]), kind: 'link', width: 3 });
       // the rubber stops. On the spring's or the damper's line: bump (above the damper body) and
       // droop (inside it). With mounting points of their own: a block between the two, or a strap.
-      const { up: bumpDef, down: droopDef } = ax.axle.stops ?? {};
+      // Drive round 151: each body drawn with its rod (damperSegs); the bump stop is handed the droop stop on its own line
       const ends = st => [at(st.line.carBody, st.line.carPoint), at(st.line.hubBody, st.line.hubPoint)];
       let top = null, damperDrawn = false;
       for (const def of [bumpDef, droopDef]) {
@@ -813,16 +835,19 @@ export function buildScene(scene) {
         if (def.mount === 'own') {
           segs.push(...ownStop(at(def.b1, def.p1), at(def.b2, def.p2), def, ax.axle.compressionOf(def, st)));
         } else if (def === bumpDef) {
-          const r = bumpStop(...ends(def), def); segs.push(...r.segs); top = { line: def.line, capAt: r.capAt };
+          const droop = droopDef && droopDef.mount !== 'own' && droopDef.line === def.line ? droopDef : null;
+          const r = bumpStop(...ends(def), def, droop); segs.push(...r.segs); top = { line: def.line, capAt: r.capAt };
           damperDrawn ||= def.mount === 'damper';
         } else {
           segs.push(...droopStop(...ends(def), def, top && top.line === def.line ? top.capAt : null));
           damperDrawn ||= def.mount === 'damper';
         }
       }
-      // the damper, where no stop on it drew its body
-      if (!damperDrawn) {
-        segs.push({ a: at(ax.axle.damper.carBody, ax.axle.damper.carPoint), b: at(ax.axle.damper.hubBody, ax.axle.damper.hubPoint), kind: 'chassis', width: 2.4 });
+      // the damper, where no stop on it drew its body: drive round 151, nothing more where a line with the same two ends
+      // already has its body and rod (a coilover); else a body to 0.55 of its design length, a cap ring and the rod
+      const damper = ax.axle.damper;
+      if (!damperDrawn && bodied.includes(damper)) {
+        segs.push(...bareDamper(at(damper.carBody, damper.carPoint), at(damper.hubBody, damper.hubPoint), len(sub(damper.hubPoint, damper.carPoint))));
       }
       // drive round 149: the spring from its seat at the adjuster ring, at its real length (springSegs): the ring the page
       // hands over (scene.axles[w].ring), else the axle's own
@@ -940,10 +965,20 @@ export function buildScene(scene) {
     // the whole car placed by the pose. Segments share end points (a polyline's, a wheel centre),
     // so each end gets a new point rather than being moved where it is.
     const place = placer(pose);
-    for (const s of segs) { s.a = place(s.a); s.b = place(s.b); }
+    for (const s of segs) {
+      s.a = place(s.a); s.b = place(s.b);
+      for (const c of s.core ?? []) { c.a = place(c.a); c.b = place(c.b); } // drive round 151: a damper body's rod inside it
+    }
     // a loaded wheel's tyre, placed: squashed flat at its ground
     const flat = (p, y) => (p[1] < y ? [p[0], y, p[2]] : p);
     for (const { segs: tyre, y } of squashed) for (const s of tyre) { s.a = flat(s.a, y); s.b = flat(s.b, y); }
+    // drive round 151: with the ground under the wheels (the Ride height checkbox), the ride-height markers, already in the
+    // level frame (posedRide): the dashed line from the floor's height down to the ground, square to it, and the tick
+    if (car.rideRef && scene.rideGround) {
+      for (const r of posedRide(scene)) {
+        segs.push({ a: r.top, b: r.bottom, kind: 'mark', width: 1.2, dash: [3, 3] }, { a: r.top, b: r.tick, kind: 'mark', width: 1.2 });
+      }
+    }
   } else {
     // ground grid
     for (let x = -1.5; x <= 1.5001; x += 0.5) segs.push({ a: [x, 0, -2.4], b: [x, 0, 2.4], kind: 'grid', width: 0.6 });
@@ -1094,9 +1129,10 @@ function across(n) {
  * car end (a frustum, base and tip at their real areas) and the cap it closes on, the top of the
  * damper body, is fixed to the hub end, placed so they meet when the damper has shortened by the
  * gap. Squashed by however much shorter the damper is now, in the warning colour.
+ * Drive round 151: the body is drawn with its rod (damperSegs); `droop`, the droop stop on the same line or null.
  * Returns the parts and where the body's top is (from the hub end).
  */
-function bumpStop(C, H, stop) {
+function bumpStop(C, H, stop, droop = null) {
   const d = [C[0] - H[0], C[1] - H[1], C[2] - H[2]];
   const Ld = Math.hypot(...d);
   const n = d.map(x => x / Ld); // hub end -> car end
@@ -1110,7 +1146,7 @@ function bumpStop(C, H, stop) {
   const at = dist => [0, 1, 2].map(k => H[k] + n[k] * dist); // a point on the line, from the hub end
   const segs = frustum(at(Ld - hang), at(Ld - hang - rubber), u, v, stop, squash > 0);
   segs.push(...stopPlate(at(capAt), u, v, stop));
-  segs.push({ a: H, b: at(capAt), kind: 'chassis', width: 2.4 }); // the damper body up to its cap
+  segs.push(...damperSegs(C, H, stop.length0, capAt, droop)); // the damper body up to its cap, and its rod
   return { segs, capAt };
 }
 
@@ -1118,7 +1154,7 @@ function bumpStop(C, H, stop) {
  * A droop stop on the damper line: the rubber sits on the rod inside the damper body, its tip up
  * towards the body's top, and meets it once the damper has lengthened by the gap. `capAt`: where
  * the body's top is (from the hub end), as the bump stop put it; without one on this line, the
- * body is drawn here.
+ * body is drawn here, with its rod (drive round 151, damperSegs), whose end the rubber sits on.
  */
 function droopStop(C, H, stop, capAt) {
   const d = [C[0] - H[0], C[1] - H[1], C[2] - H[2]];
@@ -1130,7 +1166,7 @@ function droopStop(C, H, stop, capAt) {
   if (capAt == null) {
     capAt = stop.length0 * 0.55;
     segs.push(...stopPlate(at(capAt), u, v, stop));
-    segs.push({ a: H, b: at(capAt), kind: 'chassis', width: 2.4 });
+    segs.push(...damperSegs(C, H, stop.length0, capAt, stop)); // drive round 151: the body and its rod, the rubber on the rod's end
   }
   const free = stop.length0 + stop.gap - Ld; // how much further the damper can lengthen before it touches
   const squash = Math.max(0, -free);
@@ -1138,6 +1174,78 @@ function droopStop(C, H, stop, capAt) {
   const baseAt = Math.max(0.005, tipAt - Math.max(0.002, stop.Length - squash));
   segs.push(...frustum(at(baseAt), at(tipAt), u, v, stop, squash > 0));
   return segs;
+}
+
+/** Drive round 151: the damper rod's piston, the last this many metres of the rod, drawn wider. */
+const PISTON = 0.012;
+
+/**
+ * Drive round 151: where the damper's rod ends, in metres from the hub end along the line. The rod is fixed to the car end
+ * and has a constant length; it reaches down into the body, which is fixed to the hub end and ends at its cap. `line`: the
+ * line's length now; `length0`: its design length; `capAt`: the body's top from the hub end; `droop`: the droop stop on
+ * this line ({ gap, Length }) or null. With a droop stop the rod is length0 + gap + Length - capAt long, so its end is the
+ * droop rubber's base at every travel (the rubber sits on the rod's end); without one it is length0 - capAt / 2 long, so
+ * at the design length it ends halfway down the body. The end is line less that length, never under 0 (the rod bottomed
+ * at the hub end); it may be over capAt (a damper pulled further than its body is long).
+ */
+export function damperRodEnd({ line, length0, capAt, droop }) {
+  const rod = droop ? length0 + droop.gap + droop.Length - capAt : length0 - capAt / 2;
+  return Math.max(0, line - rod);
+}
+
+/**
+ * Drive round 151: a damper on the line from car end C to hub end H, `length0` its design length and `capAt` its body's top
+ * from the hub end, `droop` the droop stop on the line or null: the body from H to the cap (chassis, 5 wide: a sleeve the
+ * rod shows in) and the rod's part above the cap, from the cap (or from the rod's end, when that is above it) to C (link,
+ * 2 wide). The rod's part inside the body is the body's `core`, painted over the body's grey whatever the camera: from the
+ * cap down to the rod's end (link, 2 wide), its last PISTON metres 4 wide (the piston); empty when the rod ends above the
+ * cap. -> [body, rod]
+ */
+function damperSegs(C, H, length0, capAt, droop) {
+  const d = [C[0] - H[0], C[1] - H[1], C[2] - H[2]];
+  const line = Math.hypot(...d);
+  const n = d.map(x => x / line); // hub end -> car end
+  const at = dist => [0, 1, 2].map(k => H[k] + n[k] * dist); // a point on the line, from the hub end
+  const end = damperRodEnd({ line, length0, capAt, droop });
+  const cap = at(capAt), core = [];
+  if (end < capAt) {
+    const piston = Math.min(capAt, end + PISTON);
+    if (piston < capAt) core.push({ a: cap, b: at(piston), kind: 'link', width: 2 });
+    core.push({ a: piston < capAt ? at(piston) : cap, b: at(end), kind: 'link', width: 4 });
+  }
+  return [{ a: H, b: cap, kind: 'chassis', width: 5, core }, { a: end > capAt ? at(end) : cap, b: C, kind: 'link', width: 2 }];
+}
+
+/**
+ * Drive round 151: a damper with no stop on its line, from car end C to hub end H, `length0` its design length (its two
+ * points as the game's data gives them): the body to 0.55 x length0 with its rod (damperSegs, no droop stop), and a ring
+ * round the cap (radius 0.02, 16 sides, chassis, 1.6 wide).
+ */
+function bareDamper(C, H, length0) {
+  const d = [C[0] - H[0], C[1] - H[1], C[2] - H[2]];
+  const line = Math.hypot(...d);
+  const n = d.map(x => x / line);
+  const [u, v] = across(n);
+  const capAt = 0.55 * length0;
+  return [...damperSegs(C, H, length0, capAt, null), ...polyline(circle([0, 1, 2].map(k => H[k] + n[k] * capAt), u, v, 0.02, 16), 'chassis', 1.6)];
+}
+
+/** Drive round 151: two lines with the same bodies and the same points ({ carBody, carPoint, hubBody, hubPoint }). */
+function sameLine(l, m) {
+  const same = (p, q) => p.length === q.length && p.every((x, k) => x === q[k]);
+  return l.carBody === m.carBody && l.hubBody === m.hubBody && same(l.carPoint, m.carPoint) && same(l.hubPoint, m.hubPoint);
+}
+
+/**
+ * Drive round 151: the lines of a corner that get a damper body and its rod, as buildScene draws them: the line of a bump
+ * stop on the spring or the damper, the line of a droop stop on the damper when it is another, and the damper's own line
+ * when none of these has the same two ends (a coilover: a bump stop on the spring line, the damper lying on it).
+ */
+function damperLines(bump, droop, damper) {
+  const out = [];
+  for (const def of [bump, droop]) if (def && def.mount !== 'own' && !out.includes(def.line)) out.push(def.line);
+  if (!out.some(l => sameLine(l, damper))) out.push(damper);
+  return out;
 }
 
 /**
@@ -1328,12 +1436,19 @@ export function forceArrowLength(F) {
  * 0 when not given: since round 121 fix 1 the depth of the floor points counted for it, page.js floorContact), so a car
  * pressed flat onto its lowest point reads 0 mm. `at` keeps the real height. `grounded` is the scene's
  * (axles[w].grounded[side], the page's floor contact), false when not given. None for a car without rideRef.
+ * Drive round 151: with a pose, none without scene.rideGround; with it, each side's height over the ground under the car,
+ * measured square to that ground (posedRide, rideOverGround), written as at rest, `at` the middle of its marker, grounded
+ * always false and no give.
  * -> [{ axle, side, at, text, grounded }]
  */
 export function rideLabels(scene) {
   const L = layout(scene);
   const out = [];
   if (!scene.car.rideRef) return out;
+  // drive round 151: with a pose, the labels over the ground under the wheels (posedRide), only with it, never grounded
+  if (scene.pose) {
+    return scene.rideGround ? posedRide(scene).map(r => ({ axle: r.axle, side: r.side, at: r.at, text: mmText(r.height), grounded: false })) : out;
+  }
   for (const which of ['front', 'rear']) {
     const z0 = which === 'front' ? L.zf : L.zr;
     const half = scene.car.track[which] / 2;
@@ -1344,9 +1459,71 @@ export function rideLabels(scene) {
     for (const side of [1, -1]) {
       const own = lanes?.filter(l => l.x === 0 || Math.sign(l.x) === side);
       const y = own?.length ? Math.min(...own.map(l => l.y + bodyAt(l.x))) : (ax.heights?.[side] ?? L.bodyY(z0)) + scene.car.rideRef[which];
-      const mm = Math.round((y + (ax.give?.[side] ?? 0)) * 1000);
       out.push({ axle: which, side, at: [side * (half + ax.tyre.width / 2 + RH_OUT), y / 2, z0],
-        text: `${mm < 0 ? '−' : ''}${Math.abs(mm)} mm`, grounded: ax.grounded?.[side] === true });
+        text: mmText(y + (ax.give?.[side] ?? 0)), grounded: ax.grounded?.[side] === true });
+    }
+  }
+  return out;
+}
+
+/** A ride height (m) as its label writes it: whole millimetres, the minus sign page.js signed writes, never -0 mm. */
+function mmText(y) {
+  const mm = Math.round(y * 1000);
+  return `${mm < 0 ? '−' : ''}${Math.abs(mm)} mm`;
+}
+
+/**
+ * Drive round 151: a floor point's ride height over the ground under the car, measured square to that ground, not straight
+ * down. P: the floor point in the level frame; ground: scene.rideGround ({ front: { 1: [x, y, z], [-1]: [x, y, z] }, rear:
+ * { ... } }, the ground point under each wheel, side 1 the left); which: the axle P belongs to. The ground there: GL and GR,
+ * that axle's left and right ground points, a the unit vector from GR to GL; l from the middle of the rear axle's two
+ * ground points to the middle of the front axle's; n the unit vector at right angles to both that points up (n[1] > 0):
+ * the ground's normal under the car. Q, the point of the line through GR and GL at P's place across: GR + a ((P - GR) . a).
+ * -> { height: (P - Q) . n (negative under the ground), n }
+ */
+export function rideOverGround(P, ground, which) {
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const unitOf = p => { const m = Math.hypot(...p); return p.map(x => x / m); };
+  const middle = w => [0, 1, 2].map(k => (ground[w][1][k] + ground[w][-1][k]) / 2);
+  const GL = ground[which][1], GR = ground[which][-1];
+  const a = unitOf(sub(GL, GR)), l = sub(middle('front'), middle('rear'));
+  let n = unitOf([a[1] * l[2] - a[2] * l[1], a[2] * l[0] - a[0] * l[2], a[0] * l[1] - a[1] * l[0]]);
+  if (n[1] < 0) n = n.map(x => -x);
+  const Q = add(GR, scale(a, dot(sub(P, GR), a)));
+  return { height: dot(sub(P, Q), n), n };
+}
+
+/**
+ * Drive round 151: the ride heights of a moment of a recorded drive (scene.pose and scene.rideGround). For each axle and each
+ * side, as at rest (rideLabels): the floor points are that side's lanes and the middle lane (car.rideLanes[axle]), each at
+ * [l.x, l.y + bodyAt(l.x), z0] in the car's frame at rest (bodyAt from axles[w].heights, as at rest), placed by the pose;
+ * without rideLanes the wheel's own point, car.rideRef over its height. The side's height is the least of its points' over
+ * the ground (rideOverGround). Its marker, in the level frame: from `top`, outboard of the tyre at that floor point's height
+ * in the car's frame ([side (half + tyre width / 2 + RH_OUT), yFloor, z0], placed), along -n by the height to `bottom`; the
+ * tick from `top` in towards the body to `tick`; the label `at` the line's middle.
+ * -> [{ axle, side, height, top, bottom, tick, at }]
+ */
+function posedRide(scene) {
+  const L = layout(scene), place = placer(scene.pose), out = [];
+  for (const which of ['front', 'rear']) {
+    const z0 = which === 'front' ? L.zf : L.zr;
+    const half = scene.car.track[which] / 2;
+    const ax = scene.axles[which];
+    const bodyAt = x => (ax.heights ? ax.heights[-1] + (ax.heights[1] - ax.heights[-1]) * (x + half) / (2 * half) : L.bodyY(z0));
+    const lanes = scene.car.rideLanes?.[which];
+    for (const side of [1, -1]) {
+      const own = lanes?.filter(l => l.x === 0 || Math.sign(l.x) === side);
+      const pts = own?.length ? own.map(l => [l.x, l.y + bodyAt(l.x), z0])
+        : [[side * half, (ax.heights?.[side] ?? L.bodyY(z0)) + scene.car.rideRef[which], z0]];
+      let low = null;
+      for (const p of pts) {
+        const r = rideOverGround(place(p), scene.rideGround, which);
+        if (!low || r.height < low.height) low = { ...r, y: p[1] };
+      }
+      const xo = side * (half + ax.tyre.width / 2 + RH_OUT);
+      const top = place([xo, low.y, z0]), bottom = sub(top, scale(low.n, low.height));
+      out.push({ axle: which, side, height: low.height, top, bottom, tick: place([xo - side * 0.06, low.y, z0]),
+        at: [0, 1, 2].map(k => (top[k] + bottom[k]) / 2) });
     }
   }
   return out;

@@ -2708,6 +2708,7 @@ const GG_SIZE_KEY = 'acr-car-lab-ggsize'; // 'big' | 'small'
 const GROUND_BESIDE_M = 0.75;
 const ROAD_KEY = 'acr-car-lab-road'; // localStorage: 'hidden' = the Road checkbox off (ticked otherwise)
 const ARROWS_KEY = 'acr-car-lab-arrows'; // localStorage: 'shown' = the Arrows checkbox ticked; 'hidden' or nothing = off (round 117: off at first)
+const RIDE_KEY = 'acr-car-lab-rideheight'; // localStorage: 'shown' = the Ride height checkbox ticked; anything else = off (drive round 151: off at first)
 const PARTS_KEY = 'acr-car-lab-parts'; // localStorage: 'shown' = the Heavy parts checkbox ticked; 'hidden' or nothing = off (round 98 fix 1: off at first)
 const FLOOR_KEY = 'acr-car-lab-floor'; // localStorage: 'hidden' = the Floor checkbox off; 'shown' or nothing = ticked (drive round 129)
 const CREW_KEY = 'acr-car-lab-crew'; // localStorage: 'hidden' = the Crew checkbox off; 'shown' or nothing = ticked (drive round 129 fix 1)
@@ -4305,7 +4306,11 @@ function drawMoment() {
   const road = document.getElementById('roadbox')?.checked ? ground(R.cols, mo.index, { states: R.states, beside: GROUND_BESIDE_M }) : null;
   // round 117: the direction of travel and the g, arrows and labels, drawn while Arrows is ticked (the view leaves them out else)
   const arrows = !!document.getElementById('arrowsbox')?.checked;
-  view.set({ car: S.game, axles, pose: mo.pose, steer, under, ground: road, travel: motion, accel: g, arrows, brake: R.cols.brake[mo.index], spin });
+  // drive round 151: while Ride height is ticked, the ground under each wheel (level frame, a wheel in the air too), over
+  // which the view draws the ride heights; left out else
+  const rideGround = document.getElementById('ridebox')?.checked ? { front: {}, rear: {} } : null;
+  if (rideGround) for (const wh of mo.wheels) rideGround[wh.w][wh.side] = wh.ground;
+  view.set({ car: S.game, axles, pose: mo.pose, steer, under, ground: road, travel: motion, accel: g, arrows, brake: R.cols.brake[mo.index], spin, ...(rideGround ? { rideGround } : {}) });
   // the weight bars: the shares on the front tyres and on the left tyres, averaged over WEIGHT_WINDOW_S around the record
   // drawn, from the recorded loads (the Tyre column keeps the moment's own)
   const weight = [R.cols.t, R.cols.wheelLoad, mo.index, WEIGHT_WINDOW_S];
@@ -5530,6 +5535,14 @@ function layout() {
                         localStorage.setItem(ARROWS_KEY, e.target.checked ? 'shown' : 'hidden');
                         RP.dirty = true; // the next frame draws the moment again, also while paused
                       } }), tr('Arrows')),
+                  // drive round 151: the ride heights at each axle at the moment played, measured square to the ground under
+                  // the car, while a drive is played; off at first (outside a replay they are always shown)
+                  h('label', { class: 'exag', id: 'ridewrap', hidden: true },
+                    h('input', { type: 'checkbox', id: 'ridebox', checked: localStorage.getItem(RIDE_KEY) === 'shown',
+                      onchange: e => {
+                        localStorage.setItem(RIDE_KEY, e.target.checked ? 'shown' : 'hidden');
+                        RP.dirty = true; // the next frame draws the moment again, also while paused
+                      } }), tr('Ride height')),
                   h('label', { class: 'exag weld', id: 'weldbox', hidden: true },
                     h('input', { type: 'checkbox', id: 'weld' }), tr('Wheels welded')),
                   h('label', { class: 'exag' },
@@ -5678,6 +5691,7 @@ function renderAll() {
     $('#replaymapbox').hidden = !S.replay;
     $('#roadwrap').hidden = !S.replay;
     $('#arrowswrap').hidden = !S.replay;
+    $('#ridewrap').hidden = !S.replay;
     showCharts();
     if (S.replay) startReplay();
     else startSim();

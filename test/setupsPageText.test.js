@@ -978,13 +978,15 @@ function scoped(code, given, ret) {
  * by id, { id: ticked } (any other id is not on the page). -> { scenes: what the view was given, grounds: the
  * arguments of each ground() call }
  */
-function momentRun(checked = {}) {
+function momentRun(checked = {}, wheels = []) {
   const scenes = [], grounds = [], readouts = [];
-  const R = { time: 0, states: ['states'], replay: { at: () => ({ index: 0, pose: 'pose', wheels: [] }) },
+  const R = { time: 0, states: ['states'], replay: { at: () => ({ index: 0, pose: 'pose', wheels }) },
     cols: { n: 1, t: [0], gas: [0.3], brake: [0.1], gear: [2], speedKmh: [50], rpms: [5000] } };
+  // drive round 151: the moment's wheels (none by default); with some, the axles and corners they are worked out on
   scoped(`${constant('GROUND_BESIDE_M')}${body('drawMoment')}`, {
-    S: { replay: R, measures: { front: {}, rear: {} }, axles: {}, current: { values: {} }, game: 'game' },
-    RP: { corners: {} }, view: { set: sc => scenes.push(sc) },
+    S: { replay: R, measures: wheels.length ? { front: { m: {}, tyre: {} }, rear: { m: {}, tyre: {} } } : { front: {}, rear: {} },
+      axles: wheels.length ? { front: { design: {}, hub: {} }, rear: { design: {}, hub: {} } } : {}, current: { values: {} }, game: 'game' },
+    RP: { corners: wheels.length ? { front: {}, rear: {} } : {} }, view: { set: sc => scenes.push(sc) },
     ground: (...args) => { grounds.push(args); return { lines: 'the ground' }; },
     drawReadout: (...args) => { readouts.push(args); }, frontShareAround: () => 0.57, leftShareAround: () => 0.5, // round 98: drawReadout
     document: { getElementById: id => (id in checked ? { checked: checked[id] } : null) },
@@ -1021,12 +1023,12 @@ test('drive round 94: a Road checkbox first in the row (round 102: the Pedals ch
   assert.equal(box.attrs.type, 'checkbox');
   assert.equal(box.attrs.id, 'roadbox');
   assert.equal(box.attrs.checked, true, 'ticked by default');
-  // first in the row, Arrows after it (round 117), then Wheels welded
+  // first in the row, Arrows after it (round 117), then Ride height (drive round 151), then Wheels welded
   const root = keeper();
   scoped(body('layout'), { root, h: hListening, localStorage: { getItem: () => null, setItem() {} }, RP: {} }, 'layout()');
   const [row] = find({ kids: root.kids }, n => n.attrs?.class === 'viewrow' && find(n, k => k.attrs?.id === 'roadwrap').length);
   const ids = row.kids.filter(k => k.tag === 'label').map(k => k.attrs.id ?? text(k));
-  assert.deepEqual(ids.slice(0, 3), ['roadwrap', 'arrowswrap', 'weldbox']);
+  assert.deepEqual(ids.slice(0, 4), ['roadwrap', 'arrowswrap', 'ridewrap', 'weldbox']);
   // unticked: stored under its own key, and the moment marked to be drawn again (also while paused)
   box.attrs.onchange({ target: { checked: false } });
   assert.deepEqual(kept, { 'acr-car-lab-road': 'hidden' });
@@ -1137,6 +1139,74 @@ test('drive round 117: Arrows ticked, the view is told to draw the arrows; untic
   assert.ok('travel' in restOff && 'accel' in restOff);
   assert.deepEqual(off.readouts, on.readouts);
   assert.equal(src.split("'arrowsbox'").length, 3, 'the checkbox and drawMoment only');
+});
+
+// ------------------------------------------------------------------ drive round 151 (B): the Ride height checkbox of a replay
+
+/** Drive round 151: layout run on stand-ins with this storage: the Ride height label and its checkbox, and RP. */
+function rideLayout(kept) {
+  const root = keeper(), RP = {};
+  const localStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = String(v); } };
+  scoped(`${src.match(/\nconst RIDE_KEY = [^\n]*\n/)?.[0] ?? ''}${body('layout')}`, { root, h: hListening, localStorage, RP }, 'layout()');
+  const [label] = find({ kids: root.kids }, n => n.attrs?.id === 'ridewrap');
+  assert.ok(label, 'the Ride height label is built');
+  const [box] = find(label, n => n.tag === 'input');
+  return { label, box, RP };
+}
+
+test('drive round 151 (B): a Ride height checkbox right after Arrows, hidden outside a replay as Arrows is, unticked at first, its choice kept, a change drawn at once, no tracking event', () => {
+  const kept = {};
+  const { label, box, RP } = rideLayout(kept);
+  assert.equal(label.tag, 'label');
+  assert.deepEqual(label.attrs, { class: 'exag', id: 'ridewrap', hidden: true }, 'hidden at first, no title');
+  assert.equal(text(label), 'Ride height');
+  assert.equal(box.attrs.type, 'checkbox');
+  assert.equal(box.attrs.id, 'ridebox');
+  assert.equal(box.attrs.checked, false, 'unticked when nothing is kept');
+  // ticked: kept under its own key ('shown' / 'hidden', as Arrows), and the moment drawn again, also while paused
+  box.attrs.onchange({ target: { checked: true } });
+  assert.deepEqual(kept, { 'acr-car-lab-rideheight': 'shown' });
+  assert.equal(RP.dirty, true);
+  const again = rideLayout(kept);
+  assert.equal(again.box.attrs.checked, true, 'a reload: ticked');
+  again.box.attrs.onchange({ target: { checked: false } });
+  assert.equal(kept['acr-car-lab-rideheight'], 'hidden');
+  assert.equal(again.RP.dirty, true);
+  assert.equal(rideLayout(kept).box.attrs.checked, false);
+  // only 'shown' kept is ticked
+  assert.equal(rideLayout({ 'acr-car-lab-rideheight': 'x' }).box.attrs.checked, false);
+  assert.ok(src.includes("const RIDE_KEY = 'acr-car-lab-rideheight';"));
+  // the label's source: no tracking event
+  const l = body('layout'), at = l.indexOf("id: 'ridewrap'");
+  assert.ok(at > l.indexOf("id: 'arrowswrap'"), 'after Arrows');
+  assert.ok(!/track/i.test(l.slice(at, l.indexOf("tr('Ride height')", at))), 'no tracking event');
+  // shown and hidden with Arrows: by renderAll, while a drive is loaded; app.css lets `hidden` hide it
+  const shownWith = replay => {
+    const p = keepers();
+    scoped(body('renderAll'), { S: { data: {}, measures: {}, replay }, $: sel => p.get(sel.slice(1)) }, 'renderAll()');
+    return [p.els.arrowswrap.hidden, p.els.ridewrap?.hidden];
+  };
+  assert.deepEqual(shownWith(null), [true, true]);
+  assert.deepEqual(shownWith({}), [false, false]);
+  assert.deepEqual(decls('.viewctl #ridewrap[hidden]', 'display'), ['none']);
+  // an existing text: its words in Spanish and Japanese are there already
+  const lang = l2 => JSON.parse(readFileSync(new URL(`../lang/${l2}.json`, import.meta.url), 'utf8'));
+  assert.ok(lang('es')['Ride height'] && lang('ja')['Ride height']);
+});
+
+test('drive round 151 (B): Ride height ticked, drawMoment hands the view the ground under each wheel (rideGround, the level frame, from the moment\'s wheels, one in the air too); unticked or not on the page, none; the rest alike', () => {
+  const wheels = [['front', 1, [0.7, 0.01, 1.2], false], ['front', -1, [-0.7, 0.02, 1.2], true], ['rear', 1, [0.72, -0.01, -1.3], false], ['rear', -1, [-0.72, 0, -1.3], false]]
+    .map(([w, side, ground, airborne]) => ({ w, side, ground, airborne, travel: 0.01, steer: 0, load: 3000, radius: 0.3 }));
+  const on = momentRun({ ridebox: true }, wheels), off = momentRun({ ridebox: false }, wheels), none = momentRun({}, wheels);
+  assert.deepEqual(on.scenes[0].rideGround, { front: { 1: [0.7, 0.01, 1.2], [-1]: [-0.7, 0.02, 1.2] }, rear: { 1: [0.72, -0.01, -1.3], [-1]: [-0.72, 0, -1.3] } });
+  for (const run of [off, none]) {
+    assert.equal(run.scenes.length, 1, 'the moment is drawn');
+    assert.ok(!('rideGround' in run.scenes[0]), 'left out');
+  }
+  const { rideGround: _r, ...rest } = on.scenes[0];
+  assert.deepEqual(Object.keys(off.scenes[0]), Object.keys(rest));
+  assert.equal(off.readouts.length, 1, 'the numbers drawn as well');
+  assert.equal(src.split("'ridebox'").length, 3, 'the checkbox and drawMoment only');
 });
 
 const TABLE_WORDS = {

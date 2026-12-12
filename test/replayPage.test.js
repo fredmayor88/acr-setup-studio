@@ -2332,15 +2332,16 @@ test('drive round 48, round 52, round 60, round 84b, round 94, round 102, round 
   // round 84b: Float moved to the top row, Heavy parts added after Tyres;
   // its follow-up 1: kN and Dampers off moved to the top row too; round 94: Road right after Pedals; round 102: Pedals gone;
   // round 117: Arrows right after Road; round 123: Collision boxes gone; round 129: Floor between Tyres and Heavy parts;
-  // its fix 1: Crew between Floor and Heavy parts
-  const names = ['Road', 'Arrows', 'Wheels welded', 'Tyres', 'Floor', 'Crew', 'Heavy parts'];
+  // its fix 1: Crew between Floor and Heavy parts; drive round 151: Ride height right after Arrows
+  const names = ['Road', 'Arrows', 'Ride height', 'Wheels welded', 'Tyres', 'Floor', 'Crew', 'Heavy parts'];
   const seen = [...row.matchAll(/\}\), '([^']+)'\)/g)].map(m => m[1]);
   assert.deepEqual(seen, names, 'round 60: the two chart checkboxes are gone, nothing else in between');
   const labels = [...row.matchAll(/h\('label', \{ class: 'exag[^']*'[^}]*\}/g)].map(m => m[0]);
-  assert.equal(labels.length, 7);
+  assert.equal(labels.length, 8);
   assert.match(labels[0], /id: 'roadwrap'/, 'round 102: the first label of the row');
   assert.match(labels[1], /id: 'arrowswrap'/, 'round 117');
-  assert.match(labels[2], /id: 'weldbox'/);
+  assert.match(labels[2], /id: 'ridewrap'/, 'drive round 151');
+  assert.match(labels[3], /id: 'weldbox'/);
   // round 88 fix 1: read as it shows in English, so a label wrapped in tr is seen too
   assert.ok(!srcShown.includes("'Sideways chart'),") && !srcShown.includes("'G chart'),"), 'no label G chart or Sideways chart anywhere');
   for (const id of ['slidewrap', 'ggwrap', 'slidebox', 'ggbox']) assert.ok(!src.includes(`'${id}'`) && !src.includes(`#${id}`) && !css.includes(`#${id}`), id);
@@ -2627,7 +2628,7 @@ test('drive round 84b follow-up 2: every label of the 3D view\'s rows hidden thr
   const ctl = l.slice(l.indexOf("h('div', { class: 'viewctl' }"), l.indexOf("id: 'viewempty'"));
   // the labels of both rows that start hidden, with their classes (taken from the page, not listed by hand)
   const hidden = [...ctl.matchAll(/h\('label', \{ class: '([^']*)', id: '([^']+)', hidden: true/g)].map(m => ({ id: m[2], classes: m[1].split(' ') }));
-  assert.deepEqual(hidden.map(h => h.id).sort(), ['arrowswrap', 'dampbox', 'roadwrap', 'weldbox']); // round 102: no pedalwrap; round 117: arrowswrap
+  assert.deepEqual(hidden.map(h => h.id).sort(), ['arrowswrap', 'dampbox', 'ridewrap', 'roadwrap', 'weldbox']); // round 102: no pedalwrap; round 117: arrowswrap; drive round 151: ridewrap
   const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m, at) => ({ sels: m[1].split(',').map(s => s.trim()), decl: m[2], at }));
   // specificity [ids, classes + attributes]; no element selectors in these rules
   const spec = sel => [(sel.match(/#[\w-]+/g) || []).length, (sel.match(/\.[\w-]+/g) || []).length + (sel.match(/\[[^\]]*\]/g) || []).length];
@@ -6501,6 +6502,11 @@ test('drive round 146 fix 1: tabs asleep keep their drives when a new tab opens;
   await settle();
   C.load('R', 6);
   await settle();
+  // C's drive the newer by the test's own doing, not by the clock: the two loads can fall in the same millisecond, and of
+  // two drives kept at the same time the store takes the first by key (a random id), so B's could be the one taken
+  const now = Date.now();
+  map.set(keyB, { ...map.get(keyB), keptAt: now - 2000 });
+  map.set(keyC, { ...map.get(keyC), keptAt: now - 1000 });
   lB.gone();
   lC.gone();
   // a new tab on car c takes C's drive; B's stays
