@@ -24,7 +24,7 @@ import { addSetup, listSetups, parseSave, removeSetup, renameSetup, sameNamed, s
 import { connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
-import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggPoints, ggScale, ggSpan, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
+import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText } from './telemetry.js';
@@ -3062,6 +3062,7 @@ function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
   RP.peaks = null;
   RP.map = null;
   RP.gg = null;
+  showGGAuto(); // drive round 147: the scale set by hand ends with the drive before
   RP.slide = null;
   RP.susp = null;
   RP.weight = null; // round 100: another drive, another trail
@@ -3237,6 +3238,7 @@ function closeReplay() {
   const viewCanvas = document.getElementById('view');
   if (viewCanvas) viewCanvas.style.cursor = '';
   RP.gg = null;
+  showGGAuto(); // drive round 147: and its scale set by hand
   RP.slide = null;
   RP.susp = null;
   RP.weight = null; // round 100
@@ -4390,12 +4392,69 @@ const CANVAS_FONT = '10px -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic
 // the rings and one dot.
 
 /** The chart's state for the run: the pieces (ggPoints), the edge, the marks, the offscreen
- *  canvases and what they are drawn for. Made when the first moment is drawn. */
+ *  canvases and what they are drawn for. Made when the first moment is drawn. Drive round 147: `edge` is the drive's own
+ *  scale; `hand` the scale set with the mouse wheel (null: none), `wheelRest` the part of a notch the wheel has turned,
+ *  `autoAt` the time of the last press of Auto. All in memory only: each drive loaded starts with its own scale. */
 function ggState(cols) {
   if (RP.gg?.cols === cols) return RP.gg;
   const pts = ggPoints(cols);
   return RP.gg = { cols, pts, edge: ggScale(pts), seen: new Uint8Array(pts.lat.length), time: null, index: 0,
-    off: null, cloud: null, stale: true, cloudStale: true };
+    off: null, cloud: null, stale: true, cloudStale: true, hand: null, wheelRest: 0, autoAt: -Infinity };
+}
+
+/** Drive round 147: the chart's edge in force: the scale set by hand when there is one, else the drive's own. */
+function ggEdge(gg) {
+  return gg.hand ?? gg.edge;
+}
+
+/** Drive round 147: the scale set by hand (an edge in g) or none (null: the drive's own again), in the chart's state only.
+ *  Auto shows while there is one. When the edge in force changes, both layers are drawn again and the chart at once (also
+ *  while paused); the marks stay. */
+function setGGHand(gg, hand) {
+  const before = ggEdge(gg);
+  gg.hand = hand;
+  if (hand === null) gg.wheelRest = 0;
+  showGGAuto();
+  if (ggEdge(gg) === before) return;
+  gg.stale = gg.cloudStale = true;
+  drawGG();
+}
+
+/** Drive round 147: Auto shown only while a scale set by hand is in force; hidden, it does not keep the keyboard focus. */
+function showGGAuto() {
+  const btn = document.getElementById('ggauto');
+  if (!btn) return;
+  const on = typeof RP.gg?.hand === 'number';
+  if (!on && document.activeElement === btn) btn.blur();
+  btn.hidden = !on;
+}
+
+/** Drive round 147: the mouse wheel over the G chart's canvas (and over Auto, which lies on it), with a drive loaded and the
+ *  box open: the page does not scroll and the 3D view does not zoom (also at the two limits and for a part of a notch), and
+ *  each whole notch moves the scale by 0.5 g (ggWheel, ggHandScale), from the scale shown. A notch that changes nothing
+ *  (a limit) sets no hand scale. */
+function ggWheelTurn(e) {
+  const R = S.replay, box = document.getElementById('replayggbox');
+  if (!R || !box || box.hidden) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const gg = ggState(R.cols), { steps, rest } = ggWheel(gg.wheelRest, e.deltaY, e.deltaMode);
+  gg.wheelRest = rest;
+  if (!steps) return;
+  const edge = ggHandScale(ggEdge(gg), steps);
+  if (edge !== ggEdge(gg)) setGGHand(gg, edge);
+}
+
+// Drive round 147: a double-click on the canvas this soon after a press of Auto is not a clear: its second click lands on
+// the canvas once the button is hidden (ms; more than a double-click's time)
+const GG_AUTO_QUIET_MS = 1000;
+
+/** Drive round 147: Auto: the scale set by hand ends, the chart goes back to the drive's own. */
+function ggAuto(e) {
+  const gg = RP.gg;
+  if (!gg) return showGGAuto();
+  gg.autoAt = e.timeStamp;
+  setGGHand(gg, null);
 }
 
 const GG_DOT = 1.5; // the radius of a piece's dot (px)
@@ -4411,15 +4470,17 @@ function markGG(gg, p) {
   const c = document.getElementById('replaygg');
   if (gg.stale || !gg.off || !c || c.offsetParent === null) { gg.stale = true; return; }
   const ctx = gg.off.getContext('2d');
-  const [x, y] = ggXY(gg.pts.lat[p], gg.pts.long[p], gg.W, gg.H, gg.edge);
+  const [x, y] = ggXY(gg.pts.lat[p], gg.pts.long[p], gg.W, gg.H, ggEdge(gg));
   ctx.beginPath();
   ctx.arc(x, y, GG_DOT, 0, 2 * Math.PI);
   ctx.fill();
 }
 
-/** Double-click on the chart: the gathered dots are cleared (the dot for now stays). */
-function clearGG() {
+/** Double-click on the chart: the gathered dots are cleared (the dot for now stays). Drive round 147: not the double-click
+ *  whose first click pressed Auto (GG_AUTO_QUIET_MS). */
+function clearGG(e) {
   if (!RP.gg) return;
+  if (e && e.timeStamp - RP.gg.autoAt < GG_AUTO_QUIET_MS) return;
   RP.gg.seen.fill(0);
   RP.gg.stale = true;
   drawGG();
@@ -4435,7 +4496,7 @@ function drawGG() {
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
   }
   const css = getComputedStyle(c), col = name => css.getPropertyValue(name).trim();
-  const { edge, pts } = gg;
+  const pts = gg.pts, edge = ggEdge(gg); // drive round 147: the edge in force
   // the two layers, rebuilt from the marks (or every piece) when stale or of another size
   const sized = k => gg[k] && gg[k].width === c.width && gg[k].height === c.height;
   const layer = (k, colour, alpha, each) => {
@@ -5079,7 +5140,7 @@ function carCursor(on) {
  *  it was last drawn at; null where it has no value there (or is not drawn). */
 function chartTipText(name, x, y) {
   if (name === 'gg') {
-    const gg = RP.gg, p = gg?.W ? ggPlace(x, y, gg.W, gg.H, gg.edge) : null;
+    const gg = RP.gg, p = gg?.W ? ggPlace(x, y, gg.W, gg.H, ggEdge(gg)) : null;
     return p ? tr('{0} / {1}', latText(p.lat), longText(p.long)) : null;
   }
   if (name === 'slide') {
@@ -5397,12 +5458,19 @@ function layout() {
                 h('div', { class: 'ggnow' },
                   h('span', {}, h('span', {}, tr('Lat g')), h('span', { class: 'glat', id: 'gg-lat', style: `min-width:${rooms.lat}` })),
                   h('span', {}, h('span', {}, tr('Long g')), h('span', { class: 'glong', id: 'gg-long', style: `min-width:${rooms.long}` }))),
-                h('canvas', { class: 'replaygg', id: 'replaygg', role: 'img',
-                  'aria-label': tr('G-G chart of the part of the drive played so far') }),
+                // drive round 147: the canvas in a box of its own size, which places Auto over the canvas's top left corner
+                // (the chart is round: the corner is free), shown only while a scale set by hand is in force
+                h('div', { class: 'ggplot' },
+                  h('canvas', { class: 'replaygg', id: 'replaygg', role: 'img',
+                    'aria-label': tr('G-G chart of the part of the drive played so far') }),
+                  h('button', { type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: tr('Use the scale that fits this drive'),
+                    'aria-label': tr('Use the scale that fits this drive'), onclick: ggAuto }, tr('Auto'))),
                 h('div', { class: 'boxhelp', id: 'gg-help', hidden: true },
                   h('p', {}, sentences(tr('The chart shows the g on the car.'),
                     tr('Left and right is sideways g, up is speeding up, down is braking.'))),
-                  h('p', {}, tr('Double-click the G chart to clear the part you have played.')))),
+                  h('p', {}, tr('Double-click the G chart to clear the part you have played.')),
+                  h('p', {}, sentences(tr('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g.'),
+                    tr('Auto goes back to the scale that fits the drive.'))))),
               // the sideways chart: the same kind of box, under the G chart's
               h('button', { type: 'button', class: 'charttab', id: 'slidetab', hidden: true, 'aria-expanded': 'false', 'aria-controls': 'replayslidebox',
                 title: tr('Show the sideways chart'), 'aria-label': tr('Show the sideways chart'), onclick: () => { setChartOpen('slide', true); trackEvent('setups-sideways-chart-on'); } },
@@ -5559,6 +5627,9 @@ function layout() {
   setSuspSize(localStorage.getItem(SUSP_SIZE_KEY) === 'big', false); // round 99: in its own column, big or small on its own
   setMapSize(localStorage.getItem(MAPSIZE_KEY) === 'big', false); // round 141: the map's size, kept as the charts' are
   $('#replaygg').addEventListener('dblclick', clearGG);
+  // drive round 147: the wheel over the G chart's canvas, and over Auto which lies on it, sets its scale; the page does not scroll
+  $('#replaygg').addEventListener('wheel', ggWheelTurn, { passive: false });
+  $('#ggauto').addEventListener('wheel', ggWheelTurn, { passive: false });
   $('#replayslide').addEventListener('dblclick', clearSlide);
   $('#replaysusp').addEventListener('dblclick', clearSusp);
   // round 101: the value under the mouse on each chart (a mouse only); the car's on the stage, as its double-click

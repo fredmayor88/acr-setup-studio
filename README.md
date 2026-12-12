@@ -171,7 +171,10 @@ checked against the running game; what differs on the other cars is listed under
   (below 20 km/h, a spin is in percent of 20 km/h). The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
   makes the weight's dot leave a dot at each place it has been while the drive plays, and **Whole drive** beside it
   shows the dot's places over the whole drive, faint (both off at first, the choices kept); double-click the car to
-  clear the trail. The **+** in the bar of the G chart and of the sideways chart makes it big (300 px, the choice kept); both can be big at once when the view is tall enough for both, and if it is not, the other one goes small. The **Suspension chart**, opened from its tab under the map, shows how much of its travel each
+  clear the trail. The **+** in the bar of the G chart and of the sideways chart makes it big (300 px, the choice kept); both can be big at once when the view is tall enough for both, and if it is not, the other one goes small.
+  Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g, from 0.5 to 4 g; **Auto** in its top
+  left corner goes back to the scale that fits the drive. The scale set by hand is not kept: each drive loaded starts
+  with its own. The **Suspension chart**, opened from its tab under the map, shows how much of its travel each
   wheel uses in the part of the drive played so far: a standing bar for each wheel, seen from above with the front of
   the car at the top, the bump stop's zone at the top and the droop stop's at the bottom, and a row of dots at each
   height, wider where the wheel is more often; the time the car stands still is not counted. Its **Whole drive** (on at

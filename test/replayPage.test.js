@@ -1142,7 +1142,7 @@ test('drive round 26: the map and the G chart have their own help panels', () =>
   assert.ok(bar.includes("'aria-controls': 'gg-help'") && bar.includes("'aria-label': 'What the G chart shows'") && bar.includes("'aria-expanded': 'false'"));
   const ggPanel = gg.slice(gg.indexOf("id: 'gg-help'"));
   assert.match(ggPanel, /^id: 'gg-help', hidden: true/);
-  assert.equal([...ggPanel.matchAll(/h\('p', \{\}/g)].length, 2); // round 84c follow-up 1: the axes' line first
+  assert.equal([...ggPanel.matchAll(/h\('p', \{\}/g)].length, 3); // round 84c follow-up 1: the axes' line first; drive round 147: the wheel's
   assert.ok(ggPanel.includes("h('p', {}, 'Double-click the G chart to clear the part you have played.')"));
   // round 99: up to the suspension chart's tab, which stands under the map in its column
   const mapSrc = layoutSrc.slice(layoutSrc.indexOf("id: 'replaymapbox'"), layoutSrc.indexOf("id: 'susptab'"));
@@ -3836,6 +3836,8 @@ test('drive round 84c follow-up 1: the G chart\'s help is its two lines, the axe
   assert.deepEqual(boxHelpLines('gg-help', "id: 'slidetab'"), [
     'The chart shows the g on the car. Left and right is sideways g, up is speeding up, down is braking.',
     'Double-click the G chart to clear the part you have played.',
+    // drive round 147: the scale set with the mouse wheel, and Auto
+    'Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the drive.',
   ]);
   // round 101: the canvas's own title is gone (the tooltip shows the value under the mouse); the help holds what it said
   assert.ok(!shown(body('layout')).includes("'Sideways g across, forward g up (braking is down). Double-click to clear.'"));
@@ -4466,7 +4468,7 @@ async function tipPage(car = 'lancia-stratos') {
   const code = `${constSrc('PANEL')}${constSrc('carAt')}${constSrc('wheelBox')}${constSrc('SLIP_MOST')}${body('slipText')}\n`
     + `${constSrc('suspLayout')}${constSrc('suspAt')}${constSrc('latLast')}`
     + `${body('latText')}\n${body('longText')}\n${body('travelText')}\n${body('showCharts')}\n`
-    + `${body('clearGG')}\n${body('clearSlide')}\n${body('clearSusp')}\n${body('trailDoubleClick')}\n${TIP_SECTION()}\n`
+    + `${body('ggEdge')}\n${body('clearGG')}\n${body('clearSlide')}\n${body('clearSusp')}\n${body('trailDoubleClick')}\n${TIP_SECTION()}\n`
     + 'return { chartTipMove, chartTipLeave, carTipMove, chartTipText, carTipText, carTipAt, hideChartTip, showCharts, tipPlace, suspLayout,'
     + ' clearGG, clearSlide, clearSusp, trailDoubleClick, owner: () => tipOwner, TIP_GAP, carTipAgain, wheelAt, wheelBox, slipText, PANEL };';
   const api = pageFunction(...names, code)(...values);
@@ -6380,7 +6382,7 @@ const pageConst = name => src.match(new RegExp(`\\nconst ${name} = [^\\n]*\\n`))
 const TAB_NAMES = ['store', 'sessionStorage', 'navigator', 'S', 'REPLAY_KEPT_VERSION', 'readDriveSetup', 'appVersionText', 'useReplay',
   'console', 'renderAll', 'RP', 'DF', 'RL', 'SIM', 'CLICKS', 'PRESSES', 'document', 'stopStepRepeat', 'cancelAnimationFrame',
   'setMapDragCursor', 'hideChartTip', 'closeBoxHelps', 'applyGearing', 'readSharedGearing', 'slug', 'standIn', 'rememberCurrent',
-  'shareGearing', 'carTipPlace', 'replayRun', 'OWN_LOCK_WAIT_MS', 'AbortSignal'];
+  'shareGearing', 'carTipPlace', 'replayRun', 'OWN_LOCK_WAIT_MS', 'AbortSignal', 'showGGAuto']; // drive round 147: showGGAuto
 // fix round 1: `wait` stands in for OWN_LOCK_WAIT_MS (the suite does not wait a full second), `abortSignal` for AbortSignal
 const makeTab = ({ store, session, navigator, carModel = 'c', wait = 20, abortSignal = AbortSignal }) => {
   const shown = [];
@@ -6392,7 +6394,7 @@ ${body('forgetKeptReplay')}\n${body('closeReplay')}
 return { start: () => { tabDriveKey = claimTab(S.game.replay.carModel); return tabDriveKey; }, keep: keepReplay, restore: restoreReplay, close: closeReplay };`;
   const t = pageFunction(...TAB_NAMES, code)(store, session, navigator, S, 1, () => null, a => a, r => { S.replay = r; shown.push(r); },
     { warn: noop, error: noop }, noop, {}, {}, {}, {}, [], [], { getElementById: () => null }, noop, noop, noop, noop, noop, noop, noop, 'slug', null,
-    noop, noop, null, 0, wait, abortSignal);
+    noop, noop, null, 0, wait, abortSignal, noop);
   return { ...t, S, shown, load: (track, started = 5) => { S.replay = { cols: { n: 1 }, setup: null, drive: { track, started: new Date(started), app: null } }; t.keep(); } };
 };
 const keptDrive = (carModel, track, keptAt) => ({ version: 1, carModel, track, started: 5, cols: { n: 1 }, setup: null, app: null, ...(keptAt === undefined ? {} : { keptAt }) });
@@ -6653,4 +6655,211 @@ test('drive round 146: boot settles the tab\'s key before the kept drive is read
   assert.match(body('restoreReplay'), /const key = await tabDriveKey;/);
   // no new text: the tab's own key adds nothing to the page
   assert.doesNotMatch(body('claimTab') + body('holdLock') + body('removeLeft') + body('copyKept'), /\btr\(/);
+});
+
+// ------------------------------------------------------------------ drive round 147: the G chart's scale set by hand
+
+/**
+ * Drive round 147: the G chart's hand scale run on stand-ins, with the page's own ggState, ggEdge, setGGHand, showGGAuto,
+ * ggWheelTurn, ggAuto and clearGG and the real rules of telemetry.js. `drawn`: each drawGG, with the edge in force and the two
+ * layers' flags at that moment. A wheel event: its default and its way up counted.
+ */
+async function handPage() {
+  const T = await import('../js/setups/telemetry.js');
+  const els = { replayggbox: { hidden: false }, ggauto: { id: 'ggauto', hidden: true, blurs: 0 } };
+  const document = { activeElement: null, getElementById: id => els[id] ?? null };
+  els.ggauto.blur = () => { els.ggauto.blurs++; if (document.activeElement === els.ggauto) document.activeElement = null; };
+  const RP = { gg: null }, S = { replay: null }, drawn = [];
+  const names = ['document', 'RP', 'S', 'ggPoints', 'ggScale', 'ggWheel', 'ggHandScale', 'drawGG'];
+  const code = `${constSrc('GG_AUTO_QUIET_MS')}${body('ggState')}\n${body('ggEdge')}\n${body('setGGHand')}\n${body('showGGAuto')}\n`
+    + `${body('ggWheelTurn')}\n${body('ggAuto')}\n${body('clearGG')}\n`
+    + 'return { ggState, ggEdge, setGGHand, showGGAuto, ggWheelTurn, ggAuto, clearGG };';
+  const api = pageFunction(...names, code)(document, RP, S, T.ggPoints, T.ggScale, T.ggWheel, T.ggHandScale,
+    () => { const gg = RP.gg; drawn.push(gg && { edge: api.ggEdge(gg), stale: gg.stale, cloudStale: gg.cloudStale }); });
+  // a drive whose points are all 1.2 g to the left: its own scale 1.5
+  const drive = (g = 1.2) => {
+    const n = 100, accG = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) accG[i * 3] = g;
+    return { n, t: Float64Array.from({ length: n }, (_, i) => i * 0.05), accG };
+  };
+  const wheel = (deltaY, deltaMode = 0, more = {}) => ({ deltaY, deltaMode, prevented: 0, stopped: 0, target: { id: 'replaygg' },
+    preventDefault() { this.prevented++; }, stopPropagation() { this.stopped++; }, ...more });
+  return { ...api, els, document, RP, S, drawn, drive, wheel };
+}
+
+test('drive round 147: the button Auto in the G chart\'s box, over the canvas\'s top left corner, with its text, title and label, hidden at first', () => {
+  const l = shown(body('layout'));
+  const gg = l.slice(l.indexOf("id: 'replayggbox'"), l.indexOf("id: 'slidetab'"));
+  assert.match(gg, /h\('div', \{ class: 'ggplot' \},\s*h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the part of the drive played so far' \}\),\s*h\('button', \{ type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: 'Use the scale that fits this drive',\s*'aria-label': 'Use the scale that fits this drive', onclick: ggAuto \}, 'Auto'\)\)/);
+  assert.ok(gg.indexOf("id: 'ggauto'") > gg.indexOf("id: 'replaygg'") && gg.indexOf("id: 'ggauto'") < gg.indexOf("id: 'gg-help'"), 'after the canvas, before the help');
+  for (const text of ['Auto', 'Use the scale that fits this drive']) assert.ok(srcShown.includes(`'${text}'`), text);
+  // the box the button is placed in: the canvas's own size; the button in its top left corner, over the canvas, in the look of
+  // the boxes' other small buttons, a visible keyboard focus, hidden by [hidden]
+  assert.match(css, /\.ggplot\{position:relative\}/);
+  assert.match(css, /\.ggauto\{position:absolute;left:1px;top:1px;[^}]*color:var\(--muted-text\);background:var\(--surface\);border:1px solid var\(--line\);border-radius:2px;[^}]*cursor:pointer\}/);
+  assert.match(css, /\.ggauto:hover\{color:var\(--accent-text\);border-color:var\(--accent-edge\)\}/);
+  assert.match(css, /\.ggauto:focus-visible\{outline:2px solid var\(--accent\);outline-offset:1px\}/);
+  assert.match(css, /\.ggauto\[hidden\]\{display:none\}/);
+  // in both sizes clear of the vertical axis and its numbers (the middle of the canvas, 75 px in on the small one) and of the
+  // ◂ strip (outside the canvas's box): 14 px high, its text at 10 px, in the corner the ring leaves free
+  const rule = css.match(/\.ggauto\{([^}]*)\}/)[1];
+  assert.match(rule, /box-sizing:border-box;height:14px;padding:0 3px;font:10px\/12px /);
+  assert.match(rule, /white-space:nowrap/);
+});
+
+test('drive round 147: the G chart\'s help has the wheel and Auto, a paragraph after the double-click\'s; the four texts in Spanish and Japanese', () => {
+  const lines = boxHelpLines('gg-help', "id: 'slidetab'");
+  assert.equal(lines.indexOf('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the drive.'),
+    lines.indexOf('Double-click the G chart to clear the part you have played.') + 1);
+  assert.ok(body('layout').includes("h('p', {}, sentences(tr('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g.'),\n"
+    + "                    tr('Auto goes back to the scale that fits the drive.')))"));
+  const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8'));
+  const ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
+  for (const [key, esText, jaText] of [
+    ['Auto', 'Auto', '自動'],
+    ['Use the scale that fits this drive', 'Usar la escala que se ajusta a esta pasada', 'この走行に合うスケールを使う'],
+    ['Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g.', 'Gira la rueda del ratón sobre el gráfico G para cambiar su escala en pasos de 0,5 g.',
+      'Gチャートの上でマウスホイールを回すと、スケールを0.5 g刻みで変更できます。'],
+    ['Auto goes back to the scale that fits the drive.', 'Auto vuelve a la escala que se ajusta a la pasada.', '「自動」を押すと、走行に合うスケールに戻ります。'],
+  ]) {
+    assert.equal(es[key], esText, key);
+    assert.equal(ja[key], jaText, key);
+  }
+});
+
+test('drive round 147: the wheel over the canvas changes the scale by 0.5 g a notch from the scale shown, the page never scrolls', async () => {
+  const p = await handPage();
+  // no drive: the wheel is the page's
+  let e = p.wheel(100);
+  p.ggWheelTurn(e);
+  assert.deepEqual([e.prevented, e.stopped], [0, 0], 'no drive');
+  const cols = p.drive();
+  p.S.replay = { cols };
+  // the box collapsed: the page's too
+  p.els.replayggbox.hidden = true;
+  p.ggWheelTurn(e = p.wheel(100));
+  assert.deepEqual([e.prevented, p.RP.gg?.hand ?? null], [0, null], 'the box collapsed');
+  p.els.replayggbox.hidden = false;
+  // the first notch out starts from the drive's own scale (1.5)
+  p.ggWheelTurn(e = p.wheel(100));
+  assert.deepEqual([e.prevented, e.stopped], [1, 1]);
+  assert.equal(p.RP.gg.edge, 1.5, 'the state keeps the drive\'s own scale');
+  assert.equal(p.RP.gg.hand, 2);
+  assert.equal(p.ggEdge(p.RP.gg), 2);
+  assert.equal(p.els.ggauto.hidden, false, 'Auto shows');
+  // drawn at once with both layers drawn again
+  assert.deepEqual(p.drawn.at(-1), { edge: 2, stale: true, cloudStale: true });
+  // half a notch: no step, but the page does not scroll either
+  const before = p.drawn.length;
+  p.ggWheelTurn(e = p.wheel(-1.5, 1));
+  assert.deepEqual([e.prevented, p.ggEdge(p.RP.gg), p.drawn.length], [1, 2, before], 'half a notch');
+  p.ggWheelTurn(e = p.wheel(-1.5, 1));
+  assert.deepEqual([e.prevented, p.ggEdge(p.RP.gg)], [1, 1.5], 'the second half: a step in');
+  // a big turn: one step; down to 0.5 and no further, the page still not scrolled
+  for (let k = 0; k < 5; k++) p.ggWheelTurn(e = p.wheel(-2000));
+  assert.deepEqual([e.prevented, p.ggEdge(p.RP.gg)], [1, 0.5], 'held at 0.5');
+  for (let k = 0; k < 12; k++) p.ggWheelTurn(e = p.wheel(300));
+  assert.deepEqual([e.prevented, p.ggEdge(p.RP.gg)], [1, 4], 'held at 4');
+  // a step that changes nothing draws nothing
+  const at4 = p.drawn.length;
+  p.ggWheelTurn(p.wheel(300));
+  assert.equal(p.drawn.length, at4);
+  // the marks are not cleared by a change of scale
+  p.RP.gg.seen.fill(1);
+  p.ggWheelTurn(p.wheel(-100));
+  assert.ok(p.RP.gg.seen.every(v => v === 1));
+  // at the drive's own largest scale, a notch out changes nothing: no hand scale, Auto stays hidden
+  const q = await handPage();
+  q.S.replay = { cols: q.drive(9) };
+  q.ggWheelTurn(e = q.wheel(100));
+  assert.deepEqual([e.prevented, q.RP.gg.edge, q.RP.gg.hand, q.els.ggauto.hidden], [1, 4, null, true]);
+  // the listener: on the canvas (and on Auto, which lies over it), not passive, so its default can be kept; the bar, the row of
+  // the numbers and the help are not the canvas
+  const l = body('layout');
+  assert.ok(l.includes("$('#replaygg').addEventListener('wheel', ggWheelTurn, { passive: false });"));
+  assert.ok(l.includes("$('#ggauto').addEventListener('wheel', ggWheelTurn, { passive: false });"));
+  assert.equal([...src.matchAll(/addEventListener\('wheel', ggWheelTurn/g)].length, 2);
+  const w = body('ggWheelTurn');
+  assert.ok(w.indexOf('e.preventDefault()') < w.indexOf('ggWheel('), 'the default kept before the notches are counted');
+  assert.match(w, /ggWheel\(gg\.wheelRest, e\.deltaY, e\.deltaMode\)/);
+  assert.match(w, /ggHandScale\(ggEdge\(gg\), steps\)/);
+});
+
+test('drive round 147: Auto ends the hand scale, the chart back to the drive\'s own, the button hidden and not left with the focus; its double-click clears nothing', async () => {
+  const p = await handPage();
+  p.S.replay = { cols: p.drive() };
+  p.ggWheelTurn(p.wheel(-100));
+  assert.equal(p.ggEdge(p.RP.gg), 1);
+  p.RP.gg.seen.fill(1);
+  p.document.activeElement = p.els.ggauto;
+  p.ggAuto({ timeStamp: 5000 });
+  assert.deepEqual([p.RP.gg.hand, p.ggEdge(p.RP.gg), p.els.ggauto.hidden], [null, 1.5, true]);
+  assert.deepEqual(p.drawn.at(-1), { edge: 1.5, stale: true, cloudStale: true }, 'drawn at once, both layers again');
+  assert.equal(p.document.activeElement, null, 'the focus is not left on a hidden button');
+  assert.ok(p.RP.gg.seen.every(v => v === 1), 'the marks stay');
+  // the second click of a double-click on Auto lands on the canvas once the button is hidden: the played part stays
+  p.clearGG({ type: 'dblclick', timeStamp: 5000 + 400 });
+  assert.ok(p.RP.gg.seen.every(v => v === 1), 'not cleared');
+  // a double-click on the canvas later clears as ever; so does a call without an event
+  p.clearGG({ type: 'dblclick', timeStamp: 5000 + 2000 });
+  assert.ok(p.RP.gg.seen.every(v => v === 0), 'cleared');
+  p.RP.gg.seen.fill(1);
+  p.clearGG();
+  assert.ok(p.RP.gg.seen.every(v => v === 0));
+  // the double-click on the canvas still calls clearGG; Auto's is its own button, not the canvas, and moves no time
+  assert.ok(body('layout').includes("$('#replaygg').addEventListener('dblclick', clearGG);"));
+  assert.doesNotMatch(body('ggAuto') + body('setGGHand') + body('showGGAuto'), /\.time\b|clearGG|seen/);
+  // the button's focus goes as the page's fields' does: blurred
+  assert.match(body('showGGAuto'), /if \(!on && document\.activeElement === btn\) btn\.blur\(\);/);
+});
+
+test('drive round 147: the hand scale lives in the chart\'s state of the loaded drive only: a new drive, Close and a reload start with the drive\'s own', async () => {
+  const p = await handPage();
+  p.S.replay = { cols: p.drive() };
+  p.ggWheelTurn(p.wheel(100));
+  assert.equal(p.RP.gg.hand, 2);
+  // the same drive: the same state, the hand scale held (playing, paused, seeking, collapsed, big or small: ggState hands it back)
+  assert.equal(p.ggState(p.S.replay.cols).hand, 2);
+  // another drive: a new state, with no hand scale
+  const other = p.drive(0.3);
+  p.S.replay = { cols: other };
+  const st = p.ggState(other);
+  assert.deepEqual([st.edge, st.hand, st.wheelRest], [1, null, 0]);
+  assert.match(body('ggState'), /hand: null, wheelRest: 0/);
+  // useReplay (a drive from the app, from a file, and the kept drive after a reload) and closeReplay drop the state and hide Auto
+  for (const name of ['useReplay', 'closeReplay']) {
+    const b = body(name);
+    assert.ok(b.indexOf('RP.gg = null;') >= 0 && b.indexOf('showGGAuto();') > b.indexOf('RP.gg = null;'), name);
+  }
+  p.RP.gg.hand = 3;
+  p.showGGAuto();
+  assert.equal(p.els.ggauto.hidden, false);
+  p.RP.gg = null;
+  p.showGGAuto();
+  assert.equal(p.els.ggauto.hidden, true, 'no drive: hidden');
+  // nothing of it goes to the browser's storage or to other tabs; the kept drive has no field for it; no tracking event
+  const code = body('ggWheelTurn') + body('ggAuto') + body('setGGHand') + body('showGGAuto') + body('ggEdge');
+  assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|store\.|BroadcastChannel|postMessage|trackEvent/);
+  assert.doesNotMatch(body('keepReplay') + body('restoreReplay'), /hand|wheelRest/);
+  // every reader of the edge reads the edge in force
+  assert.equal([...src.matchAll(/\bgg\.edge\b/g)].length, 1, 'only ggEdge reads the drive\'s own scale');
+  assert.match(body('ggEdge'), /return gg\.hand \?\? gg\.edge;/);
+  assert.match(body('drawGG'), /const pts = gg\.pts, edge = ggEdge\(gg\);/);
+  assert.match(body('markGG'), /ggXY\(gg\.pts\.lat\[p\], gg\.pts\.long\[p\], gg\.W, gg\.H, ggEdge\(gg\)\)/);
+  assert.match(TIP_SECTION(), /ggPlace\(x, y, gg\.W, gg\.H, ggEdge\(gg\)\)/);
+  // the sideways chart has no hand scale
+  assert.doesNotMatch(body('slideState') + body('drawSlide'), /hand/);
+});
+
+test('drive round 147: the rule lives in telemetry.js, exported, read by the page; the README says it', () => {
+  for (const f of ['ggWheel', 'ggHandScale']) {
+    assert.match(tele, new RegExp(String.raw`\nexport function ${f}\(`), f);
+    assert.ok(new RegExp(String.raw`import \{[^}]*\b${f}\b[^}]*\} from '\./telemetry\.js'`).test(src), f);
+  }
+  assert.match(tele, /\nexport const GG_SCALE_MIN = 0\.5;/);
+  assert.match(tele, /\nexport const GG_SCALE_MAX = 4;/);
+  assert.match(tele, /\nexport const GG_SCALE_STEP = 0\.5;/);
+  assert.match(tele, /MAP_PIXEL_BOOST/);
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(readme.includes('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g, from 0.5 to 4 g; **Auto** in its top left corner goes back to the scale that fits the drive. The scale set by hand is not kept: each drive loaded starts with its own.'));
 });

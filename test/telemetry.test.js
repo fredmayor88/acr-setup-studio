@@ -8,6 +8,7 @@ import { levelFrame } from '../js/setups/replay.js';
 import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP, MAP_SMALL_PX, MAP_BIG_PX } from '../js/setups/telemetry.js';
 import { pinRoom, keptDrivesText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
 import { dragViewEdges, viewHandlesShown, VIEW_WINDOW_MARGIN, mapPush, MAP_PUSH_GAP, clockText } from '../js/setups/telemetry.js';
+import { ggWheel, ggHandScale, GG_SCALE_MIN, GG_SCALE_MAX, GG_SCALE_STEP } from '../js/setups/telemetry.js';
 
 const still = () => readFileSync(new URL('./fixtures/replay-still.bin', import.meta.url));
 // The records of the still fixture as separate copies, so a test can drop, repeat or change one.
@@ -1275,6 +1276,64 @@ test('ggScale: the 99% level of the distance from the middle, rounded up to the 
   assert.equal(ggScale(allBad), 1);
   assert.equal(ggScale(mix(1000, 0.5, 0, 0)), 1, 'exactly 0.5 rounds to 0.5, held to the least edge 1');
   assert.equal(ggScale(mix(1000, 1.5, 0, 0)), 1.5, 'exactly on a step stays');
+});
+
+test('drive round 147: the G chart\'s hand scale: from 0.5 to 4 g in steps of 0.5', () => {
+  assert.deepEqual([GG_SCALE_MIN, GG_SCALE_MAX, GG_SCALE_STEP], [0.5, 4, 0.5]);
+});
+
+test('drive round 147: ggWheel counts the wheel\'s turns in whole notches, the part of a notch carried to the next event', () => {
+  // a full notch in pixels, in lines and in pages: one step; towards the reader (deltaY above 0) out, away in
+  assert.deepEqual(ggWheel(0, 100, 0), { steps: 1, rest: 0 }, 'pixels');
+  assert.deepEqual(ggWheel(0, -100, 0), { steps: -1, rest: 0 });
+  assert.deepEqual(ggWheel(0, 3, 1), { steps: 1, rest: 0 }, 'lines');
+  assert.deepEqual(ggWheel(0, -3, 1), { steps: -1, rest: 0 });
+  assert.deepEqual(ggWheel(0, 1, 2), { steps: 1, rest: 0 }, 'pages');
+  assert.deepEqual(ggWheel(0, -1, 2), { steps: -1, rest: 0 });
+  // pixels count with the map's boost (mapZoom): 25 px is already a full notch, as on the map
+  assert.deepEqual(ggWheel(0, 25, 0), { steps: 1, rest: 0 }, 'the map\'s pixel boost');
+  assert.equal(mapZoom(80, 25, 0), 80 * 1.25, 'the map takes 25 px as a full notch too');
+  // two half notches: none, then one, the half carried
+  const half = ggWheel(0, 1.5, 1);
+  assert.deepEqual(half, { steps: 0, rest: 0.5 });
+  assert.deepEqual(ggWheel(half.rest, 1.5, 1), { steps: 1, rest: 0 });
+  const px = ggWheel(0, 12.5, 0);
+  assert.deepEqual(px, { steps: 0, rest: 0.5 }, 'half a notch in pixels');
+  assert.deepEqual(ggWheel(px.rest, 12.5, 0), { steps: 1, rest: 0 });
+  assert.deepEqual(ggWheel(-0.5, -1.5, 1), { steps: -1, rest: 0 }, 'away, the same');
+  assert.deepEqual(ggWheel(0.5, -1.5, 1), { steps: 0, rest: 0 }, 'a turn back takes the part off');
+  // a big turn: one step only, whatever its size
+  for (const [dy, mode] of [[1000, 0], [30, 1], [5, 2]]) {
+    assert.equal(ggWheel(0, dy, mode).steps, 1, `${dy}, ${mode}`);
+    assert.equal(ggWheel(0, -dy, mode).steps, -1, `${-dy}, ${mode}`);
+    assert.equal(Math.abs(ggWheel(0.9, dy, mode).steps), 1, 'with a part carried, still one');
+  }
+  // 0 and not a number: no step, the part kept as it was
+  for (const dy of [0, NaN, undefined, Infinity]) assert.deepEqual(ggWheel(0.25, dy, 0), { steps: 0, rest: 0.25 }, String(dy));
+  // an unknown deltaMode counts as pixels
+  assert.deepEqual(ggWheel(0, 12.5, 7), ggWheel(0, 12.5, 0));
+  assert.deepEqual(ggWheel(0, 100, undefined), { steps: 1, rest: 0 });
+  // a part that is not a number counts as none
+  assert.deepEqual(ggWheel(NaN, 1.5, 1), { steps: 0, rest: 0.5 });
+  // every result: a whole number of steps, within -1 and 1, and a part under one notch
+  for (const rest of [-0.9, -0.5, 0, 0.3, 0.9]) for (const dy of [-200, -40, -10, 1, 10, 40, 200]) {
+    const r = ggWheel(rest, dy, 0);
+    assert.ok(Number.isInteger(r.steps) && Math.abs(r.steps) <= 1 && Math.abs(r.rest) < 1, `${rest}, ${dy}`);
+  }
+});
+
+test('drive round 147: ggHandScale moves the edge by 0.5 g a step, on the 0.5 grid, within 0.5 and 4', () => {
+  assert.equal(ggHandScale(1.5, 1), 2);
+  assert.equal(ggHandScale(1.5, -1), 1);
+  assert.equal(ggHandScale(0.5, -1), 0.5, 'not under 0.5');
+  assert.equal(ggHandScale(1, -1), 0.5);
+  assert.equal(ggHandScale(4, 1), 4, 'not over 4');
+  assert.equal(ggHandScale(3.5, 1), 4);
+  assert.equal(ggHandScale(1.3, 0), 1.5, 'put on the grid');
+  assert.equal(ggHandScale(1.2, 0), 1);
+  assert.equal(ggHandScale(2, 3), 3.5);
+  for (const bad of [NaN, 0, -2, Infinity, undefined, null]) assert.equal(ggHandScale(bad, 1), 1.5, `${bad}: from 1`);
+  assert.equal(ggHandScale(2, NaN), 2, 'steps that are not a number: none');
 });
 
 // ------------------------------------------------------------------ the sideways chart

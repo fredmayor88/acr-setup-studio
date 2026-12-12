@@ -2551,12 +2551,26 @@ test('drive round 104: the gear box keeps Gear, Speed and Revs, and no g', () =>
 test('drive round 104: open, the G chart has a row between its bar and its canvas: Lat g and its value, then Long g and its value', () => {
   const tree = gLayout();
   const box = byId(tree, 'replayggbox');
-  assert.deepEqual(box.kids.slice(0, 4).map(k => k.attrs.class), ['chartstrip', 'ggbar', 'ggnow', 'replaygg'], 'strip, bar, row, canvas');
+  // drive round 147: the canvas in a box of its own size, with Auto over it
+  assert.deepEqual(box.kids.slice(0, 4).map(k => k.attrs.class), ['chartstrip', 'ggbar', 'ggnow', 'ggplot'], 'strip, bar, row, canvas');
+  assert.equal(box.kids[3].kids[0].attrs.id, 'replaygg');
   // the bar as it was: Whole drive, ?, the size button
   assert.deepEqual(find(box.kids[1], n => n.attrs?.id).map(n => n.attrs.id), ['ggwhole', 'gg-helpbtn', 'ggsize']);
   const row = box.kids[2];
   assert.equal(ser(row), '<div.ggnow><span><span>Lat g</span><span.glat></span></span><span><span>Long g</span><span.glong></span></span></div>');
   assert.deepEqual(find(row, n => n.attrs?.id).map(n => n.attrs.id), ['gg-lat', 'gg-long']);
+});
+
+test('drive round 147: the G chart\'s Auto, as layout builds it: a button over the canvas, its text, title and label, hidden at first', () => {
+  const plot = byId(gLayout(), 'replayggbox').kids[3];
+  assert.equal(ser(plot), '<div.ggplot><canvas.replaygg></canvas><button.ggauto>Auto</button></div>');
+  const btn = byId(plot, 'ggauto');
+  assert.deepEqual([btn.attrs.type, btn.attrs.hidden, btn.attrs.title, btn.attrs['aria-label'], typeof btn.attrs.onclick],
+    ['button', true, 'Use the scale that fits this drive', 'Use the scale that fits this drive', 'function']);
+  // the help's new paragraph, after the double-click's
+  const help = byId(gLayout(), 'gg-help').kids.map(text);
+  assert.deepEqual(help.slice(1), ['Double-click the G chart to clear the part you have played.',
+    'Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the drive.']);
 });
 
 test('drive round 104: collapsed, the G chart\'s tab shows the two numbers after its name, lat, a dot, long; its title and label stay', () => {

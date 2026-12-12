@@ -1038,6 +1038,35 @@ export function ggScale(points) {
   return Math.min(4, Math.max(1, Math.ceil(top / 0.5 - 1e-9) * 0.5));
 }
 
+// Drive round 147: the G chart's scale set by hand with the mouse wheel: its edge from 0.5 to 4 g, in steps of 0.5 g
+export const GG_SCALE_MIN = 0.5;
+export const GG_SCALE_MAX = 4;
+export const GG_SCALE_STEP = 0.5;
+
+/** Drive round 147: a wheel event over the G chart counted in whole notches. One notch is deltaY 100 pixels, 3 lines or
+ *  1 page (deltaMode 0, 1, 2; any other counts as 0), read as mapZoom reads them (pixels with the map's boost, so a
+ *  trackpad feels the same on both); one event counts as one notch at most. `rest`: the part of a notch left from the
+ *  events before (a trackpad sends many small ones; not a finite number: none). -> { steps, rest }: steps -1, 0 or 1,
+ *  positive for a turn towards the reader (deltaY above 0: the edge larger, the chart shows more g, as the map zooms
+ *  out), and the part of a notch left after them. A deltaY that is 0 or not a finite number: no step, the rest kept. */
+export function ggWheel(rest, deltaY, deltaMode = 0) {
+  const r = Number.isFinite(rest) ? rest : 0;
+  if (!Number.isFinite(deltaY) || deltaY === 0) return { steps: 0, rest: r };
+  const turn = Math.max(-1, Math.min(1, deltaMode === 1 ? deltaY / 3 : deltaMode === 2 ? deltaY : deltaY / 100 * MAP_PIXEL_BOOST));
+  const sum = r + turn, steps = sum >= 1 - 1e-9 ? 1 : sum <= -1 + 1e-9 ? -1 : 0;
+  const left = sum - steps;
+  return { steps, rest: Math.abs(left) < 1e-9 ? 0 : left };
+}
+
+/** Drive round 147: the G chart's edge after `steps` notches of the wheel from `edge`: edge + steps x 0.5 g, put on the
+ *  0.5 g grid, kept within 0.5 and 4. An edge that is not a finite positive number counts as 1, steps that are not a
+ *  finite number as 0. */
+export function ggHandScale(edge, steps) {
+  const e = Number.isFinite(edge) && edge > 0 ? edge : 1, s = Number.isFinite(steps) ? steps : 0;
+  const v = Math.round((e + s * GG_SCALE_STEP) / GG_SCALE_STEP) * GG_SCALE_STEP;
+  return Math.max(GG_SCALE_MIN, Math.min(GG_SCALE_MAX, v));
+}
+
 /** A point of the chart kept within the edge: unchanged inside it, on the edge in the same direction
  *  beyond it, [0, 0] for values that are not numbers. -> [lat, long] */
 export function ggClamp(lat, long, edge) {

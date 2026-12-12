@@ -1004,6 +1004,15 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 #map-help{right:0;top:100%;margin-top:6px;pointer-events:auto}
 .replaygg{display:block;width:150px;aspect-ratio:1;touch-action:manipulation}
 .replayggbox.big .replaygg{width:min(300px, max(150px, calc(100cqw - 180px)))}
+/* drive round 147: Auto over the G chart's top left corner (page.js ggAuto), shown only while a scale set by hand is in force:
+   small text in the look of the boxes' other small buttons. The box round the canvas is the canvas's own size; the corner is
+   left of the vertical axis and its ring numbers and right of the ◂ strip, in both sizes */
+.ggplot{position:relative}
+.ggauto{position:absolute;left:1px;top:1px;box-sizing:border-box;height:14px;padding:0 3px;font:10px/12px -apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+  white-space:nowrap;color:var(--muted-text);background:var(--surface);border:1px solid var(--line);border-radius:2px;cursor:pointer}
+.ggauto:hover{color:var(--accent-text);border-color:var(--accent-edge)}
+.ggauto:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ggauto[hidden]{display:none}
 .replayslidebox{--sw:150px}
 .replayslidebox.big{--sw:min(300px, max(150px, calc(100cqw - 180px)))}
 /* the canvas is the G chart canvas's width and shorter by the score line's 22 px, so the two boxes are equally tall */
