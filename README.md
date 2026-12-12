@@ -150,7 +150,8 @@ checked against the running game; what differs on the other cars is listed under
   loaded drive plays, forward or backwards, in the 3D view in
   slow motion (1% to 100%, 10% at first): each wheel's travel, the front wheels' steering, the
   body's pitch and roll, the ground each wheel ran on (coloured where a wheel was in the air or on
-  its bump stop) with a line along the middle between the two tracks, lines across the road that
+  its bump stop, pink where the bump stop of the wheel was fully pressed in, and both tracks yellow where the body of
+  the car hit something) with a line along the middle between the two tracks, lines across the road that
   bend with the slope the game recorded under each wheel (so a crowned or a dished road shows between
   the wheels), and the ground beside the
   tracks, 0.75 m to each side, continued with the slope the game recorded under each wheel and
@@ -196,7 +197,13 @@ checked against the running game; what differs on the other cars is listed under
   other geometry; it is not a prediction. Step one sample (3 ms) back or forward (held, it repeats),
   or click or drag on the timeline: a trace of the largest spring compression of the four wheels,
   with marks where a wheel was in the air (top) and where a bump stop was touched (bottom); scroll
-  over it to zoom, with Shift to move it left and right, or drag it with the right mouse button; the ? in the panel's corner says what it shows. Keys
+  over it to zoom, with Shift to move it left and right, or drag it with the right mouse button; the ? in the panel's corner says what it shows.
+  Along the bottom it also marks where the bump stop of a wheel is fully pressed in. It cannot push back any harder.
+  In a row of its own just above the bottom one it marks where the body of the car hits something, the ground or
+  an obstacle: the page finds it from a push up on the car that does not come through the tyres. Three checkboxes in
+  the bar's bottom right corner, left of the ?, show or hide the marks and the same colours on the tracks:
+  **Stops, air** (in the air and on the bump stop; off at first), **Bottoming out** and **Body hits** (both on at
+  first); the choices are kept. Every checkbox of the 3D view has a tooltip that says what it does. Keys
   anywhere on the page, except in a field or on a control reached with Tab: Space pauses and plays in the direction set, Shift+Space turns the direction around and plays,
   Left and Right step, with Shift 0.1 s, - and + make it slower and faster. The -1 s and +1 s buttons jump 1 second back and forward, and so do Ctrl+Left and Ctrl+Right. Next to the stage's name the row shows how long the drive is, in km. From a companion app that hands over the game's stage clock, the row also shows the stage time at the moment shown, right after the drive's own time, as "Stage 1:02.345", and the final time after a slash ("Stage 1:02.345 / 2:40.127") when the drive holds the finish; a drive without the clock shows nothing there. Press and lift is off while a drive is loaded; **Close** forgets the drive
   and brings it back. The page keeps the drive loaded last in the browser (IndexedDB,

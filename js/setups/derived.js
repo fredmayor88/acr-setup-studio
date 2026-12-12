@@ -94,13 +94,15 @@ export function rubberForce(stop, delta) {
   const L = stop.Length, A0 = stop.BaseArea, red = stop.AreaReduction || 0;
   const c1 = stop.C1Coeff || 0, c2 = stop.C2Coeff || 0;
   if (!L || !A0) return 0;
-  const x = Math.min(delta, 0.7 * L);
+  const x = Math.min(delta, FULL_AT * L);
   const s = L / (L - x);
   const rubber = 2 * (c1 + c2 * s) * (s - 1 / (s * s)) * A0 * (1 - red / s) * 1e6;
   return rubber + (delta > HARD_AT * L ? HARD_RATE * (delta - HARD_AT * L) : 0);
 }
 /** The share of its length a stop can be pressed in before the game's rigid contact takes over. */
 export const HARD_AT = 0.85;
+/** Drive round 154: the share of its length past which a stop's rubber pushes back no harder (rubberForce): fully pressed in. */
+export const FULL_AT = 0.7;
 const HARD_RATE = 2e7; // N/m, in place of that rigid contact
 
 /** The spring's force (N) at compression x (m): nothing when it is slack, it never pulls. */
@@ -249,8 +251,10 @@ export class Axle {
 
   /**
    * Wheel travels (m, bump +) where each stop starts to touch and where the game's rigid contact
-   * takes over (85 % of the rubber's length): { bump, bumpEnd, droop, droopEnd } (null where the
-   * axle has no such stop, or the wheel never gets there). Geometry only: the same for every setup.
+   * takes over (85 % of the rubber's length): { bump, bumpFull, bumpEnd, droop, droopEnd } (null where the
+   * axle has no such stop, or the wheel never gets there). Drive round 154: bumpFull, where the bump stop is pressed in
+   * by FULL_AT (70 %) of its length, so its rubber pushes back no harder (rubberForce): fully pressed in. Geometry only:
+   * the same for every setup.
    */
   stopTravels() {
     if (this._stopTravels) return this._stopTravels;
@@ -279,7 +283,8 @@ export class Axle {
     };
     const { up, down } = this.stops;
     this._stopTravels = {
-      bump: up ? find('up', 1, 0) : null, bumpEnd: up ? find('up', 1, HARD_AT * up.Length) : null,
+      bump: up ? find('up', 1, 0) : null, bumpFull: up ? find('up', 1, FULL_AT * up.Length) : null,
+      bumpEnd: up ? find('up', 1, HARD_AT * up.Length) : null,
       droop: down ? find('down', -1, 0) : null, droopEnd: down ? find('down', -1, HARD_AT * down.Length) : null,
     };
     this.corner.solve(0, 0);

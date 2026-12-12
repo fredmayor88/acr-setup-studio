@@ -431,6 +431,26 @@ test('ground lines coloured by kind: 0 as before, 1 in the air, 2 on the bump st
   assert.match(doc, /kinds/);
 });
 
+test('drive round 154 (A4): ground lines of kind 3 (the bump stop fully pressed in) are travelend, 2 wide; of kind 4 (a hit on the body) bodyhit, 3 wide; the colours table has both', () => {
+  const line = (x, y0) => Array.from({ length: 6 }, (_, i) => [x, y0 + 0.01 * i, -2 + i]);
+  const lines = [line(0.7, 0.01), line(-0.7, -0.02)];
+  const cross = [[[0.7, 0.01, 0], [-0.7, -0.02, 0]]];
+  const kinds = [Uint8Array.from([0, 3, 4, 1, 2, 0]), Uint8Array.from([4, 4, 0, 3, 3, 2])];
+  const segs = buildScene({ ...scene, pose: IDENTITY, ground: { lines, cross, kinds } });
+  const style = { 0: ['ground', 1.4], 1: ['air', 2], 2: ['bump', 2], 3: ['travelend', 2], 4: ['bodyhit', 3] };
+  const want = lines.flatMap((pts, side) => pts.slice(1).map((b, i) => {
+    const [kind, width] = style[kinds[side][i + 1]]; // a segment takes the kind of its second point
+    return { a: pts[i], b, kind, width };
+  }));
+  assert.deepEqual(segs.filter(s => ['ground', 'air', 'bump', 'travelend', 'bodyhit'].includes(s.kind)), want);
+  const src = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
+  assert.match(src, /travelend: col\('--travelend'\)/);
+  assert.match(src, /bodyhit: col\('--gforce'\)/);
+  // the scene's description says the two new values
+  const doc = src.slice(src.indexOf('The scene as line segments'), src.indexOf('export function buildScene'));
+  assert.match(doc.replace(/\s*\*\s+/g, ' '), /3 the bump stop fully pressed in \(travelend\), 4 a hit on the body \(bodyhit, 3 wide/);
+});
+
 test('the g arrow: flat on the ground from the middle of the car, 1.5 m per g, with a pose and a usable value only', () => {
   const pose = { R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0.1, 0.2, 0.3] };
   const arrow = (accel, sc = { ...scene, arrows: true, pose }) => buildScene({ ...sc, accel, arrows: true }).filter(x => x.kind === 'accel');

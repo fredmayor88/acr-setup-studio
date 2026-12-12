@@ -301,6 +301,38 @@ test('the stops, as the game mounts them: on the damper, on points of their own,
   assert.ok(Math.abs(alfa.rear.compressionOf(strap, alfa.rear.design) + 0.05) < 1e-6);
 });
 
+test('drive round 154 (A1): stopTravels().bumpFull: between bump and bumpEnd, where the bump stop is pressed in by FULL_AT (70 %) of its length and its rubber pushes back no harder; null without a bump stop', async () => {
+  const { FULL_AT } = await import('../js/setups/derived.js');
+  assert.equal(FULL_AT, 0.7);
+  let checked = 0;
+  for (const slug of cars) {
+    const { game } = load(slug);
+    for (const w of ['front', 'rear']) {
+      const ax = new Axle(game, w), t = ax.stopTravels(), up = ax.stops.up, label = `${slug} ${w}`;
+      if (!up || t.bumpEnd === null) continue;
+      assert.ok(t.bumpFull > t.bump && t.bumpFull < t.bumpEnd, `${label}: ${JSON.stringify(t)}`);
+      const comp = travel => { const c = ax.stopCompression(ax.corner.solve(travel, 0)).up; ax.corner.solve(0, 0); return c; };
+      assert.ok(Math.abs(comp(t.bumpFull) - 0.7 * up.Length) < 1e-6, `${label}: pressed in by 70 %`);
+      const force = travel => rubberForce(up, comp(travel));
+      const full = force(t.bumpFull);
+      assert.ok(Math.abs(force(t.bumpEnd - 1e-5) - full) <= full * 1e-6, `${label}: no harder up to the rigid contact`);
+      assert.ok(force(t.bumpFull - 0.001) < full, `${label}: softer just before`);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 30, `${checked} axles`);
+  // an axle the game gives no bump stop: none
+  const { game } = load('lancia-fulvia-coupe-hf-1970');
+  delete game.suspension.front.BpUpDef;
+  const t = new Axle(game, 'front').stopTravels();
+  assert.deepEqual([t.bump, t.bumpFull, t.bumpEnd], [null, null, null]);
+  assert.notEqual(t.droop, null);
+  // rubberForce takes its 70 % from FULL_AT
+  const src = readFileSync(new URL('../js/setups/derived.js', import.meta.url), 'utf8');
+  assert.match(src, /const x = Math\.min\(delta, FULL_AT \* L\);/);
+  assert.match(src, /bumpFull: up \? find\('up', 1, FULL_AT \* up\.Length\) : null/);
+});
+
 test('the travel bar of the table of values: each place a share of the whole travel, droop end 0, bump end 1', () => {
   const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} against ${b}`);
   // a made-up axle: rigid contact at -100 and +100 mm, rubber from -80 and +80 mm, resting at 0

@@ -423,10 +423,12 @@ export function driveLine(drive, nowDate, timeText = d => d.toLocaleTimeString(d
 const AIR_S = 0.03; // a wheel without load this long or longer is an air mark (s)
 
 /** Marks for the timeline. bumpTravel: { front, rear } wheel travel where the bump stop is first touched (m), or null.
- *  travel: Float32Array n*4 of wheel travel (from the replay). -> [{ kind: 'air' | 'bump', wheel: 0..3, from: s, to: s }]
+ *  travel: Float32Array n*4 of wheel travel (from the replay). -> [{ kind: 'air' | 'bump' | 'end', wheel: 0..3, from: s, to: s }]
  *  A mark runs from the first record of its run to the first record after it (or the last record),
- *  in time order. */
-export function marks(cols, travel, bumpTravel) {
+ *  in time order. Drive round 154: fullTravel: { front, rear } the wheel travel where the bump stop is fully pressed in, so
+ *  it pushes back no harder (Axle.stopTravels().bumpFull, m), or null, or null per axle: a run at or past it is an `end`
+ *  mark, counted as a bump run is. Without it (or null) the result is what it was before. */
+export function marks(cols, travel, bumpTravel, fullTravel = null) {
   const out = [], n = cols.n, T = cols.t;
   const runs = (kind, wheel, on, long) => {
     for (let i = 0; i < n;) {
@@ -442,8 +444,116 @@ export function marks(cols, travel, bumpTravel) {
     runs('air', w, i => cols.wheelLoad[i * 4 + w] <= 0, d => d >= AIR_S - 1e-9); // 1e-9: rounding of t
     const stop = bumpTravel?.[w < 2 ? 'front' : 'rear'];
     if (stop != null) runs('bump', w, i => travel[i * 4 + w] >= stop, () => true);
+    const full = fullTravel?.[w < 2 ? 'front' : 'rear'];
+    if (full != null) runs('end', w, i => travel[i * 4 + w] >= full, () => true);
   }
   return out.sort((a, b) => a.from - b.from || a.wheel - b.wheel);
+}
+
+// drive round 154: a push up on the body that does not come through the tyres (bodyPush, hitMarks)
+export const PUSH_SPAN = 3; // records each way for the springs' acceleration
+export const PUSH_MEAN = 2; // the push is smoothed over this many records each way
+export const PUSH_MIN_KMH = 5; // slower: a record is not in the fit, and does not count as a hit (km/h)
+export const PUSH_MIN_RECORDS = 100; // fewer records to fit: no push
+export const HIT_SHARE = 0.25; // a push of at least this share of the car's weight is a hit
+export const HIT_JOIN_S = 0.1; // a counting record at most this long after a group's last one joins that group (s)
+export const HIT_PAD_S = 0.02; // a hit mark runs this long before its first record and after its last (s)
+
+/**
+ * Drive round 154: the push up on the body that does not come through the tyres, per record. While nothing but the tyres
+ * holds the car up, the sum of the four tyre loads follows the vertical g (and the springs' movement); a push from below on
+ * the body shows as vertical g the loads do not explain. With y the sum of the four loads, g the vertical g
+ * (accG[i * 3 + 1]) and zf, zr the sums of the front and rear wheels' travel accelerations (each a second difference over
+ * PUSH_SPAN records each way), a least-squares fit y = b0 + b1 g + b2 zf + b3 zr over the usable records with all four
+ * loads over 0 and a speed over PUSH_MIN_KMH; then e = the fit less y on every usable record, and push the mean of e over
+ * the usable records within PUSH_MEAN each way (0 with none).
+ *  -> { push: Float32Array(n) (N), weight: b0 (N) } | null: a column missing, fewer than PUSH_MIN_RECORDS records to fit,
+ *     a pivot under 1e-9 in size, or b0 not over 0.
+ */
+export function bodyPush(cols) {
+  const { n, t: T, suspensionTravel: X, wheelLoad: L, accG: G, speedKmh: V } = cols;
+  if (!n || !T || !X || !L || !G || !V) return null;
+  const S = PUSH_SPAN, y = new Float64Array(n), g = new Float64Array(n), zf = new Float64Array(n), zr = new Float64Array(n);
+  const usable = new Uint8Array(n);
+  for (let i = S; i <= n - 1 - S; i++) {
+    const a = T[i] - T[i - S], b = T[i + S] - T[i];
+    if (!(a > 0 && b > 0)) continue;
+    const dd = k => 2 * ((X[(i + S) * 4 + k] - X[i * 4 + k]) / b - (X[i * 4 + k] - X[(i - S) * 4 + k]) / a) / (a + b);
+    y[i] = L[i * 4] + L[i * 4 + 1] + L[i * 4 + 2] + L[i * 4 + 3];
+    g[i] = G[i * 3 + 1];
+    zf[i] = dd(0) + dd(1);
+    zr[i] = dd(2) + dd(3);
+    usable[i] = Number.isFinite(y[i]) && Number.isFinite(g[i]) && Number.isFinite(zf[i]) && Number.isFinite(zr[i]) ? 1 : 0;
+  }
+  // the normal equations of the fit, A b = r, over the usable records with four loads, moving
+  const A = [0, 1, 2, 3].map(() => [0, 0, 0, 0]), r = [0, 0, 0, 0];
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    if (!usable[i] || !(L[i * 4] > 0 && L[i * 4 + 1] > 0 && L[i * 4 + 2] > 0 && L[i * 4 + 3] > 0) || !(V[i] > PUSH_MIN_KMH)) continue;
+    const row = [1, g[i], zf[i], zr[i]];
+    for (let p = 0; p < 4; p++) {
+      r[p] += row[p] * y[i];
+      for (let q = 0; q < 4; q++) A[p][q] += row[p] * row[q];
+    }
+    count++;
+  }
+  if (count < PUSH_MIN_RECORDS) return null;
+  // Gaussian elimination with partial pivoting
+  for (let p = 0; p < 4; p++) {
+    let best = p;
+    for (let q = p + 1; q < 4; q++) if (Math.abs(A[q][p]) > Math.abs(A[best][p])) best = q;
+    if (!(Math.abs(A[best][p]) >= 1e-9)) return null;
+    [A[p], A[best]] = [A[best], A[p]];
+    [r[p], r[best]] = [r[best], r[p]];
+    for (let q = p + 1; q < 4; q++) {
+      const f = A[q][p] / A[p][p];
+      for (let k = p; k < 4; k++) A[q][k] -= f * A[p][k];
+      r[q] -= f * r[p];
+    }
+  }
+  const c = [0, 0, 0, 0];
+  for (let p = 3; p >= 0; p--) {
+    let s = r[p];
+    for (let k = p + 1; k < 4; k++) s -= A[p][k] * c[k];
+    c[p] = s / A[p][p];
+  }
+  if (!(c[0] > 0)) return null;
+  const e = new Float64Array(n);
+  for (let i = 0; i < n; i++) if (usable[i]) e[i] = c[0] + c[1] * g[i] + c[2] * zf[i] + c[3] * zr[i] - y[i];
+  const push = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0, k = 0;
+    for (let j = Math.max(0, i - PUSH_MEAN); j <= Math.min(n - 1, i + PUSH_MEAN); j++) if (usable[j]) { sum += e[j]; k++; }
+    push[i] = k ? sum / k : 0;
+  }
+  return { push, weight: c[0] };
+}
+
+/**
+ * Drive round 154: the body hits of a drive, from bodyPush's fit (null: none). A record counts when its push is at least
+ * HIT_SHARE of the weight and the car moves faster than PUSH_MIN_KMH; a counting record at most HIT_JOIN_S after the
+ * last counting record of the group before joins it. One mark per group, in time order:
+ *  -> [{ kind: 'hit', wheel: -1 (all four), from: the first record's time less HIT_PAD_S, to: the last one's plus
+ *       HIT_PAD_S (both held within the drive's first and last time), peak: the largest push of its counting records (N) }]
+ */
+export function hitMarks(cols, fit) {
+  if (!fit) return [];
+  const n = cols.n, T = cols.t, V = cols.speedKmh, out = [];
+  let group = null;
+  const close = () => out.push({ kind: 'hit', wheel: -1, from: Math.max(T[0], T[group.first] - HIT_PAD_S),
+    to: Math.min(T[n - 1], T[group.last] + HIT_PAD_S), peak: group.peak });
+  for (let i = 0; i < n; i++) {
+    if (!(fit.push[i] >= HIT_SHARE * fit.weight) || !(V[i] > PUSH_MIN_KMH)) continue;
+    if (group && T[i] - T[group.last] <= HIT_JOIN_S + 1e-9) { // 1e-9: rounding of t
+      group.last = i;
+      group.peak = Math.max(group.peak, fit.push[i]);
+    } else {
+      if (group) close();
+      group = { first: i, last: i, peak: fit.push[i] };
+    }
+  }
+  if (group) close();
+  return out;
 }
 
 // ------------------------------------------------------------------ what ground() and travel() share
@@ -736,17 +846,24 @@ export function crossCurve(a, b, mA, mB, t) {
   return [(1 - t) * a[0] + t * b[0], h00 * a[1] + h01 * b[1] + dx * (h10 * mA + h11 * mB), (1 - t) * a[2] + t * b[2]];
 }
 
+const STATE_OF = { air: 1, bump: 2, end: 3, hit: 4 }; // wheelStates: each kind of mark's value
+const STATE_RANK = [0, 2, 1, 3, 4]; // wheelStates: per value, which wins where several cover a record (the higher)
+
 /** Per record and wheel, what the timeline's marks say: -> [4 Uint8Array(n)], 0 nothing, 1 in the air,
- *  2 on the bump stop (1 where both are). A mark covers the records from its first (time `from`) up
- *  to, not including, the record at its `to`, as marks() counts its run; a mark with `to` equal to
- *  `from` (a run of the run's last record alone) covers that record. */
-export function wheelStates(cols, marks) {
+ *  2 on the bump stop, 3 the bump stop fully pressed in (`end`), 4 a hit on the body (`hit`, wheel -1: all four wheels). Where several
+ *  cover a record, 4 over 3 over 1 over 2. Drive round 154: only the marks whose kind is in `kinds` count. A mark covers
+ *  the records from its first (time `from`) up to, not including, the record at its `to`, as marks() counts its run; a
+ *  mark with `to` equal to `from` (a run of the run's last record alone) covers that record. */
+export function wheelStates(cols, marks, kinds = ['air', 'bump', 'end', 'hit']) {
   const n = cols.n, T = cols.t, out = [0, 1, 2, 3].map(() => new Uint8Array(n));
   for (const m of marks) {
-    const s = out[m.wheel], v = m.kind === 'air' ? 1 : 2;
+    if (!kinds.includes(m.kind)) continue;
+    const rows = m.wheel < 0 ? out : [out[m.wheel]], v = STATE_OF[m.kind];
     let lo = 0, hi = n;
     while (lo < hi) { const k = (lo + hi) >> 1; if (T[k] < m.from) lo = k + 1; else hi = k; }
-    for (let r = lo; r < n && (T[r] < m.to || (r === lo && m.to === m.from)); r++) if (s[r] !== 1) s[r] = v;
+    for (let r = lo; r < n && (T[r] < m.to || (r === lo && m.to === m.from)); r++) {
+      for (const s of rows) if (STATE_RANK[v] > STATE_RANK[s[r]]) s[r] = v;
+    }
   }
   return out;
 }

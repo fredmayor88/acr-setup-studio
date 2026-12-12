@@ -9,6 +9,7 @@ import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM,
 import { pinRoom, keptDrivesText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
 import { dragViewEdges, viewHandlesShown, VIEW_WINDOW_MARGIN, mapPush, MAP_PUSH_GAP, clockText } from '../js/setups/telemetry.js';
 import { ggWheel, ggHandScale, GG_SCALE_MIN, GG_SCALE_MAX, GG_SCALE_STEP } from '../js/setups/telemetry.js';
+import { bodyPush, hitMarks, PUSH_SPAN, PUSH_MEAN, PUSH_MIN_KMH, PUSH_MIN_RECORDS, HIT_SHARE, HIT_JOIN_S, HIT_PAD_S } from '../js/setups/telemetry.js';
 
 const still = () => readFileSync(new URL('./fixtures/replay-still.bin', import.meta.url));
 // The records of the still fixture as separate copies, so a test can drop, repeat or change one.
@@ -3270,4 +3271,173 @@ test('drives (drive round 148 part D): a drive of two parts (a pause): the rule 
   // the second part alone, as its own drive, would not count (the clock did not run in it): a drive of its own after a restart
   const alone = clockRecords({ n: 3000, packet: 1, kmh: () => 72, clock: () => msText(FINAL_MS) });
   assert.equal(drives([clockStretch(3, alone)], false, alone.first + 3000 * REC_US, CLOCK_NOW)[0].stageMs, null);
+});
+
+// ------------------------------------------------------------------ drive round 154 (A): the bump stop fully pressed in, and the body hits
+
+test('drive round 154 (A1): marks with fullTravel: a run at or past the axle\'s bumpFull is an end mark, counted as a bump run is; an axle without one gives none', () => {
+  const full = Math.fround(0.0996), under = Math.fround(0.0995);
+  const travel = new Float32Array(bump.n * 4).fill(0.01);
+  for (let i = 50; i < 60; i++) travel[i * 4 + 3] = full; // rear right: exactly at its bumpFull (and past its bump stop)
+  for (let i = 70; i < 75; i++) travel[i * 4 + 2] = under; // rear left: just under it, past its bump stop only
+  travel[90 * 4 + 1] = 0.12; // front right: past it, one record
+  const stops = { front: 0.05, rear: 0.05 };
+  const ends = f => marks(bump, travel, stops, f).filter(x => x.kind === 'end');
+  assert.deepEqual(ends({ front: full, rear: full }), [
+    { kind: 'end', wheel: 3, from: bump.t[50], to: bump.t[60] },
+    { kind: 'end', wheel: 1, from: bump.t[90], to: bump.t[91] },
+  ]);
+  assert.deepEqual(ends({ front: full, rear: under }).filter(x => x.wheel === 2), [{ kind: 'end', wheel: 2, from: bump.t[70], to: bump.t[75] }], 'at its own value it counts');
+  assert.deepEqual(ends({ front: null, rear: full }), [{ kind: 'end', wheel: 3, from: bump.t[50], to: bump.t[60] }], 'the front has none');
+  assert.deepEqual(ends({ front: full }), [{ kind: 'end', wheel: 1, from: bump.t[90], to: bump.t[91] }], 'the rear has none');
+  assert.deepEqual(ends(null), []);
+  // the other marks are what they are without it; an end mark comes after the bump mark of the same wheel and time
+  const all = marks(bump, travel, stops, { front: full, rear: full });
+  assert.deepEqual(all.filter(x => x.kind !== 'end'), marks(bump, travel, stops));
+  assert.deepEqual(all.filter(x => x.from === bump.t[50] && x.wheel === 3).map(x => x.kind), ['bump', 'end']);
+  for (let i = 1; i < all.length; i++) assert.ok(all[i].from >= all[i - 1].from, 'in time order');
+  assert.ok(!/TRAVEL_END_M/.test(readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8')), 'no TRAVEL_END_M');
+});
+
+test('drive round 154 (A1): with three arguments, or fullTravel null, marks and wheelStates give today\'s results on the fixtures', () => {
+  // the sha-256 (first 16 hex digits) of the marks' JSON and of the four state arrays, taken before drive round 154
+  const today = {
+    'replay-air.bin': ['c49d4093bf5910a9', '6d7796ace7d72166'],
+    'replay-bump.bin': ['6991cf580ddacdcb', '90105b9d09435096'],
+    'replay-drive.bin': ['07c5243fd556e508', 'fbdb42dea0d3a422'],
+  };
+  const sha = data => createHash('sha256').update(data).digest('hex').slice(0, 16);
+  for (const [name, [mHash, sHash]] of Object.entries(today)) {
+    const c = fixture(name), stops = { front: 0.12, rear: 0.11 };
+    const m = marks(c, c.suspensionTravel, stops);
+    assert.equal(sha(JSON.stringify(m)), mHash, name);
+    assert.deepEqual(marks(c, c.suspensionTravel, stops, null), m, `${name}: null`);
+    assert.deepEqual(marks(c, c.suspensionTravel, stops, { front: null, rear: null }), m, `${name}: null per axle`);
+    assert.equal(sha(Buffer.concat(wheelStates(c, m).map(a => Buffer.from(a)))), sHash, `${name}: wheelStates`);
+  }
+});
+
+/** Drive round 154: a made-up drive for bodyPush: records 3 ms apart, moving, the four loads W / 4 × (1 + g) with a g that
+ *  varies, the springs moving a little, each wheel its own way. `raise`: [from, to) records whose vertical g is 1 g higher
+ *  while the loads stay. */
+const pushDrive = ({ n = 4000, W = 12000, raise = null, kmh = () => 60 } = {}) => {
+  const t = Float64Array.from({ length: n }, (_, i) => i * 0.003);
+  const accG = new Float32Array(n * 3), wheelLoad = new Float32Array(n * 4), suspensionTravel = new Float32Array(n * 4);
+  const speedKmh = Float32Array.from({ length: n }, (_, i) => kmh(i));
+  for (let i = 0; i < n; i++) {
+    const g = 0.6 * Math.sin(i * 0.02) + 0.2 * Math.sin(i * 0.13 + 1);
+    accG[i * 3 + 1] = g + (raise && i >= raise[0] && i < raise[1] ? 1 : 0);
+    accG[i * 3] = 0.3; accG[i * 3 + 2] = -0.2; // sideways and along: not used
+    for (let w = 0; w < 4; w++) {
+      wheelLoad[i * 4 + w] = W / 4 * (1 + g);
+      suspensionTravel[i * 4 + w] = 0.002 * Math.sin(i * (0.05 + 0.011 * w) + w);
+    }
+  }
+  return { n, t, accG, wheelLoad, suspensionTravel, speedKmh };
+};
+
+test('drive round 154 (A2): bodyPush on a clean drive: weight is the car\'s, the push is about 0 everywhere', () => {
+  assert.deepEqual([PUSH_SPAN, PUSH_MEAN, PUSH_MIN_KMH, PUSH_MIN_RECORDS], [3, 2, 5, 100]);
+  const W = 12000, fit = bodyPush(pushDrive({ W }));
+  assert.ok(fit, 'a fit');
+  assert.ok(fit.push instanceof Float32Array && fit.push.length === 4000);
+  near(fit.weight, W, W * 0.01, 'weight');
+  for (let i = 0; i < 4000; i++) assert.ok(Math.abs(fit.push[i]) <= W * 0.01, `record ${i}: ${fit.push[i]}`);
+  assert.deepEqual(hitMarks(pushDrive({ W }), fit), [], 'no hit');
+});
+
+test('drive round 154 (A2): bodyPush with the vertical g 1 g higher over 10 records, the loads the same: the push there is about the weight, and hitMarks gives one mark around them', () => {
+  const W = 12000, r0 = 2000, c = pushDrive({ W, raise: [r0, r0 + 10] }), fit = bodyPush(c);
+  near(fit.weight, W, W * 0.02, 'weight');
+  // in the middle of the 10 records the mean over 5 records is all raised; at the ends the smoothing lowers it
+  for (let i = r0 + 2; i < r0 + 8; i++) near(fit.push[i], W, W * 0.05, `record ${i}`);
+  assert.ok(fit.push[r0] < fit.push[r0 + 4] && fit.push[r0 + 9] < fit.push[r0 + 4], 'the ends lower');
+  for (let i = 0; i < 4000; i++) if (i < r0 - 3 || i > r0 + 12) assert.ok(Math.abs(fit.push[i]) <= W * 0.03, `record ${i}: ${fit.push[i]}`);
+  // counting (a push of at least a quarter of the weight): the records whose 5 hold 2 raised ones or more, r0 - 1 to r0 + 10
+  const m = hitMarks(c, fit);
+  assert.equal(m.length, 1);
+  assert.deepEqual(Object.keys(m[0]), ['kind', 'wheel', 'from', 'to', 'peak']);
+  assert.equal(m[0].kind, 'hit');
+  assert.equal(m[0].wheel, -1);
+  near(m[0].from, c.t[r0 - 1] - 0.02, 1e-9, 'from');
+  near(m[0].to, c.t[r0 + 10] + 0.02, 1e-9, 'to');
+  near(m[0].peak, W, W * 0.05, 'peak');
+  assert.equal(m[0].peak, Math.max(...fit.push.slice(r0 - 1, r0 + 11)));
+});
+
+test('drive round 154 (A2): bodyPush gives null with too few records, a missing column, or no moving record', () => {
+  assert.equal(bodyPush(pushDrive({ n: 90 })), null, 'too few records');
+  assert.ok(bodyPush(pushDrive({ n: 200 })), '200 moving records are enough');
+  for (const col of ['t', 'suspensionTravel', 'wheelLoad', 'accG', 'speedKmh']) {
+    const c = pushDrive({ n: 500 });
+    delete c[col];
+    assert.equal(bodyPush(c), null, col);
+  }
+  assert.equal(bodyPush(pushDrive({ kmh: () => 0 })), null, 'standing');
+  assert.equal(bodyPush(pushDrive({ kmh: () => 5 })), null, '5 km/h is not moving');
+  assert.equal(bodyPush(pushDrive({ kmh: i => (i < 90 ? 60 : 3) })), null, 'too few moving records');
+  // a wheel in the air on every record: not in the fit
+  const air = pushDrive();
+  for (let i = 0; i < air.n; i++) air.wheelLoad[i * 4 + 2] = 0;
+  assert.equal(bodyPush(air), null, 'no record with all four loads');
+});
+
+test('drive round 154 (A2): hitMarks: groups joined within HIT_JOIN_S, padded by HIT_PAD_S inside the drive, a slow record not counting, null none', () => {
+  assert.deepEqual([HIT_SHARE, HIT_JOIN_S, HIT_PAD_S], [0.25, 0.1, 0.02]);
+  const n = 1000, t = Float64Array.from({ length: n }, (_, i) => i * 0.003);
+  const cols = (kmh = () => 60) => ({ n, t, speedKmh: Float32Array.from({ length: n }, (_, i) => kmh(i)) });
+  const fit = (on, weight = 1000) => {
+    const push = new Float32Array(n);
+    for (const [from, to, v] of on) for (let i = from; i <= to; i++) push[i] = v;
+    return { push, weight };
+  };
+  // 100 to 104, then 121 to 125: 0.051 s apart, one mark
+  assert.deepEqual(hitMarks(cols(), fit([[100, 104, 500], [121, 125, 600]])),
+    [{ kind: 'hit', wheel: -1, from: t[100] - 0.02, to: t[125] + 0.02, peak: 600 }]);
+  // 100 to 104, then 171 to 175: 0.201 s apart, two marks
+  assert.deepEqual(hitMarks(cols(), fit([[100, 104, 500], [171, 175, 600]])), [
+    { kind: 'hit', wheel: -1, from: t[100] - 0.02, to: t[104] + 0.02, peak: 500 },
+    { kind: 'hit', wheel: -1, from: t[171] - 0.02, to: t[175] + 0.02, peak: 600 },
+  ]);
+  // a quarter of the weight counts, a little less does not
+  assert.equal(hitMarks(cols(), fit([[300, 300, 250]])).length, 1);
+  assert.equal(hitMarks(cols(), fit([[300, 300, 249]])).length, 0);
+  // at 5 km/h or under a record does not count: here the group's last two records
+  const slow = hitMarks(cols(i => (i >= 103 && i <= 104 ? 5 : 60)), fit([[100, 104, 500]]));
+  assert.deepEqual(slow, [{ kind: 'hit', wheel: -1, from: t[100] - 0.02, to: t[102] + 0.02, peak: 500 }]);
+  // the pad held inside the drive's first and last time
+  assert.deepEqual(hitMarks(cols(), fit([[0, 2, 400], [n - 2, n - 1, 400]])), [
+    { kind: 'hit', wheel: -1, from: t[0], to: t[2] + 0.02, peak: 400 },
+    { kind: 'hit', wheel: -1, from: t[n - 2] - 0.02, to: t[n - 1], peak: 400 },
+  ]);
+  assert.deepEqual(hitMarks(cols(), null), []);
+});
+
+test('drive round 154 (A3): wheelStates: 3 the bump stop fully pressed in, 4 a hit on the body (all four wheels), 4 over 3 over 1 over 2; `kinds` leaves kinds out; the default is all four', () => {
+  const n = 100, c = { n, t: Float64Array.from({ length: n }, (_, r) => r * 0.003) }, t = c.t;
+  const mk = [
+    { kind: 'bump', wheel: 0, from: t[10], to: t[40] },
+    { kind: 'air', wheel: 0, from: t[15], to: t[35] },
+    { kind: 'end', wheel: 0, from: t[20], to: t[30] },
+    { kind: 'hit', wheel: -1, from: t[25], to: t[28], peak: 9000 },
+    { kind: 'end', wheel: 2, from: t[60], to: t[70] },
+    { kind: 'hit', wheel: -1, from: t[80], to: t[85], peak: 9000 },
+  ];
+  const want = [0, 1, 2, 3].map(() => new Uint8Array(n));
+  const put = (w, a, b, v) => { for (let r = a; r < b; r++) want[w][r] = v; };
+  put(0, 10, 15, 2); put(0, 15, 20, 1); put(0, 20, 25, 3); put(0, 25, 28, 4); put(0, 28, 30, 3); put(0, 30, 35, 1); put(0, 35, 40, 2);
+  for (const w of [1, 2, 3]) put(w, 25, 28, 4);
+  put(2, 60, 70, 3);
+  for (const w of [0, 1, 2, 3]) put(w, 80, 85, 4);
+  assert.deepEqual(wheelStates(c, mk), want);
+  assert.deepEqual(wheelStates(c, [...mk].reverse()), want, 'the order of the marks does not matter');
+  assert.deepEqual(wheelStates(c, mk, ['air', 'bump', 'end', 'hit']), want, 'the default is all four');
+  // only the kinds given
+  const late = wheelStates(c, mk, ['end', 'hit']);
+  assert.ok(late.every(s => !s.includes(1) && !s.includes(2)), 'no 1 and no 2 anywhere');
+  assert.deepEqual([...late[0].slice(18, 32)], [0, 0, 3, 3, 3, 3, 3, 4, 4, 4, 3, 3, 0, 0]);
+  const old = wheelStates(c, mk, ['air', 'bump']);
+  assert.ok(old.every(s => !s.includes(3) && !s.includes(4)), 'no 3 and no 4');
+  assert.deepEqual([...old[0].slice(8, 42)], [0, 0, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0]);
+  assert.deepEqual(wheelStates(c, mk, []), [0, 1, 2, 3].map(() => new Uint8Array(n)));
 });

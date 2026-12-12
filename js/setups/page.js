@@ -27,7 +27,8 @@ import * as store from './store.js';
 import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
-  VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText } from './telemetry.js';
+  VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText,
+  bodyPush, hitMarks } from './telemetry.js';
 import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
 import { acceptedValues, driveSetupChoice, driveSetupOwn } from './drivesetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -1702,6 +1703,7 @@ function panelWords() {
     // round 100: the car's words while a drive is loaded, when a double-click on it clears the weight trail
     carDrive: sentences(tr("Weight: the dot in the car shows where the car's weight is."), tr('Double-click to clear.')),
     trail: tr('Trail'), trailTip: tr('The weight dot leaves a dot at each place it has been.'), whole: tr('Whole drive'),
+    wholeTip: tr("The weight dot's places over the whole drive, faint."),
     longTip: sentences(tr("Share of the car's weight on the rear tyres and on the front tyres."), atRest),
     latTip: sentences(tr("Share of the car's weight on the left tyres and on the right tyres."), atRest),
   };
@@ -1814,7 +1816,7 @@ function readoutParts() {
   // show it): 16 px high, from y -4 to 12, as before round 103; the drawing's contents stand PANEL.top lower, so a gap of
   // 5 px stays over the bigger wheels
   const checks = sv('foreignObject', { x: P.carX, y: -TRAIL_LIFT, width: P.carW, height: P.carY - P.top - 4, display: 'none' },
-    h('div', { class: 'readchecks' }, check('weighttrail', 'trail', look.trail, look.trailTip), check('weightwhole', 'whole', look.whole)));
+    h('div', { class: 'readchecks' }, check('weighttrail', 'trail', look.trail, look.trailTip), check('weightwhole', 'whole', look.whole, look.wholeTip)));
   return readoutKept = { row, main, svg, trail, top, pedals: { layer: pedalsTop, group: pedalGroup, brake: pedalBars.brake.fill, gas: pedalBars.gas.fill }, more, details, checks, shape: null, profiles: {}, layout: null, cells: null };
 }
 
@@ -2648,7 +2650,8 @@ function showHelp(on) {
         tr('The lines behind the car are the tracks of the rear wheels.'))),
       h('p', {}, tr('The fainter lines beside the tracks continue the ground 0.75 m to each side, with the slope under each wheel.')),
       h('p', {}, sentences(tr('A track is blue where its wheel is in the air, and red where the wheel is on its bump stop.'),
-        tr('The timeline marks the same places.'))),
+        tr('A track is pink where the bump stop of its wheel is fully pressed in.'), tr('Both tracks are yellow where the body of the car hits something.'),
+        tr('The timeline marks the same places.'), tr('The checkboxes under the timeline show or hide these colours.'))),
       h('p', {}, sentences(tr("Yellow arrow: the car's total acceleration, from braking or speeding up together with cornering."),
         tr('It points the way the tyres push the car.'), tr('The number at its tip is its size in g.'))),
       h('p', {}, sentences(tr('Blue arrow: the direction the car moves in.'),
@@ -2712,6 +2715,10 @@ const RIDE_KEY = 'acr-car-lab-rideheight'; // localStorage: 'shown' = the Ride h
 const PARTS_KEY = 'acr-car-lab-parts'; // localStorage: 'shown' = the Heavy parts checkbox ticked; 'hidden' or nothing = off (round 98 fix 1: off at first)
 const FLOOR_KEY = 'acr-car-lab-floor'; // localStorage: 'hidden' = the Floor checkbox off; 'shown' or nothing = ticked (drive round 129)
 const CREW_KEY = 'acr-car-lab-crew'; // localStorage: 'hidden' = the Crew checkbox off; 'shown' or nothing = ticked (drive round 129 fix 1)
+// drive round 154: the three checkboxes under the timeline, which show or hide its marks and the tracks' colours
+const STOPS_KEY = 'acr-car-lab-marks-stops'; // localStorage: 'shown' = Stops, air ticked; anything else = off (off at first)
+const BOTTOM_KEY = 'acr-car-lab-marks-bottom'; // localStorage: 'hidden' = Bottoming out off; anything else = ticked
+const HITS_KEY = 'acr-car-lab-marks-hits'; // localStorage: 'hidden' = Body hits off; anything else = ticked
 const SLIDE_KEY = 'acr-car-lab-slidechart'; // 'shown' = the sideways chart open, anything else = collapsed to its tab
 const SLIDE_WHOLE_KEY = 'acr-car-lab-slidewhole'; // 'shown' | 'hidden': the whole drive as a cloud in the sideways chart
 const SLIDE_SIZE_KEY = 'acr-car-lab-slidesize'; // 'big' | 'small'
@@ -3009,19 +3016,25 @@ function replayGiven() {
 /**
  * The replay, its timeline marks, the wheels' states from them (for the ground lines) and the setup
  * check, for the setup on screen: all four built before any is set, so a failure leaves the run as
- * it was built for RP.built.
+ * it was built for RP.built. Drive round 154: the marks also say where a wheel's bump stop is fully pressed in (each
+ * axle's bumpFull, against the same travels as the bump marks) and where the body hits something (R.hits: the drive's
+ * own, worked out once per drive), merged in time order; the states are those of the kinds the checkboxes under the
+ * timeline show.
  */
 function rebuildReplay() {
   const R = S.replay, given = replayGiven();
   const replay = buildReplay(R.cols, given);
+  const hits = R.hits ?? hitMarks(R.cols, bodyPush(R.cols));
   // on a live axle a bump mark is where the axle reaches its stop, between its two wheels' travels
-  const mk = marks(R.cols, bumpStopTravel(replay.travel, S.axles), { front: S.axles.front.stopTravels().bump, rear: S.axles.rear.stopTravels().bump });
+  const mk = marks(R.cols, bumpStopTravel(replay.travel, S.axles), { front: S.axles.front.stopTravels().bump, rear: S.axles.rear.stopTravels().bump },
+    { front: S.axles.front.stopTravels().bumpFull, rear: S.axles.rear.stopTravels().bumpFull }).concat(hits).sort((a, b) => a.from - b.from);
   const check = checkSetup(R.cols, given);
-  const states = wheelStates(R.cols, mk);
+  const states = wheelStates(R.cols, mk, shownMarkKinds());
   R.replay = replay;
   R.marks = mk;
   R.check = check;
   R.states = states;
+  R.hits = hits;
   RP.built = RP.pending = replayKey();
   RP.dirty = true;
   // round 99: the suspension chart's travels are this replay's: its state is made again (the whole drive counted
@@ -3053,7 +3066,7 @@ function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
   DF.loading = 0;
   CLICKS.length = 0; // a note of the drive before is not for this one
   PRESSES.length = 0;
-  S.replay = { cols, drive, setup, replay: null, marks: [], check: null, states: null, time: cols.t[0] ?? 0, playing: false, dir: 1, speed: replaySpeed() };
+  S.replay = { cols, drive, setup, replay: null, marks: [], hits: null, check: null, states: null, time: cols.t[0] ?? 0, playing: false, dir: 1, speed: replaySpeed() };
   S.replay.lengthM = driveLengthM(cols); // the length shown in the player's row, once per drive
   S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) }; // the game's stage clock (null: the drive has none), once per drive
   S.errors = {}; // the setup is locked now: a field's unfinished text is dropped, and the field shows the setup's value
@@ -3661,6 +3674,9 @@ function renderReplayBar() {
     timeline.addEventListener('contextmenu', e => e.preventDefault());
     // not passive: the wheel zooms the timeline, it never scrolls the page
     timeline.addEventListener('wheel', timelineWheel, { passive: false });
+    // drive round 154: a checkbox of the marks, as the 3D view's (label.exag), kept under its key (setMarksShown)
+    const markBox = (id, key, on, label, title) => h('label', { class: 'exag', title },
+      h('input', { type: 'checkbox', id, checked: on, onchange: e => setMarksShown(key, e.target.checked) }), label);
     bar.replaceChildren(
       h('div', { class: 'replayctl' },
         h('div', { class: 'replayrow' },
@@ -3692,10 +3708,28 @@ function renderReplayBar() {
           tr('Higher means further in.'))),
         h('p', {}, h('span', { class: 'swatch air' }), tr('Along the top: a wheel is in the air.')),
         h('p', {}, h('span', { class: 'swatch bump' }), tr('Along the bottom: a wheel is on its bump stop, with the setup selected here.')),
+        h('p', {}, tr('The Stops, air checkbox turns these two on.')),
+        h('p', {}, h('span', { class: 'swatch end' }), sentences(tr('Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here.'),
+          tr('It cannot push back any harder.'))),
+        h('p', {}, h('span', { class: 'swatch hit' }), sentences(tr('Above the bottom row: the body of the car hits something, the ground or an obstacle.'),
+          tr('The page finds it from a push up on the car that does not come through the tyres.'))),
+        h('p', {}, tr('The Bottoming out and Body hits checkboxes turn these marks off.')),
         h('p', {}, h('span', { class: 'swatch slide' }), sentences(tr('Orange: the best slides of the drive, the same as on the map.'),
           tr('The Slides checkbox on the map turns them on.'))),
         h('p', {}, sentences(tr('Scroll over the timeline to zoom in and out.'),
-          tr('Shift and scroll moves it, and so does a drag with the right mouse button.')))));
+          tr('Shift and scroll moves it, and so does a drag with the right mouse button.')))),
+      // drive round 154: the checkboxes of the marks, the last in the bar's flow: in its bottom right corner, directly left
+      // of the round ? (app.css), with the help box open or closed
+      h('div', { class: 'replaychecks', id: 'replaychecks' },
+        markBox('stopsbox', STOPS_KEY, localStorage.getItem(STOPS_KEY) === 'shown', tr('Stops, air'),
+          sentences(tr('Red: a wheel is on its bump stop.'), tr('Blue: a wheel is in the air.'), tr('Shown on the timeline and on the tracks of the wheels.'))),
+        markBox('bottombox', BOTTOM_KEY, localStorage.getItem(BOTTOM_KEY) !== 'hidden', tr('Bottoming out'),
+          sentences(tr('Pink: the bump stop of a wheel is fully pressed in.'), tr('It cannot push back any harder.'),
+            tr('Shown on the timeline and on the tracks of the wheels.'))),
+        markBox('hitsbox', HITS_KEY, localStorage.getItem(HITS_KEY) !== 'hidden', tr('Body hits'),
+          sentences(tr('Yellow: the body of the car hits something, the ground or an obstacle.'),
+            tr('The page finds it from a push up on the car that does not come through the tyres.'),
+            tr('Shown on the timeline and on the tracks of the wheels.')))));
 
     updateReplayControls();
   }
@@ -3724,6 +3758,24 @@ function stepButton(dir, label, id, title) {
     onpointerup: stopStepRepeat, onpointercancel: stopStepRepeat, onlostpointercapture: stopStepRepeat,
     // the keyboard's Enter (a pointer's press has already stepped)
     onclick: e => { if (e.detail === 0) stepRecord(dir); } }, label);
+}
+
+/** Drive round 154: the kinds of marks the checkboxes under the timeline show now, as kept: 'air' and 'bump' with Stops,
+ *  air, 'end' with Bottoming out, 'hit' with Body hits. */
+function shownMarkKinds() {
+  return [...(localStorage.getItem(STOPS_KEY) === 'shown' ? ['air', 'bump'] : []),
+    ...(localStorage.getItem(BOTTOM_KEY) !== 'hidden' ? ['end'] : []),
+    ...(localStorage.getItem(HITS_KEY) !== 'hidden' ? ['hit'] : [])];
+}
+
+/** Drive round 154: a checkbox of the marks ticked or not: kept under its key, the wheels' states made again from the marks
+ *  (when a replay is built), the moment and the timeline drawn again. */
+function setMarksShown(key, on) {
+  localStorage.setItem(key, on ? 'shown' : 'hidden');
+  const R = S.replay;
+  if (R?.replay) R.states = wheelStates(R.cols, R.marks, shownMarkKinds());
+  RP.dirty = true; // the next frame draws the moment again, also while paused
+  drawTimeline();
 }
 
 /** Open or close the timeline's help box; kept in RP.help, so a rebuilt bar shows it as it was. */
@@ -4097,7 +4149,8 @@ function traceColumns(peaks, T, from, to, cols) {
 
 /**
  * The timeline: the largest spring compression of the four wheels as a low trace, the marks
- * (a wheel in the air along the top, a bump stop touched along the bottom), and the time now, over
+ * (a wheel in the air along the top, a bump stop touched along the bottom; drive round 154: a bump stop fully pressed
+ * in along the bottom too, the body hits in a row just above it; only the kinds shownMarkKinds gives), and the time now, over
  * the visible span (RP.zoom, or the whole drive). Zoomed in, a strip along the bottom shows which
  * part of the drive is visible, and the bottom row of marks sits just above it.
  */
@@ -4144,11 +4197,25 @@ function drawTimeline() {
     const hgt = Math.max(1, band * 0.7 * (hi > lo ? (v - lo) / (hi - lo) : 0));
     ctx.fillRect(p * W / cols, H - 7 - strip - hgt, W / cols + 0.5, hgt);
   }
+  // drive round 154: only the kinds the checkboxes under the timeline show (shownMarkKinds)
+  const kinds = shownMarkKinds();
   for (const m of R.marks) {
+    if ((m.kind !== 'air' && m.kind !== 'bump') || !kinds.includes(m.kind)) continue;
     if (m.to < from || m.from > to) continue;
     ctx.fillStyle = col(m.kind === 'air' ? '--accent' : '--warn');
     const a = x(m.from);
     ctx.fillRect(a, m.kind === 'air' ? 0 : H - 5 - strip, Math.max(2, x(m.to) - a), 5);
+  }
+  // drive round 154: a bump stop fully pressed in, in the bottom row over the bump stops; the body hits in a row of their
+  // own directly above it, 1 px apart; both at least 3 px wide
+  for (const [kind, colour, y] of [['end', '--travelend', H - 5 - strip], ['hit', '--gforce', H - 11 - strip]]) {
+    if (!kinds.includes(kind)) continue;
+    ctx.fillStyle = col(colour);
+    for (const m of R.marks) {
+      if (m.kind !== kind || m.to < from || m.from > to) continue;
+      const a = x(m.from);
+      ctx.fillRect(a, y, Math.max(3, x(m.to) - a), 5);
+    }
   }
   ctx.fillStyle = col('--fg-strong');
   ctx.fillRect(Math.round(x(R.time)) - 1, 0, 2, H);
@@ -5371,9 +5438,9 @@ function layout() {
                   h('label', { class: 'exag', title: tr('Keep the 3D view at the top of the window while the page scrolls') },
                     h('input', { type: 'checkbox', id: 'float',
                       onchange: e => setFloat(e.target.checked) }), tr('Float')),
-                  h('label', { class: 'exag' },
+                  h('label', { class: 'exag', title: tr('Shows the forces in kilonewtons instead of kilograms.') },
                     h('input', { type: 'checkbox', id: 'units', onchange: () => drawReadout(...lastReadout) }), 'kN'),
-                  h('label', { class: 'exag', id: 'dampbox', hidden: true },
+                  h('label', { class: 'exag', id: 'dampbox', hidden: true, title: tr('Leaves the dampers out, to see the springs alone.') },
                     h('input', { type: 'checkbox', id: 'nodamp', onchange: e => {
                       if (SIM.sim) { SIM.sim.dampers = !e.target.checked; SIM.dirty = true; }
                     } }), tr('Dampers off'))),
@@ -5411,7 +5478,7 @@ function layout() {
                   h('button', { type: 'button', class: 'chartstrip', id: 'suspstrip', 'aria-expanded': 'true', 'aria-controls': 'replaysuspbox',
                     title: tr('Hide the suspension chart'), 'aria-label': tr('Hide the suspension chart'), onclick: () => setChartOpen('susp', false) }, '◂'),
                   h('div', { class: 'ggbar' },
-                    h('label', {}, h('input', { type: 'checkbox', id: 'suspwhole', checked: localStorage.getItem(SUSP_WHOLE_KEY) !== 'hidden',
+                    h('label', { title: tr('Adds the whole drive to the chart, faint.') }, h('input', { type: 'checkbox', id: 'suspwhole', checked: localStorage.getItem(SUSP_WHOLE_KEY) !== 'hidden',
                       onchange: e => {
                         localStorage.setItem(SUSP_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                         if (RP.susp) RP.susp.cloudStale = true;
@@ -5448,7 +5515,7 @@ function layout() {
                 h('button', { type: 'button', class: 'chartstrip', id: 'ggstrip', 'aria-expanded': 'true', 'aria-controls': 'replayggbox',
                   title: tr('Hide the G chart'), 'aria-label': tr('Hide the G chart'), onclick: () => setChartOpen('gg', false) }, '◂'),
                 h('div', { class: 'ggbar' },
-                  h('label', {}, h('input', { type: 'checkbox', id: 'ggwhole', checked: localStorage.getItem(GG_WHOLE_KEY) !== 'hidden',
+                  h('label', { title: tr('Adds the whole drive to the chart, faint.') }, h('input', { type: 'checkbox', id: 'ggwhole', checked: localStorage.getItem(GG_WHOLE_KEY) !== 'hidden',
                     onchange: e => {
                       localStorage.setItem(GG_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                       if (RP.gg) RP.gg.cloudStale = true;
@@ -5484,7 +5551,7 @@ function layout() {
                 h('button', { type: 'button', class: 'chartstrip', id: 'slidestrip', 'aria-expanded': 'true', 'aria-controls': 'replayslidebox',
                   title: tr('Hide the sideways chart'), 'aria-label': tr('Hide the sideways chart'), onclick: () => setChartOpen('slide', false) }, '◂'),
                 h('div', { class: 'ggbar' },
-                  h('label', {}, h('input', { type: 'checkbox', id: 'slidewhole', checked: localStorage.getItem(SLIDE_WHOLE_KEY) !== 'hidden',
+                  h('label', { title: tr('Adds the whole drive to the chart, faint.') }, h('input', { type: 'checkbox', id: 'slidewhole', checked: localStorage.getItem(SLIDE_WHOLE_KEY) !== 'hidden',
                     onchange: e => {
                       localStorage.setItem(SLIDE_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                       if (RP.slide) RP.slide.cloudStale = true;
@@ -5521,7 +5588,7 @@ function layout() {
                     h('div', {}, h('span', {}, label), h('span', { class: 'v', id: `replaydash-${name}` })))),
                 h('div', { class: 'viewrow' },
                   // the road under and beside the car (the ground lines), while a drive is played
-                  h('label', { class: 'exag', id: 'roadwrap', hidden: true },
+                  h('label', { class: 'exag', id: 'roadwrap', hidden: true, title: tr('The ground under and beside the car, with the tracks of the wheels.') },
                     h('input', { type: 'checkbox', id: 'roadbox', checked: localStorage.getItem(ROAD_KEY) !== 'hidden',
                       onchange: e => {
                         localStorage.setItem(ROAD_KEY, e.target.checked ? 'shown' : 'hidden');
@@ -5529,7 +5596,8 @@ function layout() {
                       } }), tr('Road')),
                   // round 117: the two arrows on the ground (the direction of travel and the g) and their labels, while a drive
                   // is played; off at first
-                  h('label', { class: 'exag', id: 'arrowswrap', hidden: true },
+                  h('label', { class: 'exag', id: 'arrowswrap', hidden: true,
+                    title: tr("Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (yellow).") },
                     h('input', { type: 'checkbox', id: 'arrowsbox', checked: localStorage.getItem(ARROWS_KEY) === 'shown',
                       onchange: e => {
                         localStorage.setItem(ARROWS_KEY, e.target.checked ? 'shown' : 'hidden');
@@ -5537,20 +5605,23 @@ function layout() {
                       } }), tr('Arrows')),
                   // drive round 151: the ride heights at each axle at the moment played, measured square to the ground under
                   // the car, while a drive is played; off at first (outside a replay they are always shown)
-                  h('label', { class: 'exag', id: 'ridewrap', hidden: true },
+                  h('label', { class: 'exag', id: 'ridewrap', hidden: true,
+                    title: tr('The ride height at each axle at the moment shown, measured square to the ground under the car.') },
                     h('input', { type: 'checkbox', id: 'ridebox', checked: localStorage.getItem(RIDE_KEY) === 'shown',
                       onchange: e => {
                         localStorage.setItem(RIDE_KEY, e.target.checked ? 'shown' : 'hidden');
                         RP.dirty = true; // the next frame draws the moment again, also while paused
                       } }), tr('Ride height')),
-                  h('label', { class: 'exag weld', id: 'weldbox', hidden: true },
+                  h('label', { class: 'exag weld', id: 'weldbox', hidden: true,
+                    title: sentences(tr('Keeps the wheels on the ground.'), tr('Unticked, the car can be lifted off the ground and dropped.')) },
                     h('input', { type: 'checkbox', id: 'weld' }), tr('Wheels welded')),
-                  h('label', { class: 'exag' },
+                  h('label', { class: 'exag', title: sentences(tr('Shows or hides the tyres.'), tr('The rims and the brake discs stay.')) },
                     h('input', { type: 'checkbox', id: 'tyres', checked: true, onchange: e => { view.showTyres = e.target.checked; view.draw(); } }), tr('Tyres')),
                   // drive round 129: the floor's lines (its five lanes, the lines across and their red); kept. Fix 1: unticked
                   // the floor is also out of press and lift (floorInContact): the simulation is rebuilt as for a changed
                   // value, and the view at rest drawn again without its contact (no red, every give 0)
-                  h('label', { class: 'exag' },
+                  h('label', { class: 'exag',
+                    title: sentences(tr('Shows or hides the floor under the car.'), tr('Unticked, the floor does not stop the car when you press it down.')) },
                     h('input', { type: 'checkbox', id: 'floorbox', checked: localStorage.getItem(FLOOR_KEY) !== 'hidden',
                       onchange: e => {
                         localStorage.setItem(FLOOR_KEY, e.target.checked ? 'shown' : 'hidden');
@@ -5560,7 +5631,7 @@ function layout() {
                       } }), tr('Floor')),
                   // drive round 129 fix 1: the driver and the co-driver; kept. The drawing only: the masses, the weights and
                   // every number stay; the heavy parts follow their own checkbox
-                  h('label', { class: 'exag' },
+                  h('label', { class: 'exag', title: sentences(tr('Shows or hides the driver and the co-driver.'), tr('Their weight stays in every number.')) },
                     h('input', { type: 'checkbox', id: 'crewbox', checked: localStorage.getItem(CREW_KEY) !== 'hidden',
                       onchange: e => {
                         localStorage.setItem(CREW_KEY, e.target.checked ? 'shown' : 'hidden');

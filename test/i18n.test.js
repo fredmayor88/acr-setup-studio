@@ -1550,6 +1550,8 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['swatch air', 'CSS class names'],
   ['swatch bump', 'CSS class names'],
   ['swatch slide', 'CSS class names'],
+  ['swatch end', 'CSS class names'], // drive round 154
+  ['swatch hit', 'CSS class names'], // drive round 154
   ['panel viewpanel', 'CSS class names'],
   ['viewctl viewopts', 'CSS class names'],
   ['exag weld', 'CSS class names'],
@@ -1594,4 +1596,47 @@ test('the Setups net catches a one-word label and two words, not a wrapped one, 
     .filter(t => ENGLISH.test(notMarkup(t)) || LABEL.test(t.trim()));
   assert.deepEqual(caught("h('button', {}, 'Connect'); h('b', {}, tr('Cancel')); x = 'Not saved'"), ['Connect', 'Not saved']);
   assert.deepEqual(caught("a = 'On'; b = 'R'; c = 'GravelHard'; d = 'm'; e = 'front'"), []);
+});
+
+test('drive round 154: the new texts\' Spanish and Japanese are the approved ones, word for word', () => {
+  const es = JSON.parse(read('lang/es.json')), ja = JSON.parse(read('lang/ja.json'));
+  const rows = [
+    ['Stops, air', 'Topes, aire', 'ストップ・浮き'],
+    ['Bottoming out', 'Sin recorrido', '底付き'],
+    ['Body hits', 'Golpes en carrocería', 'ボディへの衝撃'],
+    ['Red: a wheel is on its bump stop.', 'Rojo: una rueda está sobre su tope de compresión.', '赤：ホイールがバンプストップに当たっています。'],
+    ['Blue: a wheel is in the air.', 'Azul: una rueda está en el aire.', '青：ホイールが浮いています。'],
+    ['Shown on the timeline and on the tracks of the wheels.', 'Se muestra en la línea de tiempo y en las rodadas de las ruedas.', 'タイムラインとホイールの軌跡に表示します。'],
+    ['Pink: the bump stop of a wheel is fully pressed in.', 'Rosa: el tope de compresión de una rueda está comprimido al máximo.', 'ピンク：ホイールのバンプストップが限界まで縮んでいます。'],
+    ['It cannot push back any harder.', 'No puede empujar con más fuerza.', 'それ以上強く押し返すことはできません。'],
+    ['Yellow: the body of the car hits something, the ground or an obstacle.', 'Amarillo: la carrocería del coche golpea algo, el suelo o un obstáculo.', '黄：車のボディが地面や障害物に当たっています。'],
+    ['The page finds it from a push up on the car that does not come through the tyres.', 'La página lo detecta por un empuje hacia arriba sobre el coche que no llega por los neumáticos.', '車を押し上げる力のうち、タイヤを通らないものから判定しています。'],
+    ['The Stops, air checkbox turns these two on.', 'La casilla Topes, aire activa estas dos.', '「ストップ・浮き」チェックボックスで、この2つを表示します。'],
+    ['Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here.', 'Abajo: el tope de compresión de una rueda está comprimido al máximo, con la configuración seleccionada aquí.', '下端：ここで選んだセットアップで、ホイールのバンプストップが限界まで縮んでいます。'],
+    ['Above the bottom row: the body of the car hits something, the ground or an obstacle.', 'Sobre la fila de abajo: la carrocería del coche golpea algo, el suelo o un obstáculo.', '下端のすぐ上：車のボディが地面や障害物に当たっています。'],
+    ['The Bottoming out and Body hits checkboxes turn these marks off.', 'Las casillas Sin recorrido y Golpes en carrocería desactivan estas marcas.', '「底付き」と「ボディへの衝撃」チェックボックスで、これらの印を非表示にできます。'],
+    ['A track is pink where the bump stop of its wheel is fully pressed in.', 'Una rodada es rosa donde el tope de compresión de su rueda está comprimido al máximo.', '軌跡は、ホイールのバンプストップが限界まで縮んでいる所でピンクになります。'],
+    ['Both tracks are yellow where the body of the car hits something.', 'Las dos rodadas son amarillas donde la carrocería del coche golpea algo.', '車のボディが何かに当たっている所では、両方の軌跡が黄色になります。'],
+    ['The checkboxes under the timeline show or hide these colours.', 'Las casillas bajo la línea de tiempo muestran u ocultan estos colores.', 'タイムラインの下のチェックボックスで、これらの色を表示・非表示にします。'],
+    ['Shows the forces in kilonewtons instead of kilograms.', 'Muestra las fuerzas en kilonewtons en lugar de kilogramos.', '力をキログラムではなくキロニュートンで表示します。'],
+    ['Leaves the dampers out, to see the springs alone.', 'Quita los amortiguadores, para ver solo los muelles.', 'ダンパーを外して、スプリングだけの動きを見ます。'],
+    ['Adds the whole drive to the chart, faint.', 'Añade toda la pasada al gráfico, atenuada.', '走行全体をチャートに薄く加えます。'],
+    ["The weight dot's places over the whole drive, faint.", 'Las posiciones del punto del peso en toda la pasada, atenuadas.', '走行全体での荷重の点の位置を、薄く表示します。'],
+    ['The ground under and beside the car, with the tracks of the wheels.', 'El suelo bajo el coche y a sus lados, con las rodadas de las ruedas.', '車の下と横の路面と、ホイールの軌跡を表示します。'],
+    ["Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (yellow).", 'Dos flechas en el suelo: la dirección en la que se mueve el coche (azul) y la aceleración total del coche (amarilla).', '路面上の2本の矢印：車が進む方向（青）と、車の加速度全体（黄）。'],
+    ['The ride height at each axle at the moment shown, measured square to the ground under the car.', 'La altura de la suspensión en cada eje en el momento mostrado, medida en perpendicular al suelo bajo el coche.', '表示中の瞬間の各アクスルの車高を、車の下の路面に対して垂直に測って表示します。'],
+    ['Keeps the wheels on the ground.', 'Mantiene las ruedas en el suelo.', 'ホイールを地面に付けたままにします。'],
+    ['Unticked, the car can be lifted off the ground and dropped.', 'Sin marcar, el coche se puede levantar del suelo y soltar.', 'チェックを外すと、車を地面から持ち上げて落とせます。'],
+    ['Shows or hides the tyres.', 'Muestra u oculta los neumáticos.', 'タイヤを表示・非表示にします。'],
+    ['The rims and the brake discs stay.', 'Las llantas y los discos de freno se quedan.', 'リムとブレーキディスクは残ります。'],
+    ['Shows or hides the floor under the car.', 'Muestra u oculta el fondo bajo el coche.', '車の下のフロアを表示・非表示にします。'],
+    ['Unticked, the floor does not stop the car when you press it down.', 'Sin marcar, el fondo no detiene el coche al empujarlo hacia abajo.', 'チェックを外すと、車を押し下げたときにフロアで止まりません。'],
+    ['Shows or hides the driver and the co-driver.', 'Muestra u oculta al piloto y al copiloto.', 'ドライバーとコ・ドライバーを表示・非表示にします。'],
+    ['Their weight stays in every number.', 'Su peso sigue contando en todos los números.', '2人の重さは、すべての数値に含まれたままです。'],
+  ];
+  assert.equal(rows.length, 32);
+  for (const [en, s, j] of rows) {
+    assert.equal(es[en], s, en);
+    assert.equal(ja[en], j, en);
+  }
 });

@@ -3,7 +3,7 @@
      inline style (style="fill:var(--data)"), because SVG presentation attributes do not
      take var(). The one indexed list, the gear-set colours, lives in js/gearing.js. */
   --bg:#F5F2EB; --fg:#30353A; --fg-strong:#212529; --muted:#7B858E;
-  --data:#7A583B; --accent:#148FAC; --slide:#D9580B; --warn:#9C3B2E; --ok:#2F8F5B; --brake:#D0321F; --gforce:#9A7400; --throttle:#2E9E55;
+  --data:#7A583B; --accent:#148FAC; --slide:#D9580B; --warn:#9C3B2E; --travelend:#B5179E; --ok:#2F8F5B; --brake:#D0321F; --gforce:#9A7400; --throttle:#2E9E55;
   /* round 103 (A11): the opacity of a wheel's spin and lock fill on the graphical panel: stronger on the light ground */
   --slip-fill:.85;
   /* warning text on the page ground: brand red in light; in dark the tooltip's red mix */
@@ -37,7 +37,7 @@
   :root:not([data-theme="light"]){
     color-scheme:dark;
     --bg:#212529; --fg:#D5D3CE; --fg-strong:#F5F2EB; --muted:#A6ABAF;
-    --data:#B89873; --accent:#25C4E2; --slide:#FF8A1F; --warn:#9C3B2E; --ok:#57C785; --brake:#FF4A36; --gforce:#F2C230; --throttle:#3CCF6E;
+    --data:#B89873; --accent:#25C4E2; --slide:#FF8A1F; --warn:#9C3B2E; --travelend:#F15BD3; --ok:#57C785; --brake:#FF4A36; --gforce:#F2C230; --throttle:#3CCF6E;
     --slip-fill:.6;
     --muted-text:#A6ABAF; --accent-text:#25C4E2;
     --link-text:#25C4E2; --link-line:transparent;
@@ -53,7 +53,7 @@
 :root[data-theme="dark"]{
   color-scheme:dark;
   --bg:#212529; --fg:#D5D3CE; --fg-strong:#F5F2EB; --muted:#A6ABAF;
-  --data:#B89873; --accent:#25C4E2; --slide:#FF8A1F; --warn:#9C3B2E; --ok:#57C785; --brake:#FF4A36; --gforce:#F2C230; --throttle:#3CCF6E;
+  --data:#B89873; --accent:#25C4E2; --slide:#FF8A1F; --warn:#9C3B2E; --travelend:#F15BD3; --ok:#57C785; --brake:#FF4A36; --gforce:#F2C230; --throttle:#3CCF6E;
   --slip-fill:.6;
   --muted-text:#A6ABAF; --accent-text:#25C4E2;
   --link-text:#25C4E2; --link-line:transparent;
@@ -887,6 +887,13 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .swatch.air{background:var(--accent)}
 .swatch.bump{background:var(--warn)}
 .swatch.slide{background:var(--slide)}
+.swatch.end{background:var(--travelend)}
+.swatch.hit{background:var(--gforce)}
+/* drive round 154: the checkboxes of the marks, the last in the bar's flow, their contents at its right end: in the bar's
+   bottom right corner, directly left of the round ?; 20 px high over the bar's 13 px bottom padding, so their middle is
+   23 px over the bar's bottom edge, as the ?'s is (bottom 10 px, 26 px high). The labels look as the 3D view's options do */
+.replaychecks{display:flex;justify-content:flex-end;align-items:center;height:20px;white-space:nowrap}
+.replaychecks .exag{font-size:11.5px;color:var(--muted-text);margin-left:8px;display:flex;align-items:center;gap:4px}
 /* gear, speed and revs: bottom right, directly above the row of options, in their column; digits of equal width, so it keeps its width */
 .replaydash{min-width:132px;box-sizing:border-box;padding:6px 9px;font-size:11.5px;color:var(--muted-text);
   background:var(--surface);border:1px solid var(--line);border-radius:2px;pointer-events:none}

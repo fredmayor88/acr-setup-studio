@@ -251,7 +251,7 @@ export class View3D {
     const colours = { grid: col('--line'), chassis: col('--muted'), link: col('--data'), stop: col('--fg-strong'), arb: col('--fg-strong'),
       tyre: col('--fg'), crew: col('--muted-text'), disc: col('--warn'), spring: col('--accent'), text: col('--muted-text'), pill: col('--bg'),
       mark: col('--accent-text'), ground: col('--fg'), travel: col('--accent'), accel: col('--gforce'), brake: col('--brake'), alert: col('--brake'),
-      air: col('--accent'), bump: col('--warn'), backdrop: backdropColour(col('--surface'), col('--bg')) };
+      air: col('--accent'), bump: col('--warn'), travelend: col('--travelend'), bodyhit: col('--gforce'), backdrop: backdropColour(col('--surface'), col('--bg')) };
     colours.spoke = colours.chassis; // the spokes are drawn like the rim circle
     colours.groundside = colours.ground; // the ground beside the tracks, fainter (KIND_ALPHA)
     colours.touch = colours.alert; // drive round 122: the floor where it is on the ground, red as a grounded label
@@ -723,8 +723,10 @@ export function layout(scene) {
  *   scene.ground { lines: [left, right], cross: [[a, b], ...], kinds }: one polyline per side of the
  *                car and the cross lines between them, in the level frame, drawn as they are (the pose
  *                does not move them). kinds (optional): per line one value per point, 0 plain, 1 a
- *                wheel in the air (accent), 2 on its bump stop (warn); a segment takes its second
- *                point's, and a coloured one is drawn 2 wide. outer: [left, right] (optional, what
+ *                wheel in the air (air, accent), 2 on its bump stop (bump, warn), drive round 154:
+ *                3 the bump stop fully pressed in (travelend), 4 a hit on the body (bodyhit, 3 wide,
+ *                gforce); a segment takes its second point's, and a coloured one is drawn 2 wide
+ *                (bodyhit 3). outer: [left, right] (optional, what
  *                ground() gives with `beside`): the ground beside each line, a polyline each, drawn in the
  *                ground's colour, thinner and fainter (kind 'groundside', GROUNDSIDE_WIDTH wide at
  *                KIND_ALPHA.groundside), never in the air or bump stop colours. crossOuter: [[left, right],
@@ -1000,9 +1002,10 @@ export function buildScene(scene) {
     scene.ground.lines.forEach((pts, side) => {
       const kinds = scene.ground.kinds?.[side];
       for (let i = 1; i < pts.length; i++) {
-        // a segment takes the state of its second point: a wheel in the air, or on its bump stop
+        // a segment takes the state of its second point: a wheel in the air, on its bump stop, with it fully pressed in, or
+        // the body hit (drive round 154)
         const k = kinds ? kinds[i] : 0;
-        segs.push(k ? { a: pts[i - 1], b: pts[i], kind: k === 1 ? 'air' : 'bump', width: 2 } : { a: pts[i - 1], b: pts[i], kind: 'ground', width: 1.4 });
+        segs.push(k ? { a: pts[i - 1], b: pts[i], kind: TRACK_KINDS[k] ?? 'bump', width: k === 4 ? 3 : 2 } : { a: pts[i - 1], b: pts[i], kind: 'ground', width: 1.4 });
       }
     });
     // the cross lines: drive round 125, through their points bent with the ground's slope under each tyre where
@@ -1066,6 +1069,9 @@ export function buildScene(scene) {
 // the ground beside the tracks (scene.ground.outer): about half a track's strength, a track being 1.4 wide and opaque
 const GROUNDSIDE_WIDTH = 0.8;
 const KIND_ALPHA = { groundside: 0.5 }; // segment kinds drawn fainter (opacity); every other kind is opaque
+// a track segment's kind by its point's state (scene.ground.kinds, wheelStates): 1 in the air, 2 on the bump stop, drive
+// round 154: 3 the bump stop fully pressed in, 4 a hit on the body
+const TRACK_KINDS = [null, 'air', 'bump', 'travelend', 'bodyhit'];
 const TOUCH_SPAN = 0.1; // drive round 122: how far along the car each way from a touching floor point its red stretch goes (m)
 
 /**

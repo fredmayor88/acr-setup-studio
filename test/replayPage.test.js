@@ -698,7 +698,8 @@ test('drive round 6: the ground lines take the marks\' states, built and set wit
   const b = body('rebuildReplay');
   const states = b.indexOf('wheelStates('), assign = b.indexOf('R.replay =');
   assert.ok(states > 0 && assign > states, 'built before any is set');
-  assert.match(b, /const states = wheelStates\(R\.cols, mk\);/);
+  // drive round 154: only the kinds the checkboxes under the timeline show
+  assert.match(b, /const states = wheelStates\(R\.cols, mk, shownMarkKinds\(\)\);/);
   assert.match(b, /R\.replay = replay;\s*R\.marks = mk;\s*R\.check = check;\s*R\.states = states;/);
   assert.match(src, /import \{[^}]*wheelStates[^}]*\} from '\.\/telemetry\.js'/);
   // round 94: with the ground beside the tracks too
@@ -711,7 +712,8 @@ test('drive round 6: the ground lines take the marks\' states, built and set wit
   assert.ok(!src.includes('The ground lines under the car have the same colours at those places.'), 'the old line is gone');
   const sh = shown(body('showHelp'));
   const tracks = "h('p', {}, 'The lines in front of the car are the tracks of the front wheels. The lines behind the car are the tracks of the rear wheels.'),";
-  const line = "h('p', {}, 'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. The timeline marks the same places.'),";
+  // drive round 154: with the two new colours and the checkboxes that show or hide them
+  const line = "h('p', {}, 'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.'),";
   // round 94: the line of the ground beside the tracks comes between them
   const beside = "h('p', {}, 'The fainter lines beside the tracks continue the ground 0.75 m to each side, with the slope under each wheel.'),";
   assert.ok(sh.includes(tracks + '\n      ' + beside + '\n      ' + line), 'after the tracks line and the line of the ground beside them');
@@ -840,7 +842,7 @@ test('drive round 8: ggXY goes through ggClamp; the help ends with the line abou
   assert.ok(scroll > 0);
   for (const gone of ['Double-click the G chart', 'Map colours:', 'Click the line on the map']) assert.ok(!help.includes(gone), gone);
   assert.ok(!help.slice(scroll + 10).includes("h('p'"), 'the last line');
-  assert.equal([...help.matchAll(/h\('p', \{\}/g)].length, 6, 'six lines in all (round 27 added the tracks line, round 51 the slides line, round 52 the pedals line; round 84c moved the ground lines, pedals and tracks lines to the 3D view\'s help)');
+  assert.equal([...help.matchAll(/h\('p', \{\}/g)].length, 10, 'ten lines in all (round 27 added the tracks line, round 51 the slides line, round 52 the pedals line; round 84c moved the ground lines, pedals and tracks lines to the 3D view\'s help; drive round 154 added four: the two new marks and the two checkbox lines)');
   // only the last line has a colour rule, and it is the normal one, so the scrolling line is normal too
   assert.match(css, /#replay-help p:last-child\{color:var\(--fg\)\}/);
   assert.doesNotMatch(css, /#replay-help p:(?!last-child)[^{]*\{[^}]*muted/);
@@ -1231,7 +1233,7 @@ test('drive round 27: the help says whose tracks the ground lines are', () => {
     + '    // line, which stays last in both modes (the panel\'s last line is the muted one)\n    ...(S.replay ? [\n      ' + tracks), 'the first line of a replay, after the grab line');
   assert.equal(srcShown.split(tracks).length, 2, 'once');
   assert.ok(!help.includes(tracks), 'not in the timeline\'s help');
-  assert.equal([...help.matchAll(/h\('p', \{\}/g)].length, 6);
+  assert.equal([...help.matchAll(/h\('p', \{\}/g)].length, 10); // drive round 154: four lines more
   assert.ok(!help.slice(help.indexOf(scroll) + 10).includes("h('p'"), 'the scrolling line is still the last');
 });
 
@@ -2517,12 +2519,15 @@ test('drive round 51: ticking or unticking Slides draws the timeline again at on
   assert.match(l, /localStorage\.setItem\(MAPCOL_KEY, e\.target\.checked \? '1' : '0'\); drawMap\(\); \}/);
 });
 
-test('drive round 51: the help of the timeline has a line for the orange blocks, with an orange swatch, right after the bump stop line', () => {
+test('drive round 51: the help of the timeline has a line for the orange blocks, with an orange swatch, after the bump stop line (drive round 154: right after the line of the checkboxes)', () => {
   const b = shown(body('renderReplayBar'));
   const help = b.slice(b.indexOf("id: 'replay-help'"));
   const bump = "h('p', {}, h('span', { class: 'swatch bump' }), 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'),";
   const slide = "h('p', {}, h('span', { class: 'swatch slide' }), 'Orange: the best slides of the drive, the same as on the map. The Slides checkbox on the map turns them on.'),";
-  assert.ok(help.includes(bump + '\n        ' + slide), 'directly after the bump stop line');
+  // drive round 154: the lines of the new marks and their checkboxes come between them; the slides line after those
+  const off = "h('p', {}, 'The Bottoming out and Body hits checkboxes turn these marks off.'),";
+  assert.ok(help.includes(off + '\n        ' + slide), 'directly after the line of the checkboxes');
+  assert.ok(help.indexOf(bump) >= 0 && help.indexOf(bump) < help.indexOf(off), 'after the bump stop line');
   assert.match(css, /\.swatch\.slide\{[^}]*background:var\(--slide\)/);
 });
 
@@ -2537,7 +2542,7 @@ test('drive round 84b and its follow-up 1 (round 89: in two rows; round 97: Angl
   assert.match(row, /^h\('div', \{ class: 'viewrow' \},\s*\.\.\.\['three', 'front', 'side', 'top'\]\.map\(v => h\('button', [^\n]*\n\s*\{ three: '3D', front: 'Front', side: 'Side', top: 'Top' \}\[v\]\)\)\),\s*(?:\/\/[^\n]*\s*)*h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s/);
   // each in a label.exag, its input, handler and ids as before (Float: its new name and title; Dampers off
   // still hidden at first), and Dampers off the last item of the row
-  assert.match(row, /h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s*onchange: e => setFloat\(e\.target\.checked\) \}\), 'Float'\),\s*h\('label', \{ class: 'exag' \},\s*h\('input', \{ type: 'checkbox', id: 'units', onchange: \(\) => drawReadout\(\.\.\.lastReadout\) \}\), 'kN'\),\s*h\('label', \{ class: 'exag', id: 'dampbox', hidden: true \},\s*h\('input', \{ type: 'checkbox', id: 'nodamp', onchange: e => \{\s*if \(SIM\.sim\) \{ SIM\.sim\.dampers = !e\.target\.checked; SIM\.dirty = true; \}\s*\} \}\), 'Dampers off'\)\),\s*\/\/ the map of the line/);
+  assert.match(row, /h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s*onchange: e => setFloat\(e\.target\.checked\) \}\), 'Float'\),\s*h\('label', \{ class: 'exag', title: 'Shows the forces in kilonewtons instead of kilograms\.' \},\s*h\('input', \{ type: 'checkbox', id: 'units', onchange: \(\) => drawReadout\(\.\.\.lastReadout\) \}\), 'kN'\),\s*h\('label', \{ class: 'exag', id: 'dampbox', hidden: true, title: 'Leaves the dampers out, to see the springs alone\.' \},\s*h\('input', \{ type: 'checkbox', id: 'nodamp', onchange: e => \{\s*if \(SIM\.sim\) \{ SIM\.sim\.dampers = !e\.target\.checked; SIM\.dirty = true; \}\s*\} \}\), 'Dampers off'\)\),\s*\/\/ the map of the line/);
   const opts = l.slice(l.indexOf("class: 'viewctl viewopts'"), l.indexOf("id: 'viewempty'"));
   for (const t of ["id: 'float'", "id: 'units'", "id: 'dampbox'", "id: 'nodamp'", "'Float'", "'kN'", "'Dampers off'"]) assert.ok(!opts.includes(t), `${t}: not in the options row`);
   for (const id of ['float', 'units', 'dampbox', 'nodamp']) assert.equal(src.split(`id: '${id}'`).length, 2, `one ${id}`);
@@ -2584,7 +2589,7 @@ test('drive round 129 (fix 1): Floor between Tyres and Crew, shown at rest and w
   const l = shown(body('layout'));
   const opts = l.slice(l.indexOf("class: 'viewctl viewopts'"), l.indexOf("id: 'viewempty'"));
   const label = opts.slice(opts.indexOf("'Tyres'),"), opts.indexOf("'Crew'),"));
-  assert.match(label, /^'Tyres'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag' \},\s*h\('input', \{ type: 'checkbox', id: 'floorbox', checked: localStorage\.getItem\(FLOOR_KEY\) !== 'hidden',\s*onchange: e => \{\s*localStorage\.setItem\(FLOOR_KEY, e\.target\.checked \? 'shown' : 'hidden'\);\s*view\.showFloor = e\.target\.checked;\s*renderView\(\);\s*view\.draw\(\);\s*\} \}\), 'Floor'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag' \},\s*h\('input', \{ type: 'checkbox', id: 'crewbox', checked: [^\n]*\n(?:[^\n]*\n){4}\s*\} \}\), $/, 'between Tyres and Crew');
+  assert.match(label, /^'Tyres'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag',\s*title: 'Shows or hides the floor under the car\. Unticked, the floor does not stop the car when you press it down\.' \},\s*h\('input', \{ type: 'checkbox', id: 'floorbox', checked: localStorage\.getItem\(FLOOR_KEY\) !== 'hidden',\s*onchange: e => \{\s*localStorage\.setItem\(FLOOR_KEY, e\.target\.checked \? 'shown' : 'hidden'\);\s*view\.showFloor = e\.target\.checked;\s*renderView\(\);\s*view\.draw\(\);\s*\} \}\), 'Floor'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag', title: 'Shows or hides the driver and the co-driver\. Their weight stays in every number\.' \},\s*h\('input', \{ type: 'checkbox', id: 'crewbox', checked: [^\n]*\n(?:[^\n]*\n){4}\s*\} \}\), $/, 'between Tyres and Crew');
   // no id and no hidden on its label: shown at rest and with a drive loaded, as Tyres and Heavy parts
   assert.doesNotMatch(label.slice(label.indexOf("'Tyres'),") + 9), /hidden: true|id: '\w+wrap'/);
   assert.doesNotMatch(label, /trackEvent/, 'no tracking event');
@@ -2605,7 +2610,7 @@ test('drive round 129 fix 1: Crew between Floor and Heavy parts, shown whenever 
   const l = shown(body('layout'));
   const opts = l.slice(l.indexOf("class: 'viewctl viewopts'"), l.indexOf("id: 'viewempty'"));
   const label = opts.slice(opts.indexOf("'Floor'),"), opts.indexOf("'Heavy parts'),"));
-  assert.match(label, /^'Floor'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag' \},\s*h\('input', \{ type: 'checkbox', id: 'crewbox', checked: localStorage\.getItem\(CREW_KEY\) !== 'hidden',\s*onchange: e => \{\s*localStorage\.setItem\(CREW_KEY, e\.target\.checked \? 'shown' : 'hidden'\);\s*view\.showCrew = e\.target\.checked;\s*view\.draw\(\);\s*\} \}\), 'Crew'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag', title: 'The engine, the gearbox and the fuel tank' \},\s*h\('input', \{ type: 'checkbox', id: 'parts', checked: [^\n]*\n(?:[^\n]*\n){4}\s*\} \}\), $/, 'between Floor and Heavy parts');
+  assert.match(label, /^'Floor'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag', title: 'Shows or hides the driver and the co-driver\. Their weight stays in every number\.' \},\s*h\('input', \{ type: 'checkbox', id: 'crewbox', checked: localStorage\.getItem\(CREW_KEY\) !== 'hidden',\s*onchange: e => \{\s*localStorage\.setItem\(CREW_KEY, e\.target\.checked \? 'shown' : 'hidden'\);\s*view\.showCrew = e\.target\.checked;\s*view\.draw\(\);\s*\} \}\), 'Crew'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag', title: 'The engine, the gearbox and the fuel tank' \},\s*h\('input', \{ type: 'checkbox', id: 'parts', checked: [^\n]*\n(?:[^\n]*\n){4}\s*\} \}\), $/, 'between Floor and Heavy parts');
   // no id and no hidden on its label: shown whenever Heavy parts is (neither is ever hidden)
   assert.doesNotMatch(label.slice(label.indexOf("'Floor'),") + 9), /hidden: true|id: '\w+wrap'/);
   assert.doesNotMatch(label, /trackEvent/, 'no tracking event');
@@ -2672,7 +2677,8 @@ test('drive round 52 (round 102): the moment drawn gives the panel the pedals of
 
 test('drive round 52 (round 102): the 3D view\'s help has no pedals paragraph (the panel\'s help has their line); --throttle beside every --brake', () => {
   const sh = shown(body('showHelp'));
-  const ground = "h('p', {}, 'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. The timeline marks the same places.'),";
+  // drive round 154: with the two new colours and the checkboxes
+  const ground = "h('p', {}, 'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.'),";
   assert.ok(sh.includes(ground + "\n      h('p', {}, 'Yellow arrow:"), 'the ground lines paragraph, then the yellow arrow\'s');
   assert.ok(!srcShown.includes('The two bars next to the car are the pedals'));
   assert.ok(srcShown.includes("'A full bar is a pedal pressed all the way.'") || src.includes("tr('A full bar is a pedal pressed all the way.')"), 'the panel\'s sentence stays');
@@ -3666,7 +3672,8 @@ const VIEW_HELP_DRIVE = [
   VIEW_HELP_REST[1],
   'The lines in front of the car are the tracks of the front wheels. The lines behind the car are the tracks of the rear wheels.',
   'The fainter lines beside the tracks continue the ground 0.75 m to each side, with the slope under each wheel.',
-  'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. The timeline marks the same places.',
+  // drive round 154: the two new colours and the checkboxes that show or hide them
+  'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.',
   'Yellow arrow: the car\'s total acceleration, from braking or speeding up together with cornering. It points the way the tyres push the car. The number at its tip is its size in g.',
   'Blue arrow: the direction the car moves in. The number at its tip is the slide angle: the angle between where the car points and where it moves.',
   VIEW_HELP_FLOOR,
@@ -3741,7 +3748,7 @@ test('drive round 84c: loading and closing a drive with the 3D view\'s help open
   assert.match(body('renderAll'), /if \(S\.replay\) startReplay\(\);\s*else startSim\(\);/);
 });
 
-test('drive round 84c: the timeline\'s help is its six lines, in order, without the three that moved to the 3D view\'s', () => {
+test('drive round 84c: the timeline\'s help is its six lines (drive round 154: ten), in order, without the three that moved to the 3D view\'s', () => {
   const b = shown(body('renderReplayBar'));
   const help = b.slice(b.indexOf("id: 'replay-help'"), b.indexOf('updateReplayControls();'));
   const lines = [...help.matchAll(/h\('p', \{\}, (?:h\('span', \{ class: 'swatch (\w+)' \}\), )?'((?:[^'\\]|\\.)*)'\)/g)].map(m => [m[1] ?? '', m[2]]);
@@ -3750,10 +3757,15 @@ test('drive round 84c: the timeline\'s help is its six lines, in order, without 
     ['', 'Grey shape: how far the suspension is pressed in, for the wheel that is pressed in the most. Higher means further in.'],
     ['air', 'Along the top: a wheel is in the air.'],
     ['bump', 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'],
+    // drive round 154: the two new marks, each after the line of the checkbox that shows it
+    ['', 'The Stops, air checkbox turns these two on.'],
+    ['end', 'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.'],
+    ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.'],
+    ['', 'The Bottoming out and Body hits checkboxes turn these marks off.'],
     ['slide', 'Orange: the best slides of the drive, the same as on the map. The Slides checkbox on the map turns them on.'],
     ['', 'Scroll over the timeline to zoom in and out. Shift and scroll moves it, and so does a drag with the right mouse button.'],
   ]);
-  assert.equal([...help.matchAll(/h\('p'/g)].length, 6, 'no other line');
+  assert.equal([...help.matchAll(/h\('p'/g)].length, 10, 'no other line');
   for (const gone of ['ground lines', 'two bars next to the car', 'tracks of the front wheels', 'arrow']) assert.ok(!help.includes(gone), gone);
 });
 
@@ -6868,4 +6880,168 @@ test('drive round 147: the rule lives in telemetry.js, exported, read by the pag
   assert.match(tele, /MAP_PIXEL_BOOST/);
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g, from 0.5 to 4 g; **Auto** in its top left corner goes back to the scale that fits the drive. The scale set by hand is not kept: each drive loaded starts with its own.'));
+});
+
+// ------------------------------------------------------------------ drive round 154 (B, C): the marks' checkboxes; tooltips
+
+/** Drive round 154: the three keys' declarations, for the harnesses below. */
+const MARK_KEYS = () => ['STOPS_KEY', 'BOTTOM_KEY', 'HITS_KEY'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))?.[0] ?? '').join('');
+
+test('drive round 154 (B): the three keys, and shownMarkKinds: Stops, air only when kept \'shown\', Bottoming out and Body hits unless kept \'hidden\'', () => {
+  for (const k of ["STOPS_KEY = 'acr-car-lab-marks-stops'", "BOTTOM_KEY = 'acr-car-lab-marks-bottom'", "HITS_KEY = 'acr-car-lab-marks-hits'"]) assert.ok(src.includes(`const ${k};`), k);
+  const kinds = kept => pageFunction('localStorage', `${MARK_KEYS()}${body('shownMarkKinds')}\nreturn shownMarkKinds();`)({ getItem: k => kept[k] ?? null });
+  assert.deepEqual(kinds({}), ['end', 'hit'], 'at first');
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown' }), ['air', 'bump', 'end', 'hit']);
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'yes', 'acr-car-lab-marks-bottom': 'hidden' }), ['hit']);
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' }), ['air', 'bump']);
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-bottom': 'x', 'acr-car-lab-marks-hits': 'shown' }), ['end', 'hit']);
+});
+
+test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull against the bump marks\' travels, merges the body hits (worked out once per drive) in time order, and makes the states of the shown kinds', () => {
+  const axle = (bump, bumpFull) => ({ stopTravels: () => ({ bump, bumpFull, bumpEnd: 0.09, droop: -0.05, droopEnd: -0.07 }) });
+  const S = { axles: { front: axle(0.05, 0.07), rear: axle(0.06, null) } };
+  const travels = new Float32Array(8), hits = [{ kind: 'hit', wheel: -1, from: 0.5, to: 0.6, peak: 9000 }];
+  const calls = { marks: [], push: 0, hit: 0, states: [] };
+  const fns = {
+    replayGiven: () => ({}), buildReplay: () => ({ travel: 'replay travel' }),
+    bumpStopTravel: (travel, axles) => { assert.equal(travel, 'replay travel'); assert.equal(axles, S.axles); return travels; },
+    marks: (...a) => { calls.marks.push(a); return [{ kind: 'bump', wheel: 0, from: 0.2, to: 0.3 }, { kind: 'end', wheel: 1, from: 0.55, to: 0.7 }, { kind: 'air', wheel: 2, from: 0.9, to: 1 }]; },
+    bodyPush: cols => { calls.push++; return { cols }; },
+    hitMarks: (cols, fit) => { calls.hit++; assert.equal(fit.cols, cols); return hits; },
+    checkSetup: () => 'check', wheelStates: (...a) => { calls.states.push(a); return 'states'; }, replayKey: () => 'key',
+  };
+  const kept = {};
+  const rebuild = R => pageFunction('S', 'RP', 'localStorage', 'R0', ...Object.keys(fns), `${MARK_KEYS()}${body('shownMarkKinds')}\n${body('rebuildReplay')}\nS.replay = R0; rebuildReplay();`)(
+    S, {}, { getItem: k => kept[k] ?? null }, R, ...Object.values(fns));
+  const R = { cols: { n: 2, t: [0, 1] }, hits: null };
+  rebuild(R);
+  assert.deepEqual(calls.marks, [[R.cols, travels, { front: 0.05, rear: 0.06 }, { front: 0.07, rear: null }]]);
+  assert.equal(R.hits, hits);
+  assert.deepEqual(R.marks.map(m => [m.kind, m.from]), [['bump', 0.2], ['hit', 0.5], ['end', 0.55], ['air', 0.9]], 'in time order');
+  assert.deepEqual(calls.states, [[R.cols, R.marks, ['end', 'hit']]], 'the kinds shown at first');
+  assert.equal(R.states, 'states');
+  // another setup on the same drive: the hits are not worked out again; the checkboxes' kinds as kept
+  kept['acr-car-lab-marks-stops'] = 'shown';
+  rebuild(R);
+  assert.deepEqual([calls.push, calls.hit], [1, 1], 'once per drive');
+  assert.equal(R.marks.filter(m => m.kind === 'hit').length, 1);
+  assert.deepEqual(calls.states[1][2], ['air', 'bump', 'end', 'hit']);
+  // a new drive starts without them
+  assert.match(body('useReplay'), /S\.replay = \{ cols, drive, setup, replay: null, marks: \[\], hits: null, /);
+  rebuild({ cols: { n: 2, t: [0, 1] }, hits: null });
+  assert.deepEqual([calls.push, calls.hit], [2, 2]);
+  // all built before any is set, as before
+  const b = body('rebuildReplay');
+  assert.ok(b.indexOf('wheelStates(') < b.indexOf('R.replay ='), 'built before any is set');
+  assert.match(src, /import \{[^}]*\bbodyPush\b[^}]*\} from '\.\/telemetry\.js'/);
+  assert.match(src, /import \{[^}]*\bhitMarks\b[^}]*\} from '\.\/telemetry\.js'/);
+});
+
+/** Drive round 154: drawTimeline run on a recording canvas, 1000 x 40 px, a drive of 10 s, the time now at 5 s, with this
+ *  storage and these marks: -> its fillRect calls as [fillStyle (the variable's name), x, y, w, h], in order. */
+function timelineRects(kept, marks, zoom = null) {
+  const rects = [], W = 1000, H = 40;
+  const ctx = { fillStyle: '', globalAlpha: 1, setTransform() {}, clearRect() {}, fillRect: (...a) => rects.push([ctx.fillStyle, ...a]) };
+  const c = { clientWidth: W, clientHeight: H, width: W, height: H, getContext: () => ctx };
+  const n = 11, cols = { n, t: Float64Array.from({ length: n }, (_, i) => i) };
+  const R = { replay: {}, cols, marks, time: 5 };
+  const RP = { zoom, peaks: { cols, lo: 0, hi: 1 }, trace: { cols, n: W, from: zoom ? zoom.from : 0, to: zoom ? zoom.to : 10, peak: new Float32Array(W) } };
+  const document = { getElementById: id => (id === 'replaytl' ? c : id === 'mapslides' ? { checked: false } : null) };
+  pageFunction('S', 'RP', 'document', 'window', 'getComputedStyle', 'localStorage', 'tracePeaks', 'traceColumns', 'slides', 'slideBlock',
+    `${MARK_KEYS()}${body('shownMarkKinds')}\n${body('drawTimeline')}\ndrawTimeline();`)(
+    { replay: R }, RP, document, { devicePixelRatio: 1 }, () => ({ getPropertyValue: k => k }), { getItem: k => kept[k] ?? null },
+    () => {}, () => {}, () => [], () => null);
+  return rects;
+}
+
+/** Drive round 154: two lists of fillRect calls alike: the same colours in order, the numbers within 1e-6. */
+function nearRects(got, want) {
+  assert.deepEqual(got.map(r => r[0]), want.map(r => r[0]));
+  got.forEach((r, k) => { for (let j = 1; j < 5; j++) assert.ok(Math.abs(r[j] - want[k][j]) < 1e-6, `${k}: ${r} is not ${want[k]}`); });
+}
+
+test('drive round 154 (B): the timeline draws only the shown kinds: air and bump as before, no travel left in the bottom row after them, the body hits in a row of their own just above it, at least 3 px wide', () => {
+  const marks = [
+    { kind: 'air', wheel: 0, from: 1, to: 2 },
+    { kind: 'bump', wheel: 1, from: 3, to: 4 },
+    { kind: 'end', wheel: 1, from: 3.5, to: 3.501 },
+    { kind: 'hit', wheel: -1, from: 6, to: 6.001, peak: 9000 },
+    { kind: 'end', wheel: 2, from: 7, to: 8 },
+  ];
+  const all = timelineRects({ 'acr-car-lab-marks-stops': 'shown' }, marks);
+  const lastGrey = all.findLastIndex(r => r[0] === '--muted');
+  assert.ok(lastGrey > 0);
+  nearRects(all.slice(lastGrey + 1), [
+    ['--accent', 100, 0, 100, 5],
+    ['--warn', 300, 35, 100, 5],
+    ['--travelend', 350, 35, 3, 5],
+    ['--travelend', 700, 35, 100, 5],
+    ['--gforce', 600, 29, 3, 5],
+    ['--fg-strong', 499, 0, 2, 40],
+  ]);
+  // at first (nothing kept): bottoming out and the hits only
+  nearRects(timelineRects({}, marks).filter(r => r[0] !== '--muted'),
+    [['--travelend', 350, 35, 3, 5], ['--travelend', 700, 35, 100, 5], ['--gforce', 600, 29, 3, 5], ['--fg-strong', 499, 0, 2, 40]]);
+  const none = { 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' };
+  nearRects(timelineRects(none, marks).filter(r => r[0] !== '--muted'), [['--fg-strong', 499, 0, 2, 40]]);
+  nearRects(timelineRects({ ...none, 'acr-car-lab-marks-stops': 'shown' }, marks).filter(r => r[0] !== '--muted'),
+    [['--accent', 100, 0, 100, 5], ['--warn', 300, 35, 100, 5], ['--fg-strong', 499, 0, 2, 40]]);
+  // zoomed in: the rows over the strip
+  const zoomed = timelineRects({ 'acr-car-lab-marks-stops': 'shown' }, marks, { from: 0, to: 10 });
+  assert.deepEqual(zoomed.filter(r => ['--warn', '--travelend', '--gforce'].includes(r[0])).map(r => [r[0], r[2]]),
+    [['--warn', 33], ['--travelend', 33], ['--travelend', 33], ['--gforce', 27]]);
+  assert.match(body('drawTimeline'), /H - 11 - strip/);
+});
+
+test('drive round 154 (C): every checkbox of the page sits in a label with a title; the panel of values\' two have theirs', () => {
+  const at = [...src.matchAll(/h\('input', \{ type: 'checkbox'/g)].map(m => m.index);
+  assert.ok(at.length >= 19, `${at.length} checkboxes`);
+  for (const i of at) {
+    const label = src.lastIndexOf("h('label', {", i);
+    assert.ok(label >= 0 && i - label < 400, `${src.slice(i, i + 60)}: in a label`);
+    assert.match(src.slice(label, i), /^h\('label', \{[^}]*\btitle\b/, `${src.slice(i, i + 60)}: the label has a title`);
+  }
+  // the panel of values builds its two with one helper: each call hands it a title
+  const parts = body('readoutParts');
+  assert.match(parts, /const check = \(id, key, label, title\) => h\('label', \{ title \},/);
+  const calls = [...parts.matchAll(/check\('(\w+)', '(\w+)', ([^)]*)\)/g)].map(m => [m[1], m[3].split(', ').length]);
+  assert.deepEqual(calls, [['weighttrail', 2], ['weightwhole', 2]]);
+  assert.ok(srcShown.includes("wholeTip: 'The weight dot\\'s places over the whole drive, faint.'"));
+});
+
+test('drive round 154 (B): the timeline\'s help and the 3D view\'s say the new marks and the checkboxes, in order', () => {
+  const b = shown(body('renderReplayBar'));
+  const help = b.slice(b.indexOf("id: 'replay-help'"), b.indexOf('updateReplayControls();'));
+  const lines = [...help.matchAll(/h\('p', \{\}, (?:h\('span', \{ class: 'swatch (\w+)' \}\), )?'((?:[^'\\]|\\.)*)'\)/g)].map(m => [m[1] ?? '', m[2]]);
+  assert.deepEqual(lines.slice(2, 7), [
+    ['air', 'Along the top: a wheel is in the air.'],
+    ['bump', 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'],
+    ['', 'The Stops, air checkbox turns these two on.'],
+    ['end', 'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.'],
+    ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.'],
+  ]);
+  assert.deepEqual(lines[7], ['', 'The Bottoming out and Body hits checkboxes turn these marks off.']);
+  assert.deepEqual(lines[8][0], 'slide');
+  const sh = shown(body('showHelp'));
+  assert.ok(sh.includes("h('p', {}, 'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.'),"));
+  // the swatches take the marks' colours
+  assert.match(css, /\.swatch\.end\{background:var\(--travelend\)\}/);
+  assert.match(css, /\.swatch\.hit\{background:var\(--gforce\)\}/);
+});
+
+test('drive round 154 (B): --travelend in the light theme and in both dark blocks, beside --warn', () => {
+  const light = css.slice(css.indexOf(':root{'), css.indexOf('}', css.indexOf(':root{')));
+  assert.match(light, /--warn:#9C3B2E; --travelend:#B5179E;/);
+  for (const sel of [':root:not([data-theme="light"]){', ':root[data-theme="dark"]{']) {
+    const block = css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel)));
+    assert.match(block, /--warn:#9C3B2E; --travelend:#F15BD3;/, sel);
+  }
+});
+
+test('drive round 154: the README says the new marks, the three checkboxes with their first state, and the 3D view\'s tooltips', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  for (const text of ['the bump stop of a wheel is fully pressed in', 'It cannot push back any harder', 'the body of the car hits something, the ground or an obstacle',
+    'a push up on the car that does not come through the tyres', '**Stops, air**', '**Bottoming out**', '**Body hits**', 'tooltip']) {
+    assert.ok(readme.includes(text), text);
+  }
 });
