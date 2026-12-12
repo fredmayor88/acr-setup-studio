@@ -13,9 +13,14 @@ import { View3D, buildScene, crewSegs, layout, rideLabels, travelLabel, accelLab
 const json = p => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
 
 /** The Stratos as the page shows it at rest (useGame and compute in page.js). */
-function stratosScene() {
-  const data = json('setups-data/lancia-stratos.json');
-  const game = json('setups-data/lancia-stratos.game.json').car;
+function stratosScene() { return carScene('lancia-stratos'); }
+/**
+ * A car as the page shows it at rest on its default tarmac setup, the setup's values changed by `values` (drive round
+ * 149: the Stratos's own scene, for any car of the site).
+ */
+function carScene(slug, values = {}) {
+  const data = json(`setups-data/${slug}.json`);
+  const game = json(`setups-data/${slug}.game.json`).car;
   const body = data.body;
   game.floor = bodyFloor(body, game);
   game.floorSlope = game.floor.slope;
@@ -26,7 +31,7 @@ function stratosScene() {
   game.boxes = body.boxes;
   game.crew = { driverEye: body.driverEye, coDriverEye: body.coDriverEye, fuelTank: body.fuelTank, engine: body.engine, gearbox: body.gearbox,
     floorY: game.floor.y0 };
-  const v = data.setups.find(s => s.surface === 'Tarmac').values;
+  const v = { ...data.setups.find(s => s.surface === 'Tarmac').values, ...values };
   const comp = game.compounds[data.defaultCompound.Tarmac];
   const axles = {};
   for (const w of ['front', 'rear']) {
@@ -96,10 +101,13 @@ const turnAbout = (axis, angle, p) => {
 };
 
 // Sampled from the code at commit 4f07302, before the pose, the steering and the ground: the
-// Stratos at rest, k = 1; 20 segments at index round(i * (count - 1) / 19): [index, kind, width, a, b].
+// Stratos at rest, k = 1; 20 segments at index round(i * (count - 1) / 19): [index, kind, width, a, b]. Drive round 149:
+// the five spring segments (150, 450, 525, 825, 1200) are the coil's from its seat at the adjuster ring, at its real
+// length (the old helix went from the car end to the hub end), and 750, a ring the bump stop closes on, is in the stops'
+// colour, 2.2 wide (was chassis, 1.4), at the same points; the indices are asBefore's (the added segments taken out).
 const BEFORE = {
   count: 1426,
-  samples: [[0,"link",1.4,[0.39149998903274535,0.2975080815558775,1.3743400382137299],[0.5915254077384755,0.3111064081237205,1.396860415345377]],[75,"stop",1.3,[0.4483646037467086,0.31382386161987597,1.2640071160842659],[0.4419979810506171,0.308679448590301,1.2585371321719914]],[150,"spring",1.2,[0.44945584181455434,0.3075591346064602,1.251215505242056],[0.46012656874231717,0.3131752621364368,1.2606506650215972]],[225,"tyre",1.4,[0.8404483483908016,0.00200354738605657,1.347766938688224],[0.839641454313016,0.02388092950242615,1.4103301969112172]],[300,"disc",1.6,[0.6381340410788567,0.37786893125529375,1.3762659528042063],[0.6373667074423615,0.3990705190453168,1.348617070985209]],[375,"stop",1.3,[-0.37152762417008106,0.34816441365157574,1.2818420822777397],[-0.37273270116987073,0.34913756828264264,1.2740575786873198]],[450,"spring",1.2,[-0.3544992028781523,0.37813781423301035,1.2512077499169094],[-0.346766009424728,0.3688840916229733,1.2606414066063234]],[525,"spring",1.2,[-0.464709493428274,0.2417279987307412,1.3124826342642495],[-0.47765341236181547,0.24918040110817707,1.315850749926161]],[600,"tyre",1.4,[-0.603627112271085,0,1.2159952809132994],[-0.603886213316289,0,1.2818615220733907]],[675,"disc",1.6,[-0.6089053369394467,0.4113796320876536,1.3164146958371798],[-0.6087455562898222,0.4159255221381404,1.2818623276786656]],[750,"chassis",1.4,[0.5519007374728954,0.6607766502954442,-0.8749665787575798],[0.5589557430656752,0.6616617073763598,-0.8856078984062451]],[825,"spring",1.2,[0.5143974022494662,0.6548798718153961,-0.8675272575335082],[0.5031448736312583,0.6495357283595511,-0.8769615514195251]],[900,"tyre",1.4,[0.8787265657366801,0.3557169977587999,-0.6095826192753926],[0.876648878850767,0.4182458817732807,-0.6314744918975104]],[975,"chassis",1,[0.8745870014534405,0.480282058124912,-0.8981612755037481],[0.8748024490576741,0.47379450824495206,-0.9474663040902032]],[1050,"stop",1.3,[-0.5229371111916358,0.7828938031906701,-0.9214707694313964],[-0.5310590819807063,0.7839126933551701,-0.9160013044385509]],[1125,"stop",1.3,[-0.5620031209633927,0.5811877750035115,-0.8885046664535214],[-0.5565761935843312,0.5805069618643457,-0.8803190359545481]],[1200,"spring",1.2,[-0.5572713572963038,0.5501475124289416,-0.8675273680742587],[-0.5694952656944732,0.5477484726824554,-0.8769616588518383]],[1275,"tyre",1.4,[-0.5639003077859521,0.34525631890018654,-0.6095818969789211],[-0.5618226209000391,0.40778520291466736,-0.6314737696010388]],[1350,"disc",1.6,[-0.651321768567149,0.34904537568312854,-1.0137751502392802],[-0.6523909739834335,0.3168654782026016,-1.02711185858464]],[1425,"grid",0.6,[-1.5,0,2.4],[1.5,0,2.4]]],
+  samples: [[0,"link",1.4,[0.39149998903274535,0.2975080815558775,1.3743400382137299],[0.5915254077384755,0.3111064081237205,1.396860415345377]],[75,"stop",1.3,[0.4483646037467086,0.31382386161987597,1.2640071160842659],[0.4419979810506171,0.308679448590301,1.2585371321719914]],[150,"spring",1.2,[0.43105656367535006,0.33032511818220767,1.3124798857527704],[0.4390462749694555,0.33926135716576084,1.3030462500137536]],[225,"tyre",1.4,[0.8404483483908016,0.00200354738605657,1.347766938688224],[0.839641454313016,0.02388092950242615,1.4103301969112172]],[300,"disc",1.6,[0.6381340410788567,0.37786893125529375,1.3762659528042063],[0.6373667074423615,0.3990705190453168,1.348617070985209]],[375,"stop",1.3,[-0.37152762417008106,0.34816441365157574,1.2818420822777397],[-0.37273270116987073,0.34913756828264264,1.2740575786873198]],[450,"spring",1.2,[-0.4675452017309063,0.23821833658341207,1.3124828658630139],[-0.4571309926438213,0.23228472542695558,1.303047727033869]],[525,"spring",1.2,[-0.3765737492317264,0.35081688009953693,1.251209552795428],[-0.38683566148264653,0.3615893939305489,1.2478433324066451]],[600,"tyre",1.4,[-0.603627112271085,0,1.2159952809132994],[-0.603886213316289,0,1.2818615220733907]],[675,"disc",1.6,[-0.6089053369394467,0.4113796320876536,1.3164146958371798],[-0.6087455562898222,0.4159255221381404,1.2818623276786656]],[750,"stop",2.2,[0.5519007374728954,0.6607766502954442,-0.8749665787575798],[0.5589557430656752,0.6616617073763598,-0.8856078984062451]],[825,"spring",1.2,[0.52845865670826,0.5427928294533215,-0.9287932588542264],[0.5163007955856653,0.5446653835958543,-0.9193589686323311]],[900,"tyre",1.4,[0.8787265657366801,0.3557169977587999,-0.6095826192753926],[0.876648878850767,0.4182458817732807,-0.6314744918975104]],[975,"chassis",1,[0.8745870014534405,0.480282058124912,-0.8981612755037481],[0.8748024490576741,0.47379450824495206,-0.9474663040902032]],[1050,"stop",1.3,[-0.5229371111916358,0.7828938031906701,-0.9214707694313964],[-0.5310590819807063,0.7839126933551701,-0.9160013044385509]],[1125,"stop",1.3,[-0.5620031209633927,0.5811877750035115,-0.8885046664535214],[-0.5565761935843312,0.5805069618643457,-0.8803190359545481]],[1200,"spring",1.2,[-0.5459833016322697,0.6401285604418868,-0.9287931561203168],[-0.5573018775260524,0.6449462182937784,-0.919358862789984]],[1275,"tyre",1.4,[-0.5639003077859521,0.34525631890018654,-0.6095818969789211],[-0.5618226209000391,0.40778520291466736,-0.6314737696010388]],[1350,"disc",1.6,[-0.651321768567149,0.34904537568312854,-1.0137751502392802],[-0.6523909739834335,0.3168654782026016,-1.02711185858464]],[1425,"grid",0.6,[-1.5,0,2.4],[1.5,0,2.4]]],
   // the crew, sampled the same way, 5 (drive round 82: the crew's list
   // ends with the engine's and the gearbox's boxes, 12 edges each, after the samples: 102 + 24). Drive round 111:
   // the figures sit on the floor from the body mesh (bodyFloor), 28.4 mm lower than the collision boxes' bottom
@@ -107,8 +115,31 @@ const BEFORE = {
   crew: { count: 126, samples: [[0,[0.34903,0.914781843290403,-0.09269],[0.34141795325112867,0.953050186526912,-0.09269]],[27,[0.24903,0.822374784500008,-0.13095834323650904],[0.24903,0.814781843290403,-0.09269000000000001]],[48,[-0.210761656763491,1.0071697965415316,-0.09269],[-0.24903,1.014781843290403,-0.09269]],[80,[-0.05903,0.6747468956643616,-0.16269],[-0.12903,0.18691200789431422,-0.31269]],[101,[0.3,0.7300026666217672,-0.732],[0.3,0.7302273299320332,-0.28200000000000003]]] },
 };
 
+/**
+ * Drive round 149: the scene's segments with what round 149 added taken out, so that the list lines up with BEFORE's
+ * again: per corner, after the spring's coil, the piece of the line that carries its seat (when the ring is over 0), the
+ * seat at the adjuster ring (the only segments of kind spring 1.6 wide) and the upper seat (the 16 after it); after each
+ * stop plate's ring (kind stop, 2.2 wide), its two diameters.
+ */
+function asBefore(segs) {
+  const out = [];
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (s.kind === 'spring' && s.width === 1.6) {
+      if (out.at(-1).kind === 'chassis' && out.at(-1).width === 1.2) out.pop();
+      i += 16 + 16 - 1;
+      continue;
+    }
+    out.push(s);
+    if (s.kind === 'stop' && s.width === 2.2 && !(segs[i + 1]?.kind === 'stop' && segs[i + 1].width === 2.2)) i += 2;
+  }
+  return out;
+}
+
 test('without the new fields the segments are exactly as before', () => {
-  const segs = buildScene(scene);
+  // drive round 149: with the seats, the upper seats and the stop plates' diameters taken out (asBefore); the springs'
+  // coils are drawn from their seats at their real length, and the plates in the stops' colour, 2.2 wide
+  const segs = asBefore(buildScene(scene));
   // drive round 124: the floor's rectangle (its four edges, indices 1402 to 1405, just before the grid) is now the
   // Stratos's real profile, drawn in the same place in the list; every other segment as before
   const floor = floorOf(scene).length, at = i => (i < 1402 ? i : i - 4 + floor);
@@ -1920,4 +1951,166 @@ test('round 136: onClick gets the release event, and the dblclick listener only 
   v.cam.yaw = 2;
   listeners.dblclick();
   assert.notEqual(v.cam.yaw, 2, 'the view is reset');
+});
+
+// ------------------------------------------------------------------ drive round 149: the spring from its seat, the stop plate
+
+test('drive round 149: springShape: the seat at the ring up the line from the hub end, the coil as long as the room between the seats but never longer than the free length, the gap of a slack spring at the car end', () => {
+  const { springShape } = view3d;
+  const close = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-12, `${what}: ${a} vs ${b}`);
+  const check = (got, want, what) => {
+    for (const k of ['seatAt', 'coilFrom', 'coilTo', 'gap']) close(got[k], want[k], `${what} ${k}`);
+    assert.equal(got.slack, want.slack, `${what} slack`);
+    assert.deepEqual(Object.keys(got).sort(), ['coilFrom', 'coilTo', 'gap', 'seatAt', 'slack']);
+  };
+  check(springShape({ line: 0.30, ring: 0.05, freeLength: 0.32 }), { seatAt: 0.05, coilFrom: 0.05, coilTo: 0.30, slack: false, gap: 0 }, 'compressed');
+  check(springShape({ line: 0.37, ring: 0.05, freeLength: 0.32 }), { seatAt: 0.05, coilFrom: 0.05, coilTo: 0.37, slack: false, gap: 0 }, 'at its free length');
+  check(springShape({ line: 0.40, ring: 0, freeLength: 0.32 }), { seatAt: 0, coilFrom: 0, coilTo: 0.32, slack: true, gap: 0.08 }, 'slack');
+  check(springShape({ line: 0.30, ring: 0, freeLength: 0.32 }), { seatAt: 0, coilFrom: 0, coilTo: 0.30, slack: false, gap: 0 }, 'ring 0: the seat on the hub end');
+  check(springShape({ line: 0.20, ring: 0.20, freeLength: 0.32 }), { seatAt: 0.20, coilFrom: 0.20, coilTo: 0.21, slack: false, gap: 0 }, 'a ring at the line');
+  check(springShape({ line: 0.20, ring: 0.25, freeLength: 0.32 }), { seatAt: 0.25, coilFrom: 0.25, coilTo: 0.26, slack: false, gap: 0 }, 'a ring beyond the line');
+  for (const ring of [undefined, NaN, null, Infinity]) {
+    check(springShape({ line: 0.40, ring, freeLength: 0.32 }), { seatAt: 0, coilFrom: 0, coilTo: 0.32, slack: true, gap: 0.08 }, `ring ${ring}`);
+  }
+});
+
+/**
+ * Drive round 149: each corner's spring in a scene, FL, FR, RL, RR: its coil (the helix, from its first point to its
+ * last), its seat at the ring and its upper seat (16 segments each), the piece of the line that carries the seat (null at
+ * ring 0); and its line, from the hub end H to the car end C, worked out as buildScene places the corner's points.
+ */
+function springsOf(sc) {
+  const segs = buildScene(sc), L = layout(sc), out = [];
+  for (const [w, z0] of [['front', L.zf], ['rear', L.zr]]) {
+    const ax = sc.axles[w], half = sc.car.track[w] / 2, spring = ax.axle.spring;
+    for (const side of [1, -1]) {
+      const st = ax.states?.[side] ?? ax.m.state, yc = ax.heights?.[side] ?? L.bodyY(z0);
+      const W = p => [side * (half - p[0]), yc + p[1], z0 + p[2]];
+      const C = W(Corner.at(st, spring.carBody, spring.carPoint)), H = W(Corner.at(st, spring.hubBody, spring.hubPoint));
+      out.push({ C, H, line: Math.hypot(...sub(C, H)), n: unit(sub(C, H)) });
+    }
+  }
+  const seats = segs.flatMap((s, i) => (s.kind === 'spring' && s.width === 1.6 && !(segs[i - 1].kind === 'spring' && segs[i - 1].width === 1.6) ? [i] : []));
+  assert.equal(seats.length, 4, 'one seat per corner');
+  return seats.map((i, c) => {
+    const carrier = segs[i - 1].kind === 'chassis' ? segs[i - 1] : null;
+    const end = carrier ? i - 1 : i;
+    return { ...out[c], carrier, coil: segs.slice(end - 100, end), seat: segs.slice(i, i + 16), top: segs.slice(i + 16, i + 32) };
+  });
+}
+const along = (sp, p) => sub(p, sp.H).reduce((a, x, k) => a + x * sp.n[k], 0); // how far up the line from the hub end
+const offLine = (sp, p) => Math.hypot(...sub(sub(p, sp.H), sp.n.map(x => x * along(sp, p))));
+const centreOf = ring => [0, 1, 2].map(k => ring.reduce((a, s) => a + s.a[k], 0) / ring.length);
+
+test('drive round 149: buildScene draws each spring from its seat at the ring: the seat ring and the upper seat, the coil between, the piece of line under the seat', () => {
+  const sc = carScene('lancia-stratos');
+  sc.axles.front.ring = 0.05; sc.axles.rear.ring = 0.065;
+  for (const [c, sp] of springsOf(sc).entries()) {
+    const ring = c < 2 ? 0.05 : 0.065, ax = sc.axles[c < 2 ? 'front' : 'rear'];
+    const shape = view3d.springShape({ line: sp.line, ring, freeLength: ax.axle.freeLength });
+    assert.ok(sp.coil.every(s => s.kind === 'spring' && s.width === 1.2) && sp.coil.length === 100, `${c}: the same helix`);
+    assert.ok(Math.abs(along(sp, sp.coil[0].a) - shape.coilFrom) < 1e-9 && offLine(sp, sp.coil[0].a) < 1e-9, `${c}: the coil starts at its seat`);
+    assert.ok(Math.abs(along(sp, sp.coil.at(-1).b) - shape.coilTo) < 1e-9 && offLine(sp, sp.coil.at(-1).b) < 1e-9, `${c}: and ends at its top`);
+    // 7 turns at every length: the helix's points go round 7 times (14 points a turn) between its straight ends
+    assert.equal(sp.coil.length - 2, 7 * 14);
+    // the seat: a ring across the line, `ring` up from the hub end, 0.044 m round, spring 1.6
+    assert.ok(sp.seat.every(s => s.kind === 'spring' && s.width === 1.6));
+    near(centreOf(sp.seat), sp.H.map((x, k) => x + sp.n[k] * ring), 1e-9, `${c}: the seat's centre`);
+    for (const s of sp.seat) assert.ok(Math.abs(offLine(sp, s.a) - 0.044) < 1e-9 && Math.abs(along(sp, s.a) - ring) < 1e-9, `${c}: across the line`);
+    // the upper seat: at the car end, the same size, spring 1.2
+    assert.ok(sp.top.every(s => s.kind === 'spring' && s.width === 1.2));
+    near(centreOf(sp.top), sp.C, 1e-9, `${c}: the upper seat's centre`);
+    for (const s of sp.top) assert.ok(Math.abs(offLine(sp, s.a) - 0.044) < 1e-9, `${c}: the upper seat across the line`);
+    // what carries the seat: the line from the hub end up to it
+    assert.deepEqual([sp.carrier.kind, sp.carrier.width], ['chassis', 1.2]);
+    near(sp.carrier.a, sp.H, 1e-12, `${c}: from the hub end`);
+    near(sp.carrier.b, sp.H.map((x, k) => x + sp.n[k] * ring), 1e-9, `${c}: to the seat`);
+  }
+  // no new colour: the spring's parts are of the kinds the view already has
+  assert.deepEqual([...new Set(buildScene(sc).map(s => s.kind))].filter(k => !['link', 'chassis', 'stop', 'disc', 'spring', 'tyre', 'arb', 'mark', 'grid'].includes(k)), []);
+});
+
+test('drive round 149: at rest the coil is as long for two rings of an axle (the car sits higher with the higher ring, the spring carries the same load)', () => {
+  const coils = [0.065, 0.1].map(ring => {
+    const sc = carScene('lancia-stratos', { 'Suspensions.Front.AdjusterRing': ring });
+    sc.axles.front.ring = ring;
+    const m = sc.axles.front.m;
+    assert.ok(!(m.bump?.compression > 0) && !(m.droop?.compression > 0), `ring ${ring}: on neither stop`);
+    const sp = springsOf(sc)[0];
+    assert.ok(sc.axles.front.axle.freeLength + ring - sp.line > 0, `ring ${ring}: the spring is compressed`);
+    return { travel: m.travel, line: sp.line, coil: Math.hypot(...sub(sp.coil.at(-1).b, sp.coil[0].a)) };
+  });
+  assert.ok(coils[1].travel < coils[0].travel - 0.05, 'the higher ring: the wheel further down, the car higher');
+  assert.ok(coils[1].line > coils[0].line + 0.03, 'and the spring line longer');
+  assert.ok(Math.abs(coils[1].coil - coils[0].coil) < 0.001, `the coil: ${coils[0].coil} vs ${coils[1].coil}`);
+});
+
+test('drive round 149: far in droop with the ring at 0 the spring is slack: the coil rests on the hub end and stops short of the car end by springShape\'s gap, nothing drawn in the gap', () => {
+  const sc = carScene('lancia-stratos');
+  for (const w of ['front', 'rear']) {
+    const susp = sc.axles[w].axle.susp;
+    sc.axles[w].ring = 0;
+    sc.axles[w].states = { 1: new Corner(susp).solve(-0.08, 0), [-1]: new Corner(susp).solve(-0.08, 0) };
+  }
+  for (const [c, sp] of springsOf(sc).entries()) {
+    const shape = view3d.springShape({ line: sp.line, ring: 0, freeLength: sc.axles[c < 2 ? 'front' : 'rear'].axle.freeLength });
+    assert.ok(shape.slack && shape.gap > 0.02, `${c}: slack, gap ${shape.gap}`);
+    assert.equal(sp.carrier, null, `${c}: ring 0: no piece under the seat`);
+    near(sp.coil[0].a, sp.H, 1e-12, `${c}: the coil on the hub end`);
+    const top = sp.coil.at(-1).b;
+    assert.ok(Math.abs(Math.hypot(...sub(sp.C, top)) - shape.gap) < 1e-9, `${c}: short of the car end by the gap`);
+    // nothing in the gap: every point of the spring's parts at the coil's top or below it, or on the upper seat
+    for (const s of [...sp.coil, ...sp.seat, ...sp.top]) for (const p of [s.a, s.b]) {
+      const t = along(sp, p);
+      assert.ok(t <= shape.coilTo + 1e-9 || Math.abs(t - sp.line) < 1e-9, `${c}: a point in the gap at ${t}`);
+    }
+  }
+});
+
+test('drive round 149: a scene without the ring draws the axle\'s own (ring0); a ring that is not a number as 0', () => {
+  const plain = carScene('lancia-stratos'), own = carScene('lancia-stratos');
+  for (const w of ['front', 'rear']) own.axles[w].ring = own.axles[w].axle.ring0;
+  samePoints(buildScene(plain), buildScene(own), 0, 'ring0');
+  const nan = carScene('lancia-stratos'), zero = carScene('lancia-stratos');
+  for (const w of ['front', 'rear']) { nan.axles[w].ring = NaN; zero.axles[w].ring = 0; }
+  samePoints(buildScene(nan), buildScene(zero), 0, 'NaN as 0');
+});
+
+test('drive round 149: stopPlate: the ring the stop closes on in the stops\' colour, 2.2 wide, and two diameters at right angles, 1 wide', () => {
+  const stop = { BaseArea: 0.0012 }, r = Math.sqrt(0.0012 / Math.PI) * 1.3;
+  const centre = [0.3, 0.4, -1.1], n = unit([0.2, 1, 0.1]);
+  const u = unit([n[1], -n[0], 0]), v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const segs = view3d.stopPlate(centre, u, v, stop);
+  assert.equal(segs.length, 18);
+  const ring = segs.slice(0, 16), dia = segs.slice(16);
+  assert.ok(ring.every(s => s.kind === 'stop' && s.width === 2.2));
+  for (const s of ring) for (const p of [s.a, s.b]) assert.ok(Math.abs(Math.hypot(...sub(p, centre)) - r) < 1e-12, 'on the radius');
+  near(ring[0].a, ring.at(-1).b, 1e-12, 'closed');
+  assert.ok(dia.every(s => s.kind === 'stop' && s.width === 1));
+  for (const s of dia) {
+    near(mid(s.a, s.b), centre, 1e-12, 'through the centre');
+    assert.ok(Math.abs(Math.hypot(...sub(s.b, s.a)) - 2 * r) < 1e-12, 'as long as the diameter');
+  }
+  const d0 = sub(dia[0].b, dia[0].a), d1 = sub(dia[1].b, dia[1].a);
+  assert.ok(Math.abs(d0.reduce((a, x, k) => a + x * d1[k], 0)) < 1e-12, 'at right angles');
+  near(unit(d0), u, 1e-12, 'along u'); near(unit(d1), v, 1e-12, 'along v');
+});
+
+test('drive round 149: every stop plate drawn as stopPlate: none of the old grey rings left, on the damper (bump and droop) and on stops of their own', () => {
+  // the Stratos: a bump stop on the damper at each corner (its droop stop on the same line draws no plate); the Fiat 124:
+  // a droop stop on the front damper with the bump stop on points of its own; the Alpine: the front stops on points of their
+  // own, and at the rear a bump stop on the damper and a droop strap (a strap has no plate)
+  for (const [slug, plates] of [['lancia-stratos', 4], ['fiat-124-abarth-rally-16v-1974', 6], ['alpine-a110-1-8-1973', 6]]) {
+    const segs = buildScene(carScene(slug));
+    assert.ok(!segs.some(s => s.kind === 'chassis' && s.width === 1.4), `${slug}: no grey plate left`);
+    const starts = segs.flatMap((s, i) => (s.kind === 'stop' && s.width === 2.2 && !(segs[i - 1].kind === 'stop' && segs[i - 1].width === 2.2) ? [i] : []));
+    assert.equal(starts.length, plates, `${slug}: plates`);
+    for (const i of starts) {
+      const ring = segs.slice(i, i + 16), centre = centreOf(ring);
+      const r = Math.hypot(...sub(ring[0].a, centre));
+      assert.deepEqual(segs.slice(i + 16, i + 18).map(s => [s.kind, s.width]), [['stop', 1], ['stop', 1]], `${slug}: its diameters`);
+      for (const s of segs.slice(i + 16, i + 18)) near(mid(s.a, s.b), centre, 1e-9, `${slug}: through its centre`);
+      assert.ok(r > 0.01, `${slug}: round`);
+    }
+  }
 });

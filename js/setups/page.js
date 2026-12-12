@@ -317,9 +317,12 @@ function compute() {
     const stiffness = tyreStiffness(tyre, S.current.values[`Wheels.${cap(w)}.TyrePressure`]);
     const squash = (S.axles[w].load + S.axles[w].unsprungMass * 9.81) / stiffness;
     const loadedRadius = tyre.radius - squash;
-    const m = S.axles[w].measure(axleValues(w, S.current.values), loadedRadius);
+    const given = axleValues(w, S.current.values);
+    const m = S.axles[w].measure(given, loadedRadius);
     const discId = S.current.values[`Brakes.${cap(w)}.Disc`];
-    out[w] = { m, tyre, disc: S.game.discs[discId] ?? null, stiffness, squash, loadedRadius };
+    // drive round 149: the adjuster ring measure() worked with (the axle's own where the setup has none), for the 3D
+    // view's springs: each scene's axles carry it (renderView, simFrame, drawMoment)
+    out[w] = { m, tyre, disc: S.game.discs[discId] ?? null, stiffness, squash, loadedRadius, ring: S.axles[w].values(given).ring };
   }
   S.measures = out;
 }
@@ -1475,7 +1478,7 @@ function simFrame(ts) {
         camber: (S.current.values[`Wheels.${cap(w)}.Camber`] ?? ax.hub.StaticCamber ?? 0) + deg(st.camber - ax.design.camber),
       };
     }
-    axles[w] = { axle: ax, m: M.m, tyre: M.tyre, disc: M.disc, loadedRadius: M.loadedRadius, states, heights, grounded: contact.grounded[w], give: contact.give[w], angles };
+    axles[w] = { axle: ax, m: M.m, tyre: M.tyre, disc: M.disc, loadedRadius: M.loadedRadius, states, heights, grounded: contact.grounded[w], give: contact.give[w], angles, ring: M.ring };
   }
   const s = SIM.sim.s;
   view.handForce = SIM.sim.grabForce();
@@ -1651,6 +1654,11 @@ function slipText(v) {
   if (p === 0) return '0%';
   return v > 0 ? tr('spin {0}%', p) : tr('lock {0}%', p);
 }
+/** Drive round 149: the details' Spring cell: the word "slack" where the spring holds exactly nothing (force, N: 0, -0
+ *  too; derived.js springForce gives 0 when the spring is not compressed), else `text`, the force as the column writes it. */
+function springText(force, text) {
+  return force === 0 ? tr('slack') : text;
+}
 // the tyre's squash: a place of its own this many ch wide (app.css .simtable .sq), so the loads before it line up
 const SQUASH_CH = 7;
 let panelLook = null; // what panelWords worked out, once: the language never changes while the page is open
@@ -1663,7 +1671,8 @@ let panelLook = null; // what panelWords worked out, once: the language never ch
  * wheel that leaves the ground or touches a stop, never makes a column wider, whichever unit is shown; the names'
  * column as wide as its longest name needs: 0.8 of its character units (the names are in the page's sans-serif), rounded
  * up. The table is laid out by the browser (app.css .simtable): these widths are its columns' least, and a text that
- * needs more gets it, never cut. Spring and Stops hold the longest force in each unit; Tyre the load, its comma and the
+ * needs more gets it, never cut. Spring and Stops hold the longest force in each unit, Spring also the word for a slack
+ * spring (springText, drive round 149); Tyre the load, its comma and the
  * squash's place (SQUASH_CH), or the words of a wheel in the air; Stiffness its longest value (STIFFNESS_WIDEST); Spin /
  * lock its longest text (slipText). The texts that hold a value are looked up as they are drawn, as their value changes
  * with every moment.
@@ -1673,6 +1682,7 @@ function panelWords() {
   // the longest force in each unit: 12.00 kN (no corner holds 100 kN), 1223 kg
   const forces = ['00.00 kN', '0000 kg'];
   const folded = tr('Suspension'), spring = tr('Spring'), tyre = tr('Tyre: load, squash'), stops = tr('Stops'), air = tr('in the air');
+  const slack = tr('slack'); // drive round 149: what the Spring column writes for a slack spring (springText)
   const names = { front: [tr('Front left'), tr('Front right')], rear: [tr('Rear left'), tr('Rear right')] };
   const atRest = tr('The thin mark is the share at rest.');
   const widest = texts => Math.max(...texts.map(charUnits));
@@ -1683,7 +1693,7 @@ function panelWords() {
   const gap = units => `${units + 1.5}ch`;
   return panelLook = {
     folded, air, names, heads: [spring, stiffness, tyre, stops, slip],
-    widths: [`${Math.ceil(widest(Object.values(names).flat()) * 0.8)}ch`, gap(widest([spring, ...forces])),
+    widths: [`${Math.ceil(widest(Object.values(names).flat()) * 0.8)}ch`, gap(widest([spring, slack, ...forces])),
       gap(widest([stiffness, STIFFNESS_WIDEST])), gap(Math.max(widest([tyre, air]), ...forces.map(f => charUnits(`${f}, `) + SQUASH_CH))),
       gap(stopUnits), gap(widest(slipWidest))],
     car: tr("Weight: the dot in the car shows where the car's weight is."),
@@ -2135,7 +2145,8 @@ function drawReadout(snap, arb, front, left) {
     // what the rubber stops carry (under 5 N: not touching, as far as anyone can tell)
     const stop = c.stops?.bump > 5 ? tr('bump {0}', kn(c.stops.bump)) : c.stops?.droop > 5 ? tr('droop {0}', kn(c.stops.droop)) : '';
     const load = force(c.tyre), squash = `${(c.squash * 1000).toFixed(1)} mm`;
-    putText(r.spring, force(springShown(snap, c)));
+    const spring = springShown(snap, c);
+    putText(r.spring, springText(spring, force(spring)));
     putText(r.stiff, k === null ? '—' : `${(k / 1000).toFixed(1)} kN/m`);
     fill(r.tyre, c.airborne ? 'air' : `${load}|${squash}`,
       () => (c.airborne ? [h('span', { class: 'air' }, look.air)] : [`${load}, `, h('span', { class: 'sq' }, squash)]));
@@ -4155,7 +4166,7 @@ function drawMoment() {
       snap.push({ w, side: wh.side, fromRest: wh.travel - M.m.travel, tyre: wh.load,
         squash: M.tyre.radius - wh.radius, airborne: wh.airborne, stops: { bump: F.bump, droop: F.droop } });
     }
-    axles[w] = { axle: ax, m: M.m, tyre: M.tyre, disc: M.disc, loadedRadius: M.loadedRadius, states, heights, angles };
+    axles[w] = { axle: ax, m: M.m, tyre: M.tyre, disc: M.disc, loadedRadius: M.loadedRadius, states, heights, angles, ring: M.ring };
     // the anti-roll bar, as press and lift works it out: its rate times the two sides' difference
     arb[w] = setupFor(w).arb * (wheelTravel[1] - wheelTravel[-1]);
   }
@@ -6039,7 +6050,8 @@ function renderView() {
   const L = viewLayout({ car: S.game, axles: S.measures });
   const contact = floorInContact() ? restContact(L) : floorContact([], { front: L.zf, rear: L.zr });
   view.set({ car: S.game, axles: Object.fromEntries(['front', 'rear'].map(w => [w,
-    { axle: S.axles[w], m: S.measures[w].m, tyre: S.measures[w].tyre, disc: S.measures[w].disc, loadedRadius: S.measures[w].loadedRadius, grounded: contact.grounded[w], give: contact.give[w] }])), touching: contact.touching });
+    { axle: S.axles[w], m: S.measures[w].m, tyre: S.measures[w].tyre, disc: S.measures[w].disc, loadedRadius: S.measures[w].loadedRadius, grounded: contact.grounded[w], give: contact.give[w],
+      ring: S.measures[w].ring }])), touching: contact.touching });
 }
 
 boot().catch(e => {

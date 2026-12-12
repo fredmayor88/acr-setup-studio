@@ -48,8 +48,9 @@ checked against the running game; what differs on the other cars is listed under
   vertical stiffness, deflated carcass plus a gain per psi of the setup's pressure, and its
   damping), so the car can be lifted clear and dropped. The tyres squash in both modes (drawn
   flat where they meet the ground); the anti-roll bars are the bold white U across each axle,
-  drawn schematically (the game gives their stiffness, not their shape). Not modelled: tyre
-  grip, body flex, large angles.
+  drawn schematically (the game gives their stiffness, not their shape). Each spring is drawn from
+  its seat at the adjuster ring, at its real length; a gap at its top means the spring is slack.
+  Not modelled: tyre grip, body flex, large angles.
   The panel of values in the top left is always there, on every car. The button in its top left corner collapses it
   to one line and opens it again; the **?** in its bottom left corner says what it shows. The main panel has a standing
   bar for each wheel, the rear wheels on the left and the front wheels on the right, with the wheel's travel from rest
@@ -64,7 +65,8 @@ checked against the running game; what differs on the other cars is listed under
   main panel opens the details beside it (the choice kept): for each wheel the Spring value, which is the force of the
   spring alone at the wheel (a stop's force is not in it), the stiffness at the wheel at that moment, the tyre's load
   and squash, and what a bump stop or a droop stop carries at the wheel; under them, what each anti-roll bar pushes
-  with. Forces are in kg, or in kN with **kN** ticked.
+  with. Forces are in kg, or in kN with **kN** ticked. Where the spring is slack and holds nothing, the Spring value
+  reads "slack".
   The ride heights sit outboard of the tyres on the side facing the camera; the help is
   behind the **?** at the right end of the row of options in the bottom right. **Tyres** (on at first) shows or hides the tyres, leaving
   the rims and discs. **Floor** (on at first, the choice kept) shows or hides the floor's lines, and with them the floor's

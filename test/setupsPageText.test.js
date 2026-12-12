@@ -507,8 +507,8 @@ test('drive round 121: renderView, at rest before the simulation runs, hands the
   const view = body('renderView');
   // round 129 fix 1: only while the floor is in the contact (floorInContact); else none
   assert.match(view, /\n {2}const L = viewLayout\(\{ car: S\.game, axles: S\.measures \}\);\n {2}const contact = floorInContact\(\) \? restContact\(L\) : floorContact\(\[\], \{ front: L\.zf, rear: L\.zr \}\);\n/);
-  // round 122: and the touching points
-  assert.match(view, /loadedRadius: S\.measures\[w\]\.loadedRadius, grounded: contact\.grounded\[w\], give: contact\.give\[w\] \}\]\)\), touching: contact\.touching \}\);\n/);
+  // round 122: and the touching points (drive round 149: each axle with its adjuster ring too)
+  assert.match(view, /loadedRadius: S\.measures\[w\]\.loadedRadius, grounded: contact\.grounded\[w\], give: contact\.give\[w\],\n {6}ring: S\.measures\[w\]\.ring \}\]\)\), touching: contact\.touching \}\);\n/);
 });
 
 test('drive round 122: the scene gets the floor points on the ground (floorContact touching) in press and lift and at rest, never in a replay', () => {
@@ -2816,7 +2816,8 @@ async function springKN(S, w, travel, other) {
   const a = ax.values({ ring: v[`Suspensions.${A}.AdjusterRing`], k: v[`Suspensions.${A}.SpringStiffness`], camber: v[`Wheels.${A}.Camber`], toe: v[`Wheels.${A}.Toe`] });
   const rod = ax.hasToe ? ax.rodSign * (a.toe || 0) : 0;
   const spring = wheelForces(ax, { ring: a.ring, k: a.k, rod }, travel, other).spring;
-  return { spring, text: `${(spring / 1000).toFixed(2)} kN` };
+  // drive round 149: a slack spring (exactly 0) is written as the word
+  return { spring, text: spring === 0 ? 'slack' : `${(spring / 1000).toFixed(2)} kN` };
 }
 
 /** Round 108: the four Spring cells of what the page drew, in kN: the panel's details table's (round 102: on every car). */
@@ -2934,7 +2935,8 @@ test('drive round 108: a replay\'s corners (no travel, the change from rest) sho
 
 test('drive round 108: only the shown value changes: the simulation\'s snapshot keeps its force, the panel uses springShown; round 102: a replay\'s corners no longer carry one', () => {
   assert.match(readFileSync(new URL('../js/setups/dynamics.js', import.meta.url), 'utf8'), /fromRest: this\.travel\(c\) - c\.rest, force: F\[i\], wheel: c\.u,/);
-  assert.ok(body('drawReadout').includes('putText(r.spring, force(springShown(snap, c)));'));
+  // drive round 149: through springText, which writes the word where the spring is slack
+  assert.ok(body('drawReadout').includes('const spring = springShown(snap, c);\n    putText(r.spring, springText(spring, force(spring)));'));
   assert.ok(!/\bc\.force\b|\.force\)/.test(body('drawReadout')), 'the panel does not read the snapshot\'s force');
   assert.ok(!/\bforce: F\.spring\b/.test(body('drawMoment')), 'nothing read it: a replay\'s corner has no force');
   assert.match(body('drawMoment'), /snap\.push\(\{ w, side: wh\.side, fromRest: wh\.travel - M\.m\.travel, tyre: wh\.load,/);
@@ -4265,4 +4267,108 @@ test('drive round 148 part B: the lights are driven by the bar\'s onbump / ondro
   // greyed with the drawing on a drive that does not fit the setup (the lights are in the .readsvg)
   assert.match(css, /\n\.readout\.offsetup \.readsvg\{opacity:\.55;filter:grayscale\(1\)\}/);
   assert.match(body('updatePanel'), /stopOn\(bar\.stops, bar\.rest \+ c\.fromRest\)/);
+});
+
+// ------------------------------------------------------------------ drive round 149: the ring in the scene, the word slack
+
+test('drive round 149: compute keeps each axle\'s adjuster ring with its measures, the number it hands to Axle.measure (the axle\'s own where the setup has none)', async () => {
+  const given = stratosS({ 'Suspensions.Front.AdjusterRing': 0.12, 'Suspensions.Rear.AdjusterRing': 0 });
+  const page = await panelPage(given);
+  const S = computedS(page, given);
+  assert.equal(S.measures.front.ring, 0.12);
+  assert.equal(S.measures.rear.ring, 0);
+  const values = { ...given.values };
+  delete values['Suspensions.Front.AdjusterRing'];
+  const none = computedS(page, { ...given, values });
+  assert.equal(none.measures.front.ring, page.axles.front.ring0, 'a car without the setting: the axle\'s own');
+  assert.equal(none.measures.rear.ring, 0);
+});
+
+test('drive round 149: every scene the page builds hands each axle\'s ring to the view: at rest, in press and lift and in a replay', () => {
+  const measures = { front: { m: {}, ring: 0.12 }, rear: { m: {}, ring: 0 } };
+  const contact = () => ({ grounded: {}, give: {}, touching: [] });
+  const ringsOf = scenes => scenes.map(sc => [sc.axles.front.ring, sc.axles.rear.ring]);
+  // at rest (renderView)
+  let scenes = [];
+  scoped(body('renderView'), {
+    $: () => ({}), S: { replay: null, measures, axles: { front: 'F', rear: 'R' }, game: 'game' }, SIM: {}, view: { set: sc => scenes.push(sc) },
+    simCurrent: () => false, floorInContact: () => false, floorContact: contact, viewLayout: () => ({ zf: 1, zr: -1 }),
+  }, 'renderView()');
+  assert.deepEqual(ringsOf(scenes), [[0.12, 0]], 'at rest');
+  // press and lift (simFrame)
+  scenes = [];
+  const sim = { atRest: () => false, advance() {}, snapshot: () => [], floorTouch: () => [], grabForce: () => 0, s: { y: 0, p: 0, r: 0 } };
+  scoped(body('simFrame'), {
+    S: { measures, axles: { front: 'F', rear: 'R' }, game: 'game', current: { values: {} } }, SIM: { on: true, sim, dirty: true, corners: {} },
+    simCurrent: () => true, requestAnimationFrame: () => 1, performance: { now: () => 0 }, floorContact: contact,
+    view: { set: sc => scenes.push(sc) }, drawReadout: () => {},
+  }, 'simFrame(16)');
+  assert.deepEqual(ringsOf(scenes), [[0.12, 0]], 'press and lift');
+  // a replay (drawMoment): the setup selected on the page
+  scenes = [];
+  const R = { time: 0, states: [], replay: { at: () => ({ index: 0, pose: 'pose', wheels: [] }) },
+    cols: { n: 1, t: [0], gas: [0.3], brake: [0.1], gear: [2], speedKmh: [50], rpms: [5000] } };
+  scoped(`${constant('GROUND_BESIDE_M')}${body('drawMoment')}`, {
+    S: { replay: R, measures, axles: {}, current: { values: {} }, game: 'game' }, RP: { corners: {} }, view: { set: sc => scenes.push(sc) },
+    drawReadout: () => {}, frontShareAround: () => 0.5, leftShareAround: () => 0.5, document: { getElementById: () => null },
+  }, 'drawMoment()');
+  assert.deepEqual(ringsOf(scenes), [[0.12, 0]], 'a replay');
+  // these three are every place that builds the scene's axles
+  assert.equal([...src.matchAll(/\bview\.set\(\{ car: S\.game, axles/g)].length, 3);
+});
+
+const springText = (...a) => run([], [], `${body('springText')}\nreturn springText;`)(...a);
+
+test('drive round 149: springText: the word slack where the spring holds exactly nothing, else the text the force was written as', () => {
+  assert.equal(springText(0, '0 kg'), 'slack');
+  assert.equal(springText(-0, '0.00 kN'), 'slack');
+  assert.equal(springText(0.4, '0 kg'), '0 kg');
+  assert.equal(springText(3500, '357 kg'), '357 kg');
+  assert.equal(springText(3500, '3.50 kN'), '3.50 kN');
+});
+
+test('drive round 149: the Spring cell says slack where the spring is slack, in kg and in kN, in press and lift and in a replay; the other wheels and columns as before, the widths the same', async () => {
+  // the rear ring at 0 and the rear wheels 80 mm below their rest: the rear springs slack (the owner's case)
+  const page = await panelPage(stratosS({ 'Suspensions.Rear.AdjusterRing': 0 }));
+  page.details(true);
+  page.draw();
+  const rest = detailsView(page);
+  for (const r of rest.rows) assert.match(r[1], /^\d+ kg$/, 'at rest the springs hold the car');
+  const lifted = [corner('front', 1), corner('front', -1), corner('rear', 1, { fromRest: -0.08 }), corner('rear', -1, { fromRest: -0.08 })];
+  for (const replay of [null, { check: { state: 'fits' }, cols: {} }]) {
+    page.set({ S: page.pageS({ replay }) });
+    for (const kN of [false, true]) {
+      page.now.kN = kN;
+      page.draw(lifted, { front: 0, rear: 0 });
+      const v = detailsView(page);
+      assert.deepEqual(v.rows.slice(2).map(r => r[1]), ['slack', 'slack'], `kN ${kN}, replay ${!!replay}`);
+      for (const r of v.rows.slice(0, 2)) assert.match(r[1], kN ? /^\d+\.\d\d kN$/ : /^\d+ kg$/);
+      for (const r of v.rows) assert.match(r[2], /^(\d+\.\d kN\/m|—)$/, 'the Stiffness column as it is');
+      assert.deepEqual(v.widths, rest.widths, 'the same widths');
+    }
+  }
+  // the cell's own look: no class of its own
+  const cells = find(page.parts().details.kids[0], k => k.tag === 'tbody')[0].kids.map(r => r.kids[1]);
+  assert.ok(cells.every(c => !c.attrs?.class), 'no class on the Spring cells');
+});
+
+test('drive round 149: panelWords measures the word slack for the Spring column, so the column does not change width when it shows; the word in Spanish and Japanese', async () => {
+  assert.ok(body('panelWords').includes("slack = tr('slack')"));
+  assert.ok(body('panelWords').includes('gap(widest([spring, slack, ...forces]))'));
+  await withTable({ ...TABLE_WORDS, slack: 'ばねがゆるんで遊んでいる' }, async () => {
+    const page = await panelPage();
+    page.details(true);
+    page.draw();
+    // the word is 12 wide characters, 24 units: wider than スプリング and the longest force, and 1.5ch of gap
+    assert.equal(detailsView(page).widths[1], 'width:25.5ch');
+  });
+  const lang = l => JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
+  assert.equal(lang('es').slack, 'suelto');
+  assert.equal(lang('ja').slack, '遊び');
+});
+
+test('drive round 149: the README says how the spring is drawn and what the Spring value reads for a slack spring', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(readme.includes('Each spring is drawn from its seat at the adjuster ring, at its real length; a gap at its top means the spring is slack.'));
+  assert.ok(readme.includes('Where the spring is slack and holds nothing, the Spring value reads "slack".'));
 });

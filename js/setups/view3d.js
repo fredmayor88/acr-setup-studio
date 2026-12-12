@@ -738,6 +738,8 @@ export function layout(scene) {
  *                missing: not (rideLabels).
  *   scene.axles[w].give { 1: m, [-1]: m }: per side, how far that label is raised: the ground's give where the floor
  *                touches it (round 121 fix 1, page.js floorContact); missing: 0 (rideLabels).
+ *   scene.axles[w].ring  m (drive round 149): the setup's adjuster ring for that axle, where each spring's seat is drawn
+ *                (springSegs); missing: the axle's own (axle.ring0).
  *   scene.touching [{ x, z, side, lane }] (drive round 122; round 129 per lane): the floor points on the ground (page.js
  *                floorContact), body frame: that lane's line drawn red (kind `touch`) within 0.1 m along the car each way,
  *                and a line across's piece between two neighbouring lanes red where both lanes are red at its row. Empty
@@ -822,10 +824,11 @@ export function buildScene(scene) {
       if (!damperDrawn) {
         segs.push({ a: at(ax.axle.damper.carBody, ax.axle.damper.carPoint), b: at(ax.axle.damper.hubBody, ax.axle.damper.hubPoint), kind: 'chassis', width: 2.4 });
       }
-      // spring: a helix between its two points
+      // drive round 149: the spring from its seat at the adjuster ring, at its real length (springSegs): the ring the page
+      // hands over (scene.axles[w].ring), else the axle's own
       const s1 = at(ax.axle.spring.carBody, ax.axle.spring.carPoint);
       const s2 = at(ax.axle.spring.hubBody, ax.axle.spring.hubPoint);
-      segs.push(...helix(s1, s2, 0.034, 7));
+      segs.push(...springSegs(s1, s2, ax.ring ?? ax.axle.ring0, ax.axle.freeLength));
       // the upright: hub attachment points to the wheel centre
       const centre = at('hub', [0, 0, 0]);
       for (const j of susp.Joints) {
@@ -1106,7 +1109,7 @@ function bumpStop(C, H, stop) {
   const rubber = Math.max(0.002, Lr - squash);
   const at = dist => [0, 1, 2].map(k => H[k] + n[k] * dist); // a point on the line, from the hub end
   const segs = frustum(at(Ld - hang), at(Ld - hang - rubber), u, v, stop, squash > 0);
-  segs.push(...polyline(circle(at(capAt), u, v, Math.sqrt(stop.BaseArea / Math.PI) * 1.3, 16), 'chassis', 1.4));
+  segs.push(...stopPlate(at(capAt), u, v, stop));
   segs.push({ a: H, b: at(capAt), kind: 'chassis', width: 2.4 }); // the damper body up to its cap
   return { segs, capAt };
 }
@@ -1126,7 +1129,7 @@ function droopStop(C, H, stop, capAt) {
   const at = dist => [0, 1, 2].map(k => H[k] + n[k] * dist);
   if (capAt == null) {
     capAt = stop.length0 * 0.55;
-    segs.push(...polyline(circle(at(capAt), u, v, Math.sqrt(stop.BaseArea / Math.PI) * 1.3, 16), 'chassis', 1.4));
+    segs.push(...stopPlate(at(capAt), u, v, stop));
     segs.push({ a: H, b: at(capAt), kind: 'chassis', width: 2.4 });
   }
   const free = stop.length0 + stop.gap - Ld; // how much further the damper can lengthen before it touches
@@ -1153,7 +1156,22 @@ function ownStop(C, H, stop, comp) {
   const rubber = Math.max(0.002, stop.Length - squash);
   const at = dist => [0, 1, 2].map(k => C[k] + n[k] * dist);
   const segs = frustum(C, at(Math.min(rubber, Ld)), u, v, stop, squash > 0);
-  segs.push(...polyline(circle(H, u, v, Math.sqrt(stop.BaseArea / Math.PI) * 1.3, 16), 'chassis', 1.4));
+  segs.push(...stopPlate(H, u, v, stop));
+  return segs;
+}
+
+/**
+ * Drive round 149: the round plate a stop closes on (the top of the damper body, or the pad at a stop's wheel-side
+ * point): a ring of radius sqrt(BaseArea / pi) x 1.3 around `centre` in the plane of u and v, in the stops' colour, 2.2
+ * wide, and its two diameters along u and along v, 1 wide, so it reads as a plate. The same colour when the stop is
+ * pressed (the rubber shows that).
+ */
+export function stopPlate(centre, u, v, stop) {
+  const r = Math.sqrt(stop.BaseArea / Math.PI) * 1.3;
+  const segs = polyline(circle(centre, u, v, r, 16), 'stop', 2.2);
+  for (const w of [u, v]) {
+    segs.push({ a: [0, 1, 2].map(k => centre[k] - r * w[k]), b: [0, 1, 2].map(k => centre[k] + r * w[k]), kind: 'stop', width: 1 });
+  }
   return segs;
 }
 
@@ -1184,6 +1202,44 @@ function arbPoints(susp) {
   const low = balls.reduce((a, b) => (b.p[1] < a.p[1] ? b : a));
   const zIn = low.p[2] > 0 ? -0.18 : 0.18;
   return { ball: low.p, ballBody: low.body, end: [low.p[0] + 0.2, low.p[1] + 0.07, low.p[2] + zIn] };
+}
+
+/**
+ * Drive round 149: where a spring sits on its line, as the game works it (derived.js, Axle): its free length is fixed,
+ * the adjuster ring is a seat that moves neither the damper nor the stops, and the spring is as long as the room between
+ * its two seats, never longer than its free length: past that it is slack and pushes nothing. `line`: the line's length
+ * now, hub end to car end; `ring` (m; one that is not a finite number counts as 0) and `freeLength` (m). Every distance
+ * returned is along the line from the hub end towards the car end: the seat at the ring (on the hub end: the game's data
+ * does not say which end carries the ring, and a coilover's threaded seat is on the damper body), the coil from the seat
+ * up (at least 0.01 m long), and whether it is slack with the gap between its top and the car end.
+ * -> { seatAt, coilFrom, coilTo, slack, gap }
+ */
+export function springShape({ line, ring, freeLength }) {
+  const seatAt = Number.isFinite(ring) ? ring : 0;
+  const room = line - seatAt;
+  const length = Math.max(0.01, Math.min(freeLength, room));
+  const slack = room > freeLength;
+  return { seatAt, coilFrom: seatAt, coilTo: seatAt + length, slack, gap: slack ? room - freeLength : 0 };
+}
+
+/**
+ * Drive round 149: a spring on its line from car end C to hub end H, placed by springShape: the coil (the helix, 7 turns
+ * at every length, so a compressed spring shows a tighter pitch) from its seat to its top, then the piece of the line
+ * that carries the seat (when the ring is over 0), the seat at the ring and the upper seat at the car end. A slack spring
+ * leaves the gap between its top and the upper seat empty.
+ */
+function springSegs(C, H, ring, freeLength) {
+  const d = [C[0] - H[0], C[1] - H[1], C[2] - H[2]];
+  const line = Math.hypot(...d);
+  const n = d.map(x => x / line); // hub end -> car end
+  const [u, v] = across(n);
+  const shape = springShape({ line, ring, freeLength });
+  const at = dist => [0, 1, 2].map(k => H[k] + n[k] * dist); // a point on the line, from the hub end
+  const segs = helix(at(shape.coilFrom), at(shape.coilTo), 0.034, 7);
+  if (shape.seatAt > 0) segs.push({ a: H, b: at(shape.seatAt), kind: 'chassis', width: 1.2 });
+  segs.push(...polyline(circle(at(shape.seatAt), u, v, 0.044, 16), 'spring', 1.6));
+  segs.push(...polyline(circle(C, u, v, 0.044, 16), 'spring', 1.2));
+  return segs;
 }
 
 function helix(a, b, r, turns) {
