@@ -345,6 +345,7 @@
   "Back one sample (Left arrow; Shift: 0.1 s)": "Atrás una muestra (flecha izquierda; Mayús: 0.1 s)",
   "Forward one sample (Right arrow; Shift: 0.1 s)": "Adelante una muestra (flecha derecha; Mayús: 0.1 s)",
   "Forward 1 second (Ctrl+Right arrow)": "Adelante 1 segundo (Ctrl+flecha derecha)",
+  "Stage time (the game's clock)": "Tiempo de la etapa (el reloj del juego)",
   "Replay another drive": "Reproducir otra pasada",
   "Length of this drive": "Distancia de esta pasada",
   "Save this drive to a file": "Guardar esta pasada en un archivo",

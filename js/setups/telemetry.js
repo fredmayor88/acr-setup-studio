@@ -2,6 +2,8 @@
 // records: an int64 (little endian) of microseconds on the app's clock, then 800 bytes of the
 // game's "physics" memory page, also little endian. Here those bytes become typed arrays, one per
 // field, with one value (or a few) per record. Time comes from the packet numbers, not the clock.
+// With the app's newer records (drive round 139) each record is followed by the first bytes of the game's "graphics"
+// page, which hold the stage clock as text; it becomes the column `stageMs`.
 // Also here: the app's stretches cut and joined into the drives the page lists, the columns of a
 // drive's parts joined into one, the marks for the timeline, the ground the wheels ran on, the
 // line driven for the map, and the timeline's zoom.
@@ -41,42 +43,79 @@ export const FIELDS = {
   localVelocity: f(568, 3),
 };
 
+export const STAGE_HOLD_S = 0.25; // stageTimes: the next step of the game's clock this soon after a run began: the clock was running (s of t)
+export const STAGE_DONE_S = 1; // stageResult: the final time held at least this long at the drive's end (s of t)
+const GRAPHICS_CLOCK_AT = 12, GRAPHICS_CLOCK_UNITS = 15, GRAPHICS_MIN_BYTES = GRAPHICS_CLOCK_AT + 2 * GRAPHICS_CLOCK_UNITS; // 42
+const CLOCK_TEXT = /^(?:(\d+):)?(\d+):(\d{2})\.(\d{3})$/;
+
+/** The game's stage clock text as whole milliseconds, or -1 when it is not a clock. '02:40.127' -> 160127, '2:40.127'
+ *  the same, '75:03.250' -> 4503250, '1:02:40.127' -> 3760127 (hours, should the game ever write them: then the minutes
+ *  are 0 to 59 too). Minutes, seconds (0 to 59), a point and three digits of thousandths; anything else (a non-string,
+ *  '02:40', '02:61.000', '-1:00.000') gives -1, and so does a time that does not fit an int32. */
+export function stageClockMs(text) {
+  const m = typeof text === 'string' ? CLOCK_TEXT.exec(text) : null;
+  if (!m) return -1;
+  const [hours, minutes, seconds] = [Number(m[1] ?? 0), Number(m[2]), Number(m[3])];
+  if (seconds > 59 || (m[1] !== undefined && minutes > 59)) return -1;
+  const ms = ((hours * 60 + minutes) * 60 + seconds) * 1000 + Number(m[4]);
+  return ms <= 0x7fffffff ? ms : -1;
+}
+
 const make = (type, length) => (type === 'i32' ? new Int32Array(length) : new Float32Array(length));
 
-/** bytes: ArrayBuffer | Uint8Array of whole 808-byte records in time order.
+/** bytes: ArrayBuffer | Uint8Array of whole records in time order, each of RECORD_BYTES (808) + graphicsBytes bytes:
+ *  the 808 bytes, then (from the newer app) the first graphicsBytes bytes of the game's graphics page. With
+ *  graphicsBytes of 42 or more the result also has `stageMs`: an Int32Array(n), the stageClockMs of the clock text at
+ *  graphics bytes 12 to 41 of each kept record (-1 where it is not a clock, all zero bytes included). With less
+ *  (the default 0) there is no `stageMs` key at all; the records are read at that size all the same.
  *  -> { n, clock: Float64Array (s, app clock), packetId: Int32Array, t: Float64Array (s from the
  *       first record, from packet numbers), step: number (s per packet, measured),
  *       <every FIELDS name>: Int32Array | Float32Array of length n * FIELDS[name].n }
  *  A record whose packet number equals the one before it is dropped. */
-export function columns(bytes) {
+export function columns(bytes, graphicsBytes = 0) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  if (u8.byteLength % RECORD_BYTES !== 0) {
-    throw new RangeError(`Length ${u8.byteLength} is not a whole number of ${RECORD_BYTES}-byte records`);
+  const size = RECORD_BYTES + graphicsBytes;
+  if (!Number.isInteger(size) || graphicsBytes < 0 || u8.byteLength % size !== 0) {
+    throw new RangeError(`Length ${u8.byteLength} is not a whole number of ${size}-byte records`);
   }
   const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  const total = u8.byteLength / RECORD_BYTES;
+  const total = u8.byteLength / size;
 
   // Which records to keep: the first of each run of equal packet numbers.
   const keep = [];
   let last = null;
   for (let r = 0; r < total; r++) {
-    const id = view.getInt32(r * RECORD_BYTES + HEAD, true);
+    const id = view.getInt32(r * size + HEAD, true);
     if (id !== last) keep.push(r);
     last = id;
   }
   const n = keep.length;
 
   const out = { n, clock: new Float64Array(n), t: new Float64Array(n), step: 0 };
-  for (let i = 0; i < n; i++) out.clock[i] = Number(view.getBigInt64(keep[i] * RECORD_BYTES, true)) / 1e6;
+  for (let i = 0; i < n; i++) out.clock[i] = Number(view.getBigInt64(keep[i] * size, true)) / 1e6;
 
   for (const [name, { at, type, n: per }] of Object.entries(FIELDS)) {
     const col = make(type, n * per);
     const read = type === 'i32' ? (o => view.getInt32(o, true)) : (o => view.getFloat32(o, true));
     for (let i = 0; i < n; i++) {
-      const base = keep[i] * RECORD_BYTES + HEAD + at;
+      const base = keep[i] * size + HEAD + at;
       for (let k = 0; k < per; k++) col[i * per + k] = read(base + 4 * k);
     }
     out[name] = col;
+  }
+
+  if (graphicsBytes >= GRAPHICS_MIN_BYTES) {
+    out.stageMs = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const at = keep[i] * size + RECORD_BYTES + GRAPHICS_CLOCK_AT;
+      let text = '';
+      for (let k = 0; k < GRAPHICS_CLOCK_UNITS; k++) {
+        const c = view.getUint16(at + 2 * k, true);
+        if (!c) break;
+        text += String.fromCharCode(c);
+      }
+      out.stageMs[i] = stageClockMs(text);
+    }
   }
 
   // step: least-squares slope of the clock over the packet number.
@@ -103,6 +142,7 @@ export function slice(cols, from, to) {
   const t0 = cols.t[from];
   for (let i = 0; i < n; i++) out.t[i] = cols.t[from + i] - t0;
   for (const [name, { n: per }] of Object.entries(FIELDS)) out[name] = cols[name].slice(from * per, to * per);
+  if (cols.stageMs) out.stageMs = cols.stageMs.slice(from, to);
   return out;
 }
 
@@ -128,7 +168,8 @@ export function staticNames(bytes200) {
 
 /** Columns of a drive's parts, in order, as one columns object: every array joined; `t` runs on
  *  over each join by one step (the pause between two parts is skipped); `step` is the parts'
- *  mean weighted by record count; `clock` and `packetId` are kept as recorded. One part: that
+ *  mean weighted by record count; `clock` and `packetId` are kept as recorded; `stageMs` is there when at least one part
+ *  has it (the records of a part without it get -1). One part: that
  *  part's columns unchanged. */
 export function join(parts) {
   if (parts.length === 1) return parts[0];
@@ -136,16 +177,66 @@ export function join(parts) {
   const step = n ? parts.reduce((s, p) => s + p.step * p.n, 0) / n : 0;
   const out = { n, step, clock: new Float64Array(n), t: new Float64Array(n) };
   for (const [name, { type, n: per }] of Object.entries(FIELDS)) out[name] = make(type, n * per);
+  if (parts.some(p => p.stageMs)) out.stageMs = new Int32Array(n).fill(-1); // a part without it: -1 (no clock known)
   let at = 0, t0 = 0;
   for (const p of parts) {
     if (!p.n) continue;
     out.clock.set(p.clock, at);
     for (let i = 0; i < p.n; i++) out.t[at + i] = t0 + p.t[i] - p.t[0];
     for (const [name, { n: per }] of Object.entries(FIELDS)) out[name].set(p[name], at * per);
+    if (p.stageMs) out.stageMs.set(p.stageMs, at);
     at += p.n;
     t0 = out.t[at - 1] + step;
   }
   return out;
+}
+
+// ------------------------------------------------------------------ the stage clock
+
+/**
+ * The stage time at each record, in seconds (NaN where it is not known), from the columns' `stageMs`; null when the
+ * columns have none, or no record with a value of 0 or more. The game rewrites its clock about 100 times a second but
+ * records come 333 times a second, so a run of neighbouring records with the same value v (0 or more) is one step of
+ * the clock, and the page never works the stage time out from the drive's time and one offset (the clock does not run
+ * exactly with the packet count). For such a run:
+ *  - when the next run's value w is larger than v and that run starts at most STAGE_HOLD_S (0.25 s of t) after this
+ *    one started, the clock was running: record i gets min(v / 1000 + (t[i] - t[first record of the run]), w / 1000);
+ *  - else (the clock stood still: the wait at the start, after the finish; the drive's last run; the next value is
+ *    smaller or unknown) every record of the run gets v / 1000.
+ * A record with a negative stageMs gets NaN. -> Float64Array(n) | null
+ */
+export function stageTimes(cols) {
+  const S = cols.stageMs, n = cols.n, T = cols.t;
+  if (!S || !S.length || !S.some(v => v >= 0)) return null;
+  const out = new Float64Array(n).fill(Number.NaN);
+  for (let a = 0; a < n;) {
+    let b = a + 1;
+    while (b < n && S[b] === S[a]) b++;
+    const v = S[a];
+    if (v >= 0) {
+      const running = b < n && S[b] > v && T[b] - T[a] <= STAGE_HOLD_S + 1e-9;
+      for (let i = a; i < b; i++) out[i] = running ? Math.min(v / 1000 + (T[i] - T[a]), S[b] / 1000) : v / 1000;
+    }
+    a = b;
+  }
+  return out;
+}
+
+/**
+ * The final stage time in whole ms when the drive holds the finish, else null. It holds it when the last record's
+ * stageMs v is more than 0, the run of records at the end that carry v lasts at least STAGE_DONE_S (1 s of t, from its
+ * first record to the drive's last), and the record before that run has a stageMs from 0 to less than v. Without
+ * stageMs: null. -> number | null
+ */
+export function stageResult(cols) {
+  const S = cols.stageMs, n = cols.n;
+  if (!S || n < 2) return null;
+  const v = S[n - 1];
+  if (!(v > 0)) return null;
+  let a = n - 1;
+  while (a > 0 && S[a - 1] === v) a--;
+  if (a === 0 || cols.t[n - 1] - cols.t[a] < STAGE_DONE_S - 1e-9) return null;
+  return S[a - 1] >= 0 && S[a - 1] < v ? v : null;
 }
 
 // ------------------------------------------------------------------ drives

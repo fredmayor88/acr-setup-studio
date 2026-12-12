@@ -400,6 +400,19 @@ test('telemetryRecords asks for one stretch\'s records, joins the pieces and rep
   assert.equal(app.calls.at(-1).url, 'http://127.0.0.1:48620/v1/telemetry/records?stretch=4&every=1');
 });
 
+test('telemetryRecords: graphics true asks with graphics=1, anything else is the request of before', async () => {
+  const app = telemetryApp(u => (u.pathname === '/v1/telemetry/records' ? chunked([[1, 2]]) : json(404, {})));
+  const c = await connected(app);
+  await c.telemetryRecords({ stretch: 3, from: 10, to: 20, every: 1, graphics: true });
+  assert.equal(app.calls.at(-1).url, 'http://127.0.0.1:48620/v1/telemetry/records?stretch=3&from=10&to=20&every=1&graphics=1');
+  await c.telemetryRecords({ stretch: 3, every: 100, graphics: true });
+  assert.equal(app.calls.at(-1).url, 'http://127.0.0.1:48620/v1/telemetry/records?stretch=3&every=100&graphics=1');
+  for (const graphics of [false, undefined, 0, 1, 'yes']) {
+    await c.telemetryRecords({ stretch: 3, every: 1, graphics });
+    assert.equal(app.calls.at(-1).url, 'http://127.0.0.1:48620/v1/telemetry/records?stretch=3&every=1', String(graphics));
+  }
+});
+
 test('telemetryRecords: a stretch that is gone is no-stretch, an app without the recorder no-telemetry', async () => {
   const gone = await connected(telemetryApp(() => json(404, { error: 'no-stretch' })));
   await assert.rejects(gone.telemetryRecords({ stretch: 3, every: 1 }), code('no-stretch'));

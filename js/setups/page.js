@@ -26,7 +26,7 @@ import { connectFailure, createCompanion, permissionState, refusalText, saveChan
 import * as store from './store.js';
 import { RECORD_BYTES, columns, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggPoints, ggScale, ggSpan, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
-  ggPieceStarts, ggPlace, pileOffsets, slidePlace, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip } from './telemetry.js';
+  ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip } from './telemetry.js';
 import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
 import { acceptedValues, driveSetupChoice, driveSetupOwn } from './drivesetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -2384,7 +2384,7 @@ const stopStepRepeat = () => { clearTimeout(stepTimer); stepTimer = 0; };
 // The list under "Replay a drive": state 'closed' | 'loading' | 'ready' | 'old' (an app without
 // the recorder) | 'failed'; drives as telemetry.drives gives them; stretches: the index's, for
 // the progress of a load; progress: while a drive loads, 0..1, else null.
-const RL = { state: 'closed', drives: [], stretches: [], keepSeconds: undefined, progress: null };
+const RL = { state: 'closed', drives: [], stretches: [], graphicsBytes: 0, keepSeconds: undefined, progress: null };
 // The replay loop: on while a run is loaded. built: the setup the replay was built for
 // (replayKey); pending, changedAt: a change not built yet, and since when; corners: one
 // kinematics.Corner per wheel; forces: what the springs and stops hold, per axle and mm of travel
@@ -2606,6 +2606,7 @@ function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
   PRESSES.length = 0;
   S.replay = { cols, drive, setup, replay: null, marks: [], check: null, states: null, time: cols.t[0] ?? 0, playing: false, dir: 1, speed: replaySpeed() };
   S.replay.lengthM = driveLengthM(cols); // the length shown in the player's row, once per drive
+  S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) }; // the game's stage clock (null: the drive has none), once per drive
   S.errors = {}; // the setup is locked now: a field's unfinished text is dropped, and the field shows the setup's value
   RL.state = 'closed';
   RL.progress = null;
@@ -2735,6 +2736,8 @@ async function openReplayList() {
     if (run !== listRun) return;
     RL.drives = drives(stretches, index.recording, index.now, clockNow);
     RL.stretches = index.stretches;
+    // the bytes of the game's graphics page after each record (the app after 0.2.1 names them); the overviews above stay without
+    RL.graphicsBytes = Number.isInteger(index.graphicsBytes) && index.graphicsBytes >= 42 ? index.graphicsBytes : 0;
     RL.keepSeconds = index.keepSeconds;
     RL.state = 'ready';
   } catch (e) {
@@ -2771,11 +2774,12 @@ async function loadDrive(d) {
   if (d.carModel !== S.game.replay.carModel) return;
   const run = ++replayRun;
   listRun++; // a list still being made is not wanted now
+  const graphicsBytes = RL.graphicsBytes || 0; // the app's extra bytes per record (0: it has none, the records are as before)
   // the bytes expected, part by part: its share of its stretch's records, until the app says
   const expect = d.parts.map(p => {
     const s = RL.stretches.find(x => x.id === p.stretch);
     const share = s && s.lastTime > s.firstTime ? Math.min(1, (p.to - p.from) / (s.lastTime - s.firstTime)) : 1;
-    return (s?.records ?? 0) * share * RECORD_BYTES;
+    return (s?.records ?? 0) * share * (RECORD_BYTES + graphicsBytes);
   });
   let done = 0;
   const progress = (k, got, total) => {
@@ -2792,11 +2796,11 @@ async function loadDrive(d) {
     for (const [k, p] of d.parts.entries()) {
       const last = k === d.parts.length - 1;
       const bytes = await companion.telemetryRecords({ stretch: p.stretch, from: p.from, to: d.live && last ? undefined : p.to,
-        every: 1, onProgress: (got, total) => progress(k, got, total) });
+        every: 1, ...(graphicsBytes ? { graphics: true } : {}), onProgress: (got, total) => progress(k, got, total) });
       if (run !== replayRun) return;
       done += bytes.byteLength;
       expect[k] = bytes.byteLength;
-      pieces.push(columns(bytes));
+      pieces.push(columns(bytes, graphicsBytes));
     }
     const cols = join(pieces);
     if (!cols.n) { // no records after all: as a drive that is gone, the list again
@@ -2885,6 +2889,7 @@ async function saveDrive() {
   const setup = R.check?.state === 'off' ? null
     : { name: S.current.name, surface: S.current.surface ?? '', values: { ...S.current.values }, compound: S.compound };
   const drive = { cols: R.cols, carModel: S.game.replay.carModel, track: R.drive.track, started: R.drive.started, setup, setupName: setup?.name, app: R.drive.app };
+  drive.stageMs = R.stage?.result ?? null; // the final stage time goes into the file's name (the column goes with cols)
   DF.saveError = '';
   showSaveError();
   try {
@@ -2924,6 +2929,34 @@ function clockText(s) {
   const ms = Math.max(0, Math.round(s * 1000));
   return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
 }
+/** The stage clock of the player's row at record `index`: { now: 'm:ss.mmm' (the stage time there), result: ' / m:ss.mmm' (the
+ *  final time) or '' (the drive does not hold the finish) }; null when the drive has no stage times or not at that record. */
+function stageClockText(stage, index) {
+  const at = stage?.times?.[index];
+  if (!(at >= 0)) return null; // undefined and NaN too
+  return { now: clockText(at), result: stage.result == null ? '' : ` / ${clockText(stage.result / 1000)}` };
+}
+
+/** Fill the player's stage clock (the span #replayclock) for the record shown now (the one the gear, speed and revs box
+ *  reads): 'Stage 1:02.345 / 2:40.127'. Without a stage time there it is empty and hidden. Its three parts are made once
+ *  and only their text changes. */
+function showStageClock(el, R) {
+  if (!el) return;
+  const mo = R.stage?.times ? R.replay?.at(R.time) : null;
+  const text = mo ? stageClockText(R.stage, mo.index) : null;
+  if (!text) {
+    if (!el.hidden || el.firstChild) { el.hidden = true; el.replaceChildren(); }
+    return;
+  }
+  if (el.hidden || !el.firstChild) {
+    el.replaceChildren(h('span', { class: 'replayclock-word' }, `${tr('Stage')} `), h('span', { class: 'replayclock-now' }), h('span', { class: 'replayclock-result' }));
+    el.hidden = false;
+  }
+  const [, now, result] = el.children;
+  if (now.textContent !== text.now) now.textContent = text.now;
+  if (result.textContent !== text.result) result.textContent = text.result;
+}
+
 /** m:ss */
 function lengthText(s) {
   const r = Math.round(s);
@@ -3071,6 +3104,7 @@ function renderReplayBar() {
           skipButton(REPLAY_SKIP_S, `+${REPLAY_SKIP_S} s`, 'replay-skipfwd', tr('Forward 1 second (Ctrl+Right arrow)')),
           speed,
           h('span', { class: 'replaytime', id: 'replaytime' }),
+          h('span', { class: 'replayclock', id: 'replayclock', title: tr("Stage time (the game's clock)"), hidden: true }),
           connected
             ? h('button', { type: 'button', class: 'linkbtn', id: 'replay-stage', 'aria-expanded': String(RL.state !== 'closed'),
               title: tr('Replay another drive'), onclick: toggleReplayList }, `${gameText('stage', R.drive.track)} ▾`)
@@ -3167,6 +3201,7 @@ function updateReplayControls() {
   const time = document.getElementById('replaytime');
   const duration = R.replay?.duration ?? 0;
   if (time) time.textContent = `${clockText(R.time - R.cols.t[0])} / ${lengthText(duration)}`;
+  showStageClock(document.getElementById('replayclock'), R);
   if (RP.tlDrag && !RP.tlDrag.el.isConnected) RP.tlDrag = null; // the bar was rebuilt under the drag
   // zoomed in, the visible span follows the time when it moved (not when the span itself was zoomed or moved)
   if (RP.followed !== R.time) {

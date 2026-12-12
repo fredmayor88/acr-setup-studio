@@ -216,14 +216,20 @@ export function createCompanion({ fetch, timeoutMs = 1000 }) {
   }
 
   /**
-   * One stretch's 808-byte records, from `from` to `to` (µs; left out: its start, its end),
-   * every `every`-th. onProgress(received, total) while they arrive. -> Uint8Array
+   * One stretch's records, from `from` to `to` (µs; left out: its start, its end), every `every`-th.
+   * onProgress(received, total) while they arrive. -> Uint8Array
+   * Without `graphics` the records are the 808 bytes of the physics page. With `graphics` true the query gets
+   * `graphics=1` and an app that has it (the index names `graphicsBytes`) answers with records of 808 + graphicsBytes
+   * bytes: the 808 bytes, then the first graphicsBytes bytes of the game's graphics page as they were when the record
+   * was kept (telemetry.js columns reads them). An app that does not know the query sends the 808-byte records, so the
+   * page asks for graphics only when the index named graphicsBytes.
    */
-  async function telemetryRecords({ stretch, from, to, every = 1, onProgress } = {}) {
+  async function telemetryRecords({ stretch, from, to, every = 1, graphics, onProgress } = {}) {
     const q = new URLSearchParams({ stretch: String(stretch) });
     if (from != null) q.set('from', String(from));
     if (to != null) q.set('to', String(to));
     q.set('every', String(every));
+    if (graphics === true) q.set('graphics', '1');
     let res;
     try {
       res = await download(fetch, kept(), `/v1/telemetry/records?${q}`, RECORDS_TIMEOUT_MS, onProgress);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { columns, slice, join, staticNames, drives, driveLine, noDriveText, marks, ground, gearText, playStep, playKey, travel, wheelStates, mapLine, mapAround, zoomSpan, followSpan, panSpan, gAt, ggPoints, ggSpan, ggScale, ggClamp, slideAt, slidePoints, slideScale, slideRing, isSlid, sidewaysScore, driveLengthM, distanceText, slides, slideBlock, mapSlides, keyForReplay, typingIn, mapKinds, mapZoom, mapReach, mapPick, mapPan, dragSpan, wheelTurns, speedStep, MAP_MIN_RADIUS_M,
-  ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve } from '../js/setups/telemetry.js';
+  ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve, stageClockMs, stageTimes, stageResult } from '../js/setups/telemetry.js';
 import { levelFrame } from '../js/setups/replay.js';
 
 const still = () => readFileSync(new URL('./fixtures/replay-still.bin', import.meta.url));
@@ -2704,4 +2704,199 @@ test('drive round 136: clickUndo gives the oldest note within 600 ms, or null', 
   assert.equal(clickUndo([edge], 10000), edge, 'exactly 600 ms old is taken');
   assert.equal(clickUndo([{ ...a, at: 10001 }], 10000), null, 'a note from after now is not');
   assert.equal(clickUndo([note(500, 'w')], 10000, 400), null, 'a window of its own');
+});
+
+// ------------------------------------------------------------------ drive round 139: the stage clock
+
+const GRAPHICS = 42;
+// a record of 808 + 42 bytes: the physics record, then packet, status, session and the clock's text (UTF-16, zero ended)
+const withClock = (rec, text, packet = 7) => {
+  const out = new Uint8Array(RECORD_BYTES + GRAPHICS);
+  out.set(rec, 0);
+  if (text !== null) {
+    const dv = new DataView(out.buffer);
+    dv.setInt32(RECORD_BYTES, packet, true);
+    dv.setInt32(RECORD_BYTES + 4, 2, true);
+    dv.setInt32(RECORD_BYTES + 8, 5, true);
+    for (let k = 0; k < text.length; k++) dv.setUint16(RECORD_BYTES + 12 + 2 * k, text.charCodeAt(k), true);
+  }
+  return out;
+};
+const glueWide = recs => {
+  const out = new Uint8Array(recs.length * (RECORD_BYTES + GRAPHICS));
+  recs.forEach((r, i) => out.set(r, i * (RECORD_BYTES + GRAPHICS)));
+  return out;
+};
+
+test('stageClockMs: the game\'s clock text as whole milliseconds, -1 when it is not a clock', () => {
+  const cases = [['02:40.127', 160127], ['00:00.000', 0], ['2:40.127', 160127], ['75:03.250', 4503250], ['1:02:40.127', 3760127],
+    ['00:00.001', 1], ['59:59.999', 3599999]];
+  for (const [text, ms] of cases) assert.equal(stageClockMs(text), ms, text);
+  for (const bad of ['', 'abc', '02:40', '02:61.000', '02:40.12', '02:40.1234', '-1:00.000', ' 02:40.127', '02:40.127 ', '1:75:40.127', '02:4.127', null, undefined, 160127, {}, ['02:40.127']]) {
+    assert.equal(stageClockMs(bad), -1, String(bad));
+  }
+});
+
+test('columns with graphicsBytes 0 is today\'s result: no stageMs key at all', () => {
+  const c = columns(still()), d = columns(still(), 0);
+  assert.ok(!('stageMs' in c) && !('stageMs' in d));
+  assert.deepEqual(Object.keys(d), Object.keys(c));
+  assert.equal(d.n, c.n);
+});
+
+test('columns with 850-byte records: the other columns as before, stageMs from the text', () => {
+  const recs = records();
+  const texts = recs.map((_, i) => (i < 10 ? '00:00.000' : i < 20 ? '00:00.010' : i === 20 ? 'junk' : '02:40.127'));
+  const wide = columns(glueWide(recs.map((r, i) => withClock(r, texts[i], i))), GRAPHICS), plain = columns(still());
+  assert.equal(wide.n, plain.n);
+  for (const name of ['clock', 't', 'packetId', 'gear', 'speedKmh', 'tyreContactPoint']) assert.deepEqual(wide[name], plain[name], name);
+  assert.equal(wide.step, plain.step);
+  assert.ok(wide.stageMs instanceof Int32Array && wide.stageMs.length === wide.n);
+  assert.deepEqual(Array.from(wide.stageMs.slice(8, 12)), [0, 0, 10, 10]);
+  assert.equal(wide.stageMs[20], -1);
+  assert.equal(wide.stageMs[21], 160127);
+  assert.equal(wide.stageMs[449], 160127);
+});
+
+test('columns: all-zero graphics bytes give -1, a wrong total length throws', () => {
+  const wide = columns(glueWide(records().slice(0, 5).map(r => withClock(r, null))), GRAPHICS);
+  assert.deepEqual(Array.from(wide.stageMs), [-1, -1, -1, -1, -1]);
+  assert.throws(() => columns(new Uint8Array(RECORD_BYTES + GRAPHICS + 1), GRAPHICS), RangeError);
+  assert.throws(() => columns(new Uint8Array(RECORD_BYTES * 2), GRAPHICS), RangeError); // 1616 is not a whole number of 850
+  assert.doesNotThrow(() => columns(new Uint8Array((RECORD_BYTES + GRAPHICS) * 2), GRAPHICS));
+});
+
+test('columns: a dropped record (same packet number as the one before) drops its stageMs too', () => {
+  const recs = records().slice(0, 6);
+  const wide = recs.map((r, i) => withClock(r, `00:00.0${i}0`));
+  wide[3] = Uint8Array.from(wide[2]); // a second copy of record 2, its clock text with it
+  wide[3].set(withClock(recs[2], '09:09.099').subarray(RECORD_BYTES), RECORD_BYTES); // ... but another text: it must not count
+  const c = columns(glueWide(wide), GRAPHICS);
+  assert.equal(c.n, 5);
+  assert.deepEqual(Array.from(c.stageMs), [0, 10, 20, 40, 50]);
+});
+
+test('columns: a graphicsBytes under 42, or not whole: records read at that size, no stageMs', () => {
+  const bytes = new Uint8Array((RECORD_BYTES + 8) * 3);
+  new DataView(bytes.buffer).setInt32(8, 1, true);
+  new DataView(bytes.buffer).setInt32(8 + RECORD_BYTES + 8, 2, true);
+  new DataView(bytes.buffer).setInt32(8 + 2 * (RECORD_BYTES + 8), 3, true);
+  const c = columns(bytes, 8);
+  assert.equal(c.n, 3);
+  assert.ok(!('stageMs' in c));
+  assert.deepEqual(Array.from(c.packetId), [1, 2, 3]);
+  assert.ok(!('stageMs' in columns(new Uint8Array(RECORD_BYTES + 41), 41)));
+  assert.ok(!('stageMs' in columns(new Uint8Array(RECORD_BYTES * 2), 0)));
+  assert.throws(() => columns(new Uint8Array(RECORD_BYTES + 8), 8.5), RangeError);
+});
+
+const stageCols = (ms, t = null) => {
+  const n = ms.length, c = { n, step: 0.003, t: new Float64Array(n), stageMs: Int32Array.from(ms) };
+  for (let i = 0; i < n; i++) c.t[i] = t ? t[i] : i * 0.003;
+  return c;
+};
+const plainCols = (n, from = 0) => ({ n, step: 0.003, t: Float64Array.from({ length: n }, (_, i) => from + i * 0.003), clock: new Float64Array(n),
+  ...Object.fromEntries(Object.entries(FIELDS).map(([k, { type, n: per }]) => [k, type === 'i32' ? new Int32Array(n * per) : new Float32Array(n * per)])) });
+
+test('slice keeps its piece of stageMs; without it the slice has none', () => {
+  const c = { ...plainCols(10), stageMs: Int32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) };
+  const s = slice(c, 3, 7);
+  assert.deepEqual(Array.from(s.stageMs), [3, 4, 5, 6]);
+  assert.ok(s.stageMs instanceof Int32Array);
+  assert.ok(!('stageMs' in slice(plainCols(10), 3, 7)));
+});
+
+test('join: stageMs when at least one part has it, -1 for the records of a part without; one part unchanged', () => {
+  const a = { ...plainCols(3), stageMs: Int32Array.from([5, 6, 7]) }, b = plainCols(2, 100), c = { ...plainCols(2, 200), stageMs: Int32Array.from([1, 2]) };
+  assert.deepEqual(Array.from(join([a, b, c]).stageMs), [5, 6, 7, -1, -1, 1, 2]);
+  assert.deepEqual(Array.from(join([b, c]).stageMs), [-1, -1, 1, 2]);
+  assert.ok(!('stageMs' in join([b, plainCols(1, 50)])));
+  assert.equal(join([a]), a);
+  assert.ok(join([a, c]).stageMs instanceof Int32Array);
+});
+
+test('stageTimes: no stageMs, or only -1 records: null', () => {
+  assert.equal(stageTimes(plainCols(5)), null);
+  assert.equal(stageTimes(stageCols([-1, -1, -1])), null);
+  assert.equal(stageTimes(stageCols([])), null);
+});
+
+test('stageTimes: the wait at the start (all 0, 5 s) gives 0 everywhere', () => {
+  const n = Math.round(5 / 0.003), T = stageTimes(stageCols(new Array(n).fill(0)));
+  assert.ok(T instanceof Float64Array && T.length === n);
+  for (let i = 0; i < n; i++) assert.equal(T[i], 0);
+});
+
+test('stageTimes: a clock stepping by 10 ms every 3 or 4 records rises record by record, within 4 ms of the step plus the time since it', () => {
+  const ms = [], begin = [];
+  let v = 0;
+  for (let i = 0; ms.length < 3000; i++) { const len = i % 3 === 0 ? 4 : 3; begin.push(ms.length); for (let k = 0; k < len; k++) ms.push(v); v += 10; }
+  const c = stageCols(ms.slice(0, 3000)), T = stageTimes(c);
+  let prev = -1;
+  for (let i = 0; i < c.n; i++) {
+    assert.ok(T[i] >= prev, `never goes back at ${i}`);
+    prev = T[i];
+    const first = begin.filter(b => b <= i).at(-1);
+    if (i >= c.n - 4) continue; // the drive's last run holds its value
+    assert.ok(Math.abs(T[i] - (c.stageMs[i] / 1000 + c.t[i] - c.t[first])) < 0.004, `close at ${i}`);
+    assert.ok(T[i] <= (c.stageMs[i] + 10) / 1000 + 1e-12, `never passes the next step at ${i}`);
+  }
+  assert.ok(T[1000] > T[999] || T[1000] === T[999]);
+  assert.ok(new Set(Array.from(T.slice(0, 300))).size > 90, 'rises by record, not by step');
+});
+
+test('stageTimes: the finish holds its last value on every record after the stop', () => {
+  const run = [], n = 1000;
+  for (let i = 0; i < n; i++) run.push(Math.floor(i * 3 / 10) * 10 + 0); // a running clock
+  const final = run.at(-1) + 10, hold = Math.round(9 / 0.003);
+  const ms = [...run, ...new Array(hold).fill(final)], c = stageCols(ms), T = stageTimes(c);
+  for (let i = n; i < ms.length; i++) assert.equal(T[i], final / 1000, `held at ${i}`);
+  assert.ok(T[n - 1] <= final / 1000);
+});
+
+test('stageTimes: a drive that ends while the clock runs: the last run holds its value', () => {
+  const ms = [100, 100, 100, 110, 110, 110, 110, 120, 120], T = stageTimes(stageCols(ms));
+  assert.equal(T[7], 0.12);
+  assert.equal(T[8], 0.12);
+  assert.ok(T[3] >= 0.11 && T[6] <= 0.12);
+});
+
+test('stageTimes: -1 records are NaN, their neighbours are not', () => {
+  const T = stageTimes(stageCols([0, 0, -1, -1, 10, 10, 10, 20]));
+  assert.ok(Number.isNaN(T[2]) && Number.isNaN(T[3]));
+  assert.ok(!Number.isNaN(T[1]) && !Number.isNaN(T[4]));
+  assert.equal(T[0], 0);
+  assert.equal(T[1], 0);
+  assert.equal(T[4], 0.01, 'the next run is not larger-and-near after an unknown: the run after is at 10 and the next is 20, near, so it runs');
+});
+
+test('stageTimes: a run followed by a smaller value, or by a jump over 0.25 s, stands still', () => {
+  const smaller = stageTimes(stageCols([100, 100, 100, 50, 50])), far = stageCols([100, 100, 100, 200], [0, 1, 2, 3.5]);
+  assert.deepEqual(Array.from(smaller.slice(0, 3)), [0.1, 0.1, 0.1]);
+  assert.deepEqual(Array.from(stageTimes(far).slice(0, 3)), [0.1, 0.1, 0.1]);
+  const T = stageTimes(stageCols([100, 100, 100, 200], [0, 0.1, 0.2, 0.25])); // the next run starts exactly 0.25 s after: still running
+  assert.ok(Math.abs(T[1] - 0.2) < 1e-12 && Math.abs(T[2] - 0.2) < 1e-12 && T[0] === 0.1);
+  assert.deepEqual(Array.from(stageTimes(stageCols([100, 100, 100, 200], [0, 0.1, 0.2, 0.26])).slice(0, 3)), [0.1, 0.1, 0.1]);
+});
+
+test('stageTimes: a pause\'s join (t goes on by one step, the clock by a few ms) keeps the time rising', () => {
+  const a = { ...plainCols(300), stageMs: Int32Array.from({ length: 300 }, (_, i) => Math.floor(i * 3 / 10) * 10 + 5000) };
+  const b = { ...plainCols(300, 77), stageMs: Int32Array.from({ length: 300 }, (_, i) => Math.floor(i * 3 / 10) * 10 + 5000 + 904 + 6) };
+  const j = join([a, b]), T = stageTimes(j);
+  let prev = -1;
+  for (let i = 0; i < j.n; i++) { assert.ok(T[i] >= prev, `rising at ${i}`); prev = T[i]; }
+  assert.ok(T[300] > T[299]);
+});
+
+test('stageResult: the finish held 9 s gives the value, anything else null', () => {
+  const run = Array.from({ length: 500 }, (_, i) => Math.floor(i * 3 / 10) * 10 + 100), hold = n => new Array(n).fill(160127);
+  assert.equal(stageResult(stageCols([...run, ...hold(3000)])), 160127);
+  assert.equal(stageResult(stageCols([...run, ...hold(Math.round(0.5 / 0.003))])), null, 'held 0.5 s');
+  assert.equal(stageResult(stageCols([...run, 160127])), null, 'ends running');
+  assert.equal(stageResult(stageCols([...run, ...new Array(3000).fill(0)])), null, 'last value 0');
+  assert.equal(stageResult(stageCols(hold(3000))), null, 'the held run is the whole drive');
+  assert.equal(stageResult(stageCols([-1, ...hold(3000)])), null, 'before it, no clock');
+  assert.equal(stageResult(stageCols([...run, 200000, ...hold(3000)])), null, 'before it, a larger value');
+  assert.equal(stageResult(plainCols(5)), null);
+  assert.equal(stageResult(stageCols([0, ...hold(3000)])), 160127, 'before it, a 0');
 });

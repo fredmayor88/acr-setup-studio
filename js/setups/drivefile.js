@@ -6,6 +6,10 @@
 // columns: [{ name, type: f64 | f32 | i32, per }], setup?, app? }; then every column's values, little endian, in the
 // order of `columns`, n x per values each. Nothing after the last column. Not compressed.
 //
+// `stageMs` (optional, the last column, and only in drives that have it; drive round 139): the game's stage clock at each
+// record as whole milliseconds (i32, 1 per record), -1 where it was not known. A page that does not know the column skips
+// it, as it skips any column it does not know; a `stageMs` column of another type or size is skipped too.
+//
 // `setup` (optional, and only in files saved with a setup): the setup selected on the page when the drive was saved,
 // { name, surface, values: { <parameter id>: value }, compound: the tyres' id }. A page that does not know it opens the
 // file all the same; a `setup` that is not well formed is read as none. Files saved before the page knew the surface of
@@ -56,6 +60,7 @@ export function appVersionText(v) {
  *  Without a setup, and without an app version, the header is as it was before either was saved. */
 export function encodeDrive({ cols, carModel, track, started, setup, app }) {
   const list = columnList();
+  if (cols.stageMs) list.push({ name: 'stageMs', type: 'i32', per: 1 }); // the stage clock, when the drive has it
   const head = { version: DRIVE_FILE_VERSION, carModel, track, started: started.getTime(), n: cols.n, step: cols.step, columns: list };
   if (setup) head.setup = { name: setup.name, surface: setup.surface, values: setup.values, compound: setup.compound };
   const appText = appVersionText(app);
@@ -145,7 +150,8 @@ export function decodeDrive(bytes) {
   let at = 12 + H;
   for (const c of head.columns) {
     const T = TYPES[c.type], bytes = head.n * c.per * T.BYTES_PER_ELEMENT;
-    if (seen.get(c.name) === c && (c.name === 'clock' || c.name === 't' || Object.hasOwn(FIELDS, c.name))) {
+    const stage = c.name === 'stageMs' && c.type === 'i32' && c.per === 1;
+    if (seen.get(c.name) === c && (c.name === 'clock' || c.name === 't' || Object.hasOwn(FIELDS, c.name) || stage)) {
       const a = new T(head.n * c.per); // its own buffer
       if (LITTLE) new Uint8Array(a.buffer).set(u8.subarray(at, at + bytes));
       else {
@@ -173,11 +179,15 @@ const FILE_SETUP_MAX = 60;
 
 /** -> the file's name: '<car> - <track> - <setup> <date> <time>', e.g.
  *  'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05.acrdrive' (the start in local time).
+ *  With `stageMs` (a whole number over 0: the final stage time) the stage time follows the start, as
+ *  <minutes>m<seconds, two digits>.<thousandths, three digits>s: '... 2026-12-07 17-05 2m40.127s.acrdrive'.
  *  A car, a track or a setup name that is empty after cleaning (or not given) is left out, with its ' - '; with none, 'drive'.
  *  The setup's name is cut to 60 characters after cleaning, and its ends cleaned again. */
-export function driveFileName({ carModel, track, started, setupName }) {
+export function driveFileName({ carModel, track, started, setupName, stageMs }) {
   const setup = cleanName(cleanName(setupName).slice(0, FILE_SETUP_MAX));
   const name = [cleanName(carModel), cleanName(track), setup].filter(Boolean).join(' - ') || 'drive';
   const p = n => String(n).padStart(2, '0');
-  return `${name} ${started.getFullYear()}-${p(started.getMonth() + 1)}-${p(started.getDate())} ${p(started.getHours())}-${p(started.getMinutes())}${DRIVE_FILE_EXT}`;
+  const stage = Number.isInteger(stageMs) && stageMs > 0
+    ? ` ${Math.floor(stageMs / 60000)}m${p(Math.floor(stageMs / 1000) % 60)}.${String(stageMs % 1000).padStart(3, '0')}s` : '';
+  return `${name} ${started.getFullYear()}-${p(started.getMonth() + 1)}-${p(started.getDate())} ${p(started.getHours())}-${p(started.getMinutes())}${stage}${DRIVE_FILE_EXT}`;
 }

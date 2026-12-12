@@ -175,7 +175,7 @@ checked against the running game; what differs on the other cars is listed under
   with marks where a wheel was in the air (top) and where a bump stop was touched (bottom); scroll
   over it to zoom, with Shift to move it left and right, or drag it with the right mouse button; the ? in the panel's corner says what it shows. Keys
   anywhere on the page, except in a field or on a control reached with Tab: Space pauses and plays in the direction set, Shift+Space turns the direction around and plays,
-  Left and Right step, with Shift 0.1 s, - and + make it slower and faster. The -1 s and +1 s buttons jump 1 second back and forward, and so do Ctrl+Left and Ctrl+Right. Next to the stage's name the row shows how long the drive is, in km. Press and lift is off while a drive is loaded; **Close** forgets the drive
+  Left and Right step, with Shift 0.1 s, - and + make it slower and faster. The -1 s and +1 s buttons jump 1 second back and forward, and so do Ctrl+Left and Ctrl+Right. Next to the stage's name the row shows how long the drive is, in km. From a companion app that hands over the game's stage clock, the row also shows the stage time at the moment shown, right after the drive's own time, as "Stage 1:02.345", and the final time after a slash ("Stage 1:02.345 / 2:40.127") when the drive holds the finish; a drive without the clock shows nothing there. Press and lift is off while a drive is loaded; **Close** forgets the drive
   and brings it back. The page keeps the drive loaded last in the browser (IndexedDB,
   `js/setups/store.js`), so it is there after a reload and without the app. **Save to a file…** writes the drive to a file
   you choose (`.acrdrive`; the browser's Save as dialog where it has one, else a download), and **Open a drive file…**
@@ -184,6 +184,7 @@ checked against the running game; what differs on the other cars is listed under
   file's name holds the setup's name after the stage; when the line under the drive says it is most likely not the
   setup that was driven, the file holds no setup. A file saved from a drive that came from the app, or from a file
   that had it, also holds the version of the companion app that recorded the drive; nothing on the page shows it.
+  A drive that has the stage clock also holds it as one more column (`stageMs`, whole milliseconds, -1 where it was not known; an older page skips it), and when the drive holds the finish the file's name ends with the final stage time after the start, such as `2m40.127s`.
   Opening a file that holds a setup selects the setup in the list that is the same (name, surface and values), with
   the file's tyres; if there is none, the file's setup is one more entry,
   first in the list, marked "From the drive file", which can be edited and saved into the game like your own setups.

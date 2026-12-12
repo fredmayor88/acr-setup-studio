@@ -5322,3 +5322,193 @@ test('drive round 137 fix 1: loadDrive asks the app\'s status at the load and st
   assert.equal(late.seen.kept, 0);
 });
 
+
+// ------------------------------------------------------------------ drive round 139: the stage clock
+
+const STAGE_TEXT = 'Stage time (the game\'s clock)';
+
+test('drive round 139: the list keeps the index\'s graphicsBytes (42 or more, else 0) beside the stretches; the overviews stay as before', () => {
+  const list = body('openReplayList');
+  assert.match(list, /RL\.graphicsBytes = /);
+  assert.match(list, /every: 100 \}\)\)/, 'the overview request is unchanged');
+  assert.doesNotMatch(list.slice(list.indexOf('every: 100') - 60, list.indexOf('every: 100') + 20), /graphics/);
+  assert.match(src, /\nconst RL = \{[^}]*graphicsBytes: 0/);
+  // run on stand-ins: what is kept for each index
+  const kept = async graphicsBytes => {
+    const RL = { state: 'closed', drives: [], stretches: [], graphicsBytes: 0 };
+    const index = { recordBytes: 808, stretches: [], recording: false, now: 0, keepSeconds: 1200, ...(graphicsBytes === undefined ? {} : { graphicsBytes }) };
+    const run = pageFunction('COMPANION', 'S', 'listRun', 'DF', 'RL', 'renderReplayBar', 'companion', 'RECORD_BYTES', 'columns', 'drives', 'loseCompanion', 'renderAll', 'console',
+      `${body('openReplayList')}\nreturn openReplayList;`);
+    await run(true, { comp: { state: 'connected' }, game: { replay: {} } }, 0, { error: '' }, RL, () => {}, { telemetryIndex: async () => index }, 808, () => ({}), () => [], async () => {}, () => {}, console)();
+    return RL.graphicsBytes;
+  };
+  const run = async () => {
+    assert.equal(await kept(42), 42);
+    assert.equal(await kept(64), 64);
+    assert.equal(await kept(41), 0);
+    assert.equal(await kept(0), 0);
+    assert.equal(await kept(undefined), 0, 'an app up to 0.2.1');
+    assert.equal(await kept(42.5), 0);
+    assert.equal(await kept('42'), 0);
+    assert.equal(await kept(null), 0);
+  };
+  return run();
+});
+
+test('drive round 139: loadDrive asks with graphics when the list holds graphicsBytes, reads at that size, counts the wider record; otherwise exactly as before', async () => {
+  const load = body('loadDrive');
+  assert.match(load, /RECORD_BYTES \+ graphicsBytes/);
+  const run = async graphicsBytes => {
+    const asked = [], read = [];
+    const companion = { telemetryRecords: async q => { asked.push(q); return new Uint8Array(850); }, status: async () => ({}), version: () => '1' };
+    const RL = { stretches: [{ id: 1, records: 10, firstTime: 0, lastTime: 10 }], progress: null, state: 'loading', ...(graphicsBytes === undefined ? {} : { graphicsBytes }) };
+    const S = { comp: { state: 'connected' }, game: { replay: { carModel: 'c' } } };
+    const d = { carModel: 'c', track: 't', started: new Date(1), live: false, parts: [{ stretch: 1, from: 0, to: 10 }] };
+    let total = 0;
+    const names = ['COMPANION', 'S', 'RL', 'companion', 'RECORD_BYTES', 'document', 'progressText', 'renderReplayBar', 'columns', 'join', 'useReplay',
+      'keepReplay', 'trackEvent', 'openReplayList', 'loseCompanion', 'renderAll', 'console', 'listRun'];
+    const args = [true, S, RL, companion, 808, { getElementById: () => null }, () => '', () => {}, (b, g) => { read.push([b.length, g]); return { n: b.length }; }, ps => ps[0],
+      () => {}, () => {}, () => {}, () => {}, async () => {}, () => {}, console, 0];
+    const make = pageFunction(...names, `let replayRun = 0;\n${body('loadDrive')}\nreturn { loadDrive, bump: () => { replayRun++; } };`);
+    const api = make(...args);
+    // the progress callback is given the bytes expected: the wider record counts
+    companion.telemetryRecords = async q => { asked.push(q); q.onProgress?.(0, 0); total = RL.progress; return new Uint8Array(850); };
+    await api.loadDrive(d);
+    return { asked, read, total };
+  };
+  const wide = await run(42);
+  assert.equal(wide.asked.length, 1);
+  assert.equal(wide.asked[0].graphics, true);
+  assert.equal(wide.asked[0].every, 1);
+  assert.deepEqual(wide.read, [[850, 42]]);
+  for (const g of [0, undefined]) {
+    const plain = await run(g);
+    assert.ok(!('graphics' in plain.asked[0]) || plain.asked[0].graphics !== true, 'no graphics query');
+    assert.deepEqual(plain.read.map(r => r[1] ?? 0), [0]);
+  }
+});
+
+test('drive round 139: useReplay works out the stage times and the result once per drive', () => {
+  assert.match(body('useReplay'), /S\.replay\.stage = \{ times: stageTimes\(cols\), result: stageResult\(cols\) \};/);
+  assert.match(src, /import \{[^}]*\bstageResult\b[^}]*\} from '\.\/telemetry\.js'/);
+  assert.match(src, /import \{[^}]*\bstageTimes\b[^}]*\} from '\.\/telemetry\.js'/);
+});
+
+test('drive round 139: the player\'s row holds the stage clock span right after the time, before the stage\'s name', () => {
+  const bar = shown(body('renderReplayBar'));
+  assert.ok(bar.includes(`h('span', { class: 'replayclock', id: 'replayclock', title: '${STAGE_TEXT.replace(/'/g, "\\'")}', hidden: true })`));
+  assert.ok(bar.indexOf("id: 'replaytime'") < bar.indexOf("id: 'replayclock'") && bar.indexOf("id: 'replayclock'") < bar.indexOf("id: 'replay-stage'"));
+  assert.ok(bar.indexOf("id: 'replayclock'") < bar.indexOf("class: 'replaystage'"));
+  assert.ok(srcShown.includes(`'${STAGE_TEXT.replace(/'/g, "\\'")}'`));
+});
+
+test('drive round 139: the clock text: Stage, the stage time at the record shown, and the result when the drive holds the finish', () => {
+  const make = pageFunction('clockText', `${body('stageClockText')}\nreturn stageClockText;`);
+  const clock = s => { const ms = Math.max(0, Math.round(s * 1000)); return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`; };
+  const f = make(clock);
+  const times = Float64Array.from([0, 62.345, NaN]);
+  assert.deepEqual(f({ times, result: 160127 }, 1), { now: '1:02.345', result: ' / 2:40.127' });
+  assert.deepEqual(f({ times, result: null }, 1), { now: '1:02.345', result: '' });
+  assert.deepEqual(f({ times, result: 160127 }, 0), { now: '0:00.000', result: ' / 2:40.127' });
+  assert.equal(f({ times, result: 160127 }, 2), null, 'not known at that record');
+  assert.equal(f({ times: null, result: null }, 1), null);
+  assert.equal(f(undefined, 1), null, 'a drive that was not given stage times');
+  assert.equal(f({ times, result: 160127 }, 99), null);
+});
+
+test('drive round 139: updateReplayControls fills the span (word, time now, result), hidden and empty when there is none, nothing rebuilt', () => {
+  const upd = body('updateReplayControls');
+  assert.match(upd, /showStageClock\(document\.getElementById\('replayclock'\), R\)/);
+  const show = body('showStageClock');
+  assert.match(show, /R\.replay\?\.at\(R\.time\)/, 'the record the gear, speed and revs box reads');
+  assert.match(show, /`\${tr\('Stage'\)} `/);
+  // run on a stand-in element
+  const el = () => {
+    const e = { hidden: true, children: [], replaceChildren(...c) { e.children = c; }, get textContent() { return e.children.map(c => (typeof c === 'string' ? c : c.textContent)).join(''); } };
+    return e;
+  };
+  const h = (tag, attrs, ...kids) => ({ tag, attrs, kids, get textContent() { return this.own ?? kids.join(''); }, set textContent(v) { this.own = v; } });
+  const clock = s => { const ms = Math.max(0, Math.round(s * 1000)); return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`; };
+  const stageClockText = pageFunction('clockText', `${body('stageClockText')}\nreturn stageClockText;`)(clock);
+  const make = pageFunction('stageClockText', 'h', 'tr', `${body('showStageClock')}\nreturn showStageClock;`)(stageClockText, h, i18n.tr);
+  const at = index => ({ index });
+  const e = el();
+  const R = { time: 1, replay: { at: () => at(1) }, stage: { times: Float64Array.from([0, 62.345]), result: 160127 } };
+  make(e, R);
+  assert.equal(e.hidden, false);
+  assert.equal(e.textContent, 'Stage 1:02.345 / 2:40.127');
+  R.stage.result = null;
+  make(e, R);
+  assert.equal(e.textContent, 'Stage 1:02.345');
+  R.stage.times = null;
+  make(e, R);
+  assert.equal(e.hidden, true);
+  assert.equal(e.children.length, 0, 'empty');
+  make(e, { ...R, stage: { times: Float64Array.from([0, NaN]), result: 5 } });
+  assert.equal(e.hidden, true);
+  assert.equal(e.children.length, 0);
+  make(e, { ...R, stage: undefined });
+  assert.equal(e.hidden, true);
+  assert.doesNotThrow(() => make(null, R));
+});
+
+test('drive round 139: the look: the word muted, the times in the time\'s font and strong colour, a fixed room, no wrapping', () => {
+  assert.match(css, /\.replayclock\{[^}]*color:var\(--muted-text\)[^}]*white-space:nowrap[^}]*\}/);
+  assert.match(css, /\.replayclock\[hidden\]\{display:none\}/);
+  assert.match(css, /\.replayclock-now,\.replayclock-result\{font:12px "SF Mono",Menlo,Consolas,monospace;color:var\(--fg-strong\)\}/);
+  assert.match(css, /\.replayclock-now\{display:inline-block;min-width:8ch\}/);
+});
+
+test('drive round 139: Save puts the stage time into the file\'s name and the column into the file', async () => {
+  assert.match(body('saveDrive'), /drive\.stageMs = R\.stage\?\.result \?\? null;/);
+  const { decodeDrive, driveFileName, encodeDrive, DRIVE_FILE_EXT } = await import('../js/setups/drivefile.js');
+  const { columns } = await import('../js/setups/telemetry.js');
+  const base = columns(readFileSync(new URL('./fixtures/replay-drive.bin', import.meta.url)));
+  const saved = async (stageMs, withColumn) => {
+    let bytes, name;
+    const cols = withColumn ? { ...base, stageMs: new Int32Array(base.n).fill(stageMs ?? -1) } : base;
+    const S = { replay: { cols, check: null, stage: stageMs === undefined ? undefined : { times: null, result: stageMs }, drive: { track: 'T', started: new Date(2026, 11, 7, 17, 5), app: null } },
+      game: { replay: { carModel: 'Lancia Stratos HF' } }, current: { kind: 'save', key: 'k', name: 'Mine', surface: 'Gravel', values: { a: 1 }, base: { a: 1 } }, compound: 'GravelHard' };
+    const window = { showSaveFilePicker: async o => { name = o.suggestedName; return { createWritable: async () => ({ write: async b => { bytes = b; }, close: async () => {} }) }; } };
+    const run = pageFunction('S', 'DF', 'showSaveError', 'driveFileName', 'encodeDrive', 'DRIVE_FILE_EXT', 'window', 'h', 'console', `${body('saveDrive')}\nreturn saveDrive;`);
+    await run(S, { saveError: '' }, () => {}, driveFileName, encodeDrive, DRIVE_FILE_EXT, window, () => ({}), console)();
+    return { name, back: decodeDrive(bytes).cols };
+  };
+  const done = await saved(160127, true);
+  assert.equal(done.name, 'Lancia Stratos HF - T - Mine 2026-12-07 17-05 2m40.127s.acrdrive');
+  assert.equal(done.back.stageMs.length, base.n);
+  const open = await saved(null, true);
+  assert.equal(open.name, 'Lancia Stratos HF - T - Mine 2026-12-07 17-05.acrdrive', 'a drive without a final time');
+  assert.ok(open.back.stageMs);
+  const old = await saved(undefined, false);
+  assert.equal(old.name, 'Lancia Stratos HF - T - Mine 2026-12-07 17-05.acrdrive');
+  assert.ok(!('stageMs' in old.back), 'a drive without the column: the file of before');
+});
+
+test('drive round 139: a kept drive carries stageMs (the columns are kept whole); one kept before shows as before', async () => {
+  let put;
+  const cols = { n: 2, stageMs: Int32Array.from([0, 5]) };
+  const S = { game: { replay: { carModel: 'c' } }, replay: { cols, setup: null, drive: { track: 't', started: new Date(5), app: null } } };
+  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console);
+  assert.equal(put.cols.stageMs, cols.stageMs);
+  const { stageTimes, stageResult } = await import('../js/setups/telemetry.js');
+  const useReplay = pageFunction('stageTimes', 'stageResult', 'cols', `const S = { replay: null }; ${'S.replay = { cols }; S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) };'}\nreturn S.replay.stage;`);
+  assert.deepEqual(Array.from(useReplay(stageTimes, stageResult, { n: 2, t: Float64Array.from([0, 0.003]), stageMs: Int32Array.from([0, 5]) }).times), [0, 0.005]);
+  assert.deepEqual(useReplay(stageTimes, stageResult, { n: 2, t: Float64Array.from([0, 0.003]) }), { times: null, result: null });
+});
+
+test('drive round 139: a drive opened from a file carries stageMs through the same useReplay', () => {
+  assert.match(body('openDriveFile'), /useReplay\(\{ cols: drive\.cols,/);
+});
+
+test('drive round 139: the new key is in both language files, in source order (the span comes before the stage button)', () => {
+  for (const [code, text] of [['es', 'Tiempo de la etapa (el reloj del juego)'], ['ja', 'ステージタイム（ゲーム内の時計）']]) {
+    const raw = readFileSync(new URL(`../lang/${code}.json`, import.meta.url), 'utf8');
+    const lang = JSON.parse(raw);
+    assert.equal(lang[STAGE_TEXT], text, code);
+    const keys = Object.keys(lang);
+    assert.equal(keys.indexOf(STAGE_TEXT) + 1, keys.indexOf('Replay another drive'), `${code}: where tools/langKeys.mjs puts it, just before Replay another drive`);
+    assert.ok(lang.Stage, `${code}: Stage exists`);
+    assert.ok(!raw.includes('\r'), `${code}: LF`);
+  }
+});

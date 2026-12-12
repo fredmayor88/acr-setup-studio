@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { columns, FIELDS } from '../js/setups/telemetry.js';
 import { DRIVE_FILE_VERSION, DRIVE_FILE_EXT, DriveFileError, encodeDrive, decodeDrive, driveFileName, readDriveSetup, appVersionText } from '../js/setups/drivefile.js';
 
@@ -423,4 +424,63 @@ test('drive round 137: an app version that is not well formed reads as none, and
   }
   assert.equal(decodeDrive(header(goodHeader(), goodBody())).app, null);
   assert.equal(decodeDrive(header(goodHeader({ app: '0.2.1' }), goodBody())).app, '0.2.1');
+});
+
+// ------------------------------------------------------------------ drive round 139: the stage clock column
+
+test('without stageMs the file is byte for byte what it was before the column', () => {
+  const bytes = encodeDrive(item(cols()));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), '21f4496f799cb0b53ddc714075cbfadbf1381ca4c4dfe543881d95708d840bbb');
+  assert.equal(bytes.length, 317186);
+});
+
+test('with stageMs the header lists the column last, and decodeDrive gives it back', () => {
+  const c = cols();
+  c.stageMs = Int32Array.from({ length: c.n }, (_, i) => (i < 5 ? -1 : i * 3));
+  const bytes = encodeDrive(item(c));
+  const H = new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true);
+  const head = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + H)));
+  assert.deepEqual(head.columns.at(-1), { name: 'stageMs', type: 'i32', per: 1 });
+  assert.deepEqual(head.columns.slice(0, -1).map(x => x.name), ['clock', 't', ...Object.keys(FIELDS)]);
+  assert.equal(head.version, 1);
+  assert.equal(bytes.length, 12 + H + c.n * (16 + Object.values(FIELDS).reduce((a, { n }) => a + 4 * n, 0) + 4), 'one more value of 4 bytes per record, nothing after it');
+  const back = decodeDrive(bytes).cols;
+  assert.ok(back.stageMs instanceof Int32Array);
+  assert.deepEqual(Array.from(back.stageMs), Array.from(c.stageMs));
+  assert.equal(back.stageMs.byteOffset, 0);
+  assert.equal(back.stageMs.buffer.byteLength, back.stageMs.byteLength);
+});
+
+test('a file with a stageMs column of another type or per opens all the same, without cols.stageMs', () => {
+  for (const [type, per, bytes] of [['f32', 1, 4], ['i32', 2, 8], ['f64', 1, 8]]) {
+    const h = goodHeader();
+    h.columns.push({ name: 'stageMs', type, per });
+    const r = decodeDrive(header(h, new Uint8Array(goodBody().length + bytes)));
+    assert.equal(r.cols.n, 1, `${type} ${per}`);
+    assert.ok(!('stageMs' in r.cols), `${type} ${per}`);
+  }
+  const ok = goodHeader();
+  ok.columns.push({ name: 'stageMs', type: 'i32', per: 1 });
+  const body = new Uint8Array(goodBody().length + 4);
+  new DataView(body.buffer).setInt32(goodBody().length, 160127, true);
+  assert.deepEqual(Array.from(decodeDrive(header(ok, body)).cols.stageMs), [160127]);
+});
+
+test('an older page\'s rule: a column it does not know is skipped (the decoder keeps only the columns it knows)', () => {
+  const h = goodHeader();
+  h.columns.push({ name: 'somethingNew', type: 'i32', per: 1 });
+  const r = decodeDrive(header(h, new Uint8Array(goodBody().length + 4)));
+  assert.ok(!('somethingNew' in r.cols));
+  assert.equal(r.cols.n, 1);
+});
+
+test('driveFileName: the stage time after the start, as <m>m<ss>.<mmm>s', () => {
+  const at = new Date(2026, 11, 7, 17, 5, 5), T = 'Greece Loutraki - Aghii Theodori', base = { carModel: 'Lancia Stratos HF', track: T, started: at, setupName: 'Gravel · Balanced' };
+  assert.equal(driveFileName({ ...base, stageMs: 160127 }),
+    'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05 2m40.127s.acrdrive');
+  assert.equal(driveFileName({ ...base, stageMs: 4503250 }), 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05 75m03.250s.acrdrive');
+  assert.equal(driveFileName({ ...base, stageMs: 42005 }), 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05 0m42.005s.acrdrive');
+  const today = driveFileName(base);
+  assert.equal(today, 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05.acrdrive');
+  for (const v of [0, -1, 1.5, null, undefined, NaN, '160127', Infinity]) assert.equal(driveFileName({ ...base, stageMs: v }), today, String(v));
 });
