@@ -250,7 +250,7 @@ test('drive round 143: the tiles of Your setups get a rename and a delete button
   assert.match(src, /\nconst canEditList = \(\) => COMPANION && S\.comp\.state === 'connected' && Boolean\(S\.saveFile\?\.fromGame\);/);
   // small inline svg in the text's colour: no emoji, no image file
   assert.match(src, /stroke="currentColor"/);
-  assert.match(src, /width="14" height="14"/);
+  assert.match(src, /width="12" height="12"/); // (round 148 part C: 12 px, was 14)
   assert.doesNotMatch(body('renderList'), /\.png|\.svg|<img/);
   assert.match(list, /type: 'button', class: `rowact \$\{kind\}`, title: label, 'aria-label': label, html: icon, onclick/);
 });
@@ -285,12 +285,12 @@ test('drive round 141 part E: the two buttons are dim at rest, stronger over the
   assert.match(rule('.setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible'), /^color:var\(--accent-text\);border-color:transparent;opacity:1$/);
   assert.match(rule('.setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible'), /^color:var\(--warn-text\);border-color:transparent;opacity:1$/);
   // the room for the icons is on the name line only; the stage line and the warning line keep the full width
-  assert.match(rule('.setlist li.editable .t'), /^padding-right:56px$/);
+  assert.match(rule('.setlist li.editable .t'), /^padding-right:50px$/); // (round 148 part C: 50, was 56)
   assert.doesNotMatch(css, /\.setlist \.[sw]\{[^}]*padding-right/);
-  // size and place of the buttons unchanged: 22 px, top 5, 5 px and 29 px from the right
-  assert.match(rest, /position:absolute;top:5px;width:22px;height:22px/);
+  // size and place of the buttons (round 148 part C: 20 px, was 22): top 5, 5 px and 27 px from the right
+  assert.match(rest, /position:absolute;top:5px;width:20px;height:20px/);
   assert.match(css, /\.setlist li \.rowact\.delete\{right:5px\}/);
-  assert.match(css, /\.setlist li \.rowact\.rename\{right:29px\}/);
+  assert.match(css, /\.setlist li \.rowact\.rename\{right:27px\}/);
 });
 
 test('drive round 143: delete and rename write only through the app, one at a time, and find the setup in the fresh file by its time and name', () => {
@@ -341,4 +341,27 @@ test('drive round 143: the new texts are in both language files, in the brief\'s
     assert.equal(es[key], e, `es: ${key}`);
     assert.equal(ja[key], j, `ja: ${key}`);
   }
+});
+
+test('drive round 148 part C: the two icons are drawn at 12 px with a 1.5 stroke in the same viewBox; their buttons 20 x 20 px at the tile\'s top right corner, the pencil 2 px left of the trashcan; the first line keeps 50 px free; colours and behaviour as before', () => {
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  const icon = src.match(/\nconst ICON = d => `([^`]*)`;/)[1];
+  assert.match(icon, /^<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1\.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">\$\{d\}<\/svg>$/);
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  const rest = rule('.setlist li .rowact');
+  assert.match(rest, /^position:absolute;top:5px;width:20px;height:20px;/);
+  const px = sel => Number(rule(sel).match(/^right:(\d+)px$/)[1]);
+  assert.equal(px('.setlist li .rowact.delete'), 5, 'the trashcan 5 px from the right edge');
+  assert.equal(px('.setlist li .rowact.rename') - (px('.setlist li .rowact.delete') + 20), 2, 'the pencil 2 px left of it');
+  assert.equal(rule('.setlist li.editable .t'), 'padding-right:50px');
+  assert.ok(50 >= px('.setlist li .rowact.rename') + 20, 'the name clear of the pencil');
+  // the rest as it was
+  assert.match(rest, /color:var\(--muted-text\)/);
+  assert.match(rest, /opacity:\.35/);
+  assert.match(rest, /transition:opacity \.12s,color \.12s/);
+  assert.equal(rule('.setlist li:hover .rowact,.setlist li:focus-within .rowact,.setlist li button.on~.rowact'), 'opacity:.7');
+  assert.equal(rule('.setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible'), 'color:var(--accent-text);border-color:transparent;opacity:1');
+  assert.equal(rule('.setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible'), 'color:var(--warn-text);border-color:transparent;opacity:1');
+  assert.match(src, /\nconst TRASH_ICON = ICON\('<path d="M2\.5 4h11M6 4V2\.5h4V4M4 4l\.6 9\.5h6\.8L12 4M6\.5 6\.5v4M9\.5 6\.5v4"\/>'\);/);
+  assert.match(src, /\nconst PENCIL_ICON = ICON\('<path d="M10\.5 2\.5l3 3-8 8-3\.5\.5\.5-3\.5zM9 4l3 3"\/>'\);/);
 });

@@ -6,7 +6,8 @@ import { columns, slice, join, staticNames, drives, driveLine, noDriveText, mark
   ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve, stageClockMs, stageTimes, stageResult } from '../js/setups/telemetry.js';
 import { levelFrame } from '../js/setups/replay.js';
 import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP, MAP_SMALL_PX, MAP_BIG_PX } from '../js/setups/telemetry.js';
-import { dragViewWidth, pinRoom, keptDrivesText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
+import { pinRoom, keptDrivesText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
+import { dragViewEdges, viewHandlesShown, VIEW_WINDOW_MARGIN, mapPush, MAP_PUSH_GAP, clockText } from '../js/setups/telemetry.js';
 
 const still = () => readFileSync(new URL('./fixtures/replay-still.bin', import.meta.url));
 // The records of the still fixture as separate copies, so a test can drop, repeat or change one.
@@ -2973,32 +2974,8 @@ test('mapBigSide (part C): 300 when there is room, the room when less, within th
 
 // ------------------------------------------------------------------ drive round 142
 
-test('dragViewWidth (part A): twice the pointer\'s travel, so the panel stays centred; held at the least width; the column\'s width or more is the default (null)', () => {
-  assert.equal(VIEW_MIN_WIDTH, 360);
-  const at = (start, dx, side, column = 1200) => dragViewWidth({ start, dx, side, least: VIEW_MIN_WIDTH, column });
-  // the right handle dragged left by 50 px, or the left handle dragged right by 50 px: 100 px narrower
-  assert.equal(at(1000, -50, 'right'), 900);
-  assert.equal(at(1000, 50, 'left'), 900);
-  // the other way: wider
-  assert.equal(at(800, 50, 'right'), 900);
-  assert.equal(at(800, -50, 'left'), 900);
-  assert.equal(at(1000, 0, 'right'), 1000, 'no travel: the width at the press');
-  // held at the least width
-  assert.equal(at(500, -200, 'right'), 360);
-  assert.equal(at(500, 400, 'left'), 360);
-  assert.equal(at(361, -1, 'right'), 360);
-  // at the column's width or over it: the default
-  assert.equal(at(1100, 50, 'right'), null, 'exactly the column\'s width');
-  assert.equal(at(1100, -50, 'left'), null);
-  assert.equal(at(1100, 300, 'right'), null, 'beyond it');
-  assert.equal(at(1100, 49, 'right'), 1198);
-  // a column narrower than the least width: the default (the panel follows its column)
-  assert.equal(dragViewWidth({ start: 300, dx: -50, side: 'right', least: 360, column: 300 }), null);
-  assert.equal(dragViewWidth({ start: 300, dx: 50, side: 'right', least: 360, column: 300 }), null);
-  // whole px; a travel that is not a number moves nothing
-  assert.equal(at(1000, -10.3, 'right'), 979);
-  assert.equal(at(1000, NaN, 'right'), 1000);
-});
+// (drive round 148 part A: round 142's dragViewWidth, the width changed by twice the travel so the panel stayed centred, is
+// gone: each handle moves its own edge, dragViewEdges below)
 
 test('pinRoom (part B): to the window\'s visible bottom while the columns go on under it, to the columns\' bottom where they end inside it; 12 px kept; never under 120; whole px', () => {
   assert.deepEqual([PIN_MARGIN, PIN_LEAST], [12, 120]);
@@ -3029,4 +3006,209 @@ test('keptDrivesText (part C): the app\'s minutes as noDriveText reads them, the
   for (const v of [NaN, undefined, null, 0, -60, Infinity, '1200']) assert.equal(keptDrivesText(v), none, String(v));
   // noDriveText stays as it is
   assert.equal(noDriveText(1500), 'No drive recorded yet. The companion app keeps the last 25 minutes of driving while the game runs.');
+});
+
+// ------------------------------------------------------------------ drive round 148
+
+test('drive round 148 part A: VIEW_MIN_WIDTH is 804 (the stage, the panel less its 2 px of border, stays over 800 px), the window\'s margin 12 px', () => {
+  assert.equal(VIEW_MIN_WIDTH, 804);
+  assert.ok(VIEW_MIN_WIDTH - 2 > 800);
+  assert.equal(VIEW_WINDOW_MARGIN, 12);
+});
+
+test('dragViewEdges (drive round 148 part A): each handle moves its own edge by the pointer\'s travel; the right one out to the window\'s limit, the left one never left of the column; never under the least width', () => {
+  const column = { left: 304, right: 1384 }, limit = 1888;
+  const at = (edges, dx, side, o = {}) => dragViewEdges({ ...edges, dx, side, column, limit, least: VIEW_MIN_WIDTH, ...o });
+  const home = { left: 304, right: 1384 };
+  // the right handle: only the right edge, 1:1, both ways; past the column's right edge out to the window's limit and no further
+  assert.deepEqual(at(home, 100, 'right'), { left: 304, right: 1484 });
+  assert.deepEqual(at(home, 37, 'right'), { left: 304, right: 1421 });
+  assert.deepEqual(at(home, -100, 'right'), { left: 304, right: 1284 });
+  assert.deepEqual(at(home, 504, 'right'), { left: 304, right: 1888 }, 'exactly to the limit');
+  assert.deepEqual(at(home, 3000, 'right'), { left: 304, right: 1888 }, 'and no further');
+  // the left handle: only the left edge; never left of the column's left edge
+  assert.deepEqual(at(home, 100, 'left'), { left: 404, right: 1384 });
+  assert.deepEqual(at({ left: 404, right: 1484 }, -60, 'left'), { left: 344, right: 1484 });
+  assert.deepEqual(at({ left: 404, right: 1484 }, -500, 'left'), { left: 304, right: 1484 }, 'held at the column\'s left edge');
+  assert.equal(at(home, -100, 'left'), null, 'the default: nothing moves left of the column');
+  // the least width from either side: the dragged edge stops there
+  assert.deepEqual(at(home, -2000, 'right'), { left: 304, right: 1108 });
+  assert.deepEqual(at(home, 2000, 'left'), { left: 580, right: 1384 });
+  assert.deepEqual(at({ left: 404, right: 1888 }, 5000, 'left'), { left: 1084, right: 1888 }, 'the left edge may pass the column\'s right edge when the right one is out there');
+  // both edges back on the column's edges: the default (null); within half a px counts
+  assert.equal(at({ left: 304, right: 1484 }, -100, 'right'), null);
+  assert.equal(at({ left: 404, right: 1384 }, -100, 'left'), null);
+  assert.equal(at({ left: 304, right: 1484 }, -100.4, 'right'), null);
+  assert.deepEqual(at({ left: 304, right: 1484 }, -99, 'right'), { left: 304, right: 1385 });
+  // a travel that is not a number moves nothing
+  assert.deepEqual(at({ left: 304, right: 1484 }, NaN, 'right'), { left: 304, right: 1484 });
+  assert.deepEqual(at({ left: 304, right: 1484 }, undefined, 'left'), { left: 304, right: 1484 });
+});
+
+test('dragViewEdges (drive round 148 part A): with no travel the edges are held to what is possible now: a column that moved or shrank, a smaller window', () => {
+  const hold = (edges, column, limit) => dragViewEdges({ ...edges, column, limit, least: VIEW_MIN_WIDTH });
+  // nothing to hold
+  assert.deepEqual(hold({ left: 304, right: 1484 }, { left: 304, right: 1384 }, 1888), { left: 304, right: 1484 });
+  // the list opened: the column's left edge moved right past the panel's: held to it
+  assert.deepEqual(hold({ left: 304, right: 1484 }, { left: 458, right: 1384 }, 1888), { left: 458, right: 1484 });
+  // a smaller window: the right edge held to it; the room back: as dragged (the caller keeps the dragged edges)
+  assert.deepEqual(hold({ left: 304, right: 1884 }, { left: 304, right: 1384 }, 1588), { left: 304, right: 1588 });
+  assert.deepEqual(hold({ left: 304, right: 1884 }, { left: 304, right: 1384 }, 1888), { left: 304, right: 1884 });
+  // held under the least width: the right edge goes out first, then the left edge back
+  assert.deepEqual(hold({ left: 900, right: 1500 }, { left: 1000, right: 1384 }, 1888), { left: 1000, right: 1804 });
+  assert.deepEqual(hold({ left: 1300, right: 1888 }, { left: 304, right: 1384 }, 1700), { left: 896, right: 1700 });
+  // held onto both column edges: the default
+  assert.equal(hold({ left: 200, right: 1384 }, { left: 304, right: 1384 }, 1888), null);
+  // a window's limit inside the column (never in practice): the column's right edge is always allowed
+  assert.equal(hold({ left: 304, right: 1384 }, { left: 304, right: 1384 }, 1300), null);
+  assert.equal(hold({ left: 304, right: 1484 }, { left: 304, right: 1384 }, 1300), null, 'held back onto the column\'s right edge');
+});
+
+test('viewHandlesShown (drive round 148 part A): the handles only when the widest the panel can be, the column\'s left edge to the window\'s limit, is more than the least width', () => {
+  const shown = (left, right, limit) => viewHandlesShown({ column: { left, right }, limit, least: VIEW_MIN_WIDTH });
+  assert.equal(shown(304, 1384, 1888), true);
+  assert.equal(shown(304, 1084, 1108), false, '804 px: nothing can be dragged');
+  assert.equal(shown(304, 1084, 1108.5), true);
+  assert.equal(shown(304, 1000, 900), false);
+  assert.equal(shown(304, 1200, 900), true, 'a limit inside the column (never in practice): the column\'s right edge counts');
+  // with nothing to drag, dragViewEdges gives the default
+  assert.equal(dragViewEdges({ left: 304, right: 1000, dx: 50, side: 'right', column: { left: 304, right: 1000 }, limit: 1100, least: VIEW_MIN_WIDTH }), null);
+  assert.equal(dragViewEdges({ left: 404, right: 1100, column: { left: 304, right: 1000 }, limit: 1100, least: VIEW_MIN_WIDTH }), null);
+});
+
+test('mapPush (drive round 148 part E): when the readout\'s box reaches over the map\'s, the map starts 8 px under the readout\'s bottom; else at its own place', () => {
+  assert.equal(MAP_PUSH_GAP, 8);
+  const push = (readout, map) => mapPush({ readout, map, gap: MAP_PUSH_GAP });
+  // overlapping: the readout's right edge right of the map's left edge less 8, the map's top above the readout's bottom
+  assert.equal(push({ right: 700, bottom: 300 }, { left: 650, top: 80 }), 228, '300 + 8 - 80');
+  assert.equal(push({ right: 700, bottom: 300 }, { left: 707.9, top: 80 }), 228, 'within the gap: too near');
+  assert.equal(push({ right: 700, bottom: 300 }, { left: 708, top: 80 }), 0, 'exactly the gap apart: clear');
+  assert.equal(push({ right: 700, bottom: 300 }, { left: 900, top: 80 }), 0, 'the stage wider: clear');
+  assert.equal(push({ right: 700, bottom: 300 }, { left: 650, top: 299 }), 9);
+  assert.equal(push({ right: 700, bottom: 300 }, { left: 650, top: 300 }), 0, 'the map\'s top at the readout\'s bottom: clear');
+  assert.equal(push({ right: 700, bottom: 120 }, { left: 650, top: 130 }), 0, 'the readout made lower (the details closed): clear');
+  assert.equal(push({ right: 700, bottom: 300.4 }, { left: 650, top: 80 }), 229, 'whole px, up');
+  assert.equal(push(null, { left: 650, top: 80 }), 0, 'no readout');
+  assert.equal(push({ right: 700, bottom: 300 }, null), 0, 'no map');
+});
+
+test('clockText (drive round 148 part D): m:ss.mmm, the player\'s row\'s format, now beside the list\'s line', () => {
+  assert.equal(clockText(185.127), '3:05.127');
+  assert.equal(clockText(160.127), '2:40.127');
+  assert.equal(clockText(0), '0:00.000');
+  assert.equal(clockText(-3), '0:00.000');
+  assert.equal(clockText(3605.5), '60:05.500');
+  assert.equal(clockText(27127 / 1000), '0:27.127');
+});
+
+test('driveLine (drive round 148 part D): the stage time of a completed stage last, never on a live drive', () => {
+  const d = { started: new Date(2026, 11, 7, 14, 5, 9), seconds: 82, km: 1.33, live: false, stageMs: 185127 };
+  const now = new Date(2026, 11, 7, 14, 11, 30), at = () => '14:05';
+  assert.equal(driveLine(d, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km · stage time 3:05.127');
+  assert.equal(driveLine({ ...d, km: null }, now, at), 'started 14:05 (6 min ago) · 1:22 · stage time 3:05.127');
+  assert.equal(driveLine({ ...d, live: true }, now, at), 'started 14:05 (6 min ago) · still driving · 1.3 km');
+  for (const stageMs of [null, undefined]) assert.equal(driveLine({ ...d, stageMs }, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km');
+  assert.equal(driveLine({ ...d, stageMs: 0 }, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km · stage time 0:00.000');
+});
+
+// Made-up records as the app keeps them (drive round 148 part D): the 808 bytes (the app's clock in µs, the packet number, the
+// speed and the four contact points, the car running along x), then 42 graphics bytes with the stage clock's text (null: none).
+// The app's overview is every 100th of them, the first included.
+const WIDE = RECORD_BYTES + GRAPHICS;
+const msText = ms => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+function clockRecords({ n, first = 1e6, packet = 1000, x0 = 0, kmh, clock }) {
+  const out = new Uint8Array(n * WIDE), dv = new DataView(out.buffer);
+  let x = x0;
+  for (let i = 0; i < n; i++) {
+    const at = i * WIDE, speed = kmh(i), text = clock(i);
+    dv.setBigInt64(at, BigInt(Math.round(first + i * REC_US)), true);
+    dv.setInt32(at + 8, packet + i, true);
+    dv.setFloat32(at + 8 + 28, speed, true);
+    for (let w = 0; w < 4; w++) dv.setFloat32(at + 8 + 420 + w * 12, x, true);
+    x += speed / 3.6 * REC_US / 1e6;
+    if (text !== null) for (let k = 0; k < text.length; k++) dv.setUint16(at + RECORD_BYTES + 12 + 2 * k, text.charCodeAt(k), true);
+  }
+  return { bytes: out, n, first, packet, end: x };
+}
+const everyHundredth = bytes => {
+  const total = bytes.length / WIDE, out = new Uint8Array(Math.ceil(total / EVERY) * WIDE);
+  for (let i = 0, k = 0; i < total; i += EVERY, k++) out.set(bytes.subarray(i * WIDE, (i + 1) * WIDE), k * WIDE);
+  return out;
+};
+/** A stretch of the app's index from made-up records, with its overview read at the wider record size. */
+const clockStretch = (id, recs) => ({ id, firstTime: recs.first, lastTime: recs.first + (recs.n - 1) * REC_US, records: recs.n,
+  startedAt: '2026-12-07T13:30:00Z', static: Buffer.from(staticBytes(CAR, GREECE)).toString('base64'), overview: columns(everyHundredth(recs.bytes), GRAPHICS) });
+// a stage: 3 s waiting at 0:00.000, then the clock runs in steps of 10 ms from record 1000 to the final time, where the car stops and
+// the clock stands still to the stretch's end
+const FINAL_MS = 27127;
+const runningMs = i => (i < 1000 ? 0 : Math.min(FINAL_MS, Math.floor((i - 1000) * 3 / 10) * 10));
+const finishAt = (() => { let i = 1000; while (runningMs(i) < FINAL_MS) i++; return i; })();
+const stage = (n, o = {}) => clockRecords({ n, kmh: i => (i >= 1000 && i < finishAt ? 72 : 0), clock: i => msText(runningMs(i)), ...o });
+
+test('drives (drive round 148 part D): a completed stage gives its final time, the same number as the loaded drive\'s', () => {
+  const recs = stage(finishAt + 2000); // the final time stands 6 s
+  const s = clockStretch(1, recs);
+  assert.ok(s.overview.stageMs, 'the overview read with the graphics bytes');
+  const [d] = drives([s], false, s.lastTime, CLOCK_NOW);
+  const loaded = stageResult(columns(recs.bytes, GRAPHICS)); // loadDrive's columns of every record, and useReplay's rule
+  assert.equal(loaded, FINAL_MS);
+  assert.equal(d.stageMs, loaded);
+  // the line shows it
+  assert.match(driveLine(d, new Date(CLOCK_NOW), () => '13:39'), / · stage time 0:27\.127$/);
+});
+
+test('drives (drive round 148 part D): stageMs null for a stage not completed, a clock that never ran, no stageMs column, a live drive; a standing run too short in the overview is not completed', () => {
+  const one = (recs, recording = false, edit = s => s) => {
+    const s = edit(clockStretch(1, recs));
+    return drives([s], recording, s.lastTime, CLOCK_NOW)[0];
+  };
+  // still running at the stretch's end
+  const running = stage(finishAt - 2000);
+  assert.equal(stageResult(columns(running.bytes, GRAPHICS)), null);
+  assert.equal(one(running).stageMs, null, 'not completed');
+  // the clock stood at 0:00.000 all along while the car drove
+  const never = clockRecords({ n: 6000, kmh: () => 72, clock: () => '00:00.000' });
+  assert.equal(one(never).stageMs, null, 'a clock that never ran');
+  // the same finish held from the first record: it did not run up to it in the drive
+  const held = clockRecords({ n: 6000, kmh: () => 72, clock: () => msText(FINAL_MS) });
+  assert.equal(one(held).stageMs, null, 'held from the start');
+  // an older app: no graphics bytes, no stageMs column in the overview
+  const done = stage(finishAt + 2000);
+  const old = one(done, false, s => { delete s.overview.stageMs; return s; });
+  assert.equal(old.stageMs, null, 'no stageMs column');
+  assert.ok('stageMs' in old, 'the key is always there');
+  // still being driven: never, even with the finish in it
+  const live = one(done, true);
+  assert.equal(live.live, true);
+  assert.equal(live.stageMs, null, 'a live drive');
+  // the final time stands 1.2 s: the loaded drive holds the finish, the overview sees 0.9 s of it: not completed (the safe side)
+  const short = stage(finishAt + 400);
+  assert.equal(stageResult(columns(short.bytes, GRAPHICS)), FINAL_MS);
+  assert.equal(one(short).stageMs, null, 'a standing run shorter than STAGE_DONE_S in the overview');
+});
+
+test('drives (drive round 148 part D): a drive of two parts (a pause): the rule looks at the last part\'s end, the clock running up to it within the drive; the same as the loaded drive', () => {
+  // the pause halfway: the first stretch ends at record 6000 while the clock runs, the second goes on from there, 0.05 m on
+  const total = finishAt + 2000, cut = 6000;
+  const a = clockRecords({ n: cut, kmh: i => (i >= 1000 ? 72 : 0), clock: i => msText(runningMs(i)) });
+  const rest = i => i + cut;
+  const b = clockRecords({ n: total - cut, first: a.first + cut * REC_US + 20e6, packet: a.packet + cut + 5000, x0: a.end + 0.05,
+    kmh: i => (rest(i) < finishAt ? 72 : 0), clock: i => msText(runningMs(rest(i))) });
+  const [sa, sb] = [clockStretch(1, a), clockStretch(2, b)];
+  const list = drives([sa, sb], false, sb.lastTime, CLOCK_NOW);
+  assert.deepEqual(list.map(ids), [[1, 2]], 'one drive');
+  const loaded = stageResult(join([columns(a.bytes, GRAPHICS), columns(b.bytes, GRAPHICS)]));
+  assert.equal(loaded, FINAL_MS);
+  assert.equal(list[0].stageMs, loaded);
+  // the pause right at the finish: the second part only holds the final time; the clock ran up to it in the first part
+  const c = clockRecords({ n: finishAt + 1, kmh: i => (i >= 1000 && i < finishAt ? 72 : 0), clock: i => msText(runningMs(i)) });
+  const d = clockRecords({ n: 2000, first: c.first + (finishAt + 1) * REC_US + 20e6, packet: c.packet + finishAt + 5000, x0: c.end + 0.05,
+    kmh: () => 0, clock: () => msText(FINAL_MS) });
+  const two = drives([clockStretch(1, c), clockStretch(2, d)], false, d.first + 2000 * REC_US, CLOCK_NOW);
+  assert.deepEqual(two.map(ids), [[1, 2]]);
+  assert.equal(stageResult(join([columns(c.bytes, GRAPHICS), columns(d.bytes, GRAPHICS)])), FINAL_MS);
+  assert.equal(two[0].stageMs, FINAL_MS, 'the run up to it in the first part counts');
+  // the second part alone, as its own drive, would not count (the clock did not run in it): a drive of its own after a restart
+  const alone = clockRecords({ n: 3000, packet: 1, kmh: () => 72, clock: () => msText(FINAL_MS) });
+  assert.equal(drives([clockStretch(3, alone)], false, alone.first + 3000 * REC_US, CLOCK_NOW)[0].stageMs, null);
 });

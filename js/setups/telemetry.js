@@ -253,13 +253,38 @@ const middle = (ov, k) => {
 };
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+/**
+ * Drive round 148 part D: a drive's samples of the overviews in the shape stageResult reads ({ n, t, stageMs }): the samples a..b of each
+ * of its pieces one after the other, as join puts a loaded drive's parts together: t from each piece's own t, going on over a pause by
+ * one step; a piece without stageMs gives -1 (no clock known).
+ */
+function overviewClock(pieces) {
+  const n = pieces.reduce((sum, p) => sum + Math.max(0, p.b - p.a + 1), 0);
+  const out = { n, t: new Float64Array(n), stageMs: new Int32Array(n).fill(-1) };
+  let at = 0, t0 = 0;
+  for (const p of pieces) {
+    const m = p.b - p.a + 1;
+    if (m <= 0) continue;
+    for (let k = 0; k < m; k++) {
+      out.t[at + k] = t0 + p.ov.t[p.a + k] - p.ov.t[p.a];
+      if (p.ov.stageMs) out.stageMs[at + k] = p.ov.stageMs[p.a + k];
+    }
+    at += m;
+    t0 = out.t[at - 1] + (p.ov.step || 0);
+  }
+  return out;
+}
+
 /** stretches: the app's index entries (`id`, `firstTime`, `lastTime`, `records`, `startedAt`,
  *  `static`), oldest first, each with `overview` = columns of its every-100th records (the first
  *  record is always one of them). recording: the index's flag.
  *  now: the app's clock (µs). clockNow: Date.now() at the time of the answer.
  *  -> newest first: [{ parts: [{ stretch: id, from: µs, to: µs }], carModel, track,
- *                      started: Date, seconds, km (number | null), live: boolean }]
- *  `seconds` and `km` are summed over the parts (pauses left out). */
+ *                      started: Date, seconds, km (number | null), live: boolean, stageMs: number | null }]
+ *  `seconds` and `km` are summed over the parts (pauses left out). Drive round 148 part D: `stageMs`, the stage's final time (ms) when
+ *  the stage was completed in the drive, by the loaded drive's own rule (stageResult) on the drive's samples of the overviews
+ *  (overviewClock); null without the overviews' stageMs column (an older app) and while the drive is still being driven. The overview
+ *  has one record in a hundred: a final time that stands less than STAGE_DONE_S in it counts as not completed. */
 export function drives(stretches, recording, now, clockNow) {
   // Every stretch in pieces: it is cut inside where the position jumps more than JOIN_M beyond
   // what the faster of two successive samples' speeds covers between them. A cut leaves out the
@@ -316,6 +341,8 @@ export function drives(stretches, recording, now, clockNow) {
       km: g.some(p => p.km === null) ? null : g.reduce((t, p) => t + p.km, 0),
       live: Boolean(recording) && g.at(-1) === pieces.at(-1), // the newest stretch's last piece
     });
+    const d = out.at(-1);
+    d.stageMs = !d.live && g.some(p => p.ov?.stageMs) ? stageResult(overviewClock(g)) : null;
   }
   return out.reverse();
 }
@@ -369,8 +396,17 @@ export function otherCarLine(carModel, index, ownSlug) {
   return line.flat().filter(p => p !== '').map(p => (typeof p === 'string' ? { text: p } : p));
 }
 
-/** One line of the list, without the stage name. started: Date, nowDate: Date.
- *  -> 'started 14:05 (6 min ago) · 1:22 · 1.3 km' | 'started 14:05 (6 min ago) · still driving · 1.3 km' */
+/** A stage time, s -> 'm:ss.mmm' (whole ms; under 0: 0). The player's row's stage clock and the list of drives (drive round 148 part D:
+ *  moved here from page.js, so both show a stage time the same way). */
+export function clockText(s) {
+  const ms = Math.max(0, Math.round(s * 1000));
+  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+}
+
+/** One line of the list, without the stage name. started: Date, nowDate: Date. Drive round 148 part D: a drive with a stageMs (drives':
+ *  the stage completed in it) ends with its stage time, except while it is still being driven.
+ *  -> 'started 14:05 (6 min ago) · 1:22 · 1.3 km' | 'started 14:05 (6 min ago) · still driving · 1.3 km'
+ *     | 'started 14:05 (6 min ago) · 3:07 · 4.1 km · stage time 3:05.127' */
 export function driveLine(drive, nowDate, timeText = d => d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })) {
   const min = Math.floor((nowDate - drive.started) / 60000);
   const ago = min < 1 ? tr('just now') : min < 60 ? tr('{0} min ago', min) : tr('{0} h {1} min ago', Math.floor(min / 60), min % 60);
@@ -378,6 +414,7 @@ export function driveLine(drive, nowDate, timeText = d => d.toLocaleTimeString(d
   const out = [tr('started {0} ({1})', timeText(drive.started), ago),
     drive.live ? tr('still driving') : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`];
   if (drive.km != null) out.push(`${drive.km.toFixed(1)} km`);
+  if (!drive.live && drive.stageMs != null) out.push(tr('stage time {0}', clockText(drive.stageMs / 1000)));
   return out.join(' · ');
 }
 
@@ -1391,22 +1428,61 @@ export function mapBigSide({ room, stageW }) {
   return Math.max(MAP_SMALL_PX, Math.min(MAP_BIG_PX, Math.floor(room), stageW - 180));
 }
 
-/** Drive round 142 part A: the least width the view's panel can be dragged to with its side handles (px). */
-export const VIEW_MIN_WIDTH = 360;
+/** Drive round 148 part E: the room kept between the panel of values (the readout) and the map pushed under it (px). */
+export const MAP_PUSH_GAP = 8;
 
 /**
- * Drive round 142 part A: the width of the view's panel after a drag of one of its side handles. `start`: the panel's width at
- * the press (px); `dx`: the pointer's sideways travel since (px, right positive); `side`: 'left' or 'right', the handle dragged;
- * `least`: the least width; `column`: the column's width. The panel stays centred, so the width changes by twice the travel:
- * the right handle dragged right, or the left one dragged left, makes it wider. -> the width in whole px, at least `least`; or
- * null (the default: the panel follows its column) when that is the column's width or more, or when the column is narrower
- * than `least`. A travel that is not a finite number moves nothing.
+ * Drive round 148 part E: how far (px) the map's box goes down from its own place, so that it does not lie under the panel of values.
+ * `readout`: the readout's box, { right, bottom }, or null while it is not shown; `map`: the map's box at its own place and size,
+ * { left, top }, or null; all in the window's px. They overlap when the readout's right edge is right of the map's left edge less
+ * `gap` and the map's top is above the readout's bottom: then the map starts `gap` under the readout's bottom. -> 0 (its own place),
+ * or the px down, whole, rounded up.
  */
-export function dragViewWidth({ start, dx, side, least, column }) {
-  if (!(column >= least)) return null;
+export function mapPush({ readout, map, gap = MAP_PUSH_GAP }) {
+  if (!readout || !map) return 0;
+  if (!(readout.right > map.left - gap && map.top < readout.bottom)) return 0;
+  return Math.ceil(readout.bottom + gap - map.top);
+}
+
+/**
+ * Drive round 142 part A, round 148 part A: the least width the view's panel can be dragged to with its side handles (px): 804, so the
+ * stage (the panel less its border, 1 px on each side) stays over 800 px wide, out of its narrow layout (app.css
+ * `@container (max-width:800px)` on .viewstage, where its boxes would lie over one another).
+ */
+export const VIEW_MIN_WIDTH = 804;
+/** Drive round 148 part A: the room kept between the panel's right edge and the right edge of the window's visible width (px). */
+export const VIEW_WINDOW_MARGIN = 12;
+
+/**
+ * Drive round 148 part A: the two edges of the view's panel after a drag of one of its side handles (round 142's dragViewWidth, which
+ * kept the panel centred, is gone). All in the window's px: `left`, `right`: the panel's edges where the press began; `dx`: the pointer's
+ * sideways travel since (right positive; not a finite number, or left out: none); `side`: 'left' or 'right', the handle dragged (left
+ * out: no handle, the edges only held, as when the column or the window changed); `column`: the column's { left, right } edges, the
+ * panel's place with nothing dragged; `limit`: how far right the right edge may go (12 px before the window's visible right edge; the
+ * column's right edge is always allowed); `least`: the least width. First the edges are held to what is possible now: the left edge
+ * never left of the column's, the right edge never right of the limit, at least `least` apart (the right edge out first, then the left
+ * one back). Then the handle moves its own edge by exactly the travel, and stops at the limit, at the column's left edge or at the
+ * least width; the other edge stays. -> { left, right }; or null, the default: both edges back on the column's (within half a px),
+ * or nothing can be dragged (viewHandlesShown).
+ */
+export function dragViewEdges({ left, right, dx, side, column, limit, least = VIEW_MIN_WIDTH }) {
+  const far = Math.max(limit, column.right);
+  if (!(far - column.left > least)) return null;
+  let l = Math.max(column.left, left), r = Math.min(far, right);
+  if (r - l < least) r = Math.min(far, l + least);
+  if (r - l < least) l = Math.max(column.left, r - least);
   const travel = Number.isFinite(dx) ? dx : 0;
-  const width = Math.round(start + 2 * (side === 'left' ? -travel : travel));
-  return width >= column ? null : Math.max(least, width);
+  if (side === 'right') r = Math.min(far, Math.max(l + least, r + travel));
+  else if (side === 'left') l = Math.max(column.left, Math.min(r - least, l + travel));
+  if (Math.abs(l - column.left) < 0.5) l = column.left;
+  if (Math.abs(r - column.right) < 0.5) r = column.right;
+  return l === column.left && r === column.right ? null : { left: l, right: r };
+}
+
+/** Drive round 148 part A: whether the side handles are offered: the widest the panel can be, from the column's left edge to the
+ *  window's limit (or the column's right edge, if that is further), is more than the least width. Arguments as dragViewEdges'. */
+export function viewHandlesShown({ column, limit, least = VIEW_MIN_WIDTH }) {
+  return Math.max(limit, column.right) - column.left > least;
 }
 
 // drive round 142 part B: the pinned measurements' box ends PIN_MARGIN above the window's visible bottom or the columns' end,

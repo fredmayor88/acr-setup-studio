@@ -27,7 +27,7 @@ import * as store from './store.js';
 import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggPoints, ggScale, ggSpan, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
-  VIEW_MIN_WIDTH, dragViewWidth, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText } from './telemetry.js';
+  VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText } from './telemetry.js';
 import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
 import { acceptedValues, driveSetupChoice, driveSetupOwn } from './drivesetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -1713,8 +1713,12 @@ function panelWords() {
  * where it was, so the bigger wheels leave it the same room. Round 103 (A9): the buttons' column goes (left 0): the
  * fold button stays in the box's top left corner, the ? stands in its bottom left corner (app.css), and the rear bars'
  * numbers lie in the rows between the two; the drawing 24 px narrower and everything in it 24 px further left.
+ * Drive round 148 part B: each bar has a small light per stop on its outer side, lightR px in radius (4 px across), lightGap px
+ * clear of the bar; the travel numbers move out to numGap px from their bars (6 px further than the 4 px before), 3 px clear of the
+ * lights, the same on all four bars, and keep their whole room (num): the drawing grows 6 px on each side, W 348 px from x = left
+ * (-6; its viewBox starts there), so nothing else in it moves.
  */
-const PANEL = { W: 336, H: 122, top: 2, left: 0, num: 47, barW: 18, barH: 48, gap: 8, rearX: 51, frontX: 267,
+const PANEL = { W: 348, H: 122, top: 2, left: -6, num: 47, numGap: 10, lightR: 2, lightGap: 3, barW: 18, barH: 48, gap: 8, rearX: 51, frontX: 267,
   carX: 81, carY: 22, carW: 150, carH: 64, carR: 12, latX: 243, latW: 8, longY: 112, longH: 8, dotR: 4, wheelX: 30, wheelW: 32, wheelH: 10,
   pedalX: 267, pedalW: 64, pedalH: 4, brakeY: 110, gasY: 116 };
 /** Round 100 (drawPanel's, round 98): where the weight's shares put the dot in the drawing, before dotInCar holds it inside
@@ -1765,12 +1769,13 @@ let readoutKept = null; // the graphical panel's lasting parts (readoutParts)
 function readoutParts() {
   if (readoutKept) return readoutKept;
   const P = PANEL, look = panelWords();
-  const svg = sv('svg', { class: 'readsvg', width: P.W, height: P.H, viewBox: `0 0 ${P.W} ${P.H}` });
+  // (drive round 148 part B: the drawing's x from P.left, -6, so the travel numbers keep their room beside the stops' lights)
+  const svg = sv('svg', { class: 'readsvg', width: P.W, height: P.H, viewBox: `${P.left} 0 ${P.W} ${P.H}` });
   const more = h('button', { type: 'button', class: 'readmore', id: 'readout-more', 'aria-expanded': 'false', 'aria-controls': 'readout-details',
     onclick: () => setReadoutDetails(!readoutDetails) });
   const details = h('div', { class: 'readdetails', id: 'readout-details', hidden: true });
-  const trail = h('canvas', { class: 'rtrail', hidden: true, style: `left:${P.carX}px;top:${P.carY}px;width:${P.carW}px;height:${P.carH}px` });
-  const top = sv('svg', { class: 'readsvg readtop', width: P.W, height: P.H, viewBox: `0 0 ${P.W} ${P.H}`, 'aria-hidden': 'true' });
+  const trail = h('canvas', { class: 'rtrail', hidden: true, style: `left:${P.carX - P.left}px;top:${P.carY}px;width:${P.carW}px;height:${P.carH}px` });
+  const top = sv('svg', { class: 'readsvg readtop', width: P.W, height: P.H, viewBox: `${P.left} 0 ${P.W} ${P.H}`, 'aria-hidden': 'true' });
   // round 107: the replay's pedals, a layer of their own over the others (not a .readsvg, so the grey of a drive that does
   // not fit the setup does not reach it: the pedals come from the recording); each bar's track and its fill, clipped to the
   // track's rounded shape; hidden until updatePedals shows them
@@ -1787,7 +1792,7 @@ function readoutParts() {
   // which wins over the attribute of an svg (no rule of the sheet gives a g a display)
   const pedalGroup = sv('g', { role: 'img', 'aria-label': pedalLook, display: 'none' },
     pedalBars.brake.track, pedalBars.brake.fill, pedalBars.gas.track, pedalBars.gas.fill);
-  const pedalsTop = sv('svg', { class: 'readpedals', width: P.W, height: P.H, viewBox: `0 0 ${P.W} ${P.H}` },
+  const pedalsTop = sv('svg', { class: 'readpedals', width: P.W, height: P.H, viewBox: `${P.left} 0 ${P.W} ${P.H}` },
     sv('defs', {}, pedalBars.brake.clip, pedalBars.gas.clip), pedalGroup);
   const main = h('div', { class: 'readmain' }, svg, trail, top, pedalsTop);
   const row = h('div', { class: 'readpanel' }, main, more, details);
@@ -1870,15 +1875,22 @@ function drawPanel(parts, look, restTyre) {
     const droopSteps = zones.filter(z => z === 'droop').length, bumpFrom = zones.indexOf('bump') < 0 ? zones.length : zones.indexOf('bump');
     const band = (cls, [from, to]) => sv('rect', { class: cls, x, y: fix1(y(to)), width: P.barW, height: fix1(Math.max(0, y(from) - y(to))) });
     const now = sv('rect', { class: 'rnow', x, width: P.barW, height: 2 });
+    // drive round 148 part B: a small light per stop, on the bar's outer side (left of the rear bars, right of the front ones), at the
+    // middle height of that stop's zone; app.css lights it from the group's class (onbump, ondroop: updatePanel's stopOn). None for a
+    // stop the axle has not
+    const lightX = w === 'rear' ? x - P.lightGap - P.lightR : x + P.barW + P.lightGap + P.lightR;
+    const light = (kind, [from, to]) => (stops[kind] == null || from >= to ? null
+      : sv('circle', { class: `rlight ${kind}`, cx: lightX, cy: fix1((y(from) + y(to)) / 2), r: P.lightR }));
     const name = look.names[w][side > 0 ? 0 : 1];
     const group = sv('g', { class: 'rbar', role: 'img', 'aria-label': name }, sv('title', {}, name),
       sv('rect', { class: 'rtrack', x, y: y0, width: P.barW, height: P.barH, rx: 2 }),
       band('droopzone', marks.droopZone), band('bumpzone', marks.bumpZone),
       layer('rdroopadd', 0, droopSteps, i => inner[i] + outer[i]), layer('rbumpadd', bumpFrom, zones.length, i => inner[i] + outer[i]),
       layer('rspring', 0, zones.length, i => inner[i]),
-      sv('rect', { class: 'rrest', x, y: fix1(y(marks.rest) - 0.5), width: P.barW, height: 1 }), now);
+      sv('rect', { class: 'rrest', x, y: fix1(y(marks.rest) - 0.5), width: P.barW, height: 1 }), now,
+      light('droop', marks.droopZone), light('bump', marks.bumpZone));
     groups.push(group);
-    const num = sv('text', { class: 'rnum', x: w === 'rear' ? x - 4 : x + P.barW + 4, y: y0 + P.barH / 2,
+    const num = sv('text', { class: 'rnum', x: w === 'rear' ? x - P.numGap : x + P.barW + P.numGap, y: y0 + P.barH / 2,
       'text-anchor': w === 'rear' ? 'end' : 'start', 'dominant-baseline': 'central' });
     nums.push(num);
     bars[`${w} ${side}`] = { w, stops, rest, y, now, num, group };
@@ -1961,7 +1973,8 @@ function updatePanel(shape, snap, front, left) {
     const bar = shape.bars[`${c.w} ${c.side}`];
     const yNow = hold(bar.y(travelBar(bar.stops, bar.rest, bar.rest + c.fromRest, bar.rest).now), bar.y(1), bar.y(0));
     put(bar.now, 'y', fix1(yNow - 1));
-    // drive round 141: the wheel on a stop (the same travel as the line of now): that stop's parts drawn stronger (app.css)
+    // drive round 141: the wheel on a stop (the same travel as the line of now); round 148 part B: the class lights that stop's light
+    // (app.css), the zones look the same on a stop as off it
     const on = stopOn(bar.stops, bar.rest + c.fromRest);
     put(bar.group, 'class', on ? ['rbar', 'on' + on].join(' ') : 'rbar');
     putText(bar.num, travelText(c.fromRest * 1000));
@@ -2290,13 +2303,16 @@ function trailDoubleClick(e) {
  * the view is fitted to its room again (fitHelps).
  */
 function readoutResized(entries) {
-  if (entries?.some(e => e.target?.id === 'replaybar')) sizeView();
+  // round 142: the stage or the replay's row at another width (the side handles, the window, the column)
+  const widths = entries?.filter(widthChanged) ?? [];
+  // round 148 part A: the stage at another width (its column changed): the dragged edges held to what is possible now
+  if (entries?.some(e => e.target?.id === 'replaybar') || widths.some(e => e.target?.id !== 'replaybar')) sizeView();
+  placeMap(); // round 148 part E: the map under the panel of values when the two would overlap
   fitCharts(); // round 141: the room for two big charts may be gone (the view dragged lower, a smaller window)
   fitMap();
   if (entries?.some(e => e.target?.id === 'replaymapbox')) RP.dirty = true; // the map's box changed size: its line is drawn again
-  // round 142: the stage or the replay's row at another width (the side handles, the window): the moment is drawn again, the
-  // timeline at its new width, also while paused
-  if (entries?.some(widthChanged)) RP.dirty = true;
+  // round 142: at another width, the moment is drawn again, the timeline at its new width, also while paused
+  if (widths.length) RP.dirty = true;
   fitSusp();
   fitHelps();
 }
@@ -2423,9 +2439,10 @@ function setFloat(on) {
 // the height dragged with the bar under the view (px); null: the default. Kept as dragged: the least height for the
 // present state (viewMinHeight) is applied when the view is sized, so it comes back when a drive is closed
 let viewHeight = null;
-// round 142 part A: the width dragged with the side handles of the view's panel (px); null: the default (the panel follows its
-// column). A limit, never a demand (the panel's max-width): a narrower column holds the panel to its own width. Not kept.
-let viewWidth = null;
+// round 142 part A, round 148 part A: the edges dragged with the side handles of the view's panel, each from its column's edge of
+// the same side: { left, right } (px, right positive); null: the default (the panel on its column's edges). Limits, never demands:
+// sizeView holds them to what is possible each time (dragViewEdges), so the dragged place comes back with the room. Not kept.
+let viewEdges = null;
 // drive round 119: a phone, a window at most this wide (px): the site's phone breakpoint, @media (max-width:720px) in app.css
 const PHONE_MAX_WIDTH = 720;
 // round 119 fix 1: the least default height on a phone, the height at which the whole car is clear of the panel of values
@@ -2468,9 +2485,21 @@ function sizeView() {
   const bar = floating ? $('#replaybar')?.getBoundingClientRect().height ?? 0 : 0;
   if (floating) height = Math.min(height, Math.max(120, (vv?.height ?? innerHeight) * 0.75 - bar));
   canvas.style.height = `${Math.round(height)}px`;
-  // round 142 part A: the width dragged, as the panel's max-width (centred by app.css); written only when it changes
-  const panel = $('.viewpanel'), width = viewWidth === null ? '' : `${viewWidth}px`;
-  if (panel && panel.style.maxWidth !== width) panel.style.maxWidth = width;
+  // round 148 part A: the panel's place, the edges dragged held to what is possible now (dragViewEdges: the column, 12 px before the
+  // window's visible right edge, the least width), as its two margins: the left one from the column's left edge, the right one
+  // negative when it reaches past the column's right edge. The default, a phone or no room: no margins, on the column's edges. The
+  // handles only when there is room to drag (viewHandlesShown). Each written only when it changes
+  const panel = $('.viewpanel');
+  if (panel) {
+    const column = viewColumn(), limit = document.documentElement.clientWidth - VIEW_WINDOW_MARGIN;
+    const edges = viewEdges && innerWidth > PHONE_MAX_WIDTH
+      ? dragViewEdges({ left: column.left + viewEdges.left, right: column.right + viewEdges.right, column, limit, least: VIEW_MIN_WIDTH }) : null;
+    const left = edges ? `${Math.round(edges.left - column.left)}px` : '', right = edges ? `${Math.round(column.right - edges.right)}px` : '';
+    if (panel.style.marginLeft !== left) panel.style.marginLeft = left;
+    if (panel.style.marginRight !== right) panel.style.marginRight = right;
+    const shown = viewHandlesShown({ column, limit, least: VIEW_MIN_WIDTH });
+    for (const handle of document.querySelectorAll('.hresize')) if (handle.hidden === shown) handle.hidden = !shown;
+  }
   // the pinned measurements stop just under the floating view, or near the top of the window
   const main = $('.setmain');
   if (main) main.style.setProperty('--pin-top', `${floating ? Math.round(viewer.getBoundingClientRect().height) + 10 : 12}px`);
@@ -2510,19 +2539,23 @@ function resizeBar() {
   return bar;
 }
 
-/** Round 142 part A: the room the view's panel has across: its column, the viewer's width less its padding (px). */
-function viewColumnWidth() {
+/** Round 148 part A (in place of round 142's width of the column): the view panel's column, the viewer's box less its padding: { left, right } in the
+ *  window's px, where the panel's edges are with nothing dragged. */
+function viewColumn() {
   const viewer = $('.viewer');
-  if (!viewer) return 0;
-  const cs = getComputedStyle(viewer);
-  return viewer.clientWidth - (Number.parseFloat(cs.paddingLeft) || 0) - (Number.parseFloat(cs.paddingRight) || 0);
+  if (!viewer) return { left: 0, right: 0 };
+  const cs = getComputedStyle(viewer), padLeft = Number.parseFloat(cs.paddingLeft) || 0;
+  const left = viewer.getBoundingClientRect().left + (viewer.clientLeft || 0) + padLeft;
+  return { left, right: left + viewer.clientWidth - padLeft - (Number.parseFloat(cs.paddingRight) || 0) };
 }
 
 /**
- * Round 142 part A: a handle along the left or the right edge (`side`) of the view's panel, the bar's kind turned upright: a drag
- * makes the panel narrower or wider by twice the pointer's sideways travel, so it stays centred, between VIEW_MIN_WIDTH and its
- * column's width (dragViewWidth: out to the column's width, the default); a double-click gives the default back. Whatever
- * follows the stage's size follows it (readoutResized, the 3D view's own observer).
+ * Round 142 part A, round 148 part A: a handle along the left or the right edge (`side`) of the view's panel, the bar's kind turned
+ * upright. A drag moves that edge only, by exactly the pointer's sideways travel, the other edge staying (dragViewEdges, from the edges
+ * and the column where the press began): the right edge out past the column to 12 px before the window's visible right edge, the left
+ * edge never left of the column's, never narrower than VIEW_MIN_WIDTH. A double-click puts both edges back on the column's. Every
+ * listener of a press is taken off at its end, by pointerup or pointercancel. Whatever follows the stage's size follows it
+ * (readoutResized, the 3D view's own observer).
  */
 function sideHandle(side) {
   const handle = h('div', { class: `hresize ${side}`, role: 'separator', 'aria-orientation': 'vertical',
@@ -2531,21 +2564,25 @@ function sideHandle(side) {
     if (e.button !== 0) return;
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
-    const x0 = e.clientX, w0 = $('.viewpanel').getBoundingClientRect().width, column = viewColumnWidth();
+    const x0 = e.clientX, start = $('.viewpanel').getBoundingClientRect(), column = viewColumn();
+    const limit = document.documentElement.clientWidth - VIEW_WINDOW_MARGIN;
     document.body.classList.add('hresizing');
     const move = ev => {
-      viewWidth = dragViewWidth({ start: w0, dx: ev.clientX - x0, side, least: VIEW_MIN_WIDTH, column });
+      const edges = dragViewEdges({ left: start.left, right: start.right, dx: ev.clientX - x0, side, column, limit, least: VIEW_MIN_WIDTH });
+      viewEdges = edges && { left: edges.left - column.left, right: edges.right - column.right };
       sizeView();
     };
-    const up = () => {
+    const end = () => {
       handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
       document.body.classList.remove('hresizing');
     };
     handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up, { once: true });
-    handle.addEventListener('pointercancel', up, { once: true });
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
   });
-  handle.addEventListener('dblclick', () => { viewWidth = null; sizeView(); });
+  handle.addEventListener('dblclick', () => { viewEdges = null; sizeView(); });
   return handle;
 }
 
@@ -2750,13 +2787,44 @@ function mapBoxPx() {
 function fitMap() {
   const box = document.getElementById('replaymapbox'), stage = document.querySelector('.viewstage');
   if (!box || !stage || box.hidden || !box.classList.contains('big')) return;
+  const side = `${mapBigAt(box, stage, box.getBoundingClientRect().top)}px`;
+  if (box.style.getPropertyValue('--map-side') !== side) box.style.setProperty('--map-side', side);
+}
+
+/** Round 141 part C (fitMap's room), round 148 part E: the big map's side (mapBigSide) when the map's box has its top at `top` (window
+ *  px): the room from there to the stage's bottom, less what stands under it at its small size, the column's gap and the margin kept. */
+function mapBigAt(box, stage, top) {
   const susp = document.getElementById('replaysuspbox'), tab = document.getElementById('susptab'), canvas = document.getElementById('replaysusp');
   const under = !susp.hidden ? susp.getBoundingClientRect().height - canvas.getBoundingClientRect().height + MAP_SMALL_PX
     : tab.hidden ? 0 : tab.getBoundingClientRect().height;
   const gap = under ? parseFloat(getComputedStyle(box.parentElement).rowGap) || 0 : 0;
-  const room = stage.getBoundingClientRect().bottom - box.getBoundingClientRect().top - gap - under - SUSP_STAGE_MARGIN;
-  const side = `${mapBigSide({ room, stageW: stage.clientWidth })}px`;
-  if (box.style.getPropertyValue('--map-side') !== side) box.style.setProperty('--map-side', side);
+  return mapBigSide({ room: stage.getBoundingClientRect().bottom - top - gap - under - SUSP_STAGE_MARGIN, stageW: stage.clientWidth });
+}
+
+/**
+ * Drive round 148 part E: the map's box goes down when the panel of values (#readout, its details open) reaches over it: mapPush, from
+ * the readout's box and the map's at its own place and size (its top less the margin given here; big, its side worked out from that top
+ * by mapBigAt), as the box's top margin. What stands under the map in its column (the suspension chart's tab or box) goes down with it;
+ * the rows of view buttons and checkboxes above it stay. The size the map then gets from its new top (fitMap, and fitSusp's room) never
+ * decides whether it moves, so nothing goes back and forth, and moving it does not change the readout. Nothing moves while the map is
+ * hidden or the readout is not shown, nor on the narrow layout (app.css places the map absolutely there, where a margin would not move
+ * it). Written only when it changes.
+ */
+function placeMap() {
+  const box = document.getElementById('replaymapbox');
+  if (!box) return;
+  const readout = document.getElementById('readout'), stage = document.querySelector('.viewstage');
+  let push = 0;
+  if (!box.hidden && readout && !readout.hidden && stage && getComputedStyle(box).position !== 'absolute') {
+    const r = readout.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (r.width && r.height) {
+      const top = b.top - (Number.parseFloat(box.style.marginTop) || 0);
+      const side = box.classList.contains('big') ? mapBigAt(box, stage, top) : b.width;
+      push = mapPush({ readout: { right: r.right, bottom: r.bottom }, map: { left: b.right - side, top }, gap: MAP_PUSH_GAP });
+    }
+  }
+  const margin = push ? `${push}px` : '';
+  if (box.style.marginTop !== margin) box.style.marginTop = margin;
 }
 
 /** Round 141 part C: the map's size, 'big' (300 px square, held to the room: fitMap) or 'small' (150 px): the box, its button and
@@ -3070,10 +3138,14 @@ async function openReplayList() {
       return;
     }
     const clockNow = Date.now();
+    // the bytes of the game's graphics page after each record (the app after 0.2.1 names them); drive round 148 part D: the overviews
+    // are asked with them too and read at that size, so drives can give each drive its stage time (none from an older app)
+    const graphicsBytes = Number.isInteger(index.graphicsBytes) && index.graphicsBytes >= 42 ? index.graphicsBytes : 0;
     const stretches = [];
     for (const s of index.stretches) {
       try {
-        stretches.push({ ...s, overview: columns(await companion.telemetryRecords({ stretch: s.id, every: 100, keepSeconds: index.keepSeconds })) });
+        stretches.push({ ...s, overview: columns(await companion.telemetryRecords({ stretch: s.id, every: 100,
+          ...(graphicsBytes ? { graphics: true } : {}), keepSeconds: index.keepSeconds }), graphicsBytes) });
       } catch (e) {
         if (e.code !== 'no-stretch') throw e; // gone since the index: not listed
       }
@@ -3081,8 +3153,7 @@ async function openReplayList() {
     if (run !== listRun) return;
     RL.drives = drives(stretches, index.recording, index.now, clockNow);
     RL.stretches = index.stretches;
-    // the bytes of the game's graphics page after each record (the app after 0.2.1 names them); the overviews above stay without
-    RL.graphicsBytes = Number.isInteger(index.graphicsBytes) && index.graphicsBytes >= 42 ? index.graphicsBytes : 0;
+    RL.graphicsBytes = graphicsBytes; // kept for loadDrive
     RL.keepSeconds = index.keepSeconds;
     RL.state = 'ready';
   } catch (e) {
@@ -3269,11 +3340,7 @@ function showSaveError() {
 
 const progressText = () => tr('Loading… {0}%', Math.floor(100 * (RL.progress ?? 0)));
 
-/** m:ss.mmm */
-function clockText(s) {
-  const ms = Math.max(0, Math.round(s * 1000));
-  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
-}
+// (drive round 148 part D: clockText, m:ss.mmm, lives in telemetry.js, shared with the list of drives' line)
 /** The stage clock of the player's row at record `index`: { now: 'm:ss.mmm' (the stage time there), result: ' / m:ss.mmm' (the
  *  final time) or '' (the drive does not hold the finish) }; null when the drive has no stage times or not at that record. */
 function stageClockText(stage, index) {
@@ -5427,7 +5494,7 @@ function renderStatus() {
 }
 
 // The small icons of a tile's buttons, drawn in the text's colour.
-const ICON = d => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+const ICON = d => `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
 const TRASH_ICON = ICON('<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.5 6.5v4M9.5 6.5v4"/>');
 const PENCIL_ICON = ICON('<path d="M10.5 2.5l3 3-8 8-3.5.5.5-3.5zM9 4l3 3"/>');
 

@@ -54,7 +54,8 @@ checked against the running game; what differs on the other cars is listed under
   to one line and opens it again; the **?** in its bottom left corner says what it shows. The main panel has a standing
   bar for each wheel, the rear wheels on the left and the front wheels on the right, with the wheel's travel from rest
   in mm beside it. A bar is the wheel's whole travel, droop stop at the bottom and bump stop at the top, the rubber
-  zones shaded, with a thin mark where the wheel rests and a bright line where it is now. The inner part of the bar is
+  zones shaded, with a thin mark where the wheel rests and a bright line where it is now. A small dot beside each
+  stop's zone, on the bar's outer side, lights up while the wheel is on that stop. The inner part of the bar is
   as wide as the spring is stiff at the wheel at that height, levers included; the outer part, in the colour of the
   stops, is the stiffness a bump stop or a droop stop adds, on a scale of its own. Between the two pairs is the car seen
   from above, with a dot where the car's weight is. The bar under the car is the share of the weight on the rear tyres
@@ -86,8 +87,10 @@ checked against the running game; what differs on the other cars is listed under
   the same size unless it would not fit. The bar under the view drags it taller or shorter: down to
   300 px, or 380 px while a drive is loaded (on a narrow window, where the default is smaller, down
   to the default); double-click the bar for the default size. The left and right edges of the view
-  are handles too: drag one to make the view narrower or wider, from 360 px to the width of its
-  column, and it stays centred; double-click one for the full width.
+  are handles too: each moves its own edge, and the other edge stays. The right edge can go past
+  the column, out to 12 px before the right edge of the window; the left edge never goes left of
+  the column; the view is never narrower than 804 px. Double-click either one to put both edges back
+  on the column. The handles are not shown when there is no room to drag, nor on a phone.
   Warnings sit in the bottom right: an axle resting on its bump or droop stop, and values that are
   not legal. The **×** in the box's top right corner closes it. It stays closed while only the same
   kinds of warning remain (a changed percentage is not a new one), shows again when a warning of
@@ -135,7 +138,9 @@ checked against the running game; what differs on the other cars is listed under
   minutes the player set in the app (15 to 60, 25 by default); with the app connected,
   **Replay a drive** lists the drives in it, newest first: the stage, when the drive started, how
   long it took and how far it went (a pause in the game is left out; a drive of another car is
-  listed with a link to that car's page). A loaded drive plays, forward or backwards, in the 3D view in
+  listed with a link to that car's page), and the stage time when the whole stage was driven in it
+  (from a companion app that hands over the game's stage clock; never while the drive goes on). A
+  loaded drive plays, forward or backwards, in the 3D view in
   slow motion (1% to 100%, 10% at first): each wheel's travel, the front wheels' steering, the
   body's pitch and roll, the ground each wheel ran on (coloured where a wheel was in the air or on
   its bump stop) with a line along the middle between the two tracks, lines across the road that

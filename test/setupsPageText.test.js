@@ -1567,7 +1567,7 @@ test('drive round 98: the main panel on the Stratos: four bars standing in two l
   const page = await panelPage();
   page.draw(panelSnap(), { front: 10, rear: 20 });
   const svg = page.svg();
-  assert.deepEqual(svg.attrs, { class: 'readsvg', width: '336', height: '122', viewBox: '0 0 336 122' });
+  assert.deepEqual(svg.attrs, { class: 'readsvg', width: '348', height: '122', viewBox: '-6 0 348 122' }); // (round 148: 6 px more on each side)
   const groups = svg.kids.filter(k => k.tag === 'g');
   assert.deepEqual(groups.map(g => g.attrs['aria-label']), ['Front left', 'Front right', 'Rear left', 'Rear right',
     "Share of the car's weight on the rear tyres and on the front tyres. The thin mark is the share at rest.",
@@ -1579,7 +1579,8 @@ test('drive round 98: the main panel on the Stratos: four bars standing in two l
   }
   // each bar, from the bottom: the track, the zones faintly, the stops' layer under the spring's, the marks over them
   for (const g of groups.slice(0, 4)) {
-    assert.deepEqual(g.kids.slice(1).map(k => k.attrs.class), ['rtrack', 'droopzone', 'bumpzone', 'rdroopadd', 'rbumpadd', 'rspring', 'rrest', 'rnow']);
+    // (round 148 part B: and the stops' two lights last)
+    assert.deepEqual(g.kids.slice(1).map(k => k.attrs.class), ['rtrack', 'droopzone', 'bumpzone', 'rdroopadd', 'rbumpadd', 'rspring', 'rrest', 'rnow', 'rlight droop', 'rlight bump']);
     const zone = g.kids.find(k => k.attrs.class === 'bumpzone');
     assert.equal(zone.attrs.width, '18', 'the zone: faintly over the whole width');
   }
@@ -1623,7 +1624,8 @@ test('drive round 98 fix 1, round 103 (A9, A10): no band over the bars: they sta
   assert.equal(P.top, 2);
   assert.deepEqual(tracks.map(t => [t.y, t.width, t.height]), [['2', '18', '48'], ['58', '18', '48'], ['2', '18', '48'], ['58', '18', '48']]);
   // A9: no column of the buttons' own: the drawing starts at the box's padding, 24 px narrower, everything 24 px left
-  assert.deepEqual([P.left, P.W, P.rearX, P.carX, P.latX, P.frontX], [0, 336, 51, 81, 243, 267]);
+  // round 148 part B: 6 px more on each side for the stops' lights (the drawing from x = -6), nothing in it moved
+  assert.deepEqual([P.left, P.W, P.rearX, P.carX, P.latX, P.frontX], [-6, 348, 51, 81, 243, 267]);
   const xs = find(svg, k => k.tag === 'rect').map(k => Number(k.attrs.x)).filter(Number.isFinite);
   assert.equal(Math.min(...xs), P.rearX, 'the rear bars first');
   // the box in the wrapper (which is as tall as it): its 1 px border, its padding 6 px 9 px, so the drawing at (10, 7);
@@ -1658,7 +1660,7 @@ test('drive round 98 fix 1, round 103 (A9, A10): no band over the bars: they sta
   assert.ok(topNum[0] - foldBottom >= 2, `${topNum[0] - foldBottom} px under the fold button`);
   assert.ok(helpTop - bottomNum[1] >= 2, `${helpTop - bottomNum[1]} px over the ?`);
   assert.deepEqual([topNum[0] - foldBottom, helpTop - bottomNum[1]], [8.5, 18.5], 'as measured');
-  for (const n of rearNums) assert.ok(Number(n.attrs.x) - longest >= 0, 'the longest number inside the drawing');
+  for (const n of rearNums) assert.ok(Number(n.attrs.x) - longest >= P.left, 'the longest number inside the drawing (round 148: from its left edge, -6)');
   const rearWeight = withClass(svg, 'rnum').find(n => n.attrs['text-anchor'] === 'end' && Number(n.attrs.y) === P.longY + P.longH / 2);
   assert.ok(Number(rearWeight.attrs.x) - charUnitsOf('100%') * ch > helpRight, 'the ? clear of the rear weight number');
   assert.ok(P.rearX > helpRight, 'and of the rear bars');
@@ -1756,7 +1758,7 @@ test('drive round 98: from moment to moment only the moving parts are written, t
   assert.equal(svg.kids, kids, 'the drawing kept');
   assert.equal(box.kids[0], row);
   assert.equal(box.replaced, placed, 'the box not set again');
-  assert.deepEqual(svg.attrs, { class: 'readsvg', width: '336', height: '122', viewBox: '0 0 336 122' });
+  assert.deepEqual(svg.attrs, { class: 'readsvg', width: '348', height: '122', viewBox: '-6 0 348 122' }); // (round 148: 6 px more on each side)
   assert.deepEqual(page.profiles, ['front', 'rear'], 'no stiffness worked out again');
   // the bar's line of now: compressed is up, held 1 px inside the bar's ends
   const nowY = () => Number(withClass(page.svg(), 'rnow')[0].attrs.y);
@@ -1935,7 +1937,7 @@ test('drive round 98 fix 2: the drawing keeps its one size in every state; drawi
   const states = [];
   const look = (name, open) => {
     const box = page.box, svg = page.svg();
-    assert.deepEqual([svg.attrs.width, svg.attrs.height, svg.attrs.viewBox], ['336', '122', '0 0 336 122'], name);
+    assert.deepEqual([svg.attrs.width, svg.attrs.height, svg.attrs.viewBox], ['348', '122', '-6 0 348 122'], name); // (round 148)
     const row = box.kids.at(-1);
     assert.equal(row.attrs.class, 'readpanel', `${name}: the row last in the box, under any warning`);
     assert.deepEqual(row.kids.map(k => k.attrs.class), ['readmain', 'readmore', 'readdetails'], `${name}: drawing, strip, details`);
@@ -1977,11 +1979,13 @@ test('drive round 98 fix 2: no spare room at the right: the numbers\' rooms just
   // the rear numbers end 4 px before their bars, their room from the drawing's left edge (round 103: no button column); the front ones start 4 px after
   // theirs, and the drawing ends where their room does
   const anchor = n => [n.attrs['text-anchor'], Number(n.attrs.x)];
-  for (const n of nums.filter(n => n.attrs['text-anchor'] === 'end')) assert.deepEqual(anchor(n), ['end', PANEL.rearX - 4]);
-  for (const n of nums.filter(n => n.attrs['text-anchor'] === 'start')) assert.deepEqual(anchor(n), ['start', PANEL.frontX + PANEL.barW + 4]);
+  // (round 148 part B: 10 px from them, numGap, past the stops' lights; the drawing from x = PANEL.left, -6)
+  assert.equal(PANEL.numGap, 10);
+  for (const n of nums.filter(n => n.attrs['text-anchor'] === 'end')) assert.deepEqual(anchor(n), ['end', PANEL.rearX - PANEL.numGap]);
+  for (const n of nums.filter(n => n.attrs['text-anchor'] === 'start')) assert.deepEqual(anchor(n), ['start', PANEL.frontX + PANEL.barW + PANEL.numGap]);
   assert.equal(nums.filter(n => n.attrs['text-anchor'] === 'end').length, 2);
-  assert.equal(PANEL.rearX - 4 - PANEL.left, PANEL.num, 'the left room');
-  assert.equal(PANEL.W - (PANEL.frontX + PANEL.barW + 4), PANEL.num, 'the right room, to the drawing\'s edge');
+  assert.equal(PANEL.rearX - PANEL.numGap - PANEL.left, PANEL.num, 'the left room');
+  assert.equal(PANEL.left + PANEL.W - (PANEL.frontX + PANEL.barW + PANEL.numGap), PANEL.num, 'the right room, to the drawing\'s edge');
   // the strip: 15 px as before, 4 px after the drawing; closed, at the box's right border (the box's right padding off
   // while the row is in it, given back to the warning); open, the details keep the box's padding as their margin
   const cssOf = (sel, prop) => decls(sel, prop).at(-1);
@@ -1993,8 +1997,8 @@ test('drive round 98 fix 2: no spare room at the right: the numbers\' rooms just
   assert.equal(cssOf('.readout .readdetails', 'margin-right'), '9px');
   assert.equal(cssOf('.readout:has(> .readpanel) > .readwarn', 'padding-right'), '9px');
   assert.equal(cssOf('.readout .readmore', 'margin-right'), undefined);
-  // the widths: closed 9 + 336 + 4 + 15 + 0 and the border (366; round 103: 24 px narrower); open, + 10 + the table + 9
-  assert.equal(1 + 9 + PANEL.W + 4 + 15 + 0 + 1, 366);
+  // the widths: closed 9 + 348 + 4 + 15 + 0 and the border (378; round 103: 24 px narrower; round 148: 12 px wider); open, + 10 + the table + 9
+  assert.equal(1 + 9 + PANEL.W + 4 + 15 + 0 + 1, 378);
 });
 
 test('drive round 98 fix 1: the panel\'s help: the intro, then the main panel\'s lines and the details panel\'s, each under its heading', async () => {
@@ -2319,7 +2323,8 @@ test('drive round 100: the stacking, bottom to top: the drawing with the car\'s 
   for (const k of ['width', 'height', 'viewBox']) assert.equal(parts.top.attrs[k], parts.svg.attrs[k], k);
   assert.equal(parts.top.attrs['aria-hidden'], 'true', 'the car\'s label stays on the car in the drawing');
   // the canvas: at the car's body, in px; in it the faint layer first, the bright one over it
-  assert.equal(parts.trail.attrs.style, `left:${P.carX}px;top:${P.carY}px;width:${P.carW}px;height:${P.carH}px`);
+  // (round 148: from the drawing's box, whose left edge is x = P.left in the drawing)
+  assert.equal(parts.trail.attrs.style, `left:${P.carX - P.left}px;top:${P.carY}px;width:${P.carW}px;height:${P.carH}px`);
   const at = parts.trail.log.length;
   R.time = 0.6;
   page.moment(R);
@@ -2704,7 +2709,7 @@ test('drive round 107: two lying bars in the panel\'s bottom right corner, under
   const page = await panelPage();
   page.draw(panelSnap(), { front: 0, rear: 0 });
   const layer = page.parts().pedals.layer;
-  assert.deepEqual([layer.attrs.class, layer.attrs.width, layer.attrs.height], ['readpedals', '336', '122']);
+  assert.deepEqual([layer.attrs.class, layer.attrs.width, layer.attrs.height, layer.attrs.viewBox], ['readpedals', '348', '122', '-6 0 348 122']); // (round 148)
   const tracks = withClass(layer, 'rtrack');
   assert.deepEqual(tracks.map(t => [t.attrs.x, t.attrs.y, t.attrs.width, t.attrs.height, t.attrs.rx]), [['267', '110', '64', '4', '2'], ['267', '116', '64', '4', '2']]);
   const fills = withClass(layer, 'rpedal');
@@ -2761,7 +2766,7 @@ test('drive round 107: the layer is not a .readsvg, so the grey of a drive that 
   assert.equal(cssOf('.readout .readpedals', 'position'), 'absolute');
   assert.equal(cssOf('.readout .readpedals', 'pointer-events'), 'none');
   assert.deepEqual([cssOf('.readout .readpedals', 'left'), cssOf('.readout .readpedals', 'top')], ['0', '0']);
-  assert.deepEqual([cssOf('.readout .readpedals', 'width'), cssOf('.readout .readpedals', 'height')], ['336px', '122px']);
+  assert.deepEqual([cssOf('.readout .readpedals', 'width'), cssOf('.readout .readpedals', 'height')], ['348px', '122px']); // (round 148)
   assert.equal(cssOf('.readpedals .rtrack', 'fill'), 'var(--line)');
   assert.ok(!/z-index/.test(cssRules().find(([s]) => /readpedals/.test(s))[1]));
 });
@@ -3069,6 +3074,11 @@ function drawnProblems(box, P) {
   for (const f of allNodes(box).filter(n => n.attrs?.class === 'rpedal' && shown(n))) {
     if (Number(f.attrs.width) > P.pedalW) bad.push(`rpedal width ${f.attrs.width} past its bar`);
   }
+  // round 148 part B: the stops' lights inside the drawing, a number for each place
+  for (const l of allNodes(box).filter(n => n.tag === 'circle' && /^rlight /.test(n.attrs.class ?? ''))) {
+    const cx = Number(l.attrs.cx), cy = Number(l.attrs.cy), r = Number(l.attrs.r);
+    if (!(cx - r >= P.left && cx + r <= P.left + P.W && cy - r >= 0 && cy + r <= P.H)) bad.push(`${l.attrs.class} at ${cx},${cy} outside the drawing`);
+  }
   // the numbers in their rooms
   for (const t of allNodes(box).filter(n => n.tag === 'text' && n.attrs.class === 'rnum')) {
     const s = text(t);
@@ -3220,9 +3230,9 @@ test('drive round 102: every car draws right: the main panel, the details and th
     }
     page.details(false);
   }
-  // the box: the drawing's fixed size on every car, and so the box's (1 + 9 + 336 + 4 + 15 + 1 by 1 + 6 + 122 + 6 + 1 px)
+  // the box: the drawing's fixed size on every car, and so the box's (1 + 9 + 348 + 4 + 15 + 1 by 1 + 6 + 122 + 6 + 1 px; round 148: 12 px wider)
   assert.deepEqual(boxSize.svg, [String(P.W), String(P.H), String(P.W), String(P.H)]);
-  assert.deepEqual(closedBoxSize(P), [366, 136], 'the box on the Stratos and every car');
+  assert.deepEqual(closedBoxSize(P), [378, 136], 'the box on the Stratos and every car');
   assert.ok(draws >= 20 * 10 * 2);
   // the loop went through live axles, axles without an anti-roll bar, long and short travel
   assert.deepEqual(seen.live, ['alfa-romeo-gta-1300-junior-1972 rear', 'lancia-fulvia-coupe-hf-1970 rear']);
@@ -4036,7 +4046,7 @@ test('drive round 141 part D: stopOn: below the bump stop\'s first touch neither
   assert.equal(stopOn({ bump: null, bumpEnd: null, droop: null, droopEnd: null }, 0.1), null);
 });
 
-test('drive round 141 part D: the panel sets a class on the bar\'s group from the travel the line of now is drawn from, written only when it changes, and the css has a stronger look for both stops', async () => {
+test('drive round 141 part D: the panel sets a class on the bar\'s group from the travel the line of now is drawn from, written only when it changes (round 148 part B: the class lights the stop\'s light; the stronger zones are gone)', async () => {
   const page = await panelPage();
   page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
   const group = () => page.svg().kids.filter(k => k.tag === 'g')[0];
@@ -4058,11 +4068,10 @@ test('drive round 141 part D: the panel sets a class on the bar\'s group from th
   assert.equal(group().attrs.class, 'rbar', 'out of the zone: today\'s look at once');
   // the page asks the rule, with the bar's own stops and the travel of the line of now
   assert.match(body('updatePanel'), /stopOn\(bar\.stops, bar\.rest \+ c\.fromRest\)/);
-  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
-  assert.match(rule('.readsvg .rbar.onbump .bumpzone'), /^opacity:\.5$/);
-  assert.match(rule('.readsvg .rbar.onbump .rbumpadd'), /^opacity:1$/);
-  assert.match(rule('.readsvg .rbar.ondroop .droopzone'), /^opacity:\.5$/);
-  assert.match(rule('.readsvg .rbar.ondroop .rdroopadd'), /^opacity:1$/);
+  // round 148 part B: the four rules of the stronger zones are gone; the class lights the stop's light (tested there)
+  for (const sel of ['.readsvg .rbar.onbump .bumpzone', '.readsvg .rbar.onbump .rbumpadd', '.readsvg .rbar.ondroop .droopzone', '.readsvg .rbar.ondroop .rdroopadd']) {
+    assert.ok(!css.includes(`\n${sel}{`), sel);
+  }
 });
 
 // ------------------------------------------------------------------ drive round 141 part A: the warning box can be closed
@@ -4155,4 +4164,97 @@ test('drive round 142 part C: under a list with drives, a hint line says what ke
   }
   assert.equal(text(list({ drives: [] })), noDriveText(1500), 'the empty list\'s sentence as it was');
   assert.equal(list({ state: 'closed' }), null);
+});
+
+// ------------------------------------------------------------------ drive round 148 part B: a small light next to each stop
+
+/** Drive round 148 part B: an axle of the panel's page with other stops: `edit` changes what its stopTravels() gives. */
+const withStops = (axle, edit) => Object.assign(Object.create(axle), { stopTravels: () => edit({ ...axle.stopTravels() }) });
+
+test('drive round 148 part B: each bar has two small lights, one per stop, on its outer side, 3 px clear of it, at the middle height of that stop\'s zone; clear of the number beside it', async () => {
+  const P = panelConst();
+  assert.deepEqual([P.lightR, P.lightGap, P.numGap], [2, 3, 10]);
+  const page = await panelPage();
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const svg = page.svg(), groups = svg.kids.filter(k => k.tag === 'g').slice(0, 4), nums = withClass(svg, 'rnum').slice(0, 4);
+  for (const [i, g] of groups.entries()) {
+    const rear = i >= 2, x = Number(withClass(g, 'rtrack')[0].attrs.x);
+    const lights = withClass(g, 'rlight');
+    assert.deepEqual(lights.map(k => [k.tag, k.attrs.class, k.attrs.r]), [['circle', 'rlight droop', '2'], ['circle', 'rlight bump', '2']]);
+    assert.deepEqual(g.kids.slice(-2), lights, 'last in the bar\'s group, over its other parts');
+    for (const l of lights) {
+      const cx = Number(l.attrs.cx), cy = Number(l.attrs.cy);
+      // the outer side: left of the rear (left) bars, right of the front (right) bars; 4 px across, 3 px clear of the bar
+      if (rear) assert.equal(cx + 2, x - 3, 'left of the bar');
+      else assert.equal(cx - 2, x + P.barW + 3, 'right of the bar');
+      const zone = withClass(g, l.attrs.class.endsWith('bump') ? 'bumpzone' : 'droopzone')[0];
+      assert.ok(Math.abs(cy - (Number(zone.attrs.y) + Number(zone.attrs.height) / 2)) <= 0.06, `${l.attrs.class}: the zone's middle`);
+      // clear of the number on that side: 3 px between the dot and the number's end (rear) or start (front)
+      const num = nums[i];
+      assert.equal(num.attrs['text-anchor'], rear ? 'end' : 'start');
+      assert.equal(rear ? cx - 2 - Number(num.attrs.x) : Number(num.attrs.x) - (cx + 2), 3);
+    }
+  }
+  // the middle of the panel (between the bars and the car) stays free: no light there
+  for (const l of withClass(svg, 'rlight')) {
+    const cx = Number(l.attrs.cx);
+    assert.ok(cx < P.rearX || cx > P.frontX + P.barW, `${cx}: outside the pairs of bars`);
+  }
+});
+
+test('drive round 148 part B: a bar without one of the stops has no light for it; the lights follow the zones when the stops move', async () => {
+  const page = await panelPage();
+  const lights = () => page.svg().kids.filter(k => k.tag === 'g').slice(0, 4).map(g => withClass(g, 'rlight').map(l => [l.attrs.class, Number(l.attrs.cy)]));
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const before = lights();
+  // the front axle without a droop stop: no droop light on its two bars; the rear ones as before
+  const front = page.axles.front;
+  page.set({ S: page.pageS({ same: { front: withStops(front, s => ({ ...s, droop: null, droopEnd: null })), rear: page.axles.rear } }) });
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const noDroop = lights();
+  assert.deepEqual(noDroop.slice(0, 2).map(b => b.map(l => l[0])), [['rlight bump'], ['rlight bump']]);
+  assert.deepEqual(noDroop.slice(2), before.slice(2));
+  // the front bump stop touching 10 mm sooner: its zone longer, its light lower down the bar's top part with it
+  page.set({ S: page.pageS({ same: { front: withStops(front, s => ({ ...s, bump: s.bump - 0.01 })), rear: page.axles.rear } }) });
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const moved = lights(), zones = page.svg().kids.filter(k => k.tag === 'g').slice(0, 2).map(g => withClass(g, 'bumpzone')[0].attrs);
+  for (const [i, z] of zones.entries()) {
+    const cy = moved[i].find(l => l[0] === 'rlight bump')[1];
+    assert.ok(Math.abs(cy - (Number(z.y) + Number(z.height) / 2)) <= 0.06);
+    assert.ok(cy > before[i].find(l => l[0] === 'rlight bump')[1], 'lower: the zone reaches further down');
+  }
+});
+
+test('drive round 148 part B: the lights are driven by the bar\'s onbump / ondroop class (stopOn, written only when it changes); off in --line, on in the accent for both stops, no glow, no animation; round 141\'s stronger zones gone', async () => {
+  const page = await panelPage();
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const group = () => page.svg().kids.filter(k => k.tag === 'g')[0];
+  const { bump } = page.bar('front').stops, rest = page.bar('front').rest;
+  page.draw(panelSnap(bump - rest + 0.01), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.equal(group().attrs.class, 'rbar onbump', 'the class the lights read');
+  // the lights' own attributes never change with the moment: only the group's class does
+  const lit = withClass(group(), 'rlight').map(l => ({ ...l.attrs }));
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.deepEqual(withClass(group(), 'rlight').map(l => ({ ...l.attrs })), lit);
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  assert.equal(rule('.readsvg .rlight'), 'fill:var(--line)');
+  assert.equal(rule('.readsvg .rbar.onbump .rlight.bump,.readsvg .rbar.ondroop .rlight.droop'), 'fill:var(--accent)');
+  // no glow, no animation, no transition, no brake colour on the lights
+  for (const [sel, b] of cssRules().filter(([s]) => s.includes('rlight'))) {
+    assert.ok(!/filter|shadow|animation|transition|--brake|opacity/.test(b), sel);
+  }
+  assert.ok(!src.includes('feGaussianBlur'));
+  // round 141's four rules are gone; the zones and their layers look the same on a stop as off it
+  for (const sel of ['.readsvg .rbar.onbump .bumpzone', '.readsvg .rbar.onbump .rbumpadd', '.readsvg .rbar.ondroop .droopzone', '.readsvg .rbar.ondroop .rdroopadd']) {
+    assert.ok(!css.includes(`\n${sel}{`), sel);
+  }
+  assert.ok(!cssRules().some(([s]) => /\.rbar\.on(bump|droop) \.(bumpzone|droopzone|rbumpadd|rdroopadd)/.test(s)));
+  // the at-rest rules as they were
+  assert.equal(rule('.readsvg .droopzone'), 'fill:var(--accent-text);opacity:.18');
+  assert.equal(rule('.readsvg .bumpzone'), 'fill:var(--warn-text);opacity:.18');
+  assert.equal(rule('.readsvg .rdroopadd'), 'fill:var(--accent-text);opacity:.75');
+  assert.equal(rule('.readsvg .rbumpadd'), 'fill:var(--warn-text);opacity:.75');
+  // greyed with the drawing on a drive that does not fit the setup (the lights are in the .readsvg)
+  assert.match(css, /\n\.readout\.offsetup \.readsvg\{opacity:\.55;filter:grayscale\(1\)\}/);
+  assert.match(body('updatePanel'), /stopOn\(bar\.stops, bar\.rest \+ c\.fromRest\)/);
 });

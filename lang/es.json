@@ -639,6 +639,7 @@
   "{0} h {1} min ago": "hace {0} h {1} min",
   "started {0} ({1})": "inicio: {0} ({1})",
   "still driving": "en curso",
+  "stage time {0}": "tiempo de etapa {0}",
   "press {0} N ({1} kg)": "empuja {0} N ({1} kg)",
   "lift {0} N ({1} kg)": "levanta {0} N ({1} kg)",
   "Language": "Idioma",
