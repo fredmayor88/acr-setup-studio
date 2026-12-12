@@ -1595,8 +1595,7 @@ test('drive round 120: a grounded ride-height label is drawn in the alert colour
     calls.length = 0; view.draw();
     // each pill: a roundRect, then its stroke; the text right after
     const texts = calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0]));
-    // drive round 152: all four pills, the grounded front pair in red, the rear pair in the mark colour (drawn farthest first)
-    assert.deepEqual(texts.map(c => [c.args[0], c.fillStyle]).sort(), [['0 mm', 'colour--brake'], ['0 mm', 'colour--brake'], ['12 mm', 'colour--accent-text'], ['12 mm', 'colour--accent-text']]);
+    assert.deepEqual(texts.map(c => [c.args[0], c.fillStyle]), [['0 mm', 'colour--brake'], ['12 mm', 'colour--accent-text']]);
     for (const t of texts) {
       const rect = calls.slice(0, calls.indexOf(t)).filter(c => c.fn === 'roundRect').pop();
       const stroke = calls.slice(calls.indexOf(rect), calls.indexOf(t)).find(c => c.fn === 'stroke');
@@ -2536,7 +2535,7 @@ test('drive round 151 (B): buildScene with a pose draws the ride-height markers 
   });
 });
 
-test('drive round 152: the view draws the ride-height pills with a pose only when the scene has the ground under the wheels, all four, in the mark colour; at rest four too', () => {
+test('drive round 153: the view draws the ride-height pills with a pose (all four) only when the scene has the ground under the wheels; at rest two, one per axle, on the side nearer the camera', () => {
   withCanvas((view, calls) => {
     const pills = sc => { view.set(sc); calls.length = 0; view.draw(); return calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0])).map(c => [c.args[0], c.fillStyle]); };
     const sorted = list => list.map(([t, c]) => `${t}|${c}`).sort();
@@ -2545,26 +2544,40 @@ test('drive round 152: the view draws the ride-height pills with a pose only whe
     const shown = pills(posedScene);
     assert.equal(shown.length, 4);
     assert.deepEqual(sorted(shown), rideLabels(posedScene).map(l => `${l.text}|colour--accent-text`).sort());
+    // at rest: one pill per axle, the label of the side nearer the camera (the camera's depth of each label)
     const rest = pills(scene);
-    assert.equal(rest.length, 4);
-    assert.deepEqual(sorted(rest), rideLabels(scene).map(l => `${l.text}|colour--accent-text`).sort());
+    assert.equal(rest.length, 2);
+    const nearer = ax => rideLabels(scene).filter(l => l.axle === ax).reduce((a, b) => (view.project(b.at, 800, 500)[2] < view.project(a.at, 800, 500)[2] ? b : a));
+    assert.deepEqual(rest.map(([t]) => t), ['front', 'rear'].map(ax => nearer(ax).text));
+    assert.ok(rest.every(([, c]) => c === 'colour--accent-text'));
   });
 });
 
-test('drive round 152: a grounded label keeps its red on its own pill, the other three stay in the mark colour', () => {
+test('drive round 153: at rest the pills are the labels of the side nearer the camera: the left ones with the camera on the left, the right ones with it on the right', () => {
   withCanvas((view, calls) => {
-    const sc = { ...scene, axles: { ...scene.axles, front: { ...scene.axles.front, grounded: { 1: true, [-1]: false }, give: { 1: 0.01, [-1]: 0.02 } },
-      rear: { ...scene.axles.rear, give: { 1: 0.03, [-1]: 0.04 } } } };
+    const sc = { ...scene, axles: { ...scene.axles, front: { ...scene.axles.front, give: { 1: 0.01, [-1]: 0.02 } }, rear: { ...scene.axles.rear, give: { 1: 0.03, [-1]: 0.04 } } } };
     const labels = rideLabels(sc);
     assert.equal(new Set(labels.map(l => l.text)).size, 4, 'four different texts');
-    view.set(sc); calls.length = 0; view.draw();
-    const drawn = calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0]));
-    assert.equal(drawn.length, 4);
-    for (const l of labels) {
-      const c = drawn.find(d => d.args[0] === l.text);
-      assert.equal(c.fillStyle, l.grounded ? 'colour--brake' : 'colour--accent-text', l.text);
-    }
-    assert.equal(labels.filter(l => l.grounded).length, 1);
+    const textOf = (axle, side) => labels.find(l => l.axle === axle && l.side === side).text;
+    const drawn = yaw => { view.set(sc); view.cam.yaw = yaw; view.cam.pitch = 0.04; calls.length = 0; view.draw(); return calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0])).map(c => c.args[0]); };
+    const first = drawn(-Math.PI / 2), second = drawn(Math.PI / 2);
+    const want = side => ['front', 'rear'].map(ax => textOf(ax, side));
+    const bySide = list => [1, -1].find(side => JSON.stringify(list) === JSON.stringify(want(side)));
+    assert.ok(bySide(first) !== undefined && bySide(second) !== undefined, 'each view shows one side\'s two labels');
+    assert.notEqual(bySide(first), bySide(second), 'the other side from the other camera');
+  });
+});
+
+test('drive round 153: at rest, with a side of the front axle grounded and the camera on that side, the front pill is red and the rear one in the mark colour; with the camera on the other side both are in the mark colour', () => {
+  withCanvas((view, calls) => {
+    const sc = { ...scene, axles: { ...scene.axles, front: { ...scene.axles.front, grounded: { 1: true, [-1]: false } } } };
+    const colours = yaw => { view.set(sc); view.cam.yaw = yaw; view.cam.pitch = 0.04; calls.length = 0; view.draw(); return calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0])).map(c => c.fillStyle); };
+    const results = [colours(-Math.PI / 2), colours(Math.PI / 2)];
+    assert.deepEqual(results.map(r => r.length), [2, 2]);
+    const red = results.filter(r => r[0] === 'colour--brake');
+    assert.equal(red.length, 1, 'red from one side only');
+    assert.deepEqual(red[0], ['colour--brake', 'colour--accent-text']);
+    assert.deepEqual(results.find(r => r !== red[0]), ['colour--accent-text', 'colour--accent-text']);
   });
 });
 
@@ -2584,6 +2597,9 @@ test('drive round 152: ridePillSpots: far apart pills stay; the nearer of two at
   // (d) side by side, 1 px apart (the first ends at x 40): the farther moves up; 3 px apart: both stay
   assert.deepEqual(spots([{ x: 0, y: 30, w: 40, depth: 1 }, { x: 41, y: 30, w: 40, depth: 2 }]), [{ x: 0, y: 30 }, { x: 41, y: 30 - 21 }]);
   assert.deepEqual(spots([{ x: 0, y: 30, w: 40, depth: 1 }, { x: 43, y: 30, w: 40, depth: 2 }]), [{ x: 0, y: 30 }, { x: 43, y: 30 }]);
+  // exactly the gap apart, across and up: both stay
+  assert.deepEqual(spots([{ x: 0, y: 30, w: 40, depth: 1 }, { x: 42, y: 30, w: 40, depth: 2 }]), [{ x: 0, y: 30 }, { x: 42, y: 30 }]);
+  assert.deepEqual(spots([{ x: 0, y: 30, w: 40, depth: 1 }, { x: 0, y: 30 - H - G, w: 40, depth: 2 }]), [{ x: 0, y: 30 }, { x: 0, y: 30 - H - G }]);
   // (e) the third, moved up out of the lower one, meets the one above it and moves again
   assert.deepEqual(spots([{ x: 0, y: 100, w: 40, depth: 1 }, { x: 0, y: 79, w: 40, depth: 2 }, { x: 0, y: 100, w: 40, depth: 3 }]),
     [{ x: 0, y: 100 }, { x: 0, y: 79 }, { x: 0, y: 100 - 42 }]);
@@ -2591,14 +2607,18 @@ test('drive round 152: ridePillSpots: far apart pills stay; the nearer of two at
   assert.deepEqual(spots([{ x: 5, y: 5, w: 40, depth: 2 }, { x: 5, y: 5, w: 40, depth: 2 }]), [{ x: 5, y: 5 }, { x: 5, y: 5 - 21 }]);
 });
 
-test('drive round 152: in the Side view, where the left and right labels of an axle land on the same place, the four pills do not cover each other and the nearest is drawn last', () => {
+test('drive round 152: with a pose, in the Side view, where the left and right labels of an axle land on the same place, the four pills do not cover each other and the nearest is drawn last', () => {
   withCanvas((view, calls) => {
-    const sc = { ...scene, axles: { ...scene.axles, front: { ...scene.axles.front, give: { 1: 0.01, [-1]: 0.02 } }, rear: { ...scene.axles.rear, give: { 1: 0.03, [-1]: 0.04 } } } };
+    // a replay moment (a pose) with a ground of a different height under each wheel: four pills, four different texts
+    const f = scene.car.track.front / 2, r = scene.car.track.rear / 2, L = layout(scene);
+    const sc = { ...scene, pose: IDENTITY, rideGround: groundOf([f, -0.01, L.zf], [-f, -0.02, L.zf], [r, -0.03, L.zr], [-r, -0.045, L.zr]) };
     view.set(sc);
     view.cam.yaw = -Math.PI / 2; view.cam.pitch = 0.04; view.cam.dist = 60; // far away, so the perspective hardly moves the left and right labels apart
     const labels = rideLabels(sc), W = 800, H = 500;
+    assert.equal(labels.length, 4);
+    assert.equal(new Set(labels.map(l => l.text)).size, 4, 'four different texts');
     const depth = Object.fromEntries(labels.map(l => [l.text, view.project(l.at, W, H)[2]]));
-    const natural = labels.map(l => { const p = view.project(l.at, W, H); return { x: p[0] + 5, y: p[1] - 10, w: 40 }; });
+    const natural = labels.map(l => { const p = view.project(l.at, W, H); return { x: p[0] + 5, y: p[1] - 10, w: view.ctx.measureText(l.text).width + 10 }; });
     const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + 19 && b.y < a.y + 19;
     let covers = 0;
     natural.forEach((a, i) => natural.slice(i + 1).forEach(b => { if (hit(a, b)) covers++; }));

@@ -309,20 +309,28 @@ export class View3D {
       }
     }
     ctx.restore();
-    // ride heights: all four labels, each on a solid pill (with a pose only with the ground under the wheels,
-    // scene.rideGround: drive round 151, rideLabels gives none without it). Where two pills would cover each other, the
-    // farther one moves up above the nearer one (ridePillSpots); drawn farthest first, nearest last.
+    // ride heights, each label on a solid pill. With a pose (a moment of a replay; only with the ground under the wheels,
+    // scene.rideGround: drive round 151, rideLabels gives none without it): all four, and where two pills would cover each
+    // other the farther one moves up above the nearer one (ridePillSpots), drawn farthest first, nearest last. Without a
+    // pose (at rest, pressed or lifted by hand): for each axle only the label on the side nearer the camera, the front's
+    // first, each at its own place.
     ctx.font = '600 12px "SF Mono",Menlo,Consolas,monospace';
     const rides = [];
     for (const lab of rideLabels(this.scene)) {
       const p = this.project(lab.at, W, H);
       if (p) rides.push({ lab, x: p[0] + 5, y: p[1] - 10, w: ctx.measureText(lab.text).width + 10, depth: p[2] });
     }
-    const spots = ridePillSpots(rides);
-    rides.map((r, i) => i).sort((a, b) => rides[b].depth - rides[a].depth || b - a).forEach(i => {
-      const { lab } = rides[i];
-      drawPill(ctx, colours, spots[i].x, spots[i].y, lab.text, lab.grounded ? colours.alert : colours.mark);
-    });
+    if (this.scene.pose) {
+      const spots = ridePillSpots(rides);
+      rides.map((r, i) => i).sort((a, b) => rides[b].depth - rides[a].depth || b - a).forEach(i => {
+        const { lab } = rides[i];
+        drawPill(ctx, colours, spots[i].x, spots[i].y, lab.text, lab.grounded ? colours.alert : colours.mark);
+      });
+    } else {
+      const near = new Map();
+      for (const r of rides) if (!near.has(r.lab.axle) || r.depth < near.get(r.lab.axle).depth) near.set(r.lab.axle, r);
+      for (const { lab, x, y } of near.values()) drawPill(ctx, colours, x, y, lab.text, lab.grounded ? colours.alert : colours.mark);
+    }
     // the slide angle, beyond the arrow's tip, in the arrow's colour (on a halo of the ground's colour so lines do not cross it)
     const slide = travelLabel(this.scene);
     if (slide) {
