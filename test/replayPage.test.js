@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import * as i18n from '../js/i18n.js';
 import { charUnits } from '../js/svg.js';
 import { playKey, clickUndo, fastDoubleClick } from '../js/setups/telemetry.js';
+import * as T from '../js/setups/telemetry.js';
 
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
 const tele = readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8');
@@ -579,7 +580,7 @@ test('drive round 3: the map of the driven line, top right under the view button
   // drawn from mapAround, at the record of the moment, with the scale of the brief
   assert.match(src, /\nconst MAP_RADIUS_M = 80;/);
   const d = body('drawMoment');
-  assert.match(d, /mapAround\(R\.cols, mo\.index, frame, \{ radius: RP\.mapRadius \}\)/);
+  assert.match(d, /mapAround\(R\.cols, mo\.index, frame, \{ radius: RP\.mapRadius, box: mapBoxPx\(\) \}\)/); // round 141: told the box's real size
   assert.match(d, /drawMap\(\)/);
   const m = body('drawMap');
   assert.match(m, /devicePixelRatio/);
@@ -603,7 +604,7 @@ test('drive round 3: gear, speed and revs bottom right above the options, the wa
   const warn = opts.indexOf("id: 'warnbox'"), dash = opts.indexOf("id: 'replaydash'"), row = opts.indexOf("class: 'viewrow'");
   assert.ok(warn > 0 && dash > warn && row > dash, 'warnings, then the dash, then the row of options, in one column');
   // the warning box is in the column's flow, not placed by a guess of the row's height
-  assert.match(css, /\.viewopts \.warnbox\{position:static\}/);
+  assert.match(css, /\.viewopts \.warnbox\{position:relative;right:auto;bottom:auto\}/); // round 141: positioned for the × in its corner, offsets off
   // the column itself takes no pointer events (the view stays draggable beside the boxes), its rows do
   assert.match(css, /\.viewctl\{[^}]*pointer-events:none/);
   assert.match(css, /\.viewctl \.viewrow\{pointer-events:auto\}/);
@@ -1619,9 +1620,9 @@ test('drive round 96: the warning never makes the panel wider; it wraps, and eac
 });
 
 test('drive round 96: the ? stands under the warning however many lines it takes (round 102: in the box\'s bottom left corner); the replay row sizes the view again', () => {
-  let sized = 0, fitted = 0, susp = 0;
-  const f = pageFunction('sizeView', 'fitHelps', 'fitSusp', `${body('readoutResized')}\nreturn readoutResized;`)(
-    () => { sized++; }, () => { fitted++; }, () => { susp++; });
+  let sized = 0, fitted = 0, susp = 0, charts = 0, maps = 0;
+  const f = pageFunction('sizeView', 'fitHelps', 'fitSusp', 'fitCharts', 'fitMap', 'RP', `${body('readoutResized')}\nreturn readoutResized;`)(
+    () => { sized++; }, () => { fitted++; }, () => { susp++; }, () => { charts++; }, () => { maps++; }, { dirty: false });
   f([{ target: { id: 'readout' } }]);
   assert.equal(sized, 0, 'the panel alone does not size the view');
   f([{ target: { id: 'replaybar' } }]);
@@ -1629,6 +1630,8 @@ test('drive round 96: the ? stands under the warning however many lines it takes
   // round 96 fix 1: whatever changed size, the open help panels are fitted again, and the big suspension chart
   assert.equal(fitted, 2, 'at every call');
   assert.equal(susp, 2);
+  assert.equal(charts, 2, 'round 141: and the two charts');
+  assert.equal(maps, 2, 'round 141: and the big map\'s room');
   // the ? is placed from the box's bottom (round 103, A9), so it stands under the warning whatever its height; nothing is
   // handed over for it
   assert.match(css, /#readout-helpbtn\{position:absolute;left:5px;bottom:5px;pointer-events:auto\}/);
@@ -1954,7 +1957,7 @@ test('drive round 37: the 3D view\'s help is there in a replay too, without the 
   // closing a drive: the sim starts again and shows the help as the stored choice says (as before)
   assert.match(body('startSim'), /showHelp\(localStorage\.getItem\('acr-car-lab-pushhelp'\) === 'shown'\)/);
   // a press on the button or the panel is not the map's
-  assert.match(body('pointInMap'), /\['mapcolwrap', 'mapslidewrap', 'map-helpbtn', 'helpbtn', \.\.\.VIEW_HELPS\.map\(\(\[id\]\) => id\)\]/);
+  assert.match(body('pointInMap'), /\['mapcolwrap', 'mapslidewrap', 'mapsize', 'map-helpbtn', 'helpbtn', \.\.\.VIEW_HELPS\.map\(\(\[id\]\) => id\)\]/);
   assert.match(css, /#simhelp\{[^}]*z-index:6/);
 });
 
@@ -2090,7 +2093,7 @@ test('drive round 42: the sideways box is built in layout beside the G chart box
   assert.match(l, /\$\('#replayslide'\)\.addEventListener\('dblclick', clearSlide\);/);
   assert.match(l, /onThemeChange\(\(\) => \{[^}]*drawSlide\(\);[^}]*\}\)/);
   assert.match(l, /RP\.slide\) RP\.slide\.stale = RP\.slide\.cloudStale = true/);
-  assert.match(l, /setSlideSize\(localStorage\.getItem\(SLIDE_SIZE_KEY\) === 'big' && !ggBig, false\);/); // round 60: one big at a time
+  assert.match(l, /setSlideSize\(localStorage\.getItem\(SLIDE_SIZE_KEY\) === 'big', false\);/); // round 141: both kept big, both big when they fit (fitCharts)
   const size = body('setSlideSize');
   for (const t of ["'Make the chart bigger'", "'Make the chart smaller'", "'−'", 'SLIDE_SIZE_KEY', 'drawSlide()']) assert.ok(size.includes(t), t);
 });
@@ -2295,7 +2298,7 @@ test('drive round 43: the best slides are an orange band under the line of the m
   assert.equal([...css.matchAll(/--slide:#FF8A1F;/g)].length, 2, 'dark, twice');
   assert.match(css.slice(0, css.indexOf('@media')), /--slide:#D9580B/);
   // the pointer rules leave the label out as they do Colours
-  assert.match(body('pointInMap'), /\['mapcolwrap', 'mapslidewrap', 'map-helpbtn', 'helpbtn', \.\.\.VIEW_HELPS\.map\(\(\[id\]\) => id\)\]/);
+  assert.match(body('pointInMap'), /\['mapcolwrap', 'mapslidewrap', 'mapsize', 'map-helpbtn', 'helpbtn', \.\.\.VIEW_HELPS\.map\(\(\[id\]\) => id\)\]/);
   // the css: the two labels in one row on the map's bottom edge, the row lets the pointer through, the ? stays right
   assert.match(css, /\.mapchecks\{[^}]*position:absolute[^}]*left:1px[^}]*bottom:1px[^}]*display:flex[^}]*pointer-events:none/);
   assert.match(css, /#map-helpbtn\{position:absolute;right:1px;bottom:1px/);
@@ -2826,10 +2829,10 @@ test('drive round 60: each chart box has a strip along its left side that collap
   // round 99: the page's own CHARTS and CHART_OPEN; the suspension chart's box and tab stand in
   const susp = { replaysuspbox: el('replaysuspbox'), susptab: el('susptab') };
   const doc = { getElementById: id => els[id] ?? null, activeElement: null };
-  const make = replay => new Function('document', 'localStorage', '$', 'S', 'GG_KEY', 'SLIDE_KEY', 'SUSP_KEY', 'drawGG', 'drawSlide', 'drawSusp', 'hideChartTip',
+  const make = replay => new Function('document', 'localStorage', '$', 'S', 'GG_KEY', 'SLIDE_KEY', 'SUSP_KEY', 'drawGG', 'drawSlide', 'drawSusp', 'hideChartTip', 'fitCharts',
     `${src.match(/\nconst CHARTS = [^;]*;/)[0]}\n${src.match(/\nconst CHART_OPEN = [^\n]*\n/)[0]}\n${body('setChartOpen')}\n${body('showCharts')}\nreturn { setChartOpen, showCharts, CHART_OPEN };`)(
     doc, ls, sel => els[sel.slice(1)] ?? susp[sel.slice(1)], { replay }, 'acr-car-lab-ggchart', 'acr-car-lab-slidechart', 'acr-car-lab-suspchart',
-    () => drawn.push('gg'), () => drawn.push('slide'), () => drawn.push('susp'), () => {});
+    () => drawn.push('gg'), () => drawn.push('slide'), () => drawn.push('susp'), () => {}, () => {});
   // nothing kept: both collapsed; no drive: neither the boxes nor the tabs
   let f = make(null);
   f.showCharts();
@@ -2891,28 +2894,162 @@ test('drive round 60 fix 1: the arrows of the fold button, the strips and the ta
   assert.ok(!/(^|;)color:/.test(body('.charttab .sign')), 'the sign takes the tab\'s colour, also on hover');
 });
 
-test('drive round 60: only one chart is big at a time', () => {
-  for (const [fn, other, otherFn] of [['setGGSize', 'replayslidebox', 'setSlideSize'], ['setSlideSize', 'replayggbox', 'setGGSize']]) {
-    assert.match(body(fn), new RegExp(String.raw`if \(big && document\.getElementById\('${other}'\)\?\.classList\.contains\('big'\)\) ${otherFn}\(false, keep\);`), fn);
-  }
-  // run on stand-ins: making one big makes the other small, and its kept size follows
+test('drive round 141 part B: both charts may be big when the view is tall enough: the page measures, chartSizes decides, the kept sizes follow', () => {
+  // no comment says one chart is big at a time any more
+  assert.doesNotMatch(src, /[Oo]nly one chart is big|one chart is big at a time/);
+  assert.doesNotMatch(body('setGGSize') + body('setSlideSize'), /classList\.contains\('big'\)\) set(Slide|GG)Size\(false/);
+  // run on stand-ins with the real functions: a stage height, the boxes' heights, the hidden state of each box
   const kept = {};
-  const box = () => { const c = new Set(); return { classList: { toggle: (k, on) => (on ? c.add(k) : c.delete(k)), contains: k => c.has(k) } }; };
+  const heights = { replayggbox: 210, replayslidebox: 190 };
+  const box = id => { const c = new Set(); return { hidden: false, classList: { toggle: (k, on) => (on ? c.add(k) : c.delete(k)), contains: k => c.has(k) },
+    getBoundingClientRect: () => ({ height: heights[id] }) }; };
   const btn = () => ({ setAttribute() {} });
-  const els = { replayggbox: box(), ggsize: btn(), replayslidebox: box(), slidesize: btn() };
-  const { setGGSize, setSlideSize } = pageFunction('document', 'localStorage', 'GG_SIZE_KEY', 'SLIDE_SIZE_KEY', 'drawGG', 'drawSlide',
-    `${body('setGGSize')}\n${body('setSlideSize')}\nreturn { setGGSize, setSlideSize };`)(
-    { getElementById: id => els[id] }, { setItem: (k, v) => { kept[k] = v; } }, 'gg', 'slide', () => {}, () => {});
-  setGGSize(true);
-  assert.deepEqual([els.replayggbox.classList.contains('big'), els.replayslidebox.classList.contains('big'), kept.gg], [true, false, 'big']);
-  setSlideSize(true);
-  assert.deepEqual([els.replayggbox.classList.contains('big'), els.replayslidebox.classList.contains('big'), kept.gg, kept.slide], [false, true, 'small', 'big']);
-  setSlideSize(false);
-  setGGSize(false);
-  assert.deepEqual([els.replayggbox.classList.contains('big'), els.replayslidebox.classList.contains('big')], [false, false]);
-  // both kept big from before: the sideways chart opens small
+  const stage = { h: 1000, getBoundingClientRect() { return { height: stage.h }; } };
+  const els = { replayggbox: box('replayggbox'), ggsize: btn(), replayslidebox: box('replayslidebox'), slidesize: btn() };
+  const fns = pageFunction('document', 'localStorage', 'GG_SIZE_KEY', 'SLIDE_SIZE_KEY', 'drawGG', 'drawSlide', 'chartSizes',
+    `let chartsSeen = false;\n${body('setGGSize')}\n${body('setSlideSize')}\n${body('fitCharts')}\nreturn { setGGSize, setSlideSize, fitCharts, seen: () => chartsSeen };`)(
+    { getElementById: id => els[id], querySelector: sel => (sel === '.viewstage' ? stage : null) }, { setItem: (k, v) => { kept[k] = v; } }, 'gg', 'slide',
+    () => {}, () => {}, T.chartSizes);
+  const state = () => [els.replayggbox.classList.contains('big'), els.replayslidebox.classList.contains('big')];
+  const fitH = 210 + 190 + T.CHARTS_GAP + T.CHARTS_BOTTOM + T.CHARTS_STAGE_MARGIN;
+  // the start: boxes not shown yet: nothing measured, both kept big are both big
+  els.replayggbox.hidden = els.replayslidebox.hidden = true;
+  fns.setGGSize(true, false);
+  fns.setSlideSize(true, false);
+  assert.deepEqual(state(), [true, true]);
+  assert.equal(fns.seen(), false);
+  assert.deepEqual(kept, {});
+  // the boxes shown, the view too small for both: the sideways chart small, its kept size left as it was (the page's start)
+  els.replayggbox.hidden = els.replayslidebox.hidden = false;
+  stage.h = fitH - 1;
+  fns.fitCharts();
+  assert.deepEqual(state(), [true, false]);
+  assert.deepEqual(kept, {}, 'the start: kept sizes untouched');
+  // the room comes back: nothing is made big by itself
+  stage.h = 2000;
+  fns.fitCharts();
+  assert.deepEqual(state(), [true, false]);
+  // + on the sideways chart while the G chart is big: both fit, both big, both kept big
+  fns.setSlideSize(true);
+  assert.deepEqual(state(), [true, true]);
+  assert.deepEqual([kept.gg, kept.slide], [undefined, 'big']);
+  // the room goes with both big: the sideways chart small, its kept size follows, the G chart stays big
+  stage.h = fitH - 1;
+  fns.fitCharts();
+  assert.deepEqual(state(), [true, false]);
+  assert.equal(kept.slide, 'small');
+  // the room is not enough for both: + on the sideways chart makes the G chart small (its kept size follows)
+  fns.setSlideSize(true);
+  assert.deepEqual(state(), [false, true]);
+  assert.deepEqual([kept.gg, kept.slide], ['small', 'big']);
+  // and + on the G chart makes the sideways chart small
+  fns.setGGSize(true);
+  assert.deepEqual(state(), [true, false]);
+  assert.deepEqual([kept.gg, kept.slide], ['big', 'small']);
+  // one collapsed to its tab does not count: the other may be big whatever the room
+  fns.setSlideSize(true);
+  els.replayslidebox.hidden = true;
+  stage.h = 100;
+  fns.fitCharts();
+  assert.deepEqual(state(), [false, true]);
+  els.replayggbox.classList.toggle('big', true);
+  fns.fitCharts();
+  assert.deepEqual(state(), [true, true], 'a collapsed box is not looked at');
+  // opened from its tab while both would be big and do not fit: the chart just opened stays as kept, the other goes small
+  els.replayslidebox.hidden = false;
+  fns.fitCharts('slide');
+  assert.deepEqual(state(), [false, true]);
+  els.replayggbox.classList.toggle('big', true);
+  fns.fitCharts('gg');
+  assert.deepEqual(state(), [true, false]);
+  // a stage with no height (not laid out): nothing changes
+  fns.setSlideSize(true, false);
+  stage.h = 0;
+  const before = state();
+  fns.fitCharts();
+  assert.deepEqual(state(), before);
+  // the page applies it: when a chart opens, when a box or the stage changes size, and at the start
+  assert.match(body('setChartOpen'), /if \(open && \(name === 'gg' \|\| name === 'slide'\)\) fitCharts\(name\);/);
+  assert.match(body('readoutResized'), /fitCharts\(\);/);
+  assert.match(body('setGGSize'), /if \(big\) fitCharts\('gg', keep\);/);
+  assert.match(body('setSlideSize'), /if \(big\) fitCharts\('slide', keep\);/);
   const l = shown(body('layout'));
-  assert.match(l, /const ggBig = localStorage\.getItem\(GG_SIZE_KEY\) === 'big';\s*setGGSize\(ggBig, false\);[^\n]*\n[^\n]*\n?\s*setSlideSize\(localStorage\.getItem\(SLIDE_SIZE_KEY\) === 'big' && !ggBig, false\);/);
+  assert.match(l, /setGGSize\(localStorage\.getItem\(GG_SIZE_KEY\) === 'big', false\);\s*setSlideSize\(localStorage\.getItem\(SLIDE_SIZE_KEY\) === 'big', false\);/);
+  // the sizes the style sheet gives: column at 10 px from the stage's bottom, 8 px apart (what chartSizes counts with)
+  assert.match(css, /\.replayboxes\{[^}]*left:10px;bottom:10px;[^}]*gap:8px/);
+  assert.deepEqual([T.CHARTS_BOTTOM, T.CHARTS_GAP, T.CHARTS_STAGE_MARGIN], [10, 8, 10]);
+});
+
+test('drive round 141 part C: the map has a size button, + small and − big, 300 px square, kept as the charts\' sizes are, told to mapAround', () => {
+  const l = shown(body('layout'));
+  const map = l.slice(l.indexOf("id: 'replaymapbox'"), l.indexOf("id: 'susptab'"));
+  assert.match(map, /h\('button', \{ type: 'button', class: 'ggsize', id: 'mapsize', title: 'Make the map bigger', 'aria-label': 'Make the map bigger',\s*onclick: \(\) => setMapSize\(!\$\('#replaymapbox'\)\.classList\.contains\('big'\)\) \}, '\+'\)/);
+  assert.ok(src.includes("const MAPSIZE_KEY = 'acr-car-lab-mapsize';"));
+  assert.match(l, /setMapSize\(localStorage\.getItem\(MAPSIZE_KEY\) === 'big', false\);/);
+  // run on stand-ins: the class, the button's sign and labels, the choice kept, the room worked out, the next frame draws
+  const kept = {}, set = {};
+  const cls = new Set();
+  const mapbox = { hidden: false, classList: { toggle: (k, on) => (on ? cls.add(k) : cls.delete(k)), contains: k => cls.has(k) },
+    parentElement: { id: 'column' }, style: { getPropertyValue: k => set[k] ?? '', setProperty: (k, v) => { set[k] = v; } },
+    getBoundingClientRect: () => ({ top: 100 }) };
+  const btn = { textContent: '+', title: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+  const mk = h => ({ hidden: h, getBoundingClientRect: () => ({ height: 40 }) });
+  const els = { replaymapbox: mapbox, mapsize: btn, susptab: mk(false), replaysuspbox: mk(true), replaysusp: mk(false) };
+  const RPs = { dirty: false };
+  const stage = { clientWidth: 1000, getBoundingClientRect: () => ({ bottom: 700 }) };
+  const f = pageFunction('document', 'localStorage', 'MAPSIZE_KEY', 'RP', 'getComputedStyle', 'mapBigSide', 'MAP_SMALL_PX', 'SUSP_STAGE_MARGIN',
+    `${body('fitMap')}\n${body('setMapSize')}\nreturn setMapSize;`)(
+    { getElementById: id => els[id], querySelector: sel => (sel === '.viewstage' ? stage : null) }, { setItem: (k, v) => { kept[k] = v; } }, 'mapsize', RPs,
+    () => ({ rowGap: '6px' }), T.mapBigSide, 150, 10);
+  f(true);
+  assert.deepEqual([cls.has('big'), btn.textContent, btn.title, btn.attrs['aria-label'], kept.mapsize, RPs.dirty], [true, '−', 'Make the map smaller', 'Make the map smaller', 'big', true]);
+  // the room: the stage's bottom 700 less the map's top 100, less the suspension chart's tab (40) and the column's gap (6), less the 10 px margin
+  assert.equal(set['--map-side'], '300px', '544 px of room: 300');
+  stage.getBoundingClientRect = () => ({ bottom: 400 });
+  f(true);
+  assert.equal(set['--map-side'], '244px', '300 - 40 - 6 - 10 = 244');
+  // with the suspension chart open: its box at its small size (the chrome and 150 px of canvas), not as big as it is now
+  els.susptab.hidden = true; els.replaysuspbox.hidden = false; els.replaysusp.getBoundingClientRect = () => ({ height: 300 });
+  els.replaysuspbox.getBoundingClientRect = () => ({ height: 340 });
+  stage.getBoundingClientRect = () => ({ bottom: 500 });
+  f(true);
+  assert.equal(set['--map-side'], `${400 - 6 - (40 + 150) - 10}px`, 'the box less its canvas, plus a small canvas: 194');
+  stage.getBoundingClientRect = () => ({ bottom: 100 });
+  f(true);
+  assert.equal(set['--map-side'], '150px', 'never under 150');
+  f(false);
+  assert.deepEqual([cls.has('big'), btn.textContent, btn.title, kept.mapsize], [false, '+', 'Make the map bigger', 'small']);
+  f(true, false);
+  assert.equal(kept.mapsize, 'small', 'not kept when asked not to');
+  // the page works the room out again when the stage, the map box or the suspension box changes size
+  assert.match(body('readoutResized'), /\n {2}fitMap\(\);/);
+  assert.match(body('readoutResized'), /replaymapbox/);
+  // the line, the clicks, the wheel and the snap work at the size shown: they read the box's own rectangle and canvas
+  assert.match(body('pointInMap'), /'mapsize'/, 'the size button takes the pointer: no jump on the line under it');
+  assert.ok(body('mapBoxPx').includes('Math.min(c.clientWidth, c.clientHeight)'));
+});
+
+test('drive round 141 part C: the two new labels are in both language files, in the brief\'s words', () => {
+  const lang = code => JSON.parse(readFileSync(new URL(`../lang/${code}.json`, import.meta.url), 'utf8'));
+  const es = lang('es'), ja = lang('ja');
+  assert.equal(es['Make the map bigger'], 'Ampliar el mapa');
+  assert.equal(es['Make the map smaller'], 'Reducir el mapa');
+  assert.equal(ja['Make the map bigger'], 'マップを大きくする');
+  assert.equal(ja['Make the map smaller'], 'マップを小さくする');
+});
+
+test('drive round 141 part C: the map\'s style: 300 px square when big, the button in the top right corner, hidden with a small map in the narrow layout', () => {
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  assert.match(rule('.replaymapbox.big'), /width:var\(--map-side, ?300px\);height:var\(--map-side, ?300px\)/);
+  assert.match(rule('.replaymapbox .ggsize'), /^position:absolute;right:1px;top:1px;pointer-events:auto;/);
+  // the look of the charts' size button (.ggbar .ggsize): the same font, colours, border, size and hover and focus
+  const chart = rule('.ggbar .ggsize,.slidescore .ggsize'), mapBtn = rule('.replaymapbox .ggsize');
+  for (const part of chart.split(';').filter(Boolean)) assert.ok(mapBtn.includes(part.trim().replace(/\s+/g, ' ')), part);
+  assert.equal(rule('.replaymapbox .ggsize:hover'), rule('.ggbar .ggsize:hover,.slidescore .ggsize:hover'));
+  assert.equal(rule('.replaymapbox .ggsize:focus-visible'), rule('.ggbar .ggsize:focus-visible,.slidescore .ggsize:focus-visible'));
+  const narrow = css.slice(css.indexOf('@container (max-width:800px){'));
+  assert.match(narrow.slice(0, narrow.indexOf('\n}\n')), /\.replaymapbox\.big\{width:150px;height:150px\}/);
+  assert.match(narrow.slice(0, narrow.indexOf('\n}\n')), /\.replaymapbox \.ggsize\{display:none\}/);
 });
 
 // ------------------------------------------------------------------ round 61: the drive file holds the setup selected
@@ -3914,6 +4051,7 @@ test('drive round 98 fix 1: the suspension chart lies over the bottom right colu
   assert.equal(drawn, 3);
   // fitted whenever the helps are, before them; and the map box, under which the box moves, is watched too
   assert.match(body('readoutResized'), /\n {2}fitSusp\(\);\n {2}fitHelps\(\);\n\}/);
+  assert.match(body('readoutResized'), /\n {2}fitCharts\(\);[^\n]*\n {2}fitMap\(\);/);
   assert.match(body('layout'), /for \(const box of \['\.viewstage', '#replayggbox', '#replayslidebox', '#replaysuspbox', '#replaymapbox'\]\) resized\.observe\(\$\(box\)\);/);
 });
 
@@ -3924,11 +4062,11 @@ test('drive round 99: the suspension chart is there only with a drive (round 102
   const ids = ['replayggbox', 'ggtab', 'ggstrip', 'replayslidebox', 'slidetab', 'slidestrip', 'replaysuspbox', 'susptab', 'suspstrip'];
   const make = replay => {
     const els = Object.fromEntries(ids.map(id => [id, el(id)])), drawn = [];
-    const f = new Function('document', 'localStorage', '$', 'S', 'GG_KEY', 'SLIDE_KEY', 'SUSP_KEY', 'drawGG', 'drawSlide', 'drawSusp', 'hideChartTip',
+    const f = new Function('document', 'localStorage', '$', 'S', 'GG_KEY', 'SLIDE_KEY', 'SUSP_KEY', 'drawGG', 'drawSlide', 'drawSusp', 'hideChartTip', 'fitCharts',
       `${src.match(/\nconst CHARTS = [^;]*;/)[0]}\n${src.match(/\nconst CHART_OPEN = [^\n]*\n/)[0]}\n${body('setChartOpen')}\n${body('showCharts')}\n`
       + 'return { setChartOpen, showCharts, CHART_OPEN };')(
       { getElementById: id => els[id] ?? null, activeElement: null }, ls, sel => els[sel.slice(1)], { replay },
-      'acr-car-lab-ggchart', 'acr-car-lab-slidechart', 'acr-car-lab-suspchart', () => drawn.push('gg'), () => drawn.push('slide'), () => drawn.push('susp'), () => {});
+      'acr-car-lab-ggchart', 'acr-car-lab-slidechart', 'acr-car-lab-suspchart', () => drawn.push('gg'), () => drawn.push('slide'), () => drawn.push('susp'), () => {}, () => {});
     f.showCharts();
     return { ...f, els, drawn, susp: () => [els.replaysuspbox.hidden, els.susptab.hidden] };
   };

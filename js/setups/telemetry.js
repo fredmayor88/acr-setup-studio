@@ -1337,6 +1337,48 @@ export function playKey(playing, shift, dir) {
   return shift ? { playing: true, dir: -dir } : { playing: !playing, dir };
 }
 
+/**
+ * Drive round 141 part A: whether the box of warnings about the setup shows. `now`: the kinds of the warnings there are now
+ * (a stop warning's kind is its axle and stop, `front bump`; a value that is not legal, its parameter id; never the text, so a
+ * changed percentage is the same kind); `closed`: the kinds the player closed. -> { show, closed }: the box shows when
+ * a kind that was not closed is among `now`, and then nothing counts as closed any more; else it stays hidden, and only the
+ * closed kinds still among `now` stay closed (one that went away is forgotten, so it shows again when it comes back).
+ */
+export function warningBox(now, closed) {
+  if (now.some(k => !closed.includes(k))) return { show: true, closed: [] };
+  return { show: false, closed: closed.filter(k => now.includes(k)) };
+}
+
+// the column of the two charts (.replayboxes, app.css) stands CHARTS_BOTTOM above the view stage's bottom, its boxes
+// CHARTS_GAP apart; it ends at least CHARTS_STAGE_MARGIN under the stage's top
+export const CHARTS_BOTTOM = 10, CHARTS_GAP = 8, CHARTS_STAGE_MARGIN = 10;
+
+/**
+ * Drive round 141 part B: which of the G chart and the sideways chart are big. `stageH`: the view stage's height (px);
+ * `need`: { gg, slide }, the height each box has big (px, as measured: its bars and lines and the big canvas the style
+ * sheet gives at this width); `open`: { gg, slide }, which boxes are open (not collapsed to their tabs); `big`: { gg, slide },
+ * which are wanted big (their kept sizes, or what a button just asked); `just`: 'gg' or 'slide', the one just made big or
+ * opened, else null. -> { gg, slide }: as wanted, except that with both open and both wanted big, they are both big only
+ * when the column with both big fits in the stage (from CHARTS_BOTTOM above its bottom, ending CHARTS_STAGE_MARGIN under
+ * its top); else only one: the one just made big or opened, and the G chart when none was (the sideways chart goes small).
+ */
+export function chartSizes({ stageH, need, open, big, just }) {
+  const both = open.gg && open.slide && big.gg && big.slide;
+  if (!both || need.gg + CHARTS_GAP + need.slide + CHARTS_BOTTOM + CHARTS_STAGE_MARGIN <= stageH) return { gg: big.gg, slide: big.slide };
+  return just === 'slide' ? { gg: false, slide: true } : { gg: true, slide: false };
+}
+
+export const MAP_SMALL_PX = 150, MAP_BIG_PX = 300;
+
+/**
+ * Drive round 141 part C: the side (px) of the map's box when it is big: 300, or the room when that is less (`room`: from the
+ * map's top to the stage's bottom, less what stands under it in its column at its small size and the margin kept below),
+ * and at most the stage's width (`stageW`) less 180 px as the big charts; never under 150. A whole number.
+ */
+export function mapBigSide({ room, stageW }) {
+  return Math.max(MAP_SMALL_PX, Math.min(MAP_BIG_PX, Math.floor(room), stageW - 180));
+}
+
 /** The most a double-click's two presses on the 3D view may be apart for it to count (ms): quicker than the browser's own 500. */
 export const DOUBLE_CLICK_MS = 300;
 

@@ -14,7 +14,7 @@ import '../sitefooter.js';
 import { markSeen as markNewsSeen } from '../news.js';
 import { onThemeChange } from '../theme.js';
 import { Axle, WEIGHT_WINDOW_S, bodyFloor, floorHull, floorLanes, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, rideLanes, rideRefOfLanes, springWidth, stepZones, stiffnessAt,
-  stiffnessProfile, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
+  stiffnessProfile, stopOn, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
 import { charUnits } from '../svg.js';
 import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
 import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
@@ -24,7 +24,7 @@ import { addSetup, listSetups, parseSave, removeSetup, renameSetup, sameNamed, s
 import { connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
-import { RECORD_BYTES, columns, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggPoints, ggScale, ggSpan, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
+import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggPoints, ggScale, ggSpan, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip } from './telemetry.js';
 import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
@@ -1870,16 +1870,17 @@ function drawPanel(parts, look, restTyre) {
     const band = (cls, [from, to]) => sv('rect', { class: cls, x, y: fix1(y(to)), width: P.barW, height: fix1(Math.max(0, y(from) - y(to))) });
     const now = sv('rect', { class: 'rnow', x, width: P.barW, height: 2 });
     const name = look.names[w][side > 0 ? 0 : 1];
-    groups.push(sv('g', { role: 'img', 'aria-label': name }, sv('title', {}, name),
+    const group = sv('g', { class: 'rbar', role: 'img', 'aria-label': name }, sv('title', {}, name),
       sv('rect', { class: 'rtrack', x, y: y0, width: P.barW, height: P.barH, rx: 2 }),
       band('droopzone', marks.droopZone), band('bumpzone', marks.bumpZone),
       layer('rdroopadd', 0, droopSteps, i => inner[i] + outer[i]), layer('rbumpadd', bumpFrom, zones.length, i => inner[i] + outer[i]),
       layer('rspring', 0, zones.length, i => inner[i]),
-      sv('rect', { class: 'rrest', x, y: fix1(y(marks.rest) - 0.5), width: P.barW, height: 1 }), now));
+      sv('rect', { class: 'rrest', x, y: fix1(y(marks.rest) - 0.5), width: P.barW, height: 1 }), now);
+    groups.push(group);
     const num = sv('text', { class: 'rnum', x: w === 'rear' ? x - 4 : x + P.barW + 4, y: y0 + P.barH / 2,
       'text-anchor': w === 'rear' ? 'end' : 'start', 'dominant-baseline': 'central' });
     nums.push(num);
-    bars[`${w} ${side}`] = { w, stops, rest, y, now, num };
+    bars[`${w} ${side}`] = { w, stops, rest, y, now, num, group };
   }
   // the weight: the shares at rest (the tyres' loads standing on the setup), the cross and the marks there
   const restCorners = WHEELS.map(([w, side]) => ({ w, side, tyre: restTyre(w) }));
@@ -1959,6 +1960,9 @@ function updatePanel(shape, snap, front, left) {
     const bar = shape.bars[`${c.w} ${c.side}`];
     const yNow = hold(bar.y(travelBar(bar.stops, bar.rest, bar.rest + c.fromRest, bar.rest).now), bar.y(1), bar.y(0));
     put(bar.now, 'y', fix1(yNow - 1));
+    // drive round 141: the wheel on a stop (the same travel as the line of now): that stop's parts drawn stronger (app.css)
+    const on = stopOn(bar.stops, bar.rest + c.fromRest);
+    put(bar.group, 'class', on ? ['rbar', 'on' + on].join(' ') : 'rbar');
     putText(bar.num, travelText(c.fromRest * 1000));
     // round 103: the wheel's spin or lock, kept for its tooltip (carTipAt) and drawn as its fill
     const k = WHEELS.findIndex(([w, side]) => w === c.w && side === c.side);
@@ -2286,6 +2290,9 @@ function trailDoubleClick(e) {
  */
 function readoutResized(entries) {
   if (entries?.some(e => e.target?.id === 'replaybar')) sizeView();
+  fitCharts(); // round 141: the room for two big charts may be gone (the view dragged lower, a smaller window)
+  fitMap();
+  if (entries?.some(e => e.target?.id === 'replaymapbox')) RP.dirty = true; // the map's box changed size: its line is drawn again
   fitSusp();
   fitHelps();
 }
@@ -2575,6 +2582,7 @@ const CHARTS = { gg: ['ggtab', 'ggstrip', GG_KEY, () => drawGG()], slide: ['slid
 // each open or collapsed to its tab; the kept choices, with the values the checkboxes kept: open only when kept 'shown'
 const CHART_OPEN = Object.fromEntries(Object.entries(CHARTS).map(([name, [, , key]]) => [name, localStorage.getItem(key) === 'shown']));
 const MAP_RADIUS_M = 80; // the map: from the car in the middle to the middle of each edge (m), at first
+const MAPSIZE_KEY = 'acr-car-lab-mapsize'; // 'big' | 'small'
 const MAPRADIUS_KEY = 'acr-car-lab-mapradius'; // localStorage: the map's radius after zooming it with the wheel (m)
 const MAP_RADIUS_KEPT_MAX = 1e6; // a kept radius is read with this upper limit: no drive is loaded yet, useReplay limits it to the drive's
 const TRACE_BLOCK = 32; // the timeline's trace: records per block of the per-block largest compression
@@ -2633,6 +2641,46 @@ function mapWheel(e) {
   RP.dirty = true; // the next frame draws the map again, also while paused
 }
 
+/** Round 141 part C: the map's box side now, in pixels (the canvas is square), or undefined while it is not shown (mapAround then
+ *  takes its default). */
+function mapBoxPx() {
+  const c = document.getElementById('replaymap');
+  return c ? Math.min(c.clientWidth, c.clientHeight) || undefined : undefined;
+}
+
+/**
+ * Round 141 part C: the big map never pushes what stands under it out of the view stage. Its side (mapBigSide) is the room from the
+ * map's top to the stage's bottom, less what stands under it in its column at its small size (the suspension chart's box with a
+ * small chart, or its tab, and the column's gap) and the margin fitSusp keeps; it goes to app.css as --map-side on the box, written
+ * only when it changes. The suspension chart then takes the room fitSusp gives it. Nothing while the box is hidden or small.
+ */
+function fitMap() {
+  const box = document.getElementById('replaymapbox'), stage = document.querySelector('.viewstage');
+  if (!box || !stage || box.hidden || !box.classList.contains('big')) return;
+  const susp = document.getElementById('replaysuspbox'), tab = document.getElementById('susptab'), canvas = document.getElementById('replaysusp');
+  const under = !susp.hidden ? susp.getBoundingClientRect().height - canvas.getBoundingClientRect().height + MAP_SMALL_PX
+    : tab.hidden ? 0 : tab.getBoundingClientRect().height;
+  const gap = under ? parseFloat(getComputedStyle(box.parentElement).rowGap) || 0 : 0;
+  const room = stage.getBoundingClientRect().bottom - box.getBoundingClientRect().top - gap - under - SUSP_STAGE_MARGIN;
+  const side = `${mapBigSide({ room, stageW: stage.clientWidth })}px`;
+  if (box.style.getPropertyValue('--map-side') !== side) box.style.setProperty('--map-side', side);
+}
+
+/** Round 141 part C: the map's size, 'big' (300 px square, held to the room: fitMap) or 'small' (150 px): the box, its button and
+ *  the choice kept. The narrow layout shows it small whatever is kept (app.css). */
+function setMapSize(big, keep = true) {
+  const box = document.getElementById('replaymapbox'), btn = document.getElementById('mapsize');
+  if (!box || !btn) return;
+  box.classList.toggle('big', big);
+  const label = big ? tr('Make the map smaller') : tr('Make the map bigger');
+  btn.textContent = big ? '−' : '+';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  if (keep) localStorage.setItem(MAPSIZE_KEY, big ? 'big' : 'small');
+  fitMap();
+  RP.dirty = true; // the next frame draws the map again at its size, also while paused
+}
+
 const MAP_SNAP_PX = 12; // how near the pointer must be to the map's line, in pixels
 
 // every box drawn over the view that lets the pointer through (pointer-events: none) belongs here
@@ -2652,8 +2700,8 @@ function pointInMap(e) {
   const box = document.getElementById('replaymapbox');
   if (!S.replay || !box || box.hidden) return false;
   const inside = r => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-  // the labels and the ? take the pointer, and so does every open help panel (fix 2: one may lie over the map)
-  const out = ['mapcolwrap', 'mapslidewrap', 'map-helpbtn', 'helpbtn', ...VIEW_HELPS.map(([id]) => id)].map(id => document.getElementById(id));
+  // the labels, the size button and the ? take the pointer, and so does every open help panel (fix 2: one may lie over the map)
+  const out = ['mapcolwrap', 'mapslidewrap', 'mapsize', 'map-helpbtn', 'helpbtn', ...VIEW_HELPS.map(([id]) => id)].map(id => document.getElementById(id));
   return inside(box.getBoundingClientRect()) && !out.some(el => el && !el.hidden && inside(el.getBoundingClientRect()));
 }
 
@@ -3966,7 +4014,7 @@ function drawMoment() {
     if (v && v.textContent !== text) v.textContent = text;
   }
   // the map of the line driven, around the record drawn
-  RP.map = mapAround(R.cols, mo.index, frame, { radius: RP.mapRadius });
+  RP.map = mapAround(R.cols, mo.index, frame, { radius: RP.mapRadius, box: mapBoxPx() }); // round 141: told the box's size
   drawMap();
   // the g-g chart: the pieces the time passed since the last moment are marked as shown, drawn or not
   const gg = ggState(R.cols);
@@ -4129,12 +4177,12 @@ function drawGG() {
   ctx.fill();
 }
 
-/** The chart's size, 'big' (300 px) or 'small' (150 px): the box, its button, and the choice kept. Only one chart is
- *  big at a time: made big, the sideways chart is made small (and its kept size follows). */
+/** The chart's size, 'big' (300 px) or 'small' (150 px): the box, its button, and the choice kept. Round 141: both charts
+ *  may be big when the view is tall enough for both (fitCharts); made big, this chart keeps its size and, when the two
+ *  do not fit, the sideways chart is made small (and its kept size follows). */
 function setGGSize(big, keep = true) {
   const box = document.getElementById('replayggbox'), btn = document.getElementById('ggsize');
   if (!box || !btn) return;
-  if (big && document.getElementById('replayslidebox')?.classList.contains('big')) setSlideSize(false, keep);
   box.classList.toggle('big', big);
   const label = big ? tr('Make the chart smaller') : tr('Make the chart bigger');
   btn.textContent = big ? '−' : '+';
@@ -4142,6 +4190,32 @@ function setGGSize(big, keep = true) {
   btn.setAttribute('aria-label', label);
   if (keep) localStorage.setItem(GG_SIZE_KEY, big ? 'big' : 'small');
   drawGG();
+  if (big) fitCharts('gg', keep);
+}
+
+let chartsSeen = false; // fitCharts has measured the two boxes once: the page's start is over
+
+/**
+ * Drive round 141 part B: both charts may be big when the column of the two boxes, both big, fits in the view stage (the
+ * rule is chartSizes': the page only measures and applies). The boxes are measured as they are (both big already: their bars
+ * and lines and the big canvas the style sheet gives at this width) and the stage's height read; with both open and both big
+ * and no room, one goes small and its kept size follows: the sideways chart, or the G chart when the sideways chart was
+ * just made big or opened (`just`: 'gg' or 'slide'). A chart collapsed to its tab does not count. Nothing is made big here:
+ * when the room comes back the sizes stay as they are. The first time the boxes are measured (the page's start, `just`
+ * none) the kept sizes are left as they were, so a window that is too small this time does not change them. Called by
+ * the two size buttons, when a chart is opened, and with fitHelps (readoutResized: the stage or a box changed size).
+ */
+function fitCharts(just = null, keep = true) {
+  const gg = document.getElementById('replayggbox'), slide = document.getElementById('replayslidebox'), stage = document.querySelector('.viewstage');
+  if (!gg || !slide || !stage || gg.hidden || slide.hidden) return;
+  const need = { gg: gg.getBoundingClientRect().height, slide: slide.getBoundingClientRect().height }, stageH = stage.getBoundingClientRect().height;
+  if (!need.gg || !need.slide || !stageH) return;
+  if (!chartsSeen && just === null) keep = false;
+  chartsSeen = true;
+  const big = { gg: gg.classList.contains('big'), slide: slide.classList.contains('big') };
+  const sizes = chartSizes({ stageH, need, open: { gg: true, slide: true }, big, just });
+  if (sizes.gg !== big.gg) setGGSize(sizes.gg, keep);
+  if (sizes.slide !== big.slide) setSlideSize(sizes.slide, keep);
 }
 
 // ------------------------------------------------------------------ the sideways chart
@@ -4314,12 +4388,12 @@ function drawSlide() {
   if (val && val.textContent !== text) val.textContent = text;
 }
 
-/** The sideways chart's size, 'big' (300 px) or 'small' (150 px): the box, its button, and the choice kept. Only one
- *  chart is big at a time: made big, the G chart is made small (and its kept size follows). */
+/** The sideways chart's size, 'big' (300 px) or 'small' (150 px): the box, its button, and the choice kept. Round 141: both
+ *  charts may be big when the view is tall enough for both (fitCharts); made big, this chart keeps its size and, when the
+ *  two do not fit, the G chart is made small (and its kept size follows). */
 function setSlideSize(big, keep = true) {
   const box = document.getElementById('replayslidebox'), btn = document.getElementById('slidesize');
   if (!box || !btn) return;
-  if (big && document.getElementById('replayggbox')?.classList.contains('big')) setGGSize(false, keep);
   box.classList.toggle('big', big);
   const label = big ? tr('Make the chart smaller') : tr('Make the chart bigger');
   btn.textContent = big ? '−' : '+';
@@ -4327,6 +4401,7 @@ function setSlideSize(big, keep = true) {
   btn.setAttribute('aria-label', label);
   if (keep) localStorage.setItem(SLIDE_SIZE_KEY, big ? 'big' : 'small');
   drawSlide();
+  if (big) fitCharts('slide', keep);
 }
 
 /** The list of the slides next to the sideways score: open or closed, its button, and the choice kept. */
@@ -4348,6 +4423,7 @@ function setChartOpen(name, open) {
   CHART_OPEN[name] = open;
   localStorage.setItem(key, open ? 'shown' : 'hidden');
   showCharts();
+  if (open && (name === 'gg' || name === 'slide')) fitCharts(name); // round 141: the chart just opened stays as kept when both do not fit
   if (moveFocus) document.getElementById(open ? strip : tab)?.focus();
   if (open) draw();
 }
@@ -4933,6 +5009,8 @@ function layout() {
                       title: sentences(tr('Orange edge: the best slides of the drive.'), tr("The stronger the colour, the higher the slide's score.")) },
                       h('input', { type: 'checkbox', id: 'mapslides', checked: localStorage.getItem(MAPSLIDES_KEY) === '1',
                         onchange: e => { localStorage.setItem(MAPSLIDES_KEY, e.target.checked ? '1' : '0'); drawMap(); drawTimeline(); if (e.target.checked) trackEvent('setups-map-slides-on'); } }), tr('Slides'))),
+                  h('button', { type: 'button', class: 'ggsize', id: 'mapsize', title: tr('Make the map bigger'), 'aria-label': tr('Make the map bigger'),
+                    onclick: () => setMapSize(!$('#replaymapbox').classList.contains('big')) }, '+'),
                   h('button', { type: 'button', class: 'minihelp', id: 'map-helpbtn', 'aria-expanded': 'false',
                     'aria-controls': 'map-help', 'aria-label': tr('What the map shows'), onclick: () => toggleBoxHelp('map-helpbtn', 'map-help') }, '?'),
                   h('div', { class: 'boxhelp', id: 'map-help', hidden: true },
@@ -5158,12 +5236,13 @@ function layout() {
   setReadoutOpen(localStorage.getItem(READOUT_KEY) !== 'closed', false);
   // round 98: the graphical panel's details closed at first
   setReadoutDetails(localStorage.getItem(READOUT_DETAILS_KEY) === 'open', false);
-  const ggBig = localStorage.getItem(GG_SIZE_KEY) === 'big';
-  setGGSize(ggBig, false);
-  // only one chart is big at a time: both kept big from before, the sideways chart opens small
-  setSlideSize(localStorage.getItem(SLIDE_SIZE_KEY) === 'big' && !ggBig, false);
+  // round 141: both kept big from before: both big; when the boxes are first shown and measured, fitCharts makes the
+  // sideways chart small if the view is not tall enough for both (its kept size left as it was)
+  setGGSize(localStorage.getItem(GG_SIZE_KEY) === 'big', false);
+  setSlideSize(localStorage.getItem(SLIDE_SIZE_KEY) === 'big', false);
   setSlideList(localStorage.getItem(SLIDE_LIST_KEY) === 'open', false);
   setSuspSize(localStorage.getItem(SUSP_SIZE_KEY) === 'big', false); // round 99: in its own column, big or small on its own
+  setMapSize(localStorage.getItem(MAPSIZE_KEY) === 'big', false); // round 141: the map's size, kept as the charts' are
   $('#replaygg').addEventListener('dblclick', clearGG);
   $('#replayslide').addEventListener('dblclick', clearSlide);
   $('#replaysusp').addEventListener('dblclick', clearSusp);
@@ -5374,31 +5453,51 @@ function tip(...lines) {
   return btn;
 }
 
-/** The axles sitting on a stop at rest: [{ text }]. */
-function stopWarnings() {
-  const M = S.measures;
+/** Drive round 141 part A: the stops an axle sits on at rest, pure from the measures M (none: nothing): [{ kind, w, stop, pct }],
+ *  the kind (`front bump`, `rear bump`, `front droop`, `rear droop`) what the closed box remembers, never the percentage. */
+function stopKinds(M) {
   if (!M) return [];
   const out = [];
   for (const w of ['front', 'rear']) {
     const m = M[w].m;
-    // one key per axle: the axle's word is part of the sentence
-    const pct = m.bump?.compression > 0 ? Math.round(m.bump.share * 100) : 0;
-    if (m.bump?.compression > 0) out.push(w === 'front' ? tr('Front sits on its bump stop: {0}% of the weight', pct) : tr('Rear sits on its bump stop: {0}% of the weight', pct));
-    if (m.droop?.compression > 0) out.push(w === 'front' ? tr('Front topped out on its droop stop') : tr('Rear topped out on its droop stop'));
+    if (m.bump?.compression > 0) out.push({ kind: `${w} bump`, w, stop: 'bump', pct: Math.round(m.bump.share * 100) });
+    if (m.droop?.compression > 0) out.push({ kind: `${w} droop`, w, stop: 'droop', pct: 0 });
   }
   return out;
 }
 
-/** Bottom right of the 3D view: every warning about this setup, or nothing. */
+/** The axles sitting on a stop at rest: [{ kind, text }]. */
+function stopWarnings() {
+  // one key per axle: the axle's word is part of the sentence
+  return stopKinds(S.measures).map(({ kind, w, stop, pct }) => ({ kind, text: stop === 'bump'
+    ? (w === 'front' ? tr('Front sits on its bump stop: {0}% of the weight', pct) : tr('Rear sits on its bump stop: {0}% of the weight', pct))
+    : (w === 'front' ? tr('Front topped out on its droop stop') : tr('Rear topped out on its droop stop')) }));
+}
+
+// drive round 141 part A: the kinds of the warnings shown now, and the kinds the player closed (nothing is kept in the browser)
+const WARN_BOX = { kinds: [], closed: [] };
+
+/** The × of the warning box: the box is closed for the kinds of warning it shows now (renderWarnings opens it again for a new kind). */
+function closeWarnings() {
+  WARN_BOX.closed = [...WARN_BOX.kinds];
+  const box = $('#warnbox');
+  if (box) box.hidden = true;
+}
+
+/** Bottom right of the 3D view: every warning about this setup, or nothing. Round 141: closed with its × by kind (warningBox). */
 function renderWarnings() {
   const box = $('#warnbox');
   if (!box || !S.current) return;
   const label = new Map(S.data.params.map(p => [p.id, gameText('setting', p.label)]));
   const stops = stopWarnings();
-  const values = problems(P(), S.current.values).map(x => tr('{0}: not a legal value', label.get(x.id) ?? x.id));
+  const values = problems(P(), S.current.values).map(x => ({ kind: x.id, text: tr('{0}: not a legal value', label.get(x.id) ?? x.id) }));
   const lines = [...stops, ...values];
-  box.hidden = !lines.length;
-  box.replaceChildren(...lines.map(t => h('p', {}, t)), ...(stops.length ? [h('p', { class: 'approx' }, APPROX)] : []));
+  WARN_BOX.kinds = lines.map(l => l.kind);
+  const shown = warningBox(WARN_BOX.kinds, WARN_BOX.closed);
+  WARN_BOX.closed = shown.closed;
+  box.hidden = !shown.show;
+  box.replaceChildren(...lines.map(l => h('p', {}, l.text)), ...(stops.length ? [h('p', { class: 'approx' }, APPROX)] : []),
+    ...(lines.length ? [h('button', { type: 'button', class: 'warnclose', title: tr('Close'), 'aria-label': tr('Close'), onclick: closeWarnings }, '×')] : []));
 }
 
 function measureRows() {

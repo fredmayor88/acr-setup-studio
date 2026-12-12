@@ -427,16 +427,19 @@ a.act{text-decoration:none}
 .setlist .s{display:block;font-size:11.5px;color:var(--muted-text);margin-top:2px}
 .setlist .w{display:block;font-size:11.5px;color:var(--warn-text);margin-top:2px}
 .setlist li.editable{position:relative}
-.setlist li.editable>button:not(.rowact){padding-right:56px}
+.setlist li.editable .t{padding-right:56px}
 /* a tile's rename and delete buttons: small icons in the text's colour at its top right corner, beside the tile's button
-   (never inside it); muted, the accent on hover and focus for rename, the warning colour for delete */
+   (never inside it); dim at rest (.35), stronger while the pointer is over the tile, the focus is inside it or it is the
+   selected one (.7), full on the icon's own hover and focus: the accent for rename, the warning colour for delete */
 .setlist li .rowact{position:absolute;top:5px;width:22px;height:22px;padding:0;margin:0;display:flex;align-items:center;
-  justify-content:center;color:var(--muted-text);background:none;border:1px solid transparent;border-radius:2px;cursor:pointer}
+  justify-content:center;color:var(--muted-text);background:none;border:1px solid transparent;border-radius:2px;cursor:pointer;
+  opacity:.35;transition:opacity .12s,color .12s}
+.setlist li:hover .rowact,.setlist li:focus-within .rowact,.setlist li button.on~.rowact{opacity:.7}
 .setlist li .rowact.delete{right:5px}
 .setlist li .rowact.rename{right:29px}
 .setlist li .rowact svg{display:block}
-.setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible{color:var(--accent-text);border-color:transparent}
-.setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible{color:var(--warn-text);border-color:transparent}
+.setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible{color:var(--accent-text);border-color:transparent;opacity:1}
+.setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible{color:var(--warn-text);border-color:transparent;opacity:1}
 .setlist li .rowact:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 .setmain section{margin-bottom:34px}
@@ -664,9 +667,17 @@ body.scrubbing,body.scrubbing *{cursor:ew-resize !important;user-select:none}
 /* warnings about the setup, bottom right of the 3D view: in the options' column, above the options
    (and above gear, speed and revs while a run is loaded), so a wrapped row of options moves them up */
 .viewctl.viewopts{top:auto;bottom:12px}
-.viewopts .warnbox{position:static}
-.warnbox{position:absolute;right:10px;bottom:44px;max-width:340px;padding:8px 11px;font-size:12px;line-height:1.4;
+/* round 141: in the column's flow, but positioned, so the box's × sits in its top right corner (the offsets of the base rule off) */
+.viewopts .warnbox{position:relative;right:auto;bottom:auto}
+.warnbox{position:absolute;right:10px;bottom:44px;max-width:340px;padding:8px 28px 8px 11px;font-size:12px;line-height:1.4;
   color:var(--warn-text);background:var(--bg);border:1px solid var(--warn-text);border-radius:3px;pointer-events:none}
+/* round 141: the small × that closes the box: the rest of the box lets the pointer through, the button takes it; the text
+   keeps clear of it (the box's right padding); muted, the accent on hover (.viewctl button is less specific than these) */
+.warnbox .warnclose{position:absolute;top:3px;right:3px;width:18px;height:18px;padding:0;display:flex;align-items:center;justify-content:center;
+  font:15px/1 -apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;color:var(--muted-text);background:none;
+  border:1px solid transparent;border-radius:2px;cursor:pointer;pointer-events:auto}
+.warnbox .warnclose:hover{color:var(--accent-text);border-color:var(--accent-edge)}
+.warnbox .warnclose:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .warnbox[hidden]{display:none}
 .warnbox p{margin:0 0 3px;font-weight:600}
 .warnbox p:last-child{margin:0}
@@ -800,6 +811,12 @@ body.vresizing,body.vresizing *{cursor:ns-resize !important;user-select:none}
 .readsvg .bumpzone{fill:var(--warn-text);opacity:.18}
 .readsvg .rdroopadd{fill:var(--accent-text);opacity:.75}
 .readsvg .rbumpadd{fill:var(--warn-text);opacity:.75}
+/* drive round 141: a wheel on a stop (page.js updatePanel sets the class on the bar's group from the travel of the line of
+   now): that stop's band and added layer in a stronger version of the same colour; the other zone and the other bars as before */
+.readsvg .rbar.onbump .bumpzone{opacity:.5}
+.readsvg .rbar.onbump .rbumpadd{opacity:1}
+.readsvg .rbar.ondroop .droopzone{opacity:.5}
+.readsvg .rbar.ondroop .rdroopadd{opacity:1}
 .readsvg .rspring{fill:var(--muted-text)}
 .readsvg .rrest{fill:var(--fg);opacity:.6}
 .readsvg .wrest{fill:var(--muted-text)}
@@ -864,6 +881,14 @@ body.vresizing,body.vresizing *{cursor:ns-resize !important;user-select:none}
 .viewstage{container-type:inline-size}
 .replaymapbox{position:relative;width:150px;height:150px}
 .replaymapbox[hidden]{display:none}
+/* round 141: big, 300 px square, or the room page.js (fitMap) hands over as --map-side (the room under it kept for the suspension
+   chart, the stage's width less 180 px, never under 150); the line is drawn larger for the same metres. The narrow layout keeps it small */
+.replaymapbox.big{width:var(--map-side,300px);height:var(--map-side,300px)}
+/* the size button in the map's top right corner, in the charts' size button's look; the box lets the pointer through, the button takes it */
+.replaymapbox .ggsize{position:absolute;right:1px;top:1px;pointer-events:auto;font:12px -apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+  color:var(--muted-text);background:var(--surface);border:1px solid var(--line);border-radius:2px;min-width:22px;padding:0 5px;cursor:pointer}
+.replaymapbox .ggsize:hover{color:var(--accent-text);border-color:var(--accent-edge)}
+.replaymapbox .ggsize:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .replaymap{display:block;width:100%;height:100%;box-sizing:border-box;background:var(--surface);
   border:1px solid var(--line);border-radius:2px;pointer-events:none}
 /* the checkbox over the map's bottom left corner, on the map's own background so it reads; the column it sits in
@@ -1010,6 +1035,8 @@ body.vresizing,body.vresizing *{cursor:ns-resize !important;user-select:none}
 @container (max-width:800px){
   .viewctl:not(.viewopts){bottom:10px}
   .replaymapbox{position:absolute;bottom:0;right:calc(100cqw - 172px)}
+  .replaymapbox.big{width:150px;height:150px}
+  .replaymapbox .ggsize{display:none}
   .replayboxes{left:170px}
   .replayggbox.big .replaygg{width:min(300px, max(150px, calc(100cqw - 340px)))}
   .replayslidebox.big{--sw:min(300px, max(150px, calc(100cqw - 340px)))}

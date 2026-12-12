@@ -333,6 +333,8 @@
   "The shape of the floor under the car is approximated from the game's data.": "La forma del fondo bajo el coche es una aproximación a partir de los datos del juego.",
   "The physics simulation takes it into account.": "La simulación física la tiene en cuenta.",
   "The bold white U across each axle is its anti-roll bar.": "La U blanca gruesa que cruza cada eje es su barra estabilizadora.",
+  "Make the map smaller": "Reducir el mapa",
+  "Make the map bigger": "Ampliar el mapa",
   "This drive was recorded with another car: {0}.": "Esta pasada se grabó con otro coche: {0}.",
   "This file was saved by a newer version of this page.": "Este archivo se guardó con una versión más reciente de esta página.",
   "Reload the page, then open the file again.": "Recarga la página y vuelve a abrir el archivo.",

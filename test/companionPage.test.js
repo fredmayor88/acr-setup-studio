@@ -263,10 +263,34 @@ test('drive round 143: the buttons\' look: at the tile\'s top right, muted, the 
   assert.match(css, /\.setlist li \.rowact\.delete:hover,\.setlist li \.rowact\.delete:focus-visible\{color:var\(--warn-text\)/);
   assert.match(css, /\.setlist li \.rowact\.rename:hover,\.setlist li \.rowact\.rename:focus-visible\{color:var\(--accent-text\)/);
   assert.match(css, /\.setlist li \.rowact:focus-visible\{outline:2px solid var\(--accent\);outline-offset:1px\}/);
-  // the tile's text keeps clear of the two buttons
-  assert.match(css, /\.setlist li\.editable>button:not\(\.rowact\)\{padding-right:\d+px\}/);
+  // the tile's name line keeps clear of the two buttons; the other lines use the tile's full width (round 141 part E)
+  assert.match(css, /\.setlist li\.editable \.t\{padding-right:\d+px\}/);
+  assert.doesNotMatch(css, /\.setlist li\.editable>button:not\(\.rowact\)/);
   // the list body, buttons included, is hidden when collapsed
   assert.match(css, /\.setgrid\.collapsed \.listbody\{display:none\}/);
+});
+
+test('drive round 141 part E: the two buttons are dim at rest, stronger over the tile, in its focus and on the selected tile, full on their own hover and focus', () => {
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  // at rest: the muted colour at .35, with a short transition on opacity and colour
+  const rest = rule('.setlist li .rowact');
+  assert.match(rest, /color:var\(--muted-text\)/);
+  assert.match(rest, /opacity:\.35/);
+  assert.match(rest, /transition:opacity \.12s,color \.12s/);
+  // over the tile (the li), with the focus inside it, and on the selected tile: .7
+  const tile = rule('.setlist li:hover .rowact,.setlist li:focus-within .rowact,.setlist li button.on~.rowact');
+  assert.match(tile, /^opacity:\.7$/);
+  // their own hover and focus: full strength, today's colours (these rules are the more specific, so they win on a selected tile too)
+  assert.match(rule('.setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible'), /^color:var\(--accent-text\);border-color:transparent;opacity:1$/);
+  assert.match(rule('.setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible'), /^color:var\(--warn-text\);border-color:transparent;opacity:1$/);
+  // the room for the icons is on the name line only; the stage line and the warning line keep the full width
+  assert.match(rule('.setlist li.editable .t'), /^padding-right:56px$/);
+  assert.doesNotMatch(css, /\.setlist \.[sw]\{[^}]*padding-right/);
+  // size and place of the buttons unchanged: 22 px, top 5, 5 px and 29 px from the right
+  assert.match(rest, /position:absolute;top:5px;width:22px;height:22px/);
+  assert.match(css, /\.setlist li \.rowact\.delete\{right:5px\}/);
+  assert.match(css, /\.setlist li \.rowact\.rename\{right:29px\}/);
 });
 
 test('drive round 143: delete and rename write only through the app, one at a time, and find the setup in the fresh file by its time and name', () => {

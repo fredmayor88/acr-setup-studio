@@ -333,6 +333,8 @@
   "The shape of the floor under the car is approximated from the game's data.": "車の下のフロアの形状は、ゲームのデータから近似したものです。",
   "The physics simulation takes it into account.": "物理シミュレーションはこの形状を考慮します。",
   "The bold white U across each axle is its anti-roll bar.": "各アクスルを横切る太い白のUが、そのアンチロールバーです。",
+  "Make the map smaller": "マップを小さくする",
+  "Make the map bigger": "マップを大きくする",
   "This drive was recorded with another car: {0}.": "この走行は別の車種で記録されています：{0}。",
   "This file was saved by a newer version of this page.": "このファイルは、このページの新しいバージョンで保存されています。",
   "Reload the page, then open the file again.": "ページを再読み込みしてから、もう一度ファイルを開いてください。",

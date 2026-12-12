@@ -567,6 +567,17 @@ export function travelBar(stops, rest, now, anchor = now) {
   return { droopZone: [0, d], bumpZone: [b, 1], rest: at(rest), now: at(now) };
 }
 
+/**
+ * Drive round 141: whether a wheel at this travel (m, bump +) is on a stop of its bar: 'bump' at or past where the bump stop
+ * is first touched, 'droop' at or past where the droop stop is (lower travel), else null. From the axle's stopTravels()
+ * (a stop the axle has not, null there, is never on). The bar's line of now is drawn from the same travel.
+ */
+export function stopOn(stops, travel) {
+  if (stops.bump != null && travel >= stops.bump) return 'bump';
+  if (stops.droop != null && travel <= stops.droop) return 'droop';
+  return null;
+}
+
 /** Round 101: the inverse of travelBar's places, for the suspension chart's tooltip: the travel (m, bump +) at the share
  *  s (0 to 1) of a bar from its droop end, the ends travelEnds' { lo, hi } (the bar's, as drawn). */
 export function travelAtShare(ends, s) {

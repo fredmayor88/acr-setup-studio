@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { columns, slice, join, staticNames, drives, driveLine, noDriveText, marks, ground, gearText, playStep, playKey, travel, wheelStates, mapLine, mapAround, zoomSpan, followSpan, panSpan, gAt, ggPoints, ggSpan, ggScale, ggClamp, slideAt, slidePoints, slideScale, slideRing, isSlid, sidewaysScore, driveLengthM, distanceText, slides, slideBlock, mapSlides, keyForReplay, typingIn, mapKinds, mapZoom, mapReach, mapPick, mapPan, dragSpan, wheelTurns, speedStep, MAP_MIN_RADIUS_M,
   ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve, stageClockMs, stageTimes, stageResult } from '../js/setups/telemetry.js';
 import { levelFrame } from '../js/setups/replay.js';
+import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP, MAP_SMALL_PX, MAP_BIG_PX } from '../js/setups/telemetry.js';
 
 const still = () => readFileSync(new URL('./fixtures/replay-still.bin', import.meta.url));
 // The records of the still fixture as separate copies, so a test can drop, repeat or change one.
@@ -2899,4 +2900,72 @@ test('stageResult: the finish held 9 s gives the value, anything else null', () 
   assert.equal(stageResult(stageCols([...run, 200000, ...hold(3000)])), null, 'before it, a larger value');
   assert.equal(stageResult(plainCols(5)), null);
   assert.equal(stageResult(stageCols([0, ...hold(3000)])), 160127, 'before it, a 0');
+});
+
+// ------------------------------------------------------------------ drive round 141
+
+test('warningBox (part A): closed kinds hide the box; a new kind shows it and clears what was closed; a closed kind that went away is forgotten', () => {
+  // nothing closed: shown when there is something
+  assert.deepEqual(warningBox(['front bump'], []), { show: true, closed: [] });
+  assert.deepEqual(warningBox([], []), { show: false, closed: [] });
+  // every kind there is now was closed: hidden, and the kinds stay closed
+  assert.deepEqual(warningBox(['front bump'], ['front bump']), { show: false, closed: ['front bump'] });
+  assert.deepEqual(warningBox(['front bump', 'rear droop'], ['rear droop', 'front bump']), { show: false, closed: ['rear droop', 'front bump'] });
+  // a kind that was not closed: the box shows again, with every warning, and nothing counts as closed any more
+  assert.deepEqual(warningBox(['front bump', 'rear bump'], ['front bump']), { show: true, closed: [] });
+  // a closed kind no longer among the warnings is forgotten, the others stay closed
+  assert.deepEqual(warningBox(['front bump'], ['front bump', 'rear droop']), { show: false, closed: ['front bump'] });
+  // the warnings all gone: everything is forgotten, so the kind shows again when it comes back
+  let r = warningBox([], ['front bump']);
+  assert.deepEqual(r, { show: false, closed: [] });
+  assert.deepEqual(warningBox(['front bump'], r.closed), { show: true, closed: [] });
+  // a changed percentage alone is no new kind: the rule only sees kinds
+  assert.deepEqual(warningBox(['front bump'], ['front bump']).show, false);
+  // a value that is not legal is a kind by its parameter id
+  assert.deepEqual(warningBox(['front bump', 'Wheels.Front.Camber'], ['front bump']), { show: true, closed: [] });
+});
+
+test('chartSizes (part B): both big when both fit; when they do not, the one just made big or opened stays and the other goes small', () => {
+  const need = { gg: 210, slide: 190 }; // the boxes big
+  const column = need.gg + need.slide + CHARTS_GAP; // 408
+  const fitH = column + CHARTS_BOTTOM + CHARTS_STAGE_MARGIN; // the least stage height that holds both
+  assert.deepEqual([CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP], [10, 10, 8]);
+  const open = { gg: true, slide: true }, both = { gg: true, slide: true };
+  // both fit (exactly, and with room)
+  assert.deepEqual(chartSizes({ stageH: fitH, need, open, big: both, just: 'gg' }), { gg: true, slide: true });
+  assert.deepEqual(chartSizes({ stageH: fitH + 300, need, open, big: both, just: 'slide' }), { gg: true, slide: true });
+  // one pixel short: the G chart just made big, the sideways chart small; the other way round, the G chart small
+  assert.deepEqual(chartSizes({ stageH: fitH - 1, need, open, big: both, just: 'gg' }), { gg: true, slide: false });
+  assert.deepEqual(chartSizes({ stageH: fitH - 1, need, open, big: both, just: 'slide' }), { gg: false, slide: true });
+  // the room goes with both big (nothing just made big): the sideways chart small, the G chart stays big
+  assert.deepEqual(chartSizes({ stageH: 200, need, open, big: both, just: null }), { gg: true, slide: false });
+  // the room comes back: nothing is made big by itself (the sideways chart is kept small, so it is wanted small)
+  assert.deepEqual(chartSizes({ stageH: 900, need, open, big: { gg: true, slide: false }, just: null }), { gg: true, slide: false });
+  // one collapsed to its tab does not count, whatever the room: the other may be big
+  assert.deepEqual(chartSizes({ stageH: 100, need, open: { gg: true, slide: false }, big: both, just: null }), { gg: true, slide: true });
+  assert.deepEqual(chartSizes({ stageH: 100, need, open: { gg: false, slide: true }, big: both, just: null }), { gg: true, slide: true });
+  // a chart opened from its tab while both would be big and do not fit: the one just opened stays, the other goes small
+  assert.deepEqual(chartSizes({ stageH: 300, need, open, big: both, just: 'slide' }), { gg: false, slide: true });
+  assert.deepEqual(chartSizes({ stageH: 300, need, open, big: both, just: 'gg' }), { gg: true, slide: false });
+  // one small is as it is, whatever the room
+  assert.deepEqual(chartSizes({ stageH: 50, need, open, big: { gg: false, slide: true }, just: 'slide' }), { gg: false, slide: true });
+  assert.deepEqual(chartSizes({ stageH: 50, need, open, big: { gg: false, slide: false }, just: null }), { gg: false, slide: false });
+  // the page's start: both kept big, fitting or not (nobody just made one big: the G chart as kept, the sideways chart small)
+  assert.deepEqual(chartSizes({ stageH: fitH, need, open, big: both, just: null }), { gg: true, slide: true });
+  assert.deepEqual(chartSizes({ stageH: fitH - 1, need, open, big: both, just: null }), { gg: true, slide: false });
+});
+
+test('mapBigSide (part C): 300 when there is room, the room when less, within the stage\'s width less 180, never under 150', () => {
+  assert.deepEqual([MAP_SMALL_PX, MAP_BIG_PX], [150, 300]);
+  assert.equal(mapBigSide({ room: 900, stageW: 1200 }), 300);
+  assert.equal(mapBigSide({ room: 300, stageW: 1200 }), 300);
+  assert.equal(mapBigSide({ room: 299.6, stageW: 1200 }), 299);
+  assert.equal(mapBigSide({ room: 220, stageW: 1200 }), 220);
+  assert.equal(mapBigSide({ room: 151, stageW: 1200 }), 151);
+  assert.equal(mapBigSide({ room: 149, stageW: 1200 }), 150, 'never under 150');
+  assert.equal(mapBigSide({ room: -20, stageW: 1200 }), 150);
+  // the width: at most 100cqw - 180 px, as the big charts, but never under 150
+  assert.equal(mapBigSide({ room: 900, stageW: 420 }), 240);
+  assert.equal(mapBigSide({ room: 900, stageW: 330 }), 150);
+  assert.equal(mapBigSide({ room: 900, stageW: 100 }), 150);
 });

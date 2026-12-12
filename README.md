@@ -87,7 +87,9 @@ checked against the running game; what differs on the other cars is listed under
   300 px, or 380 px while a drive is loaded (on a narrow window, where the default is smaller, down
   to the default); double-click the bar for the default size.
   Warnings sit in the bottom right: an axle resting on its bump or droop stop, and values that are
-  not legal.
+  not legal. The **×** in the box's top right corner closes it. It stays closed while only the same
+  kinds of warning remain (a changed percentage is not a new one), shows again when a warning of
+  another kind appears, and is not kept after a reload.
 - **Number fields:** a bar under each number shows where it sits in the allowed range, with a tick
   at the setup's own value. Drag left or right on the number to scrub the whole range (Shift for
   fine), or click or drag on the bar; a plain click selects the number for typing.
@@ -148,7 +150,7 @@ checked against the running game; what differs on the other cars is listed under
   (open **G chart** at the left for a chart of the g over the part played so far; double-click it to clear), a chart where the dot leaves the car when it slides, on the left in a left turn and on the right in a right turn, as far from the car as how fast the car moves sideways, with one sideways score for the whole drive: every slide adds to it, more for a bigger slide angle and a higher speed, and a smooth slide counts in full (the angle goes up once and comes down once; a slide whose angle goes up and down more than that loses part of its score); a slide counts when its angle is over 5° for at least 0.3 s, and scores nothing when the car is standing (under 5 km/h) within 1 s of its end (open **Sideways chart** at the left), and a map of the line driven around the car top right (bottom left on a narrow view; scroll over
   it to zoom it, drag with the right mouse button to move it, double-click an empty place to put the car back in the middle; its line is
   red where the car slows down and green where it speeds up, and unticking **Colours** on the map
-  turns that off). A click on the line jumps there; a point on the line shows where. The wheels turn with each wheel's own recorded speed, so a spinning or a locked
+  turns that off). A click on the line jumps there; a point on the line shows where. The **+** in the map's top right corner makes it 300 px square (the choice kept; smaller when the room under it, or the view's width, is less, and always small on a narrow view); the **−** makes it small again. The wheels turn with each wheel's own recorded speed, so a spinning or a locked
   wheel shows. In the panel of values, two bars in the bottom right corner of the main panel show the pedals: red the
   brake, green the throttle, and a full bar is a pedal pressed all the way. The four wheels of the car in the panel are
   spin and lock meters: a wheel fills toward the front of the car in green when it spins, and toward the rear in red
@@ -158,7 +160,7 @@ checked against the running game; what differs on the other cars is listed under
   (below 20 km/h, a spin is in percent of 20 km/h). The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
   makes the weight's dot leave a dot at each place it has been while the drive plays, and **Whole drive** beside it
   shows the dot's places over the whole drive, faint (both off at first, the choices kept); double-click the car to
-  clear the trail. The **Suspension chart**, opened from its tab under the map, shows how much of its travel each
+  clear the trail. The **+** in the bar of the G chart and of the sideways chart makes it big (300 px, the choice kept); both can be big at once when the view is tall enough for both, and if it is not, the other one goes small. The **Suspension chart**, opened from its tab under the map, shows how much of its travel each
   wheel uses in the part of the drive played so far: a standing bar for each wheel, seen from above with the front of
   the car at the top, the bump stop's zone at the top and the droop stop's at the bottom, and a row of dots at each
   height, wider where the wheel is more often; the time the car stands still is not counted. Its **Whole drive** (on at
@@ -862,8 +864,8 @@ Rules for wrapping texts:
   and three letters or more (`Connect`): that tab has many one-word labels.
 - Stay English, never wrapped: names of cars, units (`km/h`, `rpm`, `Nm`, `hp`, `kg`, `mm`, `°`),
   `ACR Car Lab`, `Assetto Corsa Rally`, `YouTube`, file names and formats, part names in the
-  setup's options (`Ferodo DS2500`), and the words the page puts into the name of a setup it saves
-  into the game (`Car Lab `, ` (edited)`).
+  setup's options (`Ferodo DS2500`), and the name the save dialog first offers for a game default:
+  its surface and preset in English with one space (`Tarmac Balanced`). Any other setup keeps its own name.
 - The labels that come from the game are not keys either: they go through `gameText`, in the
   game's own words where the game has the language (*The game's labels*, below).
 - A sentence or label of the site's own that names one of the game's labels writes it as players

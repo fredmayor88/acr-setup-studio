@@ -9,7 +9,8 @@ import * as i18n from '../js/i18n.js';
 import { rangeTip, check, decimals, isNumeric, format, options, step, parse } from '../js/setups/model.js';
 import { CompanionError, refusalText, saveThrough } from '../js/setups/companion.js';
 import * as sfile from '../js/setups/savefile.js';
-import { rideLanes, rideRefOfLanes } from '../js/setups/derived.js';
+import { rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
+import { warningBox } from '../js/setups/telemetry.js';
 import { charUnits } from '../js/svg.js';
 
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
@@ -386,17 +387,23 @@ test('measureRows: every row, with a stop touched and topped out, the ride heigh
 test('stopWarnings, renderWarnings and renderMeasures: the axle that sits on a stop, said for the front and the rear', () => {
   const on = { m: { bump: { compression: 0.002, share: 0.31, force: 1, freeAtWheel: 0 }, droop: { compression: 0.001, force: 1 } } };
   const S = measuresS(on, on);
-  const warnings = run(['S', 'cap'], [S, cap], `${body('stopWarnings')}\nreturn stopWarnings;`)();
-  assert.deepEqual(warnings, ['Front sits on its bump stop: 31% of the weight', 'Front topped out on its droop stop',
+  const warnings = run(['S', 'cap'], [S, cap], `${body('stopKinds')}\n${body('stopWarnings')}\nreturn stopWarnings;`)();
+  assert.deepEqual(warnings.map(w => w.text), ['Front sits on its bump stop: 31% of the weight', 'Front topped out on its droop stop',
     'Rear sits on its bump stop: 31% of the weight', 'Rear topped out on its droop stop']);
-  // the box under the 3D view: the stops, a value that is not legal, then the approximation line
+  // round 141 part A: each line has its kind, never the percentage
+  assert.deepEqual(warnings.map(w => w.kind), ['front bump', 'front droop', 'rear bump', 'rear droop']);
+  // the box under the 3D view: the stops, a value that is not legal, then the approximation line, then the × that closes it
   let box = null;
   const boxEl = { replaceChildren: (...k) => { box = k; } };
-  run(['S', 'h', '$', 'problems', 'P', 'stopWarnings', 'APPROX'],
+  const WARN_BOX = { kinds: [], closed: [] };
+  run(['S', 'h', '$', 'problems', 'P', 'stopWarnings', 'APPROX', 'WARN_BOX', 'warningBox', 'closeWarnings'],
     [{ ...S, data: { params: [{ id: 'a', label: 'Toe Front' }] } }, h, () => boxEl, () => [{ id: 'a' }, { id: 'zz' }], () => [],
-      () => warnings.slice(0, 1), tipsRun().APPROX], `${body('renderWarnings')}\nreturn renderWarnings;`)();
+      () => warnings.slice(0, 1), tipsRun().APPROX, WARN_BOX, warningBox, () => {}], `${body('renderWarnings')}\nreturn renderWarnings;`)();
   assert.deepEqual(box.map(ser), ['<p>Front sits on its bump stop: 31% of the weight</p>', '<p>Toe Front: not a legal value</p>',
-    '<p>zz: not a legal value</p>', '<p.approx>If the car drives fine, don\'t worry about it.</p>']);
+    '<p>zz: not a legal value</p>', '<p.approx>If the car drives fine, don\'t worry about it.</p>', '<button.warnclose>×</button>']);
+  assert.deepEqual(WARN_BOX.kinds, ['front bump', 'a', 'zz']);
+  const close = box.at(-1).attrs;
+  assert.deepEqual([close.type, close.title, close['aria-label']], ['button', 'Close', 'Close']);
   // the Measurements panel: its head, the lines for an axle on its bump stop, the table's heads
   const panel = S0 => {
     let out = null;
@@ -890,8 +897,8 @@ test('in another language: each axle\'s own sentence, the notes after a value an
 }, () => {
   const bump = { m: { bump: { compression: 0.002, share: 0.31, force: 1234, freeAtWheel: 0 } } };
   const droop = { m: { droop: { compression: 0.001, force: 1 } } };
-  const warnings = run(['S', 'cap'], [measuresS(bump, droop), cap], `${body('stopWarnings')}\nreturn stopWarnings;`)();
-  assert.deepEqual(warnings, ['フロント接触 31%', 'リア伸び切り']);
+  const warnings = run(['S', 'cap'], [measuresS(bump, droop), cap], `${body('stopKinds')}\n${body('stopWarnings')}\nreturn stopWarnings;`)();
+  assert.deepEqual(warnings.map(w => w.text), ['フロント接触 31%', 'リア伸び切り']);
   const rows = rowsRun(measuresS(bump, { m: { travel: -0.002 } }));
   assert.equal(rows[2][1], '<td>+12 mm<span.dim>（リア高 0.28°）</span></td>', 'no space before a note that starts with a wide character');
   assert.equal(rows[10][1], '<td><span>205/65 R15<span.dim> W205×H650</span></span></td>', 'a space before one that does not');
@@ -1362,7 +1369,7 @@ test('in another language: the play buttons\' and the size buttons\' labels pick
   assert.deepEqual(labels(true, 1), ['逆再生（Shift+Space）', '一時停止（Space）', '一時停止（Space）']);
   assert.deepEqual(labels(true, -1), ['一時停止（Space）', '再生（Shift+Space）', '再生（Shift+Space）']);
   const p = keepers();
-  scoped(`${body('setGGSize')}\n${body('setSlideSize')}`, { document: { getElementById: p.get }, localStorage: { setItem() {} } }, 'setGGSize(true)');
+  scoped(`${body('setGGSize')}\n${body('setSlideSize')}`, { document: { getElementById: p.get }, localStorage: { setItem() {} }, fitCharts() {} }, 'setGGSize(true)');
   assert.deepEqual([p.els.ggsize.title, p.els.ggsize.attrs['aria-label']], ['小さく', '小さく']);
   scoped(body('setReadoutOpen'), { document: { getElementById: p.get }, localStorage: { setItem() {} }, readoutOpen: true }, 'setReadoutOpen(false)');
   assert.deepEqual([p.els['readout-fold'].title, p.els['readout-fold'].attrs['aria-label']], ['表を表示', '表を表示']);
@@ -1466,7 +1473,7 @@ async function panelPage(given = stratosS(), stored = {}) {
   const section = src.slice(src.indexOf('// ------------------------------------------------------------------ round 98: the graphical panel'),
     src.indexOf('/**\n * Called by a ResizeObserver'));
   const names = ['$', 'h', 'document', 'localStorage', 'WHEELS', 'charUnits', 'signed', 'checkText', 'fitHelps', 'stiffnessProfile',
-    ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt'],
+    ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn'],
     'RP', 'window', 'getComputedStyle', 'weightPoints', 'ggSpan', 'WEIGHT_WINDOW_S', 'GG_DOT', 'wheelForces'];
   // round 100: the weight trail's canvas a recording one
   // fix 1: in the page while the box holds it
@@ -1478,7 +1485,7 @@ async function panelPage(given = stratosS(), stored = {}) {
   // the page's colours, the theme's (`now.theme` before each name); an element out of the page has none, as a browser's
   const style = e => ({ getPropertyValue: k => ((e.isConnected === false && !now.outReads) || now.theme === null ? '' : `${now.theme}${k}`) });
   const values = [$, el, document, localStorage, WHEELS, charUnits, signed, () => now.warn, () => {}, stiffnessProfile,
-    ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt'].map(n => derived[n]),
+    ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn'].map(n => derived[n]),
     RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, replayJs.wheelForces];
   const api = run(names, values,
     `let lastReadout = [];\nlet S, readoutOpen = true;\n${constant('cap')}${body('axleValues')}\n${body('rodOf')}\n`
@@ -3397,9 +3404,10 @@ test('drive round 92: control and format: the buttons\' and the field\'s names i
 
 test('drive round 92: the warnings under the 3D view name a setting in the game\'s words', () => withGame(() => {
   let box = null;
-  run(['S', 'h', '$', 'problems', 'P', 'stopWarnings', 'APPROX'],
+  run(['S', 'h', '$', 'problems', 'P', 'stopWarnings', 'APPROX', 'WARN_BOX', 'warningBox', 'closeWarnings'],
     [{ current: {}, data: { params: [{ id: 'a', label: 'Toe Front' }, { id: 'b', label: 'Camber Front' }] } }, h,
-      () => ({ replaceChildren: (...k) => { box = k; } }), () => [{ id: 'a' }, { id: 'b' }], () => [], () => [], tipsRun().APPROX],
+      () => ({ replaceChildren: (...k) => { box = k; } }), () => [{ id: 'a' }, { id: 'b' }], () => [], () => [], tipsRun().APPROX,
+      { kinds: [], closed: [] }, warningBox, () => {}],
     `${body('renderWarnings')}\nreturn renderWarnings;`)();
   assert.deepEqual(box.slice(0, 2).map(ser), ['<p>Convergencia (frontal): not a legal value</p>', '<p>Camber Front: not a legal value</p>']);
 }));
@@ -4010,4 +4018,112 @@ test('drive round 143: a name outside ASCII is written as the writer writes any 
   d.input.value = 'Rápido ラリー';
   await d.press();
   assert.deepEqual(P.readNames('Car'), ['Alpha', 'Rápido ラリー', 'Gamma']);
+});
+
+// ------------------------------------------------------------------ drive round 141 part D: a stop the wheel is on stands out
+
+test('drive round 141 part D: stopOn: below the bump stop\'s first touch neither, at it and past it bump, at or past the droop stop\'s droop, a missing stop never', () => {
+  const stops = { bump: 0.03, bumpEnd: 0.05, droop: -0.04, droopEnd: -0.06 };
+  assert.equal(stopOn(stops, 0), null);
+  assert.equal(stopOn(stops, 0.0299), null);
+  assert.equal(stopOn(stops, -0.0399), null);
+  assert.equal(stopOn(stops, 0.03), 'bump');
+  assert.equal(stopOn(stops, 0.2), 'bump', 'past the bump end too');
+  assert.equal(stopOn(stops, -0.04), 'droop');
+  assert.equal(stopOn(stops, -0.2), 'droop');
+  assert.equal(stopOn({ ...stops, bump: null, bumpEnd: null }, 0.5), null, 'no bump stop: never on it');
+  assert.equal(stopOn({ ...stops, droop: null, droopEnd: null }, -0.5), null, 'no droop stop: never on it');
+  assert.equal(stopOn({ bump: null, bumpEnd: null, droop: null, droopEnd: null }, 0.1), null);
+});
+
+test('drive round 141 part D: the panel sets a class on the bar\'s group from the travel the line of now is drawn from, written only when it changes, and the css has a stronger look for both stops', async () => {
+  const page = await panelPage();
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const group = () => page.svg().kids.filter(k => k.tag === 'g')[0];
+  const others = () => page.svg().kids.filter(k => k.tag === 'g').slice(1, 4);
+  const stops = page.bar('front').stops;
+  assert.ok(stops.bump != null && stops.droop != null, 'the Stratos has both stops');
+  const rest = page.bar('front').rest;
+  assert.equal(group().attrs.class, 'rbar', 'free of both: the plain bar');
+  // far past the bump stop, then past the droop stop: only that bar's group gets the class
+  page.draw(panelSnap(stops.bump - rest + 0.01), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.equal(group().attrs.class, 'rbar onbump');
+  assert.deepEqual(others().map(g => g.attrs.class), ['rbar', 'rbar', 'rbar']);
+  const w = group().writes;
+  page.draw(panelSnap(stops.bump - rest + 0.012), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.equal(group().writes, w, 'still on the stop: the class not written again');
+  page.draw(panelSnap(stops.droop - rest - 0.01), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.equal(group().attrs.class, 'rbar ondroop');
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.equal(group().attrs.class, 'rbar', 'out of the zone: today\'s look at once');
+  // the page asks the rule, with the bar's own stops and the travel of the line of now
+  assert.match(body('updatePanel'), /stopOn\(bar\.stops, bar\.rest \+ c\.fromRest\)/);
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  assert.match(rule('.readsvg .rbar.onbump .bumpzone'), /^opacity:\.5$/);
+  assert.match(rule('.readsvg .rbar.onbump .rbumpadd'), /^opacity:1$/);
+  assert.match(rule('.readsvg .rbar.ondroop .droopzone'), /^opacity:\.5$/);
+  assert.match(rule('.readsvg .rbar.ondroop .rdroopadd'), /^opacity:1$/);
+});
+
+// ------------------------------------------------------------------ drive round 141 part A: the warning box can be closed
+
+test('drive round 141 part A: the kinds of the stop warnings: the axle and the stop, not the percentage; none without measures', () => {
+  const kinds = M => run([], [], `${body('stopKinds')}\nreturn stopKinds;`)(M).map(k => k.kind);
+  const bump = share => ({ m: { bump: { compression: 0.002, share, force: 1, freeAtWheel: 0 } } });
+  const droop = { m: { droop: { compression: 0.001, force: 1 } } };
+  assert.deepEqual(kinds(null), []);
+  assert.deepEqual(kinds(measuresS(bump(0.18), droop).measures), ['front bump', 'rear droop']);
+  assert.deepEqual(kinds(measuresS(bump(0.55), droop).measures), ['front bump', 'rear droop'], 'another percentage: the same kind');
+  assert.deepEqual(kinds(measuresS({ m: { droop: { compression: 0.001 } } }, bump(0.2)).measures), ['front droop', 'rear bump']);
+  assert.deepEqual(kinds(measuresS({ m: {} }, { m: {} }).measures), []);
+});
+
+test('drive round 141 part A: the box\'s × closes it by kind: hidden while every kind is closed, shown again for a new kind, nothing kept in the browser', () => {
+  const lines = { list: [{ kind: 'front bump', text: 'Front sits on its bump stop: 18% of the weight' }] };
+  const box = { hidden: true, kids: [], replaceChildren(...k) { box.kids = k; } };
+  const state = { kinds: [], closed: [] };
+  const S = { current: { values: {} }, data: { params: [] } };
+  const fns = run(['S', 'h', '$', 'problems', 'P', 'stopWarnings', 'APPROX', 'WARN_BOX', 'warningBox', 'localStorage', 'sessionStorage'],
+    [S, h, () => box, () => [], () => [], () => lines.list, tipsRun().APPROX, state, warningBox, null, null],
+    `${body('closeWarnings')}\n${body('renderWarnings')}\nreturn { renderWarnings, closeWarnings };`);
+  fns.renderWarnings();
+  assert.equal(box.hidden, false);
+  const press = () => box.kids.at(-1).attrs.onclick();
+  press();
+  assert.equal(box.hidden, true, 'a press closes the box');
+  lines.list = [{ kind: 'front bump', text: 'Front sits on its bump stop: 40% of the weight' }];
+  fns.renderWarnings();
+  assert.equal(box.hidden, true, 'the percentage changed: still closed');
+  assert.equal(text(box.kids[0]), 'Front sits on its bump stop: 40% of the weight', 'but the text is kept up to date');
+  lines.list = [...lines.list, { kind: 'rear droop', text: 'Rear topped out on its droop stop' }];
+  fns.renderWarnings();
+  assert.equal(box.hidden, false, 'a new kind: shown, with every warning');
+  assert.equal(box.kids.filter(k => k.tag === 'p' && !k.attrs.class).length, 2);
+  fns.renderWarnings();
+  assert.equal(box.hidden, false, 'and nothing counts as closed any more');
+  press();
+  lines.list = [];
+  fns.renderWarnings();
+  assert.equal(box.hidden, true, 'no warning: hidden');
+  lines.list = [{ kind: 'front bump', text: 'x' }, { kind: 'rear droop', text: 'y' }];
+  fns.renderWarnings();
+  assert.equal(box.hidden, false, 'the closed kinds came back after they went away: shown');
+  // nothing is kept: the page's code for the box never touches the browser's storage
+  assert.doesNotMatch(body('closeWarnings') + body('renderWarnings'), /localStorage|sessionStorage|cookie/);
+});
+
+test('drive round 141 part A: the box\'s button: a × of type button with the label Close in its title and aria-label, taking the pointer, with a focus ring, never playing the replay', () => {
+  const l = body('renderWarnings');
+  assert.match(l, /h\('button', \{ type: 'button', class: 'warnclose', title: tr\('Close'\), 'aria-label': tr\('Close'\), onclick: closeWarnings \}, '×'\)/);
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  assert.match(rule('.warnbox .warnclose'), /position:absolute;top:3px;right:3px;/);
+  assert.match(rule('.warnbox .warnclose'), /pointer-events:auto/);
+  assert.match(rule('.warnbox .warnclose'), /color:var\(--muted-text\)/);
+  assert.match(rule('.warnbox .warnclose:hover'), /color:var\(--accent-text\)/);
+  assert.match(rule('.warnbox .warnclose:focus-visible'), /outline:2px solid var\(--accent\)/);
+  assert.match(rule('.warnbox'), /pointer-events:none/, 'the rest of the box still lets the pointer through');
+  assert.match(rule('.warnbox'), /padding:8px 28px 8px 11px/, 'the text keeps clear of the button');
+  assert.match(rule('.viewopts .warnbox'), /position:relative/, 'the corner the button is placed in');
+  // the box is one of the boxes a click does not play or pause through, and the button is inside it
+  assert.match(src, /const VIEW_BOXES = '[^']*\.warnbox';/);
 });
