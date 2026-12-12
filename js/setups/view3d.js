@@ -309,17 +309,20 @@ export class View3D {
       }
     }
     ctx.restore();
-    // ride heights: for each axle, the label on the side nearer the camera, on a solid pill (with a pose only with the
-    // ground under the wheels, scene.rideGround: drive round 151, rideLabels gives none without it)
+    // ride heights: all four labels, each on a solid pill (with a pose only with the ground under the wheels,
+    // scene.rideGround: drive round 151, rideLabels gives none without it). Where two pills would cover each other, the
+    // farther one moves up above the nearer one (ridePillSpots); drawn farthest first, nearest last.
     ctx.font = '600 12px "SF Mono",Menlo,Consolas,monospace';
-    const near = new Map();
+    const rides = [];
     for (const lab of rideLabels(this.scene)) {
       const p = this.project(lab.at, W, H);
-      if (p && (!near.has(lab.axle) || p[2] < near.get(lab.axle).p[2])) near.set(lab.axle, { lab, p });
+      if (p) rides.push({ lab, x: p[0] + 5, y: p[1] - 10, w: ctx.measureText(lab.text).width + 10, depth: p[2] });
     }
-    for (const { lab, p } of near.values()) {
-      drawPill(ctx, colours, p[0] + 5, p[1] - 10, lab.text, lab.grounded ? colours.alert : colours.mark);
-    }
+    const spots = ridePillSpots(rides);
+    rides.map((r, i) => i).sort((a, b) => rides[b].depth - rides[a].depth || b - a).forEach(i => {
+      const { lab } = rides[i];
+      drawPill(ctx, colours, spots[i].x, spots[i].y, lab.text, lab.grounded ? colours.alert : colours.mark);
+    });
     // the slide angle, beyond the arrow's tip, in the arrow's colour (on a halo of the ground's colour so lines do not cross it)
     const slide = travelLabel(this.scene);
     if (slide) {
@@ -1396,10 +1399,35 @@ function drawPill(ctx, colours, x, y, text, colour) {
   ctx.strokeStyle = colour;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, 19, 4);
+  ctx.roundRect(x, y, w, RIDE_PILL_H, 4);
   ctx.fill(); ctx.stroke();
   ctx.fillStyle = colour;
   ctx.fillText(text, x + 5, y + 14);
+}
+
+export const RIDE_PILL_H = 19; // a pill's height (px)
+export const RIDE_PILL_GAP = 2; // the least space kept between two ride-height pills (px)
+
+/**
+ * Drive round 152: where the ride-height pills go so that none covers another. pills: [{ x, y, w, depth }], each pill's
+ * natural top left corner, width and projected depth (smaller = nearer the camera). The nearest is placed first (equal
+ * depth: the order given) and keeps its place; each next one keeps its x and its y unless its rectangle comes within
+ * RIDE_PILL_GAP of one already placed: then it moves up, its bottom edge RIDE_PILL_GAP above that one's top, and again
+ * until it meets none. -> [{ x, y }], in the order given
+ */
+export function ridePillSpots(pills) {
+  const out = new Array(pills.length), placed = [];
+  const meets = (a, b) => a.x - RIDE_PILL_GAP < b.x + b.w && b.x - RIDE_PILL_GAP < a.x + a.w
+    && a.y - RIDE_PILL_GAP < b.y + RIDE_PILL_H && b.y - RIDE_PILL_GAP < a.y + RIDE_PILL_H;
+  pills.map((p, i) => i).sort((a, b) => pills[a].depth - pills[b].depth || a - b).forEach(i => {
+    const r = { x: pills[i].x, y: pills[i].y, w: pills[i].w };
+    for (let hit = placed.find(q => meets(r, q)); hit; hit = placed.find(q => meets(r, q))) {
+      r.y = Math.min(...placed.filter(q => meets(r, q)).map(q => q.y)) - RIDE_PILL_GAP - RIDE_PILL_H;
+    }
+    placed.push(r);
+    out[i] = { x: r.x, y: r.y };
+  });
+  return out;
 }
 
 /** Where the force label's pill (w wide, 19 high) goes for the dot at `dot`: the text 12 px right of the dot with its

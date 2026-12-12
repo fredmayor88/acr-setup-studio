@@ -1595,7 +1595,8 @@ test('drive round 120: a grounded ride-height label is drawn in the alert colour
     calls.length = 0; view.draw();
     // each pill: a roundRect, then its stroke; the text right after
     const texts = calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0]));
-    assert.deepEqual(texts.map(c => [c.args[0], c.fillStyle]), [['0 mm', 'colour--brake'], ['12 mm', 'colour--accent-text']]);
+    // drive round 152: all four pills, the grounded front pair in red, the rear pair in the mark colour (drawn farthest first)
+    assert.deepEqual(texts.map(c => [c.args[0], c.fillStyle]).sort(), [['0 mm', 'colour--brake'], ['0 mm', 'colour--brake'], ['12 mm', 'colour--accent-text'], ['12 mm', 'colour--accent-text']]);
     for (const t of texts) {
       const rect = calls.slice(0, calls.indexOf(t)).filter(c => c.fn === 'roundRect').pop();
       const stroke = calls.slice(calls.indexOf(rect), calls.indexOf(t)).find(c => c.fn === 'stroke');
@@ -2535,13 +2536,84 @@ test('drive round 151 (B): buildScene with a pose draws the ride-height markers 
   });
 });
 
-test('drive round 151 (B): the view draws the ride-height pills with a pose only when the scene has the ground under the wheels, one per axle on the side nearer the camera', () => {
+test('drive round 152: the view draws the ride-height pills with a pose only when the scene has the ground under the wheels, all four, in the mark colour; at rest four too', () => {
   withCanvas((view, calls) => {
     const pills = sc => { view.set(sc); calls.length = 0; view.draw(); return calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0])).map(c => [c.args[0], c.fillStyle]); };
+    const sorted = list => list.map(([t, c]) => `${t}|${c}`).sort();
     assert.deepEqual(pills({ ...scene, pose: IDENTITY }), []);
-    const shown = pills({ ...scene, pose: IDENTITY, rideGround: flatGround(scene) });
-    assert.deepEqual(shown, pills(scene).map(([t]) => [t, 'colour--accent-text']));
-    assert.equal(shown.length, 2);
+    const posedScene = { ...scene, pose: IDENTITY, rideGround: flatGround(scene) };
+    const shown = pills(posedScene);
+    assert.equal(shown.length, 4);
+    assert.deepEqual(sorted(shown), rideLabels(posedScene).map(l => `${l.text}|colour--accent-text`).sort());
+    const rest = pills(scene);
+    assert.equal(rest.length, 4);
+    assert.deepEqual(sorted(rest), rideLabels(scene).map(l => `${l.text}|colour--accent-text`).sort());
+  });
+});
+
+test('drive round 152: a grounded label keeps its red on its own pill, the other three stay in the mark colour', () => {
+  withCanvas((view, calls) => {
+    const sc = { ...scene, axles: { ...scene.axles, front: { ...scene.axles.front, grounded: { 1: true, [-1]: false }, give: { 1: 0.01, [-1]: 0.02 } },
+      rear: { ...scene.axles.rear, give: { 1: 0.03, [-1]: 0.04 } } } };
+    const labels = rideLabels(sc);
+    assert.equal(new Set(labels.map(l => l.text)).size, 4, 'four different texts');
+    view.set(sc); calls.length = 0; view.draw();
+    const drawn = calls.filter(c => c.fn === 'fillText' && / mm$/.test(c.args[0]));
+    assert.equal(drawn.length, 4);
+    for (const l of labels) {
+      const c = drawn.find(d => d.args[0] === l.text);
+      assert.equal(c.fillStyle, l.grounded ? 'colour--brake' : 'colour--accent-text', l.text);
+    }
+    assert.equal(labels.filter(l => l.grounded).length, 1);
+  });
+});
+
+test('drive round 152: ridePillSpots: far apart pills stay; the nearer of two at one place keeps it, the farther goes up above it; stacks by depth; a gap under 2 px counts as meeting; a moved pill moves again; equal depths keep the given order', () => {
+  const H = view3d.RIDE_PILL_H, G = view3d.RIDE_PILL_GAP, spots = view3d.ridePillSpots;
+  assert.equal(H, 19); assert.equal(G, 2);
+  // (a) four far apart
+  const far = [{ x: 0, y: 0, w: 40, depth: 4 }, { x: 100, y: 0, w: 40, depth: 3 }, { x: 0, y: 100, w: 40, depth: 2 }, { x: 100, y: 100, w: 40, depth: 1 }];
+  assert.deepEqual(spots(far), far.map(({ x, y }) => ({ x, y })));
+  assert.deepEqual(spots([]), []);
+  // (b) two at one place, input order kept
+  assert.deepEqual(spots([{ x: 50, y: 60, w: 40, depth: 5 }, { x: 50, y: 60, w: 40, depth: 3 }]),
+    [{ x: 50, y: 60 - H - G }, { x: 50, y: 60 }]);
+  // (c) three: stacked by depth
+  assert.deepEqual(spots([{ x: 50, y: 60, w: 40, depth: 9 }, { x: 50, y: 60, w: 40, depth: 1 }, { x: 50, y: 60, w: 40, depth: 5 }]),
+    [{ x: 50, y: 60 - 42 }, { x: 50, y: 60 }, { x: 50, y: 60 - 21 }]);
+  // (d) side by side, 1 px apart (the first ends at x 40): the farther moves up; 3 px apart: both stay
+  assert.deepEqual(spots([{ x: 0, y: 30, w: 40, depth: 1 }, { x: 41, y: 30, w: 40, depth: 2 }]), [{ x: 0, y: 30 }, { x: 41, y: 30 - 21 }]);
+  assert.deepEqual(spots([{ x: 0, y: 30, w: 40, depth: 1 }, { x: 43, y: 30, w: 40, depth: 2 }]), [{ x: 0, y: 30 }, { x: 43, y: 30 }]);
+  // (e) the third, moved up out of the lower one, meets the one above it and moves again
+  assert.deepEqual(spots([{ x: 0, y: 100, w: 40, depth: 1 }, { x: 0, y: 79, w: 40, depth: 2 }, { x: 0, y: 100, w: 40, depth: 3 }]),
+    [{ x: 0, y: 100 }, { x: 0, y: 79 }, { x: 0, y: 100 - 42 }]);
+  // (f) equal depths: the first given keeps its place
+  assert.deepEqual(spots([{ x: 5, y: 5, w: 40, depth: 2 }, { x: 5, y: 5, w: 40, depth: 2 }]), [{ x: 5, y: 5 }, { x: 5, y: 5 - 21 }]);
+});
+
+test('drive round 152: in the Side view, where the left and right labels of an axle land on the same place, the four pills do not cover each other and the nearest is drawn last', () => {
+  withCanvas((view, calls) => {
+    const sc = { ...scene, axles: { ...scene.axles, front: { ...scene.axles.front, give: { 1: 0.01, [-1]: 0.02 } }, rear: { ...scene.axles.rear, give: { 1: 0.03, [-1]: 0.04 } } } };
+    view.set(sc);
+    view.cam.yaw = -Math.PI / 2; view.cam.pitch = 0.04; view.cam.dist = 60; // far away, so the perspective hardly moves the left and right labels apart
+    const labels = rideLabels(sc), W = 800, H = 500;
+    const depth = Object.fromEntries(labels.map(l => [l.text, view.project(l.at, W, H)[2]]));
+    const natural = labels.map(l => { const p = view.project(l.at, W, H); return { x: p[0] + 5, y: p[1] - 10, w: 40 }; });
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + 19 && b.y < a.y + 19;
+    let covers = 0;
+    natural.forEach((a, i) => natural.slice(i + 1).forEach(b => { if (hit(a, b)) covers++; }));
+    assert.ok(covers >= 2, 'the left and right labels of an axle would cover each other without the move');
+    calls.length = 0; view.draw();
+    const rects = [], texts = [];
+    calls.forEach((c, i) => {
+      if (c.fn === 'roundRect' && c.args[3] === 19 && calls[i + 3]?.fn === 'fillText' && / mm$/.test(calls[i + 3].args[0])) {
+        rects.push({ x: c.args[0], y: c.args[1], w: c.args[2] }); texts.push(calls[i + 3].args[0]);
+      }
+    });
+    assert.equal(rects.length, 4);
+    rects.forEach((a, i) => rects.slice(i + 1).forEach(b => assert.ok(!hit(a, b), 'no two pills overlap')));
+    const want = [...labels].sort((a, b) => depth[b.text] - depth[a.text]).map(l => l.text);
+    assert.deepEqual(texts, want, 'farthest first, nearest last');
   });
 });
 

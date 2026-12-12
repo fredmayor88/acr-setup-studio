@@ -70,7 +70,7 @@ checked against the running game; what differs on the other cars is listed under
   and squash, and what a bump stop or a droop stop carries at the wheel; under them, what each anti-roll bar pushes
   with. Forces are in kg, or in kN with **kN** ticked. Where the spring is slack and holds nothing, the Spring value
   reads "slack".
-  The ride heights sit outboard of the tyres on the side facing the camera; the help is
+  The ride heights sit outboard of the tyres on both sides of each axle; where two labels would cover each other on the screen, the farther one is moved up above the nearer one. The help is
   behind the **?** at the right end of the row of options in the bottom right. **Tyres** (on at first) shows or hides the tyres, leaving
   the rims and discs. **Floor** (on at first, the choice kept) shows or hides the floor's lines, and with them the floor's
   part in press and lift: unticked, the body is not stopped on the floor, so a car pressed down goes as far as its
