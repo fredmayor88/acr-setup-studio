@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { addSetup, dateToTicks, fromSave, listSetups, parseSave, sameNamed, serializeSave, setupSurface, ticksToDate,
-  toSave, valuesFromSave } from '../js/setups/savefile.js';
+import { addSetup, dateToTicks, fromSave, listSetups, parseSave, removeSetup, renameSetup, sameNamed, serializeSave, setupSurface,
+  ticksToDate, toSave, valuesFromSave } from '../js/setups/savefile.js';
 import { problems } from '../js/setups/model.js';
 
 const DIR = join(process.env.LOCALAPPDATA || '', 'acr/Saved/SaveGames');
@@ -165,4 +165,88 @@ test('addSetup with replace: one setup of the car goes, the new one is last, eve
   assert.equal(only.cars[0].setups.length, save.cars[0].setups.length + 1);
   assert.equal(only.cars[1].setups.length, save.cars[1].setups.length);
   assert.equal(addSetup(save, data.params, gravel, { ...meta, replace: { ...old } }).cars[0].setups.length, save.cars[0].setups.length + 1);
+});
+
+// ---- drive round 143: a setup is removed, or renamed, from the list (made-up saves only)
+
+/** Each setup of a save as bytes, per car: what "the same, in the same order" is compared on. */
+const setupBytes = save => save.cars.map(c => c.setups.map(s => serializeSave({ ...save, cars: [{ id: c.id, setups: [s] }] })));
+
+test('removeSetup: that one setup goes, every other one of every car stays as it is, in its order', () => {
+  const save = ROUND140();
+  const before = serializeSave(save);
+  const [a1, b1, a2, base] = save.cars[0].setups;
+  const next = removeSetup(save, b1);
+  assert.equal(next.cars[0].setups.length, 3);
+  assert.ok(!next.cars[0].setups.includes(b1));
+  assert.deepEqual(setupBytes(next)[0], setupBytes(save)[0].filter((_, i) => i !== 1), 'the others of that car, same bytes, same order');
+  assert.deepEqual(setupBytes(next)[1], setupBytes(save)[1], 'the other car is the same');
+  assert.deepEqual(next.cars.map(c => c.id), save.cars.map(c => c.id));
+  assert.deepEqual(next.head, save.head);
+  assert.equal(next.version, save.version);
+  assert.deepEqual(next.cars[0].setups, [a1, a2, base]);
+  // the bytes read back
+  const back = parseSave(serializeSave(next));
+  assert.deepEqual(listSetups(back).map(s => `${s.car}:${s.name}`), ['LanciaStratosHF:Alpha', 'LanciaStratosHF:Alpha', 'LanciaStratosHF:Base', 'OtherCar:Beta', 'OtherCar:Alpha']);
+  // the input still holds it
+  assert.deepEqual(serializeSave(save), before);
+  assert.equal(save.cars[0].setups.length, 4);
+  assert.ok(save.cars[0].setups.includes(b1));
+});
+
+test('removeSetup: a car left with no setup stays in the file with an empty list', () => {
+  const save = ROUND140();
+  const only = removeSetup(removeSetup(save, save.cars[1].setups[0]), save.cars[1].setups[1]);
+  assert.deepEqual(only.cars.map(c => [c.id.s ?? c.id, c.setups.length]), [['LanciaStratosHF', 4], ['OtherCar', 0]]);
+  const back = parseSave(serializeSave(only));
+  assert.deepEqual(back.cars.map(c => [c.id.s ?? c.id, c.setups.length]), [['LanciaStratosHF', 4], ['OtherCar', 0]]);
+});
+
+test('removeSetup: a setup that is in no list changes nothing; of two with one name, only the one given goes', () => {
+  const save = ROUND140();
+  const bytes = serializeSave(save);
+  assert.deepEqual(serializeSave(removeSetup(save, { ...save.cars[0].setups[0] })), bytes, 'a copy is not in the list');
+  assert.deepEqual(serializeSave(removeSetup(save, null)), bytes);
+  const [a1, , a2] = save.cars[0].setups;
+  const next = removeSetup(save, a1);
+  assert.ok(next.cars[0].setups.includes(a2) && !next.cars[0].setups.includes(a1));
+  assert.deepEqual(listSetups({ cars: [next.cars[0]] }).map(s => s.name), ['Beta', 'Alpha', 'Base']);
+  const left = listSetups(next).filter(s => s.car === 'LanciaStratosHF' && s.name === 'Alpha');
+  assert.deepEqual(left.map(s => s.time.getUTCDate()), [9], 'the later one stays');
+});
+
+test('renameSetup: the name changes and nothing else of that setup, which keeps its place; the others are the same', () => {
+  const save = ROUND140();
+  const before = serializeSave(save);
+  const [a1, b1, a2, base] = save.cars[0].setups;
+  const next = renameSetup(save, a2, 'Gamma');
+  const renamed = next.cars[0].setups[2];
+  assert.equal(renamed.name, 'Gamma');
+  assert.deepEqual({ ...renamed, name: a2.name }, a2, 'time, surfaces, track, values: everything but the name');
+  assert.equal(renamed.ticks, a2.ticks);
+  assert.deepEqual(listSetups({ cars: [next.cars[0]] }).map(s => s.name), ['Alpha', 'Beta', 'Gamma', 'Base'], 'in the same place');
+  assert.deepEqual(setupBytes(next)[0].filter((_, i) => i !== 2), setupBytes(save)[0].filter((_, i) => i !== 2));
+  assert.deepEqual(setupBytes(next)[1], setupBytes(save)[1]);
+  assert.deepEqual(next.cars[0].setups.filter((_, i) => i !== 2), [a1, b1, base], 'the others are the very objects');
+  const back = listSetups(parseSave(serializeSave(next)));
+  assert.deepEqual(back.map(s => s.name), ['Alpha', 'Beta', 'Gamma', 'Base', 'Beta', 'Alpha']);
+  assert.equal(back[2].time.getTime(), ticksToDate(a2.ticks).getTime());
+  assert.equal(back[2].raw['Wheels.FrontLeft.Toe'], '0.002000');
+  // the input keeps the old name
+  assert.equal(a2.name.s, 'Alpha');
+  assert.equal(save.cars[0].setups[2], a2);
+  assert.deepEqual(serializeSave(save), before);
+});
+
+test('renameSetup: a setup that is in no list changes nothing; a name outside ASCII round-trips', () => {
+  const save = ROUND140();
+  const bytes = serializeSave(save);
+  assert.deepEqual(serializeSave(renameSetup(save, { ...save.cars[0].setups[0] }, 'Zed')), bytes);
+  assert.deepEqual(serializeSave(renameSetup(save, null, 'Zed')), bytes);
+  const next = renameSetup(save, save.cars[1].setups[0], 'Rápido ラリー');
+  const back = listSetups(parseSave(serializeSave(next)));
+  assert.deepEqual(back.filter(s => s.car === 'OtherCar').map(s => s.name), ['Rápido ラリー', 'Alpha']);
+  // an ASCII name over a wide one is written narrow again, as the writer writes any text
+  const again = renameSetup(next, next.cars[1].setups[0], 'Plain');
+  assert.deepEqual(serializeSave(again), serializeSave(renameSetup(save, save.cars[1].setups[0], 'Plain')));
 });

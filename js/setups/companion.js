@@ -342,13 +342,15 @@ export function saveChanged(status, etag) {
   return (status.save?.found ? status.save.etag : null) !== etag;
 }
 
-/** The page's message for a save that did not happen (not for 'unreachable': the app is gone). */
-export function refusalText(e) {
+/** The page's message for a save that did not happen (not for 'unreachable': the app is gone). `replace`: the save was
+ *  a replace, so the dialog's button reads Replace, and the sentences that tell what to press again say so. */
+export function refusalText(e, replace = false) {
   if (!(e instanceof CompanionError)) return tr('Not saved: {0}', e.message);
   const text = {
-    'game-running': sentences(tr('Not saved: the game is running.'), tr('Close the game and press Save again.')),
+    'game-running': sentences(tr('Not saved: the game is running.'),
+      replace ? tr('Close the game and press Replace again.') : tr('Close the game and press Save again.')),
     changed: sentences(tr('Not saved: something else changed the game\'s setups file during the save.'),
-      tr('Press Save again.')),
+      replace ? tr('Press Replace again.') : tr('Press Save again.')),
     'no-save': sentences(tr('Not saved: the game has no setups file yet.'), tr('Save one setup in the game first.')),
     'not-a-setups-save': tr('Not saved: the app did not accept the file as a setups save.'),
   }[e.code];

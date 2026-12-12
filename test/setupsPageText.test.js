@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as i18n from '../js/i18n.js';
 import { rangeTip, check, decimals, isNumeric, format, options, step, parse } from '../js/setups/model.js';
-import { CompanionError, refusalText } from '../js/setups/companion.js';
+import { CompanionError, refusalText, saveThrough } from '../js/setups/companion.js';
+import * as sfile from '../js/setups/savefile.js';
 import { rideLanes, rideRefOfLanes } from '../js/setups/derived.js';
 import { charUnits } from '../js/svg.js';
 
@@ -228,7 +229,7 @@ test('renderStatus: the file picker\'s hint, the file\'s line in its four forms,
 });
 
 /** renderList's body, with own setups given as [{ name, version, bad }] (bad: how many values are not legal). */
-function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`, pick = () => {} } = {}) {
+function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`, pick = () => {}, rename = () => {}, remove = () => {} } = {}) {
   let out = null;
   const time = new Date(2026, 11, 7, 14, 5);
   const S = { data: { gameVersion: '0.7', setups: [{ name: 'Tarmac · Balanced', surface: 'Tarmac', preset: 'Balanced', values: {} }], params: [] },
@@ -237,11 +238,12 @@ function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`
   const collapsed = S0.collapsed ?? false;
   const $ = sel => (sel === '#grid' ? { classList: { contains: () => collapsed } } : { replaceChildren: (...k) => { out = k; } });
   run(['$', 'h', 'S', 'driveEntries', 'pick', 'trackEvent', 'settle', 'paramsFor', 'problems', 'valuesFromSave', 'stageName',
-    'COMPANION', 'localStorage'],
+    'COMPANION', 'localStorage', 'canEditList', 'openRenameDialog', 'deleteClicked', 'PENCIL_ICON', 'TRASH_ICON'],
   [$, h, S, () => [], pick, () => {}, (p, v) => v, () => [], (ps, v) => Array(v.bad ?? 0).fill({}),
-    (ps, raw) => ({ bad: raw }), stage, companion, null],
+    (ps, raw) => ({ bad: raw }), stage, companion, null,
+    run(['COMPANION', 'S'], [companion, S], `${constant('canEditList')}return canEditList;`), rename, remove, 'PENCIL', 'TRASH'],
   `${body('shownName')}\n${body('renderList')}\nreturn renderList;`)();
-  return { out, date: time.toLocaleDateString() };
+  return { out, date: time.toLocaleDateString(), time };
 }
 
 test('renderList: the toggle, the headings, an own setup\'s line and its warning in every form, the hints', () => {
@@ -3621,4 +3623,391 @@ test('drive round 130: the page reads a saved setup\'s surface in one place (use
   assert.match(body('useSave'), /surface: setupSurface\(s, S\.stages\)/);
   assert.match(body('withSetup'), /surface: surface \|\| null/);
   assert.match(body('pick'), /compoundFor\(own\.surface\)|S\.compound = /);
+});
+
+// ------------------------------------------------------------------ drive round 143: delete and rename a setup of the game's file
+
+test('drive round 143: the save dialog hands refusalText whether the button reads Replace', async () => {
+  const plain = await saveDirectRun(new CompanionError('game-running'), { replace: false });
+  assert.deepEqual(plain.said, [['Not saved: the game is running. Close the game and press Save again.', true]]);
+  const replacing = await saveDirectRun(new CompanionError('game-running'), { replace: true });
+  assert.deepEqual(replacing.said, [['Not saved: the game is running. Close the game and press Replace again.', true]]);
+  const changed = await saveDirectRun(new CompanionError('changed'), { replace: true });
+  assert.deepEqual(changed.said, [['Not saved: something else changed the game\'s setups file during the save. Press Replace again.', true]]);
+});
+
+test('drive round 143: renderList puts a rename and a delete button beside each own tile, only while the game\'s file can be written', () => {
+  const S0 = { comp: { state: 'connected' }, saveFile: { fromGame: true } };
+  const calls = [];
+  const on = listRun([{ name: 'A', version: '0.7.1.0' }, { name: 'B', version: '0.7.1.0' }], S0,
+    { companion: true, rename: (...a) => calls.push(['rename', ...a]), remove: (...a) => calls.push(['delete', ...a]) });
+  const lis = find(on.out[1], n => n.tag === 'li');
+  assert.deepEqual(lis.map(li => li.kids.length), [1, 3, 3], 'the default has the tile only');
+  assert.deepEqual(lis.map(li => li.attrs.class ?? null), [null, 'editable', 'editable']);
+  const [tile, rename, del] = lis[1].kids;
+  assert.deepEqual([tile.tag, rename.tag, del.tag], ['button', 'button', 'button'], 'siblings, none inside another');
+  assert.equal(find(tile, n => n.tag === 'button').length, 1, 'no button inside the tile\'s button');
+  assert.deepEqual([rename.attrs.type, rename.attrs.title, rename.attrs['aria-label'], rename.attrs.class],
+    ['button', 'Rename this setup', 'Rename this setup', 'rowact rename']);
+  assert.deepEqual([del.attrs.type, del.attrs.title, del.attrs['aria-label'], del.attrs.class],
+    ['button', 'Delete this setup', 'Delete this setup', 'rowact delete']);
+  assert.deepEqual([rename.attrs.html, del.attrs.html], ['PENCIL', 'TRASH']);
+  assert.deepEqual(rename.kids.concat(del.kids), [], 'the icon is the svg, no text');
+  rename.attrs.onclick();
+  del.attrs.onclick();
+  const key = on.time.getTime() + 'A';
+  assert.deepEqual(calls, [['rename', key, 'A'], ['delete', key, 'A']]);
+  // a press on either never reaches the tile: the tile's own handler is another element's
+  const picked = [];
+  const again = listRun([{ name: 'A', version: '0.7.1.0' }], S0, { companion: true, pick: x => picked.push(x) });
+  find(again.out[1], n => n.tag === 'li')[1].kids[2].attrs.onclick();
+  assert.deepEqual(picked, []);
+  const none = (S, o) => find(listRun([{ name: 'A', version: '0.7.1.0' }], S, o).out[1], n => n.tag === 'button' && /rowact/.test(n.attrs.class ?? ''));
+  assert.equal(none(S0, { companion: true }).length, 2);
+  assert.equal(none({ comp: { state: 'idle' }, saveFile: { fromGame: true } }, { companion: true }).length, 0, 'the app is not connected');
+  assert.equal(none({ comp: { state: 'lost' }, saveFile: { fromGame: true } }, { companion: true }).length, 0, 'the app stopped answering');
+  assert.equal(none({ comp: { state: 'connected' }, saveFile: { name: 'x.sav' } }, { companion: true }).length, 0, 'a file picked by hand');
+  assert.equal(none({ comp: { state: 'connected' }, saveFile: null }, { companion: true }).length, 0, 'no file');
+  assert.equal(none(S0, { companion: false }).length, 0, 'development mode');
+});
+
+/** A made-up save of two cars: Car (Alpha, Beta, Gamma, one value each) and Other (Delta). */
+function editFile() {
+  const mark = 'CarSetupsSaveGameData';
+  const head = new Uint8Array(4 + mark.length + 1);
+  new DataView(head.buffer).setInt32(0, mark.length + 1, true);
+  head.set(new TextEncoder().encode(mark), 4);
+  const mk = (name, day, car) => ({ flags: 2, marker: 255, one: 1, name, author: 'a', ticks: sfile.dateToTicks(new Date(Date.UTC(2026, 11, day))),
+    version: '0.7.0.1', car, track: 'Hafren', surfaces: ['Gravel'], weathers: [], extra: [], params: [['Wheels.FrontLeft.Toe', `0.00${day}000`]] });
+  return { head, version: 3, cars: [
+    { id: 'Car', setups: [mk('Alpha', 1, 'Car'), mk('Beta', 2, 'Car'), mk('Gamma', 3, 'Car')] },
+    { id: 'Other', setups: [mk('Delta', 4, 'Other')] }] };
+}
+const names = (save, car) => sfile.listSetups({ cars: save.cars.filter(c => (c.id.s ?? c.id) === car) }).map(x => x.name);
+
+/**
+ * The page's delete and rename, run on a fake companion app that holds a made-up file (`fresh`: what the app holds when the
+ * write starts, if not `file`). `fail`: what the write throws; `running`: the game runs. -> the functions and what they did.
+ */
+function editPage({ running = false, answer = true, current = null, fresh = null, fail = null, readFail = null, comp = 'connected' } = {}) {
+  const file = editFile();
+  const bytes = sfile.serializeSave(file);
+  const log = { written: [], asked: [], saved: [], renderAll: 0, renderStatus: 0, again: 0, lost: 0, remembered: 0, shared: 0, closed: 0, selected: 0 };
+  const S = { data: { saveId: 'Car', setups: [{ name: 'Gravel · Balanced', surface: 'Gravel', values: { a: 1 } },
+    { name: 'Tarmac · Balanced', surface: 'Tarmac', values: { a: 2 } }] }, stages: [],
+  comp: { state: comp, gameRunning: false, hasSave: true, etag: 'e0' }, saveFile: { fromGame: true }, mine: [], saved: '', savedKind: '',
+  current: null, compound: 'X', notes: { n: 1 }, errors: { e: 1 }, saveName: 'typed', linkMsg: '' };
+  let onDisk = fresh ?? bytes;
+  const companion = {
+    status: async () => ({ game: { running } }),
+    readSave: async () => { if (readFail) throw readFail; return { bytes: onDisk, etag: 'e1' }; },
+    writeSave: async (b, etag) => { if (fail) throw fail; log.written.push(b); onDisk = b; return { etag: 'e2', backup: 'b' }; },
+  };
+  let dlg = null;
+  const el = (...args) => {
+    const n = h(...args);
+    return Object.assign(n, { value: n.attrs.value, addEventListener() {}, showModal() {}, select() { log.selected++; }, close() { log.closed++; } });
+  };
+  const body0 = `let compRun = 0;\nlet listEditing = false;\n${constant('canEditList')}\n`
+    + ['savedSetupIn', 'useSave', 'useWritten', 'editFailed', 'showDefaultFor', 'deleteClicked', 'renameInGame', 'openRenameDialog'].map(body).join('\n')
+    + '\nreturn { deleteClicked, renameInGame, openRenameDialog, useSave };';
+  const names0 = ['S', 'COMPANION', 'confirm', 'companion', 'saveThrough', 'parseSave', 'serializeSave', 'removeSetup', 'renameSetup', 'sameNamed',
+    'listSetups', 'setupSurface', 'setupOf', 'compoundFor', 'rememberCurrent', 'shareGearing', 'renderAll', 'renderStatus', 'loseCompanion',
+    'readListAgain', 'say', 'h', 'document', 'SAVE_FILE', 'SAVE_NAME_MAX', 'fitSaveName'];
+  const fns = run(names0, [S, true, text => { log.asked.push(text); return answer; }, companion, saveThrough, sfile.parseSave, sfile.serializeSave,
+    sfile.removeSetup, sfile.renameSetup, sfile.sameNamed, sfile.listSetups, sfile.setupSurface,
+    src => { const d = S.data.setups.find(x => x.name === src.key); return { name: d.name, values: { ...d.values }, surface: d.surface }; },
+    surface => `${surface}Tyres`, () => { log.remembered++; }, () => { log.shared++; }, () => { log.renderAll++; }, () => { log.renderStatus++; },
+    async () => { log.lost++; }, async () => { log.again++; }, (e, t, b) => { e.said = t; e.bad = !!b; }, el, { body: { append: d => { dlg = d; } } },
+    'f.sav', 15, run(['SAVE_NAME_MAX'], [15], `${body('fitSaveName')}\nreturn fitSaveName;`)], body0);
+  fns.useSave(bytes, { name: 'f.sav', time: new Date(), fromGame: true });
+  S.current = typeof current === 'function' ? current(S) : current;
+  const keyOf = name => { const m = S.mine.find(x => x.name === name); return m.time.getTime() + name; };
+  const dialog = () => {
+    const form = find(dlg, n => n.tag === 'form')[0];
+    return { dlg, form, input: find(dlg, n => n.tag === 'input')[0], err: find(dlg, n => n.tag === 'p')[0],
+      submit: find(dlg, n => n.tag === 'button' && n.attrs.type === 'submit')[0],
+      press: () => form.attrs.onsubmit({ preventDefault() {} }) };
+  };
+  return { fns, S, log, keyOf, file, bytes, onDisk: () => onDisk, dialog, readNames: car => names(sfile.parseSave(onDisk), car) };
+}
+const ownOnScreen = (P, name, extra = {}) => P.S.current = { kind: 'save', key: P.keyOf(name), name, surface: 'Gravel', track: 'Hafren',
+  values: { a: 5 }, base: { a: 1 }, ...extra };
+
+test('drive round 143: delete asks, then writes a file without that setup and says so; Cancel writes nothing', async () => {
+  const cancel = editPage({ answer: false });
+  await cancel.fns.deleteClicked(cancel.keyOf('Beta'), 'Beta');
+  assert.deepEqual(cancel.log.asked, ['Delete "Beta" from the game? The companion app keeps the file from before as a backup.']);
+  assert.deepEqual([cancel.log.written.length, cancel.S.saved, cancel.log.renderAll, cancel.S.mine.length], [0, '', 0, 3]);
+  const P = editPage();
+  const before = P.S.mine.map(x => x.name);
+  assert.deepEqual(before, ['Gamma', 'Beta', 'Alpha']);
+  await P.fns.deleteClicked(P.keyOf('Beta'), 'Beta');
+  assert.equal(P.log.written.length, 1);
+  assert.deepEqual(P.log.written[0], sfile.serializeSave(sfile.removeSetup(P.file, P.file.cars[0].setups[1])), 'that setup out, everything else the same bytes');
+  assert.deepEqual(P.readNames('Car'), ['Alpha', 'Gamma']);
+  assert.deepEqual(P.readNames('Other'), ['Delta']);
+  assert.deepEqual(P.S.mine.map(x => x.name), ['Gamma', 'Alpha'], 'the page\'s copy of the file is the new one');
+  assert.equal(P.S.comp.etag, 'e2');
+  assert.equal(P.S.saved, 'Deleted "Beta" from the game. The companion app kept the file from before as a backup.');
+  assert.equal(P.S.savedKind, 'done', 'in the look of a save that worked');
+  assert.equal(P.log.renderAll, 1);
+  assert.equal(P.log.again, 0);
+});
+
+test('drive round 143: delete takes the setup out of the file as it is now: found by time and name, two of one name only the one given', async () => {
+  const file = editFile();
+  file.cars[0].setups.push({ ...file.cars[0].setups[1], ticks: sfile.dateToTicks(new Date(Date.UTC(2026, 11, 9))) });
+  const P = editPage({ fresh: sfile.serializeSave(file) });
+  assert.deepEqual(P.S.mine.map(x => x.name), ['Gamma', 'Beta', 'Alpha'], 'the page read the file before the game added a setup');
+  await P.fns.deleteClicked(P.keyOf('Beta'), 'Beta');
+  assert.deepEqual(P.readNames('Car'), ['Alpha', 'Gamma', 'Beta'], 'the later Beta stays');
+  assert.deepEqual(P.S.mine.map(x => x.name), ['Beta', 'Gamma', 'Alpha']);
+});
+
+test('drive round 143: the deleted setup on screen gives the game default for its surface, with no question; another one stays with its changes', async () => {
+  const shown = editPage();
+  ownOnScreen(shown, 'Beta', { surface: 'Tarmac' });
+  await shown.fns.deleteClicked(shown.S.current.key, 'Beta');
+  assert.deepEqual(shown.log.asked.length, 1, 'only the delete\'s own question, none about unsaved changes');
+  assert.equal(shown.S.current.kind, 'default');
+  assert.equal(shown.S.current.key, 'Tarmac · Balanced');
+  assert.deepEqual([shown.S.current.values, shown.S.current.base, shown.S.compound], [{ a: 2 }, { a: 2 }, 'TarmacTyres']);
+  assert.deepEqual([shown.S.notes, shown.S.errors, shown.S.saveName], [{}, {}, null]);
+  assert.deepEqual([shown.log.remembered, shown.log.shared], [1, 1]);
+  assert.match(shown.S.saved, /^Deleted "Beta" from the game\./, 'the message is still the delete\'s');
+  const noDefault = editPage();
+  ownOnScreen(noDefault, 'Beta', { surface: 'Snow' });
+  await noDefault.fns.deleteClicked(noDefault.S.current.key, 'Beta');
+  assert.equal(noDefault.S.current.key, 'Gravel · Balanced', 'no default for that surface: the first');
+  const other = editPage();
+  ownOnScreen(other, 'Alpha');
+  const mine = other.S.current;
+  await other.fns.deleteClicked(other.keyOf('Beta'), 'Beta');
+  assert.equal(other.S.current, mine, 'the very same object');
+  assert.deepEqual([mine.values, mine.base, other.S.notes, other.log.remembered], [{ a: 5 }, { a: 1 }, { n: 1 }, 0]);
+  const aDefault = editPage({ current: { kind: 'default', key: 'Gravel · Balanced', values: { a: 1 }, base: { a: 1 } } });
+  const def = aDefault.S.current;
+  await aDefault.fns.deleteClicked(aDefault.keyOf('Beta'), 'Beta');
+  assert.equal(aDefault.S.current, def);
+});
+
+test('drive round 143: delete refused or failed: nothing changes in the list, the status line says why', async () => {
+  const run0 = editPage({ running: true });
+  ownOnScreen(run0, 'Beta');
+  await run0.fns.deleteClicked(run0.keyOf('Beta'), 'Beta');
+  assert.equal(run0.S.saved, 'Not deleted: the game is running. Close the game, then delete it again.');
+  assert.equal(run0.S.savedKind, 'bad');
+  assert.equal(run0.S.comp.gameRunning, true, 'and the page knows the game runs');
+  assert.deepEqual([run0.log.written.length, run0.S.mine.length, run0.S.current.kind, run0.log.renderStatus], [0, 3, 'save', 1]);
+  const reason = editPage({ fail: new CompanionError('failed', 'x', 'disk full') });
+  await reason.fns.deleteClicked(reason.keyOf('Beta'), 'Beta');
+  assert.equal(reason.S.saved, 'Not deleted: disk full');
+  assert.equal(reason.S.mine.length, 3);
+  const code = editPage({ fail: new CompanionError('failed') });
+  await code.fns.deleteClicked(code.keyOf('Beta'), 'Beta');
+  assert.equal(code.S.saved, 'Not deleted: failed');
+  const changed = editPage({ fail: new CompanionError('changed') });
+  await changed.fns.deleteClicked(changed.keyOf('Beta'), 'Beta');
+  assert.equal(changed.S.saved, 'Not deleted: changed', 'the app\'s code, as it is');
+  // the app no longer answers: as with a save
+  const gone = editPage({ fail: new CompanionError('unreachable') });
+  await gone.fns.deleteClicked(gone.keyOf('Beta'), 'Beta');
+  assert.deepEqual([gone.log.lost, gone.log.renderAll, gone.S.saved, gone.S.mine.length], [1, 1, '', 3]);
+  // not connected: no question, nothing
+  const off = editPage({ comp: 'lost' });
+  await off.fns.deleteClicked(off.keyOf('Beta'), 'Beta');
+  assert.deepEqual([off.log.asked.length, off.log.written.length], [0, 0]);
+});
+
+test('drive round 143: a setup that is gone from the fresh file writes nothing and the list is read again', async () => {
+  const file = editFile();
+  file.cars[0].setups.splice(1, 1);
+  const P = editPage({ fresh: sfile.serializeSave(file) });
+  ownOnScreen(P, 'Alpha');
+  await P.fns.deleteClicked(P.keyOf('Beta'), 'Beta');
+  assert.deepEqual([P.log.written.length, P.log.again, P.S.saved, P.log.renderAll], [0, 1, '', 0]);
+  assert.equal(P.S.current.kind, 'save', 'the setup on screen is not touched');
+});
+
+test('drive round 143: while a delete is under way a second press does nothing', async () => {
+  const P = editPage();
+  const first = P.fns.deleteClicked(P.keyOf('Beta'), 'Beta');
+  const second = P.fns.deleteClicked(P.keyOf('Gamma'), 'Gamma');
+  const third = P.fns.openRenameDialog(P.keyOf('Gamma'), 'Gamma');
+  await Promise.all([first, second, third]);
+  assert.equal(P.log.asked.length, 1);
+  assert.equal(P.log.written.length, 1);
+  assert.deepEqual(P.readNames('Car'), ['Alpha', 'Gamma']);
+  assert.equal(P.dialog().dlg, null, 'no dialog opened meanwhile');
+  // done: the next press works
+  await P.fns.deleteClicked(P.keyOf('Gamma'), 'Gamma');
+  assert.deepEqual(P.readNames('Car'), ['Alpha']);
+});
+
+test('drive round 143: the rename dialog is built as the save dialog is: heading, the name selected, Cancel and Rename, a line for why not', () => {
+  const P = editPage();
+  P.fns.openRenameDialog(P.keyOf('Beta'), 'Beta');
+  const d = P.dialog();
+  assert.equal(d.dlg.attrs.class, 'savedlg', 'the class loseCompanion closes');
+  assert.equal(text(find(d.dlg, n => n.tag === 'h2')[0]), 'Rename setup');
+  assert.deepEqual([d.input.attrs.maxlength, d.input.attrs.type, d.input.value], [15, 'text', 'Beta']);
+  assert.equal(P.log.selected, 1);
+  assert.deepEqual(find(d.dlg, n => n.tag === 'button').map(text), ['Cancel', 'Rename']);
+  assert.equal(d.err.attrs.role, 'status');
+  const long = editPage();
+  long.fns.openRenameDialog('k', 'x'.repeat(20));
+  assert.equal(long.dialog().input.value, 'x'.repeat(15), 'a longer old name is shown cut to the limit');
+  const off = editPage({ comp: 'idle' });
+  off.fns.openRenameDialog('k', 'Beta');
+  assert.equal(off.dialog().dlg, null, 'not connected: no dialog');
+});
+
+test('drive round 143: rename: an empty name, the old name and another setup\'s name write nothing and say what the brief says', async () => {
+  const P = editPage();
+  P.fns.openRenameDialog(P.keyOf('Beta'), 'Beta');
+  const d = P.dialog();
+  d.input.value = '   ';
+  await d.press();
+  assert.deepEqual([d.err.said, d.err.bad, P.log.closed], ['Give the setup a name.', true, 0]);
+  d.input.value = 'Gamma';
+  await d.press();
+  assert.deepEqual([d.err.said, P.log.closed], ['A setup with this name is already in the game.', 0]);
+  d.input.value = '  Beta ';
+  await d.press();
+  assert.equal(P.log.closed, 1, 'the same name: the dialog closes');
+  assert.deepEqual([P.log.written.length, P.log.renderAll, P.S.saved], [0, 0, '']);
+  // upper and lower case are other names
+  d.input.value = 'beta';
+  await d.press();
+  assert.equal(P.log.written.length, 1);
+});
+
+test('drive round 143: rename writes the file with the new name, keeps everything else of the setup and its place, and says so', async () => {
+  const P = editPage();
+  P.fns.openRenameDialog(P.keyOf('Beta'), 'Beta');
+  const d = P.dialog();
+  d.input.value = ' Beta two ';
+  await d.press();
+  assert.equal(P.log.written.length, 1);
+  assert.deepEqual(P.log.written[0], sfile.serializeSave(sfile.renameSetup(P.file, P.file.cars[0].setups[1], 'Beta two')));
+  assert.deepEqual(P.readNames('Car'), ['Alpha', 'Beta two', 'Gamma'], 'in the same place');
+  const was = sfile.parseSave(P.bytes).cars[0].setups[1], now = sfile.parseSave(P.onDisk()).cars[0].setups[1];
+  assert.deepEqual({ ...now, name: was.name }, was, 'its time, stage, surface and values');
+  assert.equal(P.S.saved, 'Renamed "Beta" to "Beta two".');
+  assert.equal(P.S.savedKind, 'done');
+  assert.deepEqual(P.S.mine.map(x => x.name), ['Gamma', 'Beta two', 'Alpha']);
+  assert.equal(P.S.comp.etag, 'e2');
+  assert.deepEqual([P.log.closed, P.log.renderAll, d.err.said], [1, 1, undefined]);
+});
+
+test('drive round 143: a renamed setup on screen stays on screen under its new name, with its unsaved changes and no question', async () => {
+  const P = editPage();
+  ownOnScreen(P, 'Beta');
+  const mine = P.S.current;
+  const time = P.S.mine.find(x => x.name === 'Beta').time.getTime();
+  P.fns.openRenameDialog(P.keyOf('Beta'), 'Beta');
+  const d = P.dialog();
+  d.input.value = 'Beta two';
+  await d.press();
+  assert.equal(P.S.current.kind, 'save');
+  assert.equal(P.S.current.key, time + 'Beta two', 'its key follows');
+  assert.equal(P.S.current.name, 'Beta two');
+  assert.deepEqual([P.S.current.values, P.S.current.base, P.S.current.surface, P.S.current.track], [mine.values, mine.base, 'Gravel', 'Hafren']);
+  assert.deepEqual(P.S.current.values, { a: 5 }, 'the unsaved changes as they were');
+  assert.equal(P.log.asked.length, 0);
+  assert.equal(P.log.remembered, 1, 'what the page remembers of the current setup follows too');
+  assert.ok(P.S.mine.some(x => x.time.getTime() + x.name === P.S.current.key), 'the key is one of the list\'s');
+  // another one on screen: untouched, nothing remembered
+  const other = editPage();
+  ownOnScreen(other, 'Alpha');
+  const kept = other.S.current, key = kept.key;
+  other.fns.openRenameDialog(other.keyOf('Beta'), 'Beta');
+  const d2 = other.dialog();
+  d2.input.value = 'Beta two';
+  await d2.press();
+  assert.deepEqual([other.S.current === kept, other.S.current.key, other.log.remembered], [true, key, 0]);
+});
+
+test('drive round 143: rename refused or failed keeps the dialog with the reason; the app gone closes it as a save does', async () => {
+  const run0 = editPage({ running: true });
+  run0.fns.openRenameDialog(run0.keyOf('Beta'), 'Beta');
+  const d = run0.dialog();
+  d.input.value = 'New';
+  await d.press();
+  assert.deepEqual([d.err.said, d.err.bad], ['Not renamed: the game is running. Close the game, then rename it again.', true]);
+  assert.deepEqual([run0.log.closed, run0.log.written.length, run0.S.comp.gameRunning, run0.S.mine.length], [0, 0, true, 3]);
+  assert.equal(d.submit.disabled, false, 'it can be pressed again');
+  const reason = editPage({ fail: new CompanionError('failed', 'x', 'disk full') });
+  reason.fns.openRenameDialog(reason.keyOf('Beta'), 'Beta');
+  const d2 = reason.dialog();
+  d2.input.value = 'New';
+  await d2.press();
+  assert.equal(d2.err.said, 'Not renamed: disk full');
+  const code = editPage({ fail: new CompanionError('no-save') });
+  code.fns.openRenameDialog(code.keyOf('Beta'), 'Beta');
+  const d3 = code.dialog();
+  d3.input.value = 'New';
+  await d3.press();
+  assert.equal(d3.err.said, 'Not renamed: no-save');
+  const lost = editPage({ fail: new CompanionError('unreachable') });
+  lost.fns.openRenameDialog(lost.keyOf('Beta'), 'Beta');
+  const d4 = lost.dialog();
+  d4.input.value = 'New';
+  await d4.press();
+  assert.deepEqual([lost.log.lost, lost.log.closed, d4.err.said], [1, 0, undefined], 'loseCompanion closes the dialog (its class)');
+});
+
+test('drive round 143: rename finds the setup gone, or its new name taken, in the fresh file: nothing is written', async () => {
+  const file = editFile();
+  file.cars[0].setups.splice(1, 1);
+  const gone = editPage({ fresh: sfile.serializeSave(file) });
+  gone.fns.openRenameDialog(gone.keyOf('Beta'), 'Beta');
+  const d = gone.dialog();
+  d.input.value = 'New';
+  await d.press();
+  assert.deepEqual([gone.log.written.length, gone.log.closed, gone.log.again, gone.S.saved], [0, 1, 1, '']);
+  const taken = editFile();
+  taken.cars[0].setups.push({ ...taken.cars[0].setups[0], name: 'New' });
+  const clash = editPage({ fresh: sfile.serializeSave(taken) });
+  clash.fns.openRenameDialog(clash.keyOf('Beta'), 'Beta');
+  const d2 = clash.dialog();
+  d2.input.value = 'New';
+  await d2.press();
+  assert.deepEqual([clash.log.written.length, clash.log.closed, d2.err.said, d2.err.bad],
+    [0, 0, 'A setup with this name is already in the game.', true]);
+  // another car's setup of that name is not in the way
+  const other = editFile();
+  other.cars[1].setups[0].name = 'New';
+  const free = editPage({ fresh: sfile.serializeSave(other) });
+  free.fns.openRenameDialog(free.keyOf('Beta'), 'Beta');
+  const d3 = free.dialog();
+  d3.input.value = 'New';
+  await d3.press();
+  assert.equal(free.log.written.length, 1);
+});
+
+test('drive round 143: while a rename is under way a second submit, a delete or another dialog does nothing', async () => {
+  const P = editPage();
+  P.fns.openRenameDialog(P.keyOf('Beta'), 'Beta');
+  const d = P.dialog();
+  d.input.value = 'New';
+  const first = d.press();
+  assert.equal(d.submit.disabled, true);
+  const second = d.press();
+  const del = P.fns.deleteClicked(P.keyOf('Gamma'), 'Gamma');
+  await Promise.all([first, second, del]);
+  assert.equal(P.log.written.length, 1);
+  assert.equal(P.log.asked.length, 0);
+  assert.deepEqual(P.readNames('Car'), ['Alpha', 'New', 'Gamma']);
+  assert.equal(d.submit.disabled, false);
+});
+
+test('drive round 143: a name outside ASCII is written as the writer writes any such text, and reads back', async () => {
+  const P = editPage();
+  P.fns.openRenameDialog(P.keyOf('Beta'), 'Beta');
+  const d = P.dialog();
+  d.input.value = 'Rápido ラリー';
+  await d.press();
+  assert.deepEqual(P.readNames('Car'), ['Alpha', 'Rápido ラリー', 'Gamma']);
 });

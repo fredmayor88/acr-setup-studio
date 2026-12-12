@@ -1,4 +1,4 @@
-// CarSetupsDataSaveSlot.sav: read every setup in it, and add one (or add one in place of another).
+// CarSetupsDataSaveSlot.sav: read every setup in it, add one (or add one in place of another), remove one, rename one.
 //
 // The file is a GVAS save. Everything up to the FString "CarSetupsSaveGameData" is a header
 // this module copies untouched; it holds no checksum (it is identical in saves with different
@@ -13,7 +13,8 @@
 //
 // parse(serialize(parse(bytes))) is byte-identical to the input (test/savefile.test.js checks it
 // on the local save). Writing *adds* a setup, last in its car's list; when it takes the place of one the player
-// named the same, that one setup is left out. Every other setup in the file stays as it is.
+// named the same, that one setup is left out. Removing leaves one setup out, and renaming changes one setup's name in
+// place; a car left with no setup stays in the file with an empty list. Every other setup in the file stays as it is.
 
 import { tr } from '../i18n.js';
 
@@ -237,4 +238,24 @@ export function addSetup(save, params, values, meta, now = new Date()) {
     params: pairs,
   });
   return next;
+}
+
+/**
+ * The save without `setup`, one save setup (the object in a car's `setups`). Every other setup of every car stays as it
+ * is, in its order; a car left with no setup stays, with an empty list. A `setup` that is in no list changes nothing.
+ * Returns a new save; the input is not modified.
+ */
+export function removeSetup(save, setup) {
+  return { head: save.head, version: save.version,
+    cars: save.cars.map(c => ({ ...c, setups: c.setups.filter(s => s !== setup) })) };
+}
+
+/**
+ * The save with the save setup `setup` named `name`, and otherwise the same (its time too), in the same place. Every
+ * other setup stays as it is. A `setup` that is in no list changes nothing. A name with characters outside ASCII is
+ * written as the writer writes any such text. Returns a new save; the input is not modified.
+ */
+export function renameSetup(save, setup, name) {
+  return { head: save.head, version: save.version,
+    cars: save.cars.map(c => ({ ...c, setups: c.setups.map(s => (s === setup ? { ...s, name } : s)) })) };
 }

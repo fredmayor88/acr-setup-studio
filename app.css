@@ -426,6 +426,18 @@ a.act{text-decoration:none}
 .setlist .t{display:block;font-weight:600;color:var(--fg-strong)}
 .setlist .s{display:block;font-size:11.5px;color:var(--muted-text);margin-top:2px}
 .setlist .w{display:block;font-size:11.5px;color:var(--warn-text);margin-top:2px}
+.setlist li.editable{position:relative}
+.setlist li.editable>button:not(.rowact){padding-right:56px}
+/* a tile's rename and delete buttons: small icons in the text's colour at its top right corner, beside the tile's button
+   (never inside it); muted, the accent on hover and focus for rename, the warning colour for delete */
+.setlist li .rowact{position:absolute;top:5px;width:22px;height:22px;padding:0;margin:0;display:flex;align-items:center;
+  justify-content:center;color:var(--muted-text);background:none;border:1px solid transparent;border-radius:2px;cursor:pointer}
+.setlist li .rowact.delete{right:5px}
+.setlist li .rowact.rename{right:29px}
+.setlist li .rowact svg{display:block}
+.setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible{color:var(--accent-text);border-color:transparent}
+.setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible{color:var(--warn-text);border-color:transparent}
+.setlist li .rowact:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 .setmain section{margin-bottom:34px}
 .viewpanel{position:relative;padding:0;overflow:hidden}

@@ -20,7 +20,7 @@ import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
 import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
 import { Corner } from './kinematics.js';
 import { changed, check, decimals, format, isNumeric, options, parse, problems, rangeTip, settle, step } from './model.js';
-import { addSetup, listSetups, parseSave, sameNamed, serializeSave, setupSurface, valuesFromSave } from './savefile.js';
+import { addSetup, listSetups, parseSave, removeSetup, renameSetup, sameNamed, serializeSave, setupSurface, valuesFromSave } from './savefile.js';
 import { connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
@@ -824,7 +824,7 @@ async function saveDirect({ name, track, surface, params, replace }, msg) {
       S.comp.gameRunning = true;
       renderStatus();
     }
-    say(msg, refusalText(e), true);
+    say(msg, refusalText(e, !!replace), true);
     return false;
   }
 }
@@ -840,6 +840,194 @@ function templateIn(save) {
   const car = save.cars.find(c => (c.id.s ?? c.id) === S.data.saveId);
   const hit = car && listSetups({ cars: [car] }).find(s => s.time.getTime() + s.name === S.current.key);
   return hit ? car.setups[hit.index] : undefined;
+}
+
+/** The save setup of this car in `save` that a list tile's key (its time and name) names, found by those rather than by
+ *  its place in the list (the game may have added or removed setups since the page read the file); null when gone. */
+function savedSetupIn(save, key) {
+  const car = save.cars.find(c => (c.id.s ?? c.id) === S.data.saveId);
+  const hit = car && listSetups({ cars: [car] }).find(s => s.time.getTime() + s.name === key);
+  return hit ? car.setups[hit.index] : null;
+}
+
+// A delete or a rename of a setup of the game's file is under way: a second press or submit does nothing.
+let listEditing = false;
+
+/** Deleting and renaming are offered only while the page can write the game's file: the app is connected and the list
+ *  comes from the game's file, not from a file the player picked. */
+const canEditList = () => COMPANION && S.comp.state === 'connected' && Boolean(S.saveFile?.fromGame);
+
+/** The file the app just wrote becomes the page's copy of it, as after a save. */
+function useWritten({ bytes, etag }) {
+  compRun++; // a refresh still under way read the file from before
+  S.comp.gameRunning = false;
+  S.comp.hasSave = true;
+  S.comp.etag = etag;
+  useSave(bytes, { name: SAVE_FILE, time: new Date(), fromGame: true });
+}
+
+/** The setup to delete or rename is no longer in the game's file (the game changed it meanwhile): nothing was written,
+ *  the list is read again from the file as it is. */
+async function readListAgain() {
+  const run = ++compRun;
+  let got;
+  try {
+    got = await readCompanion(undefined);
+  } catch (e) {
+    if (run !== compRun) return;
+    if (e.code === 'unreachable') { await loseCompanion(); renderAll(); return; }
+    got = { failed: e };
+  }
+  if (run !== compRun || S.comp.state !== 'connected') return;
+  applyCompanion(got);
+  renderAll();
+}
+
+/** A delete or a rename that was refused or failed. The app no longer answering is as with a save (-> true: said by the
+ *  companion line); otherwise the game running is noted. */
+async function editFailed(e) {
+  if (e.code === 'unreachable') {
+    await loseCompanion(); // closes the dialog: the status line says it
+    renderAll();
+    return true;
+  }
+  if (e.code === 'game-running') S.comp.gameRunning = true;
+  return false;
+}
+
+/**
+ * The delete button of a tile: asks, then removes that setup from the game's file as it is now (found by its time and
+ * name; the game may have changed the file since the list was read), through the app, never while the game runs. The
+ * setup on screen being the deleted one, the page shows the game default for its surface, with no question: its
+ * unsaved changes were of the setup just deleted. Another setup on screen stays as it is.
+ */
+async function deleteClicked(key, name) {
+  if (listEditing || !canEditList()) return;
+  if (!confirm(sentences(tr('Delete "{0}" from the game?', name), tr('The companion app keeps the file from before as a backup.')))) return;
+  listEditing = true;
+  const gone = new Error('gone');
+  try {
+    const written = await saveThrough(companion, fresh => {
+      const base = parseSave(fresh);
+      const setup = savedSetupIn(base, key);
+      if (!setup) throw gone; // nothing is written
+      const bytes = serializeSave(removeSetup(base, setup));
+      parseSave(bytes); // never hand over something this reader could not read back
+      return bytes;
+    });
+    useWritten(written);
+    if (S.current?.kind === 'save' && S.current.key === key) showDefaultFor(S.current.surface);
+    S.saved = sentences(tr('Deleted "{0}" from the game.', name), tr('The companion app kept the file from before as a backup.'));
+    S.savedKind = 'done';
+    renderAll();
+  } catch (e) {
+    if (e === gone) {
+      await readListAgain();
+    } else if (!(await editFailed(e))) {
+      S.saved = e.code === 'game-running'
+        ? sentences(tr('Not deleted: the game is running.'), tr('Close the game, then delete it again.'))
+        : tr('Not deleted: {0}', e.reason ?? e.code ?? e.message);
+      S.savedKind = 'bad';
+      renderStatus();
+    }
+  } finally {
+    listEditing = false;
+  }
+}
+
+/** The game default for `surface` (else the first) on screen, with the tyres it starts on: as a click on it would show
+ *  it, without the question about unsaved changes. */
+function showDefaultFor(surface) {
+  const d = S.data.setups.find(x => x.surface === surface) ?? S.data.setups[0];
+  const src = { kind: 'default', key: d.name };
+  const own = setupOf(src);
+  S.current = { ...src, ...own, base: { ...own.values } };
+  S.compound = compoundFor(own.surface);
+  S.notes = {}; S.errors = {}; S.saveName = null; S.linkMsg = '';
+  rememberCurrent();
+  shareGearing();
+}
+
+/**
+ * The rename button of a tile: a small dialog built as the save dialog is (and closed with it when the app stops
+ * answering). The name as fitSaveName reads it; the same as the old name closes with nothing written; another setup's
+ * name in the list is refused (a rename never replaces).
+ */
+function openRenameDialog(key, old) {
+  if (listEditing || !canEditList()) return;
+  const name = h('input', { type: 'text', id: 'rename-name', maxlength: SAVE_NAME_MAX, autocomplete: 'off', value: old.slice(0, SAVE_NAME_MAX) });
+  const err = h('p', { class: 'savemsg', role: 'status' });
+  const submit = h('button', { type: 'submit', class: 'act' }, tr('Rename'));
+  const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'renamedlg-title' },
+    h('form', { onsubmit: async e => {
+      e.preventDefault();
+      if (listEditing) return; // a rename or a delete is under way
+      const next = fitSaveName(name.value);
+      if (!next) return say(err, tr('Give the setup a name.'), true);
+      if (next === old) { dlg.close(); return; }
+      if (S.mine.some(x => x.name === next)) return say(err, tr('A setup with this name is already in the game.'), true);
+      listEditing = true;
+      submit.disabled = true;
+      try {
+        if (await renameInGame(key, old, next, err)) dlg.close();
+      } finally {
+        listEditing = false;
+        submit.disabled = false;
+      }
+    } },
+    h('h2', { id: 'renamedlg-title' }, tr('Rename setup')),
+    h('label', {}, h('span', {}, tr('Name')), name),
+    err,
+    h('div', { class: 'dlgbtns' },
+      h('button', { type: 'button', class: 'linkbtn', onclick: () => dlg.close() }, tr('Cancel')),
+      submit)));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  name.select();
+}
+
+/**
+ * Rename the setup `key` (named `old`) to `name` in the game's file as it is now, through the app, never while the game
+ * runs; found by its time and name, written only when no other setup of this car has that name by now. Its time, stage,
+ * surface and values stay, and its place in the list. On screen, it stays on screen under its new name, with its
+ * unsaved changes. `msg` (the dialog's line) shows why not; -> done (the dialog closes)?
+ */
+async function renameInGame(key, old, name, msg) {
+  const gone = new Error('gone'), taken = new Error('taken');
+  try {
+    const written = await saveThrough(companion, fresh => {
+      const base = parseSave(fresh);
+      const setup = savedSetupIn(base, key);
+      if (!setup) throw gone; // nothing is written
+      if (sameNamed(base, S.data.saveId, name)) throw taken;
+      const bytes = serializeSave(renameSetup(base, setup, name));
+      parseSave(bytes); // never hand over something this reader could not read back
+      return bytes;
+    });
+    const shown = S.current?.kind === 'save' && S.current.key === key;
+    useWritten(written);
+    if (shown) {
+      S.current = { ...S.current, key: S.current.key.slice(0, -old.length) + name, name };
+      rememberCurrent();
+    }
+    S.saved = tr('Renamed "{0}" to "{1}".', old, name);
+    S.savedKind = 'done';
+    renderAll();
+    return true;
+  } catch (e) {
+    if (e === gone) {
+      await readListAgain();
+      return true;
+    }
+    if (e === taken) return say(msg, tr('A setup with this name is already in the game.'), true), false;
+    if (await editFailed(e)) return false;
+    if (e.code === 'game-running') renderStatus();
+    say(msg, e.code === 'game-running'
+      ? sentences(tr('Not renamed: the game is running.'), tr('Close the game, then rename it again.'))
+      : tr('Not renamed: {0}', e.reason ?? e.code ?? e.message), true);
+    return false;
+  }
 }
 
 /** The companion line of the status bar. `saveAs`: Save setup… and its message, while connected. */
@@ -5054,7 +5242,7 @@ function renderStatus() {
   const saveAs = S.current && h('span', { class: 'saveas' },
     h('button', { type: 'button', class: 'act', id: 'share-setup', onclick: shareClicked }, SHARE_LABEL),
     h('button', { type: 'button', class: 'act', onclick: saveClicked }, tr('Save setup…')),
-    h('span', { class: 'savemsg' + (!S.saved ? '' : S.savedKind === 'need' ? ' need' : ' good'), id: 'save-msg', role: 'status' }, S.saved),
+    h('span', { class: 'savemsg' + (!S.saved ? '' : S.savedKind === 'need' ? ' need' : S.savedKind === 'bad' ? ' bad' : ' good'), id: 'save-msg', role: 'status' }, S.saved),
     // a link that could not be used, said where the page says why it does not save
     h('span', { class: 'savemsg bad', id: 'link-msg', role: 'status' }, S.linkMsg));
   // while connected the companion line takes the file picker's place, and Save setup… with it
@@ -5063,17 +5251,26 @@ function renderStatus() {
     !connected && h('div', { class: 'conn' }, ...s.filter(Boolean), saveAs)].filter(Boolean));
 }
 
+// The small icons of a tile's buttons, drawn in the text's colour.
+const ICON = d => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+const TRASH_ICON = ICON('<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.5 6.5v4M9.5 6.5v4"/>');
+const PENCIL_ICON = ICON('<path d="M10.5 2.5l3 3-8 8-3.5.5.5-3.5zM9 4l3 3"/>');
+
 function renderList() {
   const el = $('#list');
   const toggle = h('button', { type: 'button', class: 'listtoggle', 'aria-expanded': String(!$('#grid').classList.contains('collapsed')),
     onclick: () => { const g = $('#grid'); g.classList.toggle('collapsed'); localStorage.setItem('acr-car-lab-setlist', g.classList.contains('collapsed') ? 'closed' : 'open'); renderList(); } },
   $('#grid').classList.contains('collapsed') ? tr('Setups ›') : tr('‹ Hide'));
-  const item = (src, title, sub, warn) => {
+  // `actions`: the small buttons at the tile's top right corner, siblings of the tile's button (never inside it)
+  const item = (src, title, sub, warn, actions = []) => {
     const on = S.current && S.current.kind === src.kind && S.current.key === src.key;
-    return h('li', {}, h('button', { type: 'button', class: on ? 'on' : '', 'aria-current': on ? 'true' : null,
+    return h('li', { class: actions.length ? 'editable' : null }, h('button', { type: 'button', class: on ? 'on' : '', 'aria-current': on ? 'true' : null,
       onclick: () => { trackEvent(src.kind === 'default' ? 'setups-pick-default' : 'setups-pick-own'); pick(src); } },
-      h('span', { class: 't' }, title), sub && h('span', { class: 's' }, sub), warn && h('span', { class: 'w' }, warn)));
+      h('span', { class: 't' }, title), sub && h('span', { class: 's' }, sub), warn && h('span', { class: 'w' }, warn)), ...actions);
   };
+  // deleting and renaming: only on the player's own setups, only while the page can write the game's file
+  const editable = canEditList();
+  const rowAction = (kind, label, icon, onclick) => h('button', { type: 'button', class: `rowact ${kind}`, title: label, 'aria-label': label, html: icon, onclick });
   // a link's setup: first, for as long as the page is open
   const fromLink = S.links.map(e => item({ kind: 'link', key: e.key }, e.name, tr('From a link')));
   // a drive file's setup: next, while its drive is loaded and while it is on screen
@@ -5090,7 +5287,9 @@ function renderList() {
     return item({ kind: 'save', key: s.time.getTime() + s.name }, s.name,
       `${gameText('stage', stageName(s.track))}${s.surface ? ' · ' + gameText('surface', s.surface) : ''} · ${s.time.toLocaleDateString(dateLocale())}`,
       old ? madeIn(s.version.split('.').slice(0, 2).join('.'), bad)
-        : bad ? (bad > 1 ? tr('{0} values not legal', bad) : tr('{0} value not legal', bad)) : '');
+        : bad ? (bad > 1 ? tr('{0} values not legal', bad) : tr('{0} value not legal', bad)) : '',
+      editable ? [rowAction('rename', tr('Rename this setup'), PENCIL_ICON, () => openRenameDialog(s.time.getTime() + s.name, s.name)),
+        rowAction('delete', tr('Delete this setup'), TRASH_ICON, () => deleteClicked(s.time.getTime() + s.name, s.name))] : []);
   });
   el.replaceChildren(toggle,
     h('div', { class: 'listbody' },

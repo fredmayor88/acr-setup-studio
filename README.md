@@ -319,7 +319,9 @@ The line above the setups list is the companion line: it offers **Get the app** 
 PC; nothing is sent to `127.0.0.1` before it). Without the app connected the page lists the
 setups of a picked file and cannot save. Once connected, the list of your
 setups comes from the game's own file, read again when the window regains focus and the file has
-changed, and before each save, and **Save setup…** writes into it. The page remembers the connection (localStorage,
+changed, and before each save, and **Save setup…** writes into it. Each of your setups in that list also has a pencil
+(rename) and a trashcan (delete) button, shown only while the app is connected; both change the game's file the same way a save
+does (never while the game runs, with a backup first), and delete asks first. The page remembers the connection (localStorage,
 `acr-car-lab-companion`) and on later visits connects on load when the browser has already
 granted the permission (a copy served from this PC, where the browser never asks, connects on load too); **Disconnect** forgets it. If the app stops answering, the setups read
 from the game stay listed, and saving waits for the next **Connect**. Development mode (`?dev`)

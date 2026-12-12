@@ -81,7 +81,7 @@ test('only an app that does not answer is missing or lost', () => {
   const save = body('saveDirect').slice(body('saveDirect').indexOf('} catch (e) {'));
   assert.equal([...save.matchAll(/loseCompanion\(/g)].length, 1);
   assert.match(save, /if \(e\.code === 'unreachable'\) \{/);
-  assert.match(save, /say\(msg, refusalText\(e\), true\);/);
+  assert.match(save, /say\(msg, refusalText\(e, !!replace\), true\);/);
 });
 
 test('a refresh that finishes after Disconnect, a save or a newer refresh applies nothing', () => {
@@ -201,7 +201,7 @@ test('Save setup… is there whenever a setup is, and without the app says why i
   assert.match(status, /onclick: saveClicked \}, tr\('Save setup…'\)\)/);
   assert.doesNotMatch(src, /onclick: openSaveDialog/);
   // the reason is not shown as a save (green)
-  assert.ok(status.includes("class: 'savemsg' + (!S.saved ? '' : S.savedKind === 'need' ? ' need' : ' good')"));
+  assert.ok(status.includes("class: 'savemsg' + (!S.saved ? '' : S.savedKind === 'need' ? ' need' : S.savedKind === 'bad' ? ' bad' : ' good')"));
   assert.ok(body('saveClicked').includes("S.saved = needsApp(); S.savedKind = 'need';"), 'the reason is stored as a notice');
   // three reasons: development mode, no app, and the browser in the way (the visitor has the app)
   assert.ok(src.includes("dev: tr('Development mode reads the save file but never writes it.'),"));
@@ -233,4 +233,88 @@ test('not connected, the companion line offers Get the app first and Connect sec
   assert.match(css, /a\.act\{text-decoration:none\}/);
   // Connect is disabled while an attempt runs: it must look it, like the page's other disabled buttons
   assert.match(css, /\.linkbtn:disabled\{opacity:\.4;cursor:default\}/);
+});
+
+test('drive round 143: the tiles of Your setups get a rename and a delete button, only while the page can write the game\'s file', () => {
+  const list = body('renderList');
+  // offered on the player's own setups only: the one place the actions are built is the own setups' map
+  assert.equal([...list.matchAll(/editable \?/g)].length, 1);
+  assert.match(list, /const editable = canEditList\(\);/);
+  assert.match(list, /const mine = S\.mine\.map\(s => \{[\s\S]*editable \? \[rowAction\('rename'[\s\S]*rowAction\('delete'/);
+  assert.match(list, /const fromLink = S\.links\.map\(e => item\(\{ kind: 'link', key: e\.key \}, e\.name, tr\('From a link'\)\)\);/);
+  assert.match(list, /const fromDrive = driveEntries\(\)\.map\(e => item\(\{ kind: 'drive', key: e\.key \}, e\.name, tr\('From the drive file'\)\)\);/);
+  assert.match(list, /const defaults = S\.data\.setups\.map\(s => item\(\{ kind: 'default', key: s\.name \}, shownName\([^\n]*\n\s*`\$\{tr\('Game default'\)\} · ACR \$\{S\.data\.gameVersion\}`\)\);/);
+  // a sibling of the tile's button inside the li, never a button inside a button
+  assert.match(list, /h\('li', \{ class: actions\.length \? 'editable' : null \}, h\('button', \{ type: 'button'[\s\S]*warn && h\('span', \{ class: 'w' \}, warn\)\), \.\.\.actions\)/);
+  // connected, and the list is the game's file (not one picked by hand)
+  assert.match(src, /\nconst canEditList = \(\) => COMPANION && S\.comp\.state === 'connected' && Boolean\(S\.saveFile\?\.fromGame\);/);
+  // small inline svg in the text's colour: no emoji, no image file
+  assert.match(src, /stroke="currentColor"/);
+  assert.match(src, /width="14" height="14"/);
+  assert.doesNotMatch(body('renderList'), /\.png|\.svg|<img/);
+  assert.match(list, /type: 'button', class: `rowact \$\{kind\}`, title: label, 'aria-label': label, html: icon, onclick/);
+});
+
+test('drive round 143: the buttons\' look: at the tile\'s top right, muted, the warning colour or the accent on hover and focus, a focus ring, nothing when the list is collapsed', () => {
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.setlist li\.editable\{position:relative\}/);
+  assert.match(css, /\.setlist li \.rowact\{position:absolute;top:5px;/);
+  assert.match(css, /color:var\(--muted-text\)/);
+  assert.match(css, /\.setlist li \.rowact\.delete:hover,\.setlist li \.rowact\.delete:focus-visible\{color:var\(--warn-text\)/);
+  assert.match(css, /\.setlist li \.rowact\.rename:hover,\.setlist li \.rowact\.rename:focus-visible\{color:var\(--accent-text\)/);
+  assert.match(css, /\.setlist li \.rowact:focus-visible\{outline:2px solid var\(--accent\);outline-offset:1px\}/);
+  // the tile's text keeps clear of the two buttons
+  assert.match(css, /\.setlist li\.editable>button:not\(\.rowact\)\{padding-right:\d+px\}/);
+  // the list body, buttons included, is hidden when collapsed
+  assert.match(css, /\.setgrid\.collapsed \.listbody\{display:none\}/);
+});
+
+test('drive round 143: delete and rename write only through the app, one at a time, and find the setup in the fresh file by its time and name', () => {
+  for (const name of ['deleteClicked', 'renameInGame']) {
+    const b = body(name);
+    assert.match(b, /await saveThrough\(companion, fresh => \{/, name);
+    assert.match(b, /savedSetupIn\(base, key\)/, name);
+    assert.match(b, /if \(!setup\) throw gone; \/\/ nothing is written/, name);
+    assert.match(b, /useWritten\(written\);/, name);
+    assert.match(b, /renderAll\(\);/, name);
+  }
+  assert.match(body('deleteClicked'), /if \(listEditing \|\| !canEditList\(\)\) return;/);
+  assert.match(body('openRenameDialog'), /if \(listEditing \|\| !canEditList\(\)\) return;/);
+  assert.match(body('openRenameDialog'), /if \(listEditing\) return;/);
+  assert.match(body('useWritten'), /compRun\+\+;/);
+  assert.match(body('useWritten'), /S\.comp\.etag = etag;/);
+  assert.match(body('useWritten'), /useSave\(bytes, \{ name: SAVE_FILE, time: new Date\(\), fromGame: true \}\);/);
+  assert.match(body('savedSetupIn'), /s\.time\.getTime\(\) \+ s\.name === key/);
+  // the dialog is a save dialog's class, so loseCompanion closes it
+  assert.match(body('openRenameDialog'), /h\('dialog', \{ class: 'savedlg', /);
+  assert.match(body('openRenameDialog'), /maxlength: SAVE_NAME_MAX,/);
+  // no new tracking event
+  assert.doesNotMatch(body('deleteClicked') + body('renameInGame') + body('openRenameDialog'), /trackEvent/);
+});
+
+test('drive round 143: the new texts are in both language files, in the brief\'s words', () => {
+  const lang = f => JSON.parse(readFileSync(new URL(`../lang/${f}.json`, import.meta.url), 'utf8'));
+  const es = lang('es'), ja = lang('ja');
+  const want = [
+    ['Rename this setup', 'Cambiar el nombre de esta configuración', 'このセットアップの名前を変更'],
+    ['Rename setup', 'Cambiar el nombre de la configuración', 'セットアップの名前を変更'],
+    ['Rename', 'Cambiar nombre', '名前を変更'],
+    ['Renamed "{0}" to "{1}".', 'Se ha cambiado el nombre de «{0}» a «{1}».', '「{0}」の名前を「{1}」に変更しました。'],
+    ['Not renamed: the game is running.', 'No se ha cambiado el nombre: el juego está abierto.', '名前は変更されませんでした：ゲームが起動中です。'],
+    ['Close the game, then rename it again.', 'Cierra el juego y vuelve a cambiar el nombre.', 'ゲームを終了してから、もう一度名前を変更してください。'],
+    ['Not renamed: {0}', 'No se ha cambiado el nombre: {0}', '名前は変更されませんでした：{0}'],
+    ['Delete this setup', 'Eliminar esta configuración', 'このセットアップを削除'],
+    ['Delete "{0}" from the game?', '¿Eliminar «{0}» del juego?', '「{0}」をゲームから削除しますか？'],
+    ['The companion app keeps the file from before as a backup.', 'La app complementaria conserva el archivo anterior como copia de seguridad.', '以前のファイルはコンパニオンアプリがバックアップとして残します。'],
+    ['Deleted "{0}" from the game.', 'Se ha eliminado «{0}» del juego.', '「{0}」をゲームから削除しました。'],
+    ['Not deleted: the game is running.', 'No se ha eliminado: el juego está abierto.', '削除されませんでした：ゲームが起動中です。'],
+    ['Close the game, then delete it again.', 'Cierra el juego y vuelve a eliminarla.', 'ゲームを終了してから、もう一度削除してください。'],
+    ['Not deleted: {0}', 'No se ha eliminado: {0}', '削除されませんでした：{0}'],
+    ['Close the game and press Replace again.', 'Cierra el juego y vuelve a pulsar Reemplazar.', 'ゲームを終了してから、もう一度「置き換える」を押してください。'],
+    ['Press Replace again.', 'Vuelve a pulsar Reemplazar.', 'もう一度「置き換える」を押してください。'],
+  ];
+  for (const [key, e, j] of want) {
+    assert.equal(es[key], e, `es: ${key}`);
+    assert.equal(ja[key], j, `ja: ${key}`);
+  }
 });

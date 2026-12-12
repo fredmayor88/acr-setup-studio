@@ -345,6 +345,19 @@ test('refusalText: a sentence for each refusal', () => {
   assert.equal(refusalText(new Error('the file is damaged')), 'Not saved: the file is damaged');
 });
 
+test('refusalText: a save that was a replace names the button Replace in the two sentences that name one', () => {
+  const t = (c, replace) => refusalText(new CompanionError(c), replace);
+  assert.equal(t('game-running', true), 'Not saved: the game is running. Close the game and press Replace again.');
+  assert.equal(t('changed', true), 'Not saved: something else changed the game\'s setups file during the save. Press Replace again.');
+  // not a replace (or no second argument): today's words
+  assert.equal(t('game-running', false), 'Not saved: the game is running. Close the game and press Save again.');
+  assert.equal(t('game-running'), 'Not saved: the game is running. Close the game and press Save again.');
+  assert.equal(t('changed', false), 'Not saved: something else changed the game\'s setups file during the save. Press Save again.');
+  // the other refusals do not name the button
+  for (const c of ['no-save', 'not-a-setups-save', 'failed', 'no-if-match']) assert.equal(t(c, true), t(c, false), c);
+  assert.equal(refusalText(new Error('the file is damaged'), true), 'Not saved: the file is damaged');
+});
+
 // ------------------------------------------------------------------ the recorded drives
 
 const INDEX = { now: 5000000, recording: true, keepSeconds: 900,
