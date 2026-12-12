@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { addSetup, dateToTicks, fromSave, listSetups, parseSave, serializeSave, setupSurface, ticksToDate,
+import { addSetup, dateToTicks, fromSave, listSetups, parseSave, sameNamed, serializeSave, setupSurface, ticksToDate,
   toSave, valuesFromSave } from '../js/setups/savefile.js';
 import { problems } from '../js/setups/model.js';
 
@@ -105,4 +105,64 @@ test('a save with setups without a surface reads and writes back byte for byte',
   listSetups(save).forEach(s => setupSurface(s, [{ id: 'Hafren', surfaces: ['Gravel'] }]));
   assert.deepEqual(serializeSave(save), bytes);
   assert.deepEqual(save.cars[0].setups[0].surfaces, []);
+});
+
+// ---- drive round 140: saving under the name of a setup replaces it (made-up saves only)
+
+/** A hand-made save of two cars: [{ id, setups: [{ name, day }] }], each setup with its own one value. */
+function twoCarSave(cars) {
+  const mark = 'CarSetupsSaveGameData';
+  const head = new Uint8Array(4 + mark.length + 1);
+  new DataView(head.buffer).setInt32(0, mark.length + 1, true);
+  head.set(new TextEncoder().encode(mark), 4);
+  return parseSave(serializeSave({ head, version: 3, cars: cars.map(c => ({ id: c.id, setups: c.setups.map((s, i) => ({
+    flags: 2, marker: 255, one: 1, name: s.name, author: 'a', ticks: dateToTicks(new Date(Date.UTC(2026, 11, s.day ?? 1 + i))),
+    version: '0.7.0.1', car: c.id, track: 'Hafren', surfaces: ['Gravel'], weathers: [], extra: [],
+    params: [['Wheels.FrontLeft.Toe', `0.00${i}000`]] })) })) }));
+}
+const ROUND140 = () => twoCarSave([
+  { id: 'LanciaStratosHF', setups: [{ name: 'Alpha', day: 3 }, { name: 'Beta', day: 2 }, { name: 'Alpha', day: 9 }, { name: 'Base', day: 4 }] },
+  { id: 'OtherCar', setups: [{ name: 'Beta', day: 20 }, { name: 'Alpha', day: 21 }] },
+]);
+
+test('sameNamed: the setup of that car with exactly that name, the latest one, or the one preferred', () => {
+  const save = ROUND140();
+  const [a1, b1, a2, base] = save.cars[0].setups;
+  assert.equal(sameNamed(save, 'LanciaStratosHF', 'Gamma'), null);
+  assert.equal(sameNamed(save, 'NoSuchCar', 'Alpha'), null);
+  assert.equal(sameNamed(save, 'LanciaStratosHF', 'Beta'), b1);
+  assert.equal(sameNamed(save, 'LanciaStratosHF', 'Alpha'), a2, 'two of that name: the later ticks');
+  assert.equal(sameNamed(save, 'LanciaStratosHF', 'Alpha', a1), a1, 'the preferred one, when it is one of them');
+  assert.equal(sameNamed(save, 'LanciaStratosHF', 'Alpha', b1), a2, 'a preferred setup of another name is not returned');
+  assert.equal(sameNamed(save, 'LanciaStratosHF', 'base'), null, 'upper and lower case are different characters');
+  assert.equal(sameNamed(save, 'LanciaStratosHF', 'Base'), base);
+  assert.equal(sameNamed(save, 'OtherCar', 'Beta'), save.cars[1].setups[0], 'the car\'s own setup, not another car\'s');
+  assert.equal(sameNamed(save, 'OtherCar', 'Base'), null);
+});
+
+test('addSetup with replace: one setup of the car goes, the new one is last, everything else is as it was', () => {
+  const save = ROUND140();
+  const before = serializeSave(save);
+  const gravel = data.setups.find(s => s.surface === 'Gravel').values;
+  const meta = { name: 'Alpha', track: 'Hafren', surface: 'Gravel', carId: 'LanciaStratosHF', version: '0.7.0.1' };
+  const old = save.cars[0].setups[2];
+  const next = addSetup(save, data.params, gravel, { ...meta, replace: old }, new Date('2026-12-10T12:00:00Z'));
+  assert.equal(next.cars[0].setups.length, save.cars[0].setups.length, 'the same number of setups');
+  assert.ok(!next.cars[0].setups.includes(old));
+  const last = next.cars[0].setups.at(-1);
+  assert.equal(last.name, 'Alpha');
+  assert.equal(ticksToDate(last.ticks).toISOString(), '2026-12-10T12:00:00.000Z');
+  const ser = s => JSON.stringify(s, (k, v) => (typeof v === 'bigint' ? String(v) : v));
+  assert.deepEqual(next.cars[0].setups.slice(0, -1).map(ser), [0, 1, 3].map(i => ser(save.cars[0].setups[i])), 'the others, in order');
+  assert.equal(ser(next.cars[1]), ser(save.cars[1]), 'the other car is untouched');
+  assert.deepEqual(serializeSave(save), before, 'the input save still holds the old setup');
+  assert.ok(save.cars[0].setups.includes(old));
+  const back = listSetups(parseSave(serializeSave(next)));
+  assert.equal(back.filter(s => s.car === 'LanciaStratosHF' && s.name === 'Alpha').length, 2);
+  assert.equal(back.filter(s => s.name === 'Alpha' && s.time.toISOString() === '2026-12-10T12:00:00.000Z').length, 1);
+  // a setup that is not in the car's list (here another car's) is not removed: the new setup is only added
+  const only = addSetup(save, data.params, gravel, { ...meta, replace: save.cars[1].setups[0] });
+  assert.equal(only.cars[0].setups.length, save.cars[0].setups.length + 1);
+  assert.equal(only.cars[1].setups.length, save.cars[1].setups.length);
+  assert.equal(addSetup(save, data.params, gravel, { ...meta, replace: { ...old } }).cars[0].setups.length, save.cars[0].setups.length + 1);
 });

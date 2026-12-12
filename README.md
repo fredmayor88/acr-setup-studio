@@ -108,8 +108,10 @@ checked against the running game; what differs on the other cars is listed under
   grouped by rally; the dialog starts at the edited setup's stage (for a game default, the most
   recent setup's) and lists the stage's own surfaces first (from its variants), then the others,
   which the game also accepts. It adds the setup to `CarSetupsDataSaveSlot.sav` as a new entry;
-  nothing already in the file changes. The page then shows the setup just saved (its values are
-  no longer unsaved changes).
+  nothing else in the file changes. The name box takes 15 characters, as the game's own does. When the name is
+  already one of this car's setups in the game, the dialog says so and the button reads Replace: that one setup is
+  left out of the file and the new one is added in its place. The page then shows the setup just saved (its values
+  are no longer unsaved changes).
 - **A saved setup's surface:** the one the save names. The game often saves a setup with no surface; the page then
   takes the first surface of the setup's stage in the game's data, for its tyres, ranges, default values and the list.
   The save file itself is never changed by this.

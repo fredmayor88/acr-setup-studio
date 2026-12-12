@@ -3139,34 +3139,37 @@ test('drive round 61: a drive file\'s setup on screen comes back after a reload 
 });
 
 test('drive round 61 fix 1: no name longer than the name box allows reaches the save', () => {
-  assert.match(src, /\nconst SAVE_NAME_MAX = 40;/);
+  assert.match(src, /\nconst SAVE_NAME_MAX = 15;/);
   const dlg = body('openSaveDialog');
   assert.match(dlg, /maxlength: SAVE_NAME_MAX,/);
   assert.match(dlg, /saveToGame\(\{ name: fitSaveName\(name\.value\), track:/);
+  assert.match(dlg, /const replace = !note\.hidden;/);
   assert.equal(src.split('saveToGame(').length, 3, 'defined once, called only from the dialog, which cuts the name');
-  const fit = new Function('SAVE_NAME_MAX', `${body('fitSaveName')}\nreturn fitSaveName;`)(40);
+  const fit = new Function('SAVE_NAME_MAX', `${body('fitSaveName')}\nreturn fitSaveName;`)(15);
   assert.equal(fit('  abc  '), 'abc');
-  assert.equal(fit('x'.repeat(50)), 'x'.repeat(40));
-  assert.equal(fit(`${'y'.repeat(39)}  zz`), 'y'.repeat(39), 'cut, then no space at the end');
-  // the first name: at most 40 for every kind; the setup's own name is cut, "(edited)" and "Car Lab" stay whole
-  const first = current => new Function('S', 'SAVE_NAME_MAX', `${body('defaultSaveName')}\nreturn defaultSaveName();`)({ current }, 40);
-  for (const kind of ['save', 'drive']) {
-    assert.equal(first({ kind, name: 'Loose' }), 'Loose (edited)');
-    assert.equal(first({ kind, name: 'n'.repeat(31) }), `${'n'.repeat(31)} (edited)`);
-    assert.equal(first({ kind, name: 'n'.repeat(100) }), `${'n'.repeat(31)} (edited)`);
-    assert.equal(first({ kind, name: `${'n'.repeat(30)} more` }), `${'n'.repeat(30)} (edited)`, 'no space before the ending');
+  assert.equal(fit('x'.repeat(50)), 'x'.repeat(15));
+  assert.equal(fit(`${'y'.repeat(14)}  zz`), 'y'.repeat(14), 'cut, then no space at the end');
+  // the first name: at most 15 for every kind; a setup's own name is cut and trimmed, a default is its surface and preset
+  const first = (current, setups = []) => new Function('S', 'SAVE_NAME_MAX', `${body('defaultSaveName')}\nreturn defaultSaveName();`)({ current, data: { setups } }, 15);
+  for (const kind of ['save', 'drive', 'link']) {
+    assert.equal(first({ kind, name: 'Loose' }), 'Loose');
+    assert.equal(first({ kind, name: 'n'.repeat(15) }), 'n'.repeat(15), 'an own name of 15 stays whole');
+    assert.equal(first({ kind, name: 'n'.repeat(20) }), 'n'.repeat(15));
+    assert.equal(first({ kind, name: `${'n'.repeat(14)} more` }), 'n'.repeat(14), 'cut, then no space at the end');
   }
-  assert.equal(first({ kind: 'default', name: 'Gravel · Balanced' }), 'Car Lab Gravel · Balanced');
-  assert.equal(first({ kind: 'default', name: 'd'.repeat(60) }), `Car Lab ${'d'.repeat(32)}`);
-  for (const kind of ['save', 'drive', 'default']) for (const n of [0, 1, 31, 32, 33, 100, 109]) {
-    assert.ok(first({ kind, name: 'q'.repeat(n) }).length <= 40, `${kind} ${n}`);
+  const defaults = [['Gravel', 'Balanced'], ['Tarmac', 'Balanced'], ['Snow', 'Balanced'], ['Tarmac', 'Aggressive']]
+    .map(([surface, preset]) => ({ name: `${surface} · ${preset}`, surface, preset }));
+  assert.deepEqual(defaults.map(d => first({ kind: 'default', key: d.name, name: d.name }, defaults)),
+    ['Gravel Balanced', 'Tarmac Balanced', 'Snow Balanced', 'Tarmac Aggressi']);
+  for (const kind of ['save', 'drive', 'link', 'default']) for (const n of [0, 1, 14, 15, 16, 100]) {
+    assert.ok(first({ kind, name: 'q'.repeat(n), key: 'none' }, defaults).length <= 15, `${kind} ${n}`);
   }
 });
 
 test('drive round 61: every place that reads a setup\'s kind knows the drive file\'s', () => {
   assert.match(body('setupOf'), /if \(src\.kind === 'drive'\) return driveSetupAsOwn\(driveEntries\(\)\.find\(e => e\.key === src\.key\)\);/);
   assert.match(body('pick'), /const own = setupOf\(src\);\s*if \(!own\) return false;/);
-  assert.match(body('defaultSaveName'), /const own = S\.current\.kind === 'save' \|\| S\.current\.kind === 'drive';/);
+  assert.match(body('defaultSaveName'), /S\.current\.kind === 'default'/);
   // Close of the save file and Disconnect leave it on screen: it is not in the save file
   for (const name of ['closeSaveFile', 'disconnectCompanion']) assert.match(body(name), /if \(S\.current\?\.kind === 'save'\) \{/, name);
   // saved into the game like an own setup: no template of its own, then showSaved makes it the saved setup

@@ -110,16 +110,17 @@ test('saveClicked: without the app, the reason beside the button, as a notice', 
 });
 
 /** saveDirect with the save stood in for: `fail` is the error the save throws, if any. */
-async function saveDirectRun(fail) {
-  const S = { comp: {}, saved: '' };
-  const said = [];
-  const fn = run(['S', 'saveThrough', 'companion', 'parseSave', 'withSetup', 'templateIn', 'useSave', 'showSaved', 'trackEvent',
+async function saveDirectRun(fail, { replace } = {}) {
+  const S = { comp: {}, saved: '', data: { saveId: 'Car' } };
+  const said = [], looked = [], written = [];
+  const fn = run(['S', 'saveThrough', 'companion', 'parseSave', 'withSetup', 'templateIn', 'sameNamed', 'useSave', 'showSaved', 'trackEvent',
     'renderAll', 'renderStatus', 'loseCompanion', 'say', 'refusalText', 'SAVE_FILE'],
-  [S, async () => { if (fail) throw fail; return { bytes: new Uint8Array(1), etag: 'e' }; }, {}, () => ({}), () => null, () => null,
-    () => {}, () => {}, () => {}, () => {}, () => {}, async () => {}, (el, t, b) => said.push([t, b]), refusalText, 'f.sav'],
+  [S, async (_, change) => { if (fail) throw fail; change(new Uint8Array(1)); return { bytes: new Uint8Array(1), etag: 'e' }; }, {},
+    () => ({ base: 1 }), (...a) => { written.push(a); return null; }, () => 'tpl',
+    (...a) => { looked.push(a); return 'old'; }, () => {}, () => {}, () => {}, () => {}, () => {}, async () => {}, (el, t, b) => said.push([t, b]), refusalText, 'f.sav'],
   `let compRun = 0;\n${body('saveDirect')}\nreturn saveDirect;`);
-  const ok = await fn({ name: 'Loose', track: 'T', surface: 'Gravel', params: [] }, {});
-  return { ok, S, said };
+  const ok = await fn({ name: 'Loose', track: 'T', surface: 'Gravel', params: [], replace }, {});
+  return { ok, S, said, looked, written };
 }
 
 test('saveDirect: the line after a save, and the refusal\'s sentence in the dialog', async () => {
@@ -3422,6 +3423,46 @@ test('drive round 92: the replay\'s line names the default setup and the tyres i
   assert.deepEqual(line.kids, ['Drawn with the setup and tyres selected here: "Asfalto · Equilibrado", Duro para grava. Select what you drove in this run.']);
 }));
 
+test('drive round 140: saveDirect looks for the setup of that name in the fresh file only with replace, and hands it to withSetup', async () => {
+  const on = await saveDirectRun(null, { replace: true });
+  assert.deepEqual(on.looked, [[{ base: 1 }, 'Car', 'Loose', 'tpl']]);
+  assert.equal(on.written[0][2].replace, 'old');
+  const off = await saveDirectRun(null, {});
+  assert.deepEqual(off.looked, [], 'without the line showing, the save only adds');
+  assert.equal(off.written[0][2].replace, undefined);
+});
+
+test('drive round 140: a save with the line showing leaves one setup of that name, new values; without it, it adds as before', async () => {
+  const sf = await import('../js/setups/savefile.js');
+  const data = JSON.parse(readFileSync(new URL('../setups-data/lancia-stratos.json', import.meta.url), 'utf8'));
+  const mark = 'CarSetupsSaveGameData';
+  const head = new Uint8Array(4 + mark.length + 1);
+  new DataView(head.buffer).setInt32(0, mark.length + 1, true);
+  head.set(new TextEncoder().encode(mark), 4);
+  const mk = (name, i) => ({ flags: 2, marker: 255, one: 1, name, author: 'a', ticks: sf.dateToTicks(new Date(Date.UTC(2026, 11, 1 + i))),
+    version: '0.7.0.1', car: data.saveId, track: 'Hafren', surfaces: ['Gravel'], weathers: [], extra: [], params: [['Wheels.FrontLeft.Toe', '0.000300']] });
+  const file = sf.serializeSave({ head, version: 3, cars: [{ id: data.saveId, setups: [mk('Mine', 0), mk('Keep', 1)] }] });
+  const gravel = data.setups.find(d => d.surface === 'Gravel');
+  const toe = 'Wheels.Front.Toe';
+  const go = async replace => {
+    const S = { data, comp: {}, saved: '', mine: [], current: { kind: 'default', values: { ...gravel.values, [toe]: 0.0007 } } };
+    let out = null;
+    const fn = run(['S', 'saveThrough', 'companion', 'parseSave', 'serializeSave', 'listSetups', 'addSetup', 'sameNamed', 'cmpVersion',
+      'useSave', 'showSaved', 'trackEvent', 'renderAll', 'renderStatus', 'loseCompanion', 'say', 'refusalText', 'SAVE_FILE'],
+    [S, async (_, change) => { out = change(file); return { bytes: out, etag: 'e' }; }, {}, sf.parseSave, sf.serializeSave, sf.listSetups,
+      sf.addSetup, sf.sameNamed, (x, y) => x.localeCompare(y), () => {}, () => {}, () => {}, () => {}, () => {}, async () => {}, () => {},
+      refusalText, 'f.sav'],
+    `let compRun = 0;\n${body('saveDirect')}\n${body('withSetup')}\n${body('templateIn')}\nreturn saveDirect;`);
+    assert.equal(await fn({ name: 'Mine', track: 'Hafren', surface: 'Gravel', params: data.params, replace }, {}), true);
+    return sf.listSetups(sf.parseSave(out));
+  };
+  const replaced = await go(true);
+  assert.deepEqual(replaced.map(x => x.name), ['Keep', 'Mine'], 'one setup of that name, last');
+  assert.equal(replaced[1].raw['Wheels.FrontLeft.Toe'], '0.000700', 'the new values');
+  const added = await go(false);
+  assert.deepEqual(added.map(x => x.name), ['Mine', 'Keep', 'Mine'], 'without the line, as today: added, also under a name in the file');
+});
+
 test('drive round 92: the replay\'s list of drives names each stage in the game\'s words', () => withGame(() => {
   const list = scoped(body('replayList'), {
     RL: { progress: null, state: 'open', keepSeconds: 0, drives: [{ track: 'Ice Track', carModel: 'm' }, { track: 'Loutraki', carModel: 'm' }] },
@@ -3433,22 +3474,30 @@ test('drive round 92: the replay\'s list of drives names each stage in the game\
 }));
 
 /** openSaveDialog run on stand-ins: -> { dlg, stageSel, surfSel } as the page would show them. */
-function saveDialogRun() {
+function saveDialogRun({ mine = [], saveName = 'N', current } = {}) {
   const el = (...args) => {
     const n = h(...args);
-    return Object.assign(n, { addEventListener() {}, replaceChildren(...k) { n.kids = k; }, showModal() {}, select() {} });
+    return Object.assign(n, { value: n.attrs.value, addEventListener() {}, replaceChildren(...k) { n.kids = k; }, showModal() {}, select() {}, close() {} });
   };
   let dlg = null;
+  const sent = [];
   const stages = [
     { id: 'IceTrack', name: 'Ice Track', location: 'Sweden', surfaces: ['Snow'] },
     { id: 'GreeceS4Loutraki', name: 'Loutraki', location: 'Greece', surfaces: ['Gravel', 'Tarmac'] },
   ];
   scoped(body('openSaveDialog'), {
-    h: el, S: { stages, saveName: 'N' }, saveTarget: () => ({ track: 'GreeceS4Loutraki', surface: 'Gravel' }),
+    h: el, S: { stages, saveName, mine, current }, saveTarget: () => ({ track: 'GreeceS4Loutraki', surface: 'Gravel' }),
     allSurfaces: () => ['Snow', 'Gravel', 'Tarmac'], document: { body: { append: d => { dlg = d; } } },
+    SAVE_NAME_MAX: 15, fitSaveName: run(['SAVE_NAME_MAX'], [15], `${body('fitSaveName')}\nreturn fitSaveName;`),
+    defaultSaveName: () => current.name, saveToGame: async args => { sent.push(args); return true; },
   }, 'openSaveDialog()');
   const byId = id => find(dlg, n => n.attrs?.id === id)[0];
-  return { dlg, stageSel: byId('save-stage'), surfSel: byId('save-surface') };
+  const note = find(dlg, n => n.attrs?.class === 'replacenote')[0];
+  const submit = find(dlg, n => n.tag === 'button' && n.attrs?.type === 'submit')[0];
+  const name = byId('save-name');
+  const type = v => { name.value = v; name.attrs.oninput({ target: { value: v } }); };
+  const press = () => find(dlg, n => n.tag === 'form')[0].attrs.onsubmit({ preventDefault() {} });
+  return { dlg, stageSel: byId('save-stage'), surfSel: byId('save-surface'), name, note, submit, type, press, sent };
 }
 
 test('drive round 92: the save dialog lists the locations, stages and surfaces in the game\'s words, their values the ids the save needs', () => withGame(() => {
@@ -3460,8 +3509,49 @@ test('drive round 92: the save dialog lists the locations, stages and surfaces i
   assert.deepEqual(surfSel.kids.map(o => [text(o), o.attrs.value]), [['Grava', 'Gravel'], ['Asfalto', 'Tarmac'], ['Nieve', 'Snow']]);
   assert.equal(surfSel.value, 'Gravel');
   // what the save sends is the select's value: the stage's id and the surface as the game's file has it
-  assert.match(body('openSaveDialog'), /saveToGame\(\{ name: fitSaveName\(name\.value\), track: stageSel\.value, surface: surfSel\.value \}, err\)/);
+  assert.match(body('openSaveDialog'), /saveToGame\(\{ name: fitSaveName\(name\.value\), track: stageSel\.value, surface: surfSel\.value, replace \}, err\)/);
 }));
+
+test('drive round 140: the save dialog says a name is taken and offers Replace, following the box as the player types', () => withGame(() => {
+  const mine = [{ name: 'Mine' }, { name: 'Other One' }];
+  const d = saveDialogRun({ mine, saveName: 'Fresh', current: { name: 'Fresh' } });
+  assert.equal(d.name.attrs.maxlength, 15, 'the name box takes what the game takes');
+  assert.equal(d.note.attrs.role, 'status');
+  assert.equal(text(d.note), 'A setup with this name is already in the game. Saving replaces it.');
+  assert.equal(d.note.hidden, true, 'not shown for a name that is free');
+  assert.equal(d.submit.textContent, 'Save');
+  d.type('Mine');
+  assert.equal(d.note.hidden, false);
+  assert.equal(d.submit.textContent, 'Replace');
+  d.type('mine');
+  assert.equal([d.note.hidden, d.submit.textContent].join(), 'true,Save', 'a name that differs only in case is another name');
+  d.type('  Other One  ');
+  assert.equal(d.note.hidden, false, 'read as the save reads it: trimmed');
+  d.type('');
+  assert.equal(d.note.hidden, true);
+  d.type('Other One 2');
+  assert.equal([d.note.hidden, d.submit.textContent].join(), 'true,Save');
+}));
+
+test('drive round 140: opened on a setup of the game\'s file, the box holds its name and the line shows at once', () => withGame(() => {
+  const d = saveDialogRun({ mine: [{ name: 'Mine' }], saveName: null, current: { name: 'Mine' } });
+  assert.equal(d.name.value, 'Mine');
+  assert.equal(d.note.hidden, false);
+  assert.equal(d.submit.textContent, 'Replace');
+}));
+
+test('drive round 140: the press hands on whether the line was showing', async () => {
+  const mine = [{ name: 'Mine' }];
+  const a = saveDialogRun({ mine, saveName: 'Mine', current: { name: 'Mine' } });
+  await a.press();
+  assert.deepEqual(a.sent.map(x => [x.name, x.replace]), [['Mine', true]]);
+  const b = saveDialogRun({ mine, saveName: 'Free', current: { name: 'Free' } });
+  await b.press();
+  assert.deepEqual(b.sent.map(x => [x.name, x.replace]), [['Free', false]]);
+  b.type('Mine');
+  await b.press();
+  assert.equal(b.sent[1].replace, true);
+});
 
 test('drive round 92: what is stored, shared and saved stays the data\'s English with the game\'s words in force', () => withGame(() => {
   const S = { data: { setups: [TARMAC_DEFAULT], params: [] }, current: { kind: 'default', key: TARMAC_DEFAULT.name, name: TARMAC_DEFAULT.name,
@@ -3472,8 +3562,8 @@ test('drive round 92: what is stored, shared and saved stays the data\'s English
   assert.equal(setupOf({ kind: 'default', key: TARMAC_DEFAULT.name }).name, 'Tarmac · Balanced');
   assert.equal(setupOf({ kind: 'default', key: TARMAC_DEFAULT.name }).surface, 'Tarmac');
   // the save dialog's first name, written into the game's file
-  const saveName = run(['S', 'SAVE_NAME_MAX'], [S, 40], `${body('defaultSaveName')}\nreturn defaultSaveName;`);
-  assert.equal(saveName(), 'Car Lab Tarmac · Balanced');
+  const saveName = run(['S', 'SAVE_NAME_MAX'], [S, 15], `${body('defaultSaveName')}\nreturn defaultSaveName;`);
+  assert.equal(saveName(), 'Tarmac Balanced');
   // Share setup's link
   const shared = [];
   run(['S', 'encodeShare'], [S, x => { shared.push(x); return ''; }], `${body('shareHash')}\nreturn shareHash;`)();

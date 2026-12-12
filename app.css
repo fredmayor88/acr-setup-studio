@@ -700,6 +700,8 @@ body.scrubbing,body.scrubbing *{cursor:ew-resize !important;user-select:none}
 .savedlg .hint{margin:12px 0 0;line-height:1.45}
 .savedlg .savemsg{margin:10px 0 0}
 .savedlg .savemsg:empty{display:none}
+.savedlg .replacenote{margin:0 0 10px;color:var(--warn-text)}
+.savedlg .replacenote[hidden]{display:none}
 .dlgbtns{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:16px}
 
 /* the bar under the 3D view: drag to make the view taller */

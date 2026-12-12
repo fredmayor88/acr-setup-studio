@@ -97,7 +97,9 @@ test('a refresh that finishes after Disconnect, a save or a newer refresh applie
 
 test('a save takes its template by identity, and Close keeps the picked file when closing the game\'s copy', () => {
   const b = body('saveDirect');
-  assert.match(b, /withSetup\(base, templateIn\(base\),/);
+  assert.match(b, /const template = templateIn\(base\);/);
+  assert.match(b, /withSetup\(base, template,/);
+  assert.match(b, /sameNamed\(base, S\.data\.saveId, name, template\)/);
   assert.doesNotMatch(src, /S\.current\.index/);
   assert.match(body('closeSaveFile'), /if \(!fromGame\) store\.remove\('save'\)/);
 });

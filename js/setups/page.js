@@ -20,7 +20,7 @@ import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
 import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
 import { Corner } from './kinematics.js';
 import { changed, check, decimals, format, isNumeric, options, parse, problems, rangeTip, settle, step } from './model.js';
-import { addSetup, listSetups, parseSave, serializeSave, setupSurface, valuesFromSave } from './savefile.js';
+import { addSetup, listSetups, parseSave, sameNamed, serializeSave, setupSurface, valuesFromSave } from './savefile.js';
 import { connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
@@ -419,8 +419,9 @@ function saveClicked() {
   openSaveDialog();
 }
 
-/** Add the setup being edited to the game's save file, through the app. `msg` shows why not; -> saved? */
-async function saveToGame({ name, track, surface }, msg) {
+/** Add the setup being edited to the game's save file, through the app; with `replace`, in place of the setup of that
+ *  name. `msg` shows why not; -> saved? */
+async function saveToGame({ name, track, surface, replace }, msg) {
   // the values have to be legal on the surface the setup is saved for
   const params = paramsFor(surface || null);
   const bad = problems(params, S.current.values);
@@ -430,21 +431,21 @@ async function saveToGame({ name, track, surface }, msg) {
   }
   if (!track) return say(msg, tr('Pick a stage.'), true), false;
   if (!(COMPANION && S.comp.state === 'connected')) return say(msg, needsApp(), true), false;
-  return saveDirect({ name, track, surface, params }, msg);
+  return saveDirect({ name, track, surface, params, replace }, msg);
 }
 
 /**
  * The save file `base` with the setup being edited added as a new one, as bytes. `template`: the
- * save setup it was opened from, if any.
+ * save setup it was opened from, if any. `replace`: a save setup of `base` the new one takes the place of.
  */
-function withSetup(base, template, { name, track, surface, params }) {
+function withSetup(base, template, { name, track, surface, params, replace }) {
   const versions = listSetups(base).map(s => s.version).filter(v => /^\d+\.\d+/.test(v));
   const version = versions.sort(cmpVersion).pop() ?? `${S.data.gameVersion}.0.0`;
   // settings the game writes that the page does not edit (an engine map): from a setup of
   // this car in the file, else the game default's for that surface
   const unedited = (S.data.setups.find(d => d.surface === surface) ?? S.data.setups[0]).unedited;
   const next = addSetup(base, params, S.current.values,
-    { name, track, surface: surface || null, carId: S.data.saveId, version, template, unedited });
+    { name, track, surface: surface || null, carId: S.data.saveId, version, template, unedited, replace });
   const bytes = serializeSave(next);
   parseSave(bytes); // never hand over something this reader could not read back
   return bytes;
@@ -467,9 +468,10 @@ function shownName(setup) {
 /** Every surface a setup can be saved for: the stages' own, in the order they first appear. */
 const allSurfaces = () => [...new Set(S.stages.flatMap(st => st.surfaces))];
 
-// The longest name a setup is saved under: the save dialog's name box allows no more (maxlength), its first name is cut
-// to it (defaultSaveName), and the save cuts what it reads from the box to it (fitSaveName).
-const SAVE_NAME_MAX = 40;
+// The longest name a setup is saved under: the game's own name box takes 15 characters. The save dialog's name box
+// allows no more (maxlength), its first name is cut to it (defaultSaveName), and the save cuts what it reads from the
+// box to it (fitSaveName).
+const SAVE_NAME_MAX = 15;
 
 /**
  * The name the save writes, from the name box: no spaces at the ends, at most SAVE_NAME_MAX characters. Cut rather than
@@ -492,7 +494,7 @@ function openSaveDialog() {
   const target = saveTarget();
   const stage = id => S.stages.find(st => st.id === id);
   const name = h('input', { type: 'text', id: 'save-name', maxlength: SAVE_NAME_MAX, autocomplete: 'off',
-    value: S.saveName ?? defaultSaveName(), oninput: e => { S.saveName = e.target.value; } });
+    value: S.saveName ?? defaultSaveName(), oninput: e => { S.saveName = e.target.value; showReplace(); } });
   const locations = [...new Set(S.stages.map(st => st.location))];
   const stageSel = h('select', { id: 'save-stage' }, ...locations.map(loc => h('optgroup', { label: loc ? gameText('location', loc) : '' },
     ...S.stages.filter(st => st.location === loc).map(st => h('option', { value: st.id }, gameText('stage', st.name))))));
@@ -508,19 +510,30 @@ function openSaveDialog() {
   stageSel.addEventListener('change', () => fillSurfaces(surfSel.value));
   const err = h('p', { class: 'savemsg', role: 'status' });
   const submit = h('button', { type: 'submit', class: 'act' }, tr('Save'));
+  // A name that is already one of the game's setups of this car: saving replaces that setup. Shown while it is so.
+  const note = h('p', { class: 'replacenote', role: 'status', hidden: true },
+    sentences(tr('A setup with this name is already in the game.'), tr('Saving replaces it.')));
+  const showReplace = () => {
+    const n = fitSaveName(name.value);
+    const replaces = n !== '' && S.mine.some(x => x.name === n);
+    note.hidden = !replaces;
+    submit.textContent = replaces ? tr('Replace') : tr('Save');
+  };
   const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'savedlg-title' },
     h('form', { onsubmit: async e => {
       e.preventDefault();
       if (submit.disabled) return; // a save is under way: a second click must not add the setup twice
       submit.disabled = true;
       try {
-        if (await saveToGame({ name: fitSaveName(name.value), track: stageSel.value, surface: surfSel.value }, err)) dlg.close();
+        const replace = !note.hidden;
+        if (await saveToGame({ name: fitSaveName(name.value), track: stageSel.value, surface: surfSel.value, replace }, err)) dlg.close();
       } finally {
         submit.disabled = false;
       }
     } },
       h('h2', { id: 'savedlg-title' }, tr('Save setup')),
       h('label', {}, h('span', {}, tr('Name')), name),
+      note,
       h('label', {}, h('span', {}, tr('Stage')), stageSel),
       h('label', {}, h('span', {}, tr('Surface')), surfSel),
       err,
@@ -528,6 +541,7 @@ function openSaveDialog() {
         h('button', { type: 'button', class: 'linkbtn', onclick: () => dlg.close() }, tr('Cancel')),
         submit)));
   dlg.addEventListener('close', () => dlg.remove());
+  showReplace();
   document.body.append(dlg);
   dlg.showModal();
   name.select();
@@ -543,14 +557,13 @@ function saveTarget() {
   return { track: S.current?.track ?? recent?.track ?? null, surface: S.current?.surface ?? null };
 }
 
-/** The save dialog's first name: an own setup's (or a drive file's, which is one too) with "(edited)", a default's
- *  with "Car Lab" before it, a link's as it is. Never longer than SAVE_NAME_MAX: the setup's own name is cut, the rest
- *  stays whole. */
+/** The save dialog's first name: a setup of the game's file, a drive file or a link keeps its own name (so a setup of
+ *  the game's file opens the dialog on a replace); a game default is its surface and its preset as the data has them,
+ *  in English, with one space. Never longer than SAVE_NAME_MAX, cut and trimmed. */
 function defaultSaveName() {
-  const own = S.current.kind === 'save' || S.current.kind === 'drive';
-  const link = S.current.kind === 'link';
-  const before = own || link ? '' : 'Car Lab ', after = own ? ' (edited)' : '';
-  return before + S.current.name.slice(0, SAVE_NAME_MAX - before.length - after.length).trimEnd() + after;
+  const d = S.current.kind === 'default' ? S.data.setups.find(x => x.name === S.current.key) : null;
+  const name = d ? `${d.surface} ${d.preset}` : S.current.name;
+  return name.slice(0, SAVE_NAME_MAX).trim();
 }
 
 function cmpVersion(a, b) {
@@ -777,13 +790,16 @@ async function disconnectCompanion() {
 
 /**
  * Save the setup into the game through the app: added to the file as it is now (the game may
- * have saved since the page read it), never while the game runs. `msg` shows why not; -> saved?
+ * have saved since the page read it; with `replace`, in place of the setup of that name), never while the game runs. `msg` shows why not; -> saved?
  */
-async function saveDirect({ name, track, surface, params }, msg) {
+async function saveDirect({ name, track, surface, params, replace }, msg) {
   try {
     const { bytes, etag } = await saveThrough(companion, fresh => {
       const base = parseSave(fresh);
-      return withSetup(base, templateIn(base), { name, track, surface, params });
+      const template = templateIn(base);
+      // the setup of that name as the file is now (the game may have saved since the dialog opened); none: only added
+      const old = replace ? sameNamed(base, S.data.saveId, name, template) : null;
+      return withSetup(base, template, { name, track, surface, params, replace: old ?? undefined });
     });
     compRun++; // a refresh still under way read the file from before
     S.comp.gameRunning = false;

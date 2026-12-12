@@ -195,13 +195,12 @@ test('a link\'s setup on screen comes back after a reload with its edits, and in
 });
 
 test('the save dialog\'s first name for a link\'s setup: its name as it is, cut to the limit', () => {
-  const first = current => new Function('S', 'SAVE_NAME_MAX', `${body('defaultSaveName')}\nreturn defaultSaveName();`)({ current }, 40);
+  const first = current => new Function('S', 'SAVE_NAME_MAX', `${body('defaultSaveName')}\nreturn defaultSaveName();`)({ current }, 15);
   assert.equal(first({ kind: 'link', name: 'Loose & fast' }), 'Loose & fast');
-  assert.equal(first({ kind: 'link', name: 'n'.repeat(100) }), 'n'.repeat(40));
-  assert.equal(first({ kind: 'link', name: `${'n'.repeat(39)} more` }), 'n'.repeat(39), 'no space at the end');
-  // the others as before
-  assert.equal(first({ kind: 'drive', name: 'Loose' }), 'Loose (edited)');
-  assert.equal(first({ kind: 'default', name: 'Gravel · Balanced' }), 'Car Lab Gravel · Balanced');
+  assert.equal(first({ kind: 'link', name: 'n'.repeat(100) }), 'n'.repeat(15));
+  assert.equal(first({ kind: 'link', name: `${'n'.repeat(14)} more` }), 'n'.repeat(14), 'no space at the end');
+  // the others: a drive file's setup keeps its own name too
+  assert.equal(first({ kind: 'drive', name: 'Loose' }), 'Loose');
 });
 
 /** shareClicked, shareHash and forgetShareFallback from the page, with the clipboard, the address bar, the status bar

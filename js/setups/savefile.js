@@ -1,4 +1,4 @@
-// CarSetupsDataSaveSlot.sav: read every setup in it, and add one.
+// CarSetupsDataSaveSlot.sav: read every setup in it, and add one (or add one in place of another).
 //
 // The file is a GVAS save. Everything up to the FString "CarSetupsSaveGameData" is a header
 // this module copies untouched; it holds no checksum (it is identical in saves with different
@@ -12,7 +12,8 @@
 //     int32 n + n (FString key, FString value)          e.g. Wheels.FrontLeft.Camber = -2.800000
 //
 // parse(serialize(parse(bytes))) is byte-identical to the input (test/savefile.test.js checks it
-// on the local save). Writing only ever *adds* a setup; nothing already in the file changes.
+// on the local save). Writing *adds* a setup, last in its car's list; when it takes the place of one the player
+// named the same, that one setup is left out. Every other setup in the file stays as it is.
 
 import { tr } from '../i18n.js';
 
@@ -192,11 +193,24 @@ const UNEDITED = {
 };
 
 /**
+ * The save setup of car `carId` whose name is exactly `name` (same characters, same case): with several, `prefer` when it
+ * is one of them, else the one with the latest time. null when there is none, or no such car.
+ */
+export function sameNamed(save, carId, name, prefer) {
+  const car = save.cars.find(c => text(c.id) === carId);
+  const hits = (car?.setups ?? []).filter(s => text(s.name) === name);
+  if (!hits.length) return null;
+  if (prefer && hits.includes(prefer)) return prefer;
+  return hits.reduce((a, b) => (b.ticks > a.ticks ? b : a));
+}
+
+/**
  * Add a setup. `values` is one value per axle (param ids), `meta` = { name, track, surface,
- * carId, version, author?, template?, unedited? }. `unedited`: this car's own settings the game
+ * carId, version, author?, template?, unedited?, replace? }. `unedited`: this car's own settings the game
  * writes and the page does not edit ({ key: value }), on top of the ones every car has. The template is a save setup of the same car whose key
- * order and unedited keys are copied (the newest one when not given). Returns a new save; the
- * input is not modified.
+ * order and unedited keys are copied (the newest one when not given). `replace`: a save setup of this car in
+ * `save`; the new setup is added last, as always, and that one setup is left out. A `replace` that is not in the
+ * car's list changes nothing. Returns a new save; the input is not modified.
  */
 export function addSetup(save, params, values, meta, now = new Date()) {
   const next = { head: save.head, version: save.version, cars: save.cars.map(c => ({ ...c, setups: [...c.setups] })) };
@@ -213,6 +227,8 @@ export function addSetup(save, params, values, meta, now = new Date()) {
   for (const k of [...written.keys(), ...Object.keys(unedited)]) if (!keys.includes(k)) keys.push(k);
   const kept = template ? Object.fromEntries(template.params.map(([k, v]) => [text(k), v])) : {};
   const pairs = keys.map(k => [k, written.get(k) ?? kept[k] ?? unedited[k]]).filter(([, v]) => v !== undefined);
+  const at = meta.replace ? car.setups.indexOf(meta.replace) : -1;
+  if (at >= 0) car.setups.splice(at, 1);
   car.setups.push({
     flags: 2, marker: 255, one: 1,
     name: meta.name, author: meta.author ?? (template ? template.author : ''), ticks: dateToTicks(now),
