@@ -428,7 +428,7 @@ a.act{text-decoration:none}
 .setlist .w{display:block;font-size:11.5px;color:var(--warn-text);margin-top:2px}
 .setlist li.editable{position:relative}
 .setlist li.editable .t{padding-right:50px}
-/* a tile's rename and delete buttons (round 148: 20 px, their icons 12 px): small icons in the text's colour at its top right corner, beside the tile's button
+/* a tile's rename and delete buttons (round 148: 20 px, their icons 12 px, set on the icon's svg below as the sheet-wide svg rule would stretch it): small icons in the text's colour at its top right corner, beside the tile's button
    (never inside it); dim at rest (.35), stronger while the pointer is over the tile, the focus is inside it or it is the
    selected one (.7), full on the icon's own hover and focus: the accent for rename, the warning colour for delete */
 .setlist li .rowact{position:absolute;top:5px;width:20px;height:20px;padding:0;margin:0;display:flex;align-items:center;
@@ -437,7 +437,7 @@ a.act{text-decoration:none}
 .setlist li:hover .rowact,.setlist li:focus-within .rowact,.setlist li button.on~.rowact{opacity:.7}
 .setlist li .rowact.delete{right:5px}
 .setlist li .rowact.rename{right:27px}
-.setlist li .rowact svg{display:block}
+.setlist li .rowact svg{display:block;width:12px;height:12px}
 .setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible{color:var(--accent-text);border-color:transparent;opacity:1}
 .setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible{color:var(--warn-text);border-color:transparent;opacity:1}
 .setlist li .rowact:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -780,7 +780,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 /* fix 2: the drawing at its own size (page.js PANEL.W x PANEL.H) in every state: the sheet's `svg{width:100%;height:auto}`
    would size it by the row, which is as wide as the drawing, the strip and the details together, so it grew to the row
    and pushed the strip and the details out of the box */
-.readout .readsvg{display:block;flex:none;align-self:flex-start;width:348px;height:122px}
+.readout .readsvg{display:block;flex:none;align-self:flex-start;width:336px;height:122px}
 /* round 100: the weight trail's checkboxes stand a few px over the drawing, in the box's top padding (page.js
    TRAIL_LIFT): shown there, not cut at the drawing's top edge. Nothing else of the drawing reaches out of it */
 .readout .readsvg{overflow:visible}
@@ -794,7 +794,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .readout .readtop{position:absolute;left:0;top:0}
 /* round 107: the replay's pedal bars, a layer of their own of the drawing's size over the others: not a .readsvg, so the grey
    of .readout.offsetup (a drive that does not fit the setup) does not reach it, they come from the recording; no pointer */
-.readout .readpedals{position:absolute;left:0;top:0;width:348px;height:122px;pointer-events:none}
+.readout .readpedals{position:absolute;left:0;top:0;width:336px;height:122px;pointer-events:none}
 .readout .readdetails{flex:none;align-self:flex-start;margin-left:10px;margin-right:9px}
 /* fix 2: the strip at the box's right border when the details are closed (the box's right padding taken off while the
    drawing's row is in it, and given back to the warning over it); open, the details keep the box's padding (9 px) as
@@ -829,11 +829,12 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .readsvg .rdroopadd{fill:var(--accent-text);opacity:.75}
 .readsvg .rbumpadd{fill:var(--warn-text);opacity:.75}
 /* drive round 148 part B: each stop's small light beside its bar (page.js drawPanel), quiet as a status light: barely there while off;
-   lit in the accent, for both stops, while the wheel is on that stop (page.js updatePanel sets onbump or ondroop on the bar's group from
-   the travel of the line of now). Information, not an alert: no glow, no animation. The zones look the same on a stop as off it (round
-   141's stronger zones are gone) */
+   lit in its own stop's colour, the colour of that stop's zone at full opacity, while the wheel is on that stop (page.js updatePanel sets
+   onbump or ondroop on the bar's group from the travel of the line of now). Information, not an alert: no glow, no animation. The zones
+   look the same on a stop as off it (round 141's stronger zones are gone) */
 .readsvg .rlight{fill:var(--line)}
-.readsvg .rbar.onbump .rlight.bump,.readsvg .rbar.ondroop .rlight.droop{fill:var(--accent)}
+.readsvg .rbar.onbump .rlight.bump{fill:var(--warn-text)}
+.readsvg .rbar.ondroop .rlight.droop{fill:var(--accent-text)}
 .readsvg .rspring{fill:var(--muted-text)}
 .readsvg .rrest{fill:var(--fg);opacity:.6}
 .readsvg .wrest{fill:var(--muted-text)}

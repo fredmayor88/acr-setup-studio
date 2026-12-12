@@ -86,11 +86,7 @@ for (const [name, theme] of [['light', light], ['dark', osDark]]) {
 }
 
 test('app.css sets text in the text roles, never in the mark colours', () => {
-  // drive round 148 part B: the stops' lights are 4 px circles in the panel of values, a mark
-  // and not text, lit in --accent (a mark colour, 3:1 on a panel); that one rule is left out
-  const lights = '.readsvg .rbar.onbump .rlight.bump,.readsvg .rbar.ondroop .rlight.droop{fill:var(--accent)}';
-  assert.ok(css.includes(lights));
-  assert.doesNotMatch(css.replace(lights, ''), /(?:^|[;{\s])(?:color|fill):var\(--(?:muted|accent)\)/m);
+  assert.doesNotMatch(css, /(?:^|[;{\s])(?:color|fill):var\(--(?:muted|accent)\)/m);
 });
 
 test('dark chart marks clear 3:1 on a panel', () => {

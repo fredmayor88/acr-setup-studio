@@ -365,3 +365,16 @@ test('drive round 148 part C: the two icons are drawn at 12 px with a 1.5 stroke
   assert.match(src, /\nconst TRASH_ICON = ICON\('<path d="M2\.5 4h11M6 4V2\.5h4V4M4 4l\.6 9\.5h6\.8L12 4M6\.5 6\.5v4M9\.5 6\.5v4"\/>'\);/);
   assert.match(src, /\nconst PENCIL_ICON = ICON\('<path d="M10\.5 2\.5l3 3-8 8-3\.5\.5\.5-3\.5zM9 4l3 3"\/>'\);/);
 });
+
+test('drive round 148 fix 1: the icon is drawn 12 x 12 px, centred in its 20 px button: the sheet-wide svg rule (width 100%, height auto) cannot size it', () => {
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  // the sheet-wide rule is still there (it is why the svg's own width and height attributes are not enough)
+  assert.match(rule('svg'), /width:100%;height:auto/);
+  const icon = rule('.setlist li .rowact svg').split(';');
+  assert.ok(icon.includes('width:12px'), icon.join(';'));
+  assert.ok(icon.includes('height:12px'), icon.join(';'));
+  assert.ok(icon.includes('display:block'), 'as before');
+  // centred: the button is a flex box centring its one child both ways
+  assert.match(rule('.setlist li .rowact'), /display:flex;align-items:center;\s*justify-content:center;/);
+});

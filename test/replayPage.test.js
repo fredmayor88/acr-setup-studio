@@ -6031,7 +6031,7 @@ test('drive round 142, round 148: the README says the side edges of the view are
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('double-click the bar for the default size. The left and right edges of the view are handles too: each moves its own edge, and the other edge stays. The right edge can go past the column, out to 12 px before the right edge of the window; the left edge never goes left of the column; the view is never narrower than 804 px. Double-click either one to put both edges back on the column. The handles are not shown when there is no room to drag, nor on a phone.'));
   assert.ok(!readme.includes('it stays centred'));
-  assert.ok(readme.includes("A small dot beside each stop's zone, on the bar's outer side, lights up while the wheel is on that stop."));
+  assert.ok(readme.includes("A small dot beside each stop's end of the bar lights up in that stop's colour while the wheel is on that stop."));
   assert.ok(readme.includes("listed with a link to that car's page), and the stage time when the whole stage was driven in it (from a companion app that hands over the game's stage clock; never while the drive goes on)."));
 });
 
@@ -6045,7 +6045,7 @@ test('drive round 142, round 148: the README says the side edges of the view are
  */
 function mapPlacing() {
   const st = { own: { top: 80, right: 1300 }, readout: { right: 1200, bottom: 300 }, readoutHidden: false, hidden: false, big: false,
-    stageBottom: 700, narrow: false, writes: 0 };
+    stageBottom: 700, narrow: false, writes: 0, dash: null };
   let margin = '';
   const props = {};
   const box = {
@@ -6061,6 +6061,9 @@ function mapPlacing() {
     getBoundingClientRect: () => (st.readoutHidden ? { right: 0, bottom: 0, width: 0, height: 0 } : { ...st.readout, width: st.readout.right - 20, height: st.readout.bottom - 20 }) };
   const mk = (hidden, height) => ({ hidden, getBoundingClientRect: () => ({ height }) });
   const els = { replaymapbox: box, readout, susptab: mk(false, 40), replaysuspbox: mk(true, 0), replaysusp: mk(false, 150) };
+  // (fix 1) the box with Gear / Speed / Revs at the stage's bottom right: st.dash { top, hidden }, or null for none
+  Object.defineProperty(els, 'replaydash', { get: () => (st.dash ? { hidden: st.dash.hidden,
+    getBoundingClientRect: () => (st.dash.hidden ? { top: 0, bottom: 0, height: 0 } : { top: st.dash.top, bottom: st.stageBottom - 10, height: st.stageBottom - 10 - st.dash.top }) } : undefined) });
   const stage = { clientWidth: 1290, getBoundingClientRect: () => ({ bottom: st.stageBottom }) };
   const document = { getElementById: id => els[id] ?? null, querySelector: sel => (sel === '.viewstage' ? stage : null) };
   const getComputedStyle = el => (el === box ? { position: st.narrow ? 'absolute' : 'relative' } : { rowGap: '6px' });
@@ -6145,12 +6148,52 @@ test('drive round 148 part E: placed by the observers the page has, before the c
   assert.deepEqual([...place.matchAll(/\.style\.(\w+) = /g)].map(m => m[1]), ['marginTop']);
   assert.match(place, /mapPush\(/);
   assert.match(src, /import \{[^}]*\bmapPush\b[^}]*\} from '\.\/telemetry\.js'/);
-  // fitMap and placeMap share the room rule
-  assert.match(body('fitMap'), /mapBigAt\(box, stage, box\.getBoundingClientRect\(\)\.top\)/);
+  // fitMap and placeMap share the room rule (fix 1: fitMap tells it whether the map is pushed)
+  assert.match(body('fitMap'), /mapBigAt\(box, stage, box\.getBoundingClientRect\(\)\.top, pushed\)/);
   assert.match(place, /mapBigAt\(box, stage, top\)/);
   // the map is a flex item of the right column: a top margin moves it and what stands under it; the rows of buttons above stay
   assert.equal(cssDecl('.viewctl', 'flex-direction'), 'column');
   assert.ok(!/\btr\(/.test(place));
+});
+
+test('drive round 148 fix 1: a pushed big map ends above the box with Gear / Speed / Revs while it is shown; an unpushed map keeps round 141\'s room exactly', () => {
+  // the browser check: window 1920 x 1000, details open, the map big at the view's default height: its own top 186, pushed to 274, the
+  // dash's top at 548; stage bottom 700 (what stands under the map: the tab, 40 px, 6 px apart; the 10 px margin kept)
+  const m = mapPlacing();
+  Object.assign(m.st, { big: true, own: { top: 186, right: 1300 }, readout: { right: 1200, bottom: 266 }, stageBottom: 700, dash: { top: 548, hidden: false } });
+  assert.deepEqual(m.place(), { margin: '88px', top: 274 }, '266 + 8');
+  assert.equal(m.props['--map-side'], `${548 - 274 - 6 - 40 - 10}px`, 'the room ends at the dash\'s top: 218');
+  const b = m.box.getBoundingClientRect();
+  assert.ok(b.bottom + 6 + 40 + 10 <= 548, 'the map and its tab end clear of the dash');
+  // the dash hidden (or not there): today's room, from the stage's bottom
+  m.st.dash.hidden = true;
+  m.place();
+  assert.equal(m.props['--map-side'], '300px', '700 - 274 - 56 = 370: 300');
+  m.st.dash = null;
+  m.place();
+  assert.equal(m.props['--map-side'], '300px');
+  // not pushed: round 141's rule exactly, the dash shown or not (the stage's bottom, never the dash's top)
+  m.st.dash = { top: 548, hidden: false };
+  m.st.readout = { right: 420, bottom: 150 };
+  assert.deepEqual(m.place(), { margin: '', top: 186 });
+  assert.equal(m.props['--map-side'], '300px', '700 - 186 - 56 = 458: 300, though it reaches under the dash as before this round');
+  m.st.stageBottom = 500;
+  m.place();
+  assert.equal(m.props['--map-side'], `${500 - 186 - 56}px`, 'the stage\'s bottom: 258');
+  // pushed with less room above the dash than the small size: mapBigSide's small size (accepted)
+  Object.assign(m.st, { stageBottom: 700, readout: { right: 1200, bottom: 400 } });
+  assert.deepEqual(m.place(), { margin: '222px', top: 408 });
+  assert.equal(m.props['--map-side'], '150px', '548 - 408 - 56 = 84: 150');
+  // whether it moves is still decided at its own place and size, without the dash: the same push with the dash hidden
+  m.st.dash.hidden = true;
+  assert.deepEqual(m.place(), { margin: '222px', top: 408 });
+  // nothing goes back and forth
+  m.st.dash.hidden = false;
+  const first = m.place();
+  for (let k = 0; k < 3; k++) assert.deepEqual(m.place(), first);
+  // the dash is the page's #replaydash; placeMap's own-size rule never looks at it
+  assert.match(body('mapBigAt'), /getElementById\('replaydash'\)/);
+  assert.match(body('placeMap'), /mapBigAt\(box, stage, top\)/);
 });
 
 // ------------------------------------------------------------------ drive round 148 part D: the stage time in the list of drives
@@ -6186,6 +6229,79 @@ test('drive round 148 part D: the overviews are asked with graphics when the ind
   assert.match(src, /import \{[^}]*\bclockText\b[^}]*\} from '\.\/telemetry\.js'/);
   assert.ok(!/\nfunction clockText\(/.test(src), 'one format function, in telemetry.js');
   assert.match(body('stageClockText'), /clockText\(at\)/);
+});
+
+// round 148 fix 1, finding 2: an answer without the graphics bytes under an index that names them
+const FIX_REC_US = 3000, FIX_EVERY = 100;
+const fixStatic = (car, track) => {
+  const b = new Uint8Array(200).fill(0x55);
+  const put = (s, at) => {
+    for (let k = 0; k < s.length; k++) { b[at + 2 * k] = s.charCodeAt(k) & 255; b[at + 2 * k + 1] = s.charCodeAt(k) >> 8; }
+    b[at + 2 * s.length] = 0; b[at + 2 * s.length + 1] = 0;
+  };
+  put(car, 68); put(track, 134);
+  return Buffer.from(b).toString('base64');
+};
+/** The overview answer for a stretch of `n` records: every 100th record, `extra` bytes after each (0: plain records). A stage: the clock
+ *  stands at 0:00.000 for 1000 records, runs with the records (3 ms each) to 0:09.000, where the car stops and the clock stands still to the
+ *  end; the car runs at 72 km/h while the clock runs. The clock text sits at 12 bytes into the graphics bytes. */
+const FIX_FINAL_MS = 9000;
+const fixClock = i => Math.min(FIX_FINAL_MS, Math.max(0, (i - 1000) * 3));
+const fixText = ms => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+const fixOverview = (n, extra) => {
+  const size = T.RECORD_BYTES + extra, k = Math.ceil(n / FIX_EVERY);
+  const out = new Uint8Array(k * size), dv = new DataView(out.buffer);
+  for (let j = 0; j < k; j++) {
+    const i = j * FIX_EVERY, at = j * size, running = i >= 1000 && fixClock(i) < FIX_FINAL_MS;
+    dv.setBigInt64(at, BigInt(1e6 + i * FIX_REC_US), true);
+    dv.setInt32(at + 8, 1000 + i, true);
+    dv.setFloat32(at + 8 + 28, running ? 72 : 0, true);
+    const x = 72 / 3.6 * (Math.min(Math.max(i, 1000), 4000) - 1000) * FIX_REC_US / 1e6;
+    for (let w = 0; w < 4; w++) dv.setFloat32(at + 8 + 420 + w * 12, x, true);
+    const text = fixText(fixClock(i));
+    if (extra) for (let c = 0; c < text.length; c++) dv.setUint16(at + T.RECORD_BYTES + 12 + 2 * c, text.charCodeAt(c), true);
+  }
+  return out;
+};
+const fixList = async (answers, graphicsBytes = 42) => {
+  const n = 6000, stretches = answers.map((_, j) => ({ id: j + 3, firstTime: 1e6 + j * 1e8, lastTime: 1e6 + j * 1e8 + (n - 1) * FIX_REC_US,
+    records: n, startedAt: '2026-12-07T13:30:00Z', static: fixStatic('Lancia Stratos HF', j ? 'Alsace Obersteigen' : 'Greece Loutraki - Aghii Theodori') }));
+  const RL = { state: 'closed', drives: [], stretches: [], graphicsBytes: 0 }, asked = [], warned = [];
+  const index = { recordBytes: 808, stretches, recording: false, now: 1e6 + 3e8, keepSeconds: 1500, graphicsBytes };
+  const companion = { telemetryIndex: async () => index,
+    telemetryRecords: async q => { asked.push(q); return answers[q.stretch - 3](n); } };
+  const f = pageFunction('COMPANION', 'S', 'listRun', 'DF', 'RL', 'renderReplayBar', 'companion', 'RECORD_BYTES', 'columns', 'drives', 'loseCompanion', 'renderAll', 'console',
+    `${body('openReplayList')}\nreturn openReplayList;`);
+  await f(true, { comp: { state: 'connected' }, game: { replay: {} } }, 0, { error: '' }, RL, () => {}, companion, 808, T.columns, T.drives,
+    async () => {}, () => {}, { warn: (...a) => warned.push(a) })();
+  return { RL, asked, warned };
+};
+
+test('drive round 148 fix 1: an answer without the graphics bytes under an index that names them still lists the drives, with no stage time', async () => {
+  // the shape an app gives that leaves `graphics` out: plain 808-byte records
+  const plain = await fixList([n => fixOverview(n, 0)]);
+  assert.equal(plain.RL.state, 'ready', 'listed, not failed');
+  assert.deepEqual(plain.warned, []);
+  assert.equal(plain.RL.drives.length, 1);
+  assert.equal(plain.RL.drives[0].stageMs, null);
+  const line = T.driveLine(plain.RL.drives[0], new Date(), () => '14:30');
+  assert.ok(!/stage time/.test(line), line);
+  assert.equal(plain.asked.length, 1, 'the answer is read again without the graphics columns, not asked again');
+  assert.equal(plain.RL.graphicsBytes, 42, 'loadDrive keeps the index\'s size');
+  // with the graphics bytes the same drive has its time (part D, unchanged)
+  const wide = await fixList([n => fixOverview(n, 42)]);
+  assert.equal(wide.RL.state, 'ready');
+  assert.equal(wide.RL.drives[0].stageMs, FIX_FINAL_MS);
+  assert.match(T.driveLine(wide.RL.drives[0], new Date(), () => '14:30'), /stage time 0:09\.000/);
+  // one stretch with them and one without: listed, and no drive gets a stage time
+  const mixed = await fixList([n => fixOverview(n, 42), n => fixOverview(n, 0)]);
+  assert.equal(mixed.RL.state, 'ready');
+  assert.equal(mixed.RL.drives.length, 2);
+  assert.deepEqual(mixed.RL.drives.map(d => d.stageMs), [null, null]);
+  // an answer of neither size is not the stage clock's: it fails as before this round
+  const broken = await fixList([() => new Uint8Array(808 * 3 + 5)]);
+  assert.equal(broken.RL.state, 'failed');
+  assert.equal(broken.warned.length, 1);
 });
 
 test('drive round 148 part D: the new key is in both language files, in the brief\'s words, right after "still driving" (where tools/langKeys.mjs puts it)', () => {

@@ -1714,11 +1714,11 @@ function panelWords() {
  * fold button stays in the box's top left corner, the ? stands in its bottom left corner (app.css), and the rear bars'
  * numbers lie in the rows between the two; the drawing 24 px narrower and everything in it 24 px further left.
  * Drive round 148 part B: each bar has a small light per stop on its outer side, lightR px in radius (4 px across), lightGap px
- * clear of the bar; the travel numbers move out to numGap px from their bars (6 px further than the 4 px before), 3 px clear of the
- * lights, the same on all four bars, and keep their whole room (num): the drawing grows 6 px on each side, W 348 px from x = left
- * (-6; its viewBox starts there), so nothing else in it moves.
+ * clear of the bar; fix 1: at fixed heights, the bump light's centre lightEdge px under the bar's top edge and the droop light's
+ * lightEdge px above its bottom edge, on every car and setup: above and below the travel number's line, beside it in x. Nothing else
+ * moves (fix 1: the drawing keeps its 336 px; a light that reaches past its edge shows, as .readsvg has overflow visible).
  */
-const PANEL = { W: 348, H: 122, top: 2, left: -6, num: 47, numGap: 10, lightR: 2, lightGap: 3, barW: 18, barH: 48, gap: 8, rearX: 51, frontX: 267,
+const PANEL = { W: 336, H: 122, top: 2, left: 0, num: 47, lightR: 2, lightGap: 3, lightEdge: 5, barW: 18, barH: 48, gap: 8, rearX: 51, frontX: 267,
   carX: 81, carY: 22, carW: 150, carH: 64, carR: 12, latX: 243, latW: 8, longY: 112, longH: 8, dotR: 4, wheelX: 30, wheelW: 32, wheelH: 10,
   pedalX: 267, pedalW: 64, pedalH: 4, brakeY: 110, gasY: 116 };
 /** Round 100 (drawPanel's, round 98): where the weight's shares put the dot in the drawing, before dotInCar holds it inside
@@ -1769,13 +1769,12 @@ let readoutKept = null; // the graphical panel's lasting parts (readoutParts)
 function readoutParts() {
   if (readoutKept) return readoutKept;
   const P = PANEL, look = panelWords();
-  // (drive round 148 part B: the drawing's x from P.left, -6, so the travel numbers keep their room beside the stops' lights)
-  const svg = sv('svg', { class: 'readsvg', width: P.W, height: P.H, viewBox: `${P.left} 0 ${P.W} ${P.H}` });
+  const svg = sv('svg', { class: 'readsvg', width: P.W, height: P.H, viewBox: `0 0 ${P.W} ${P.H}` });
   const more = h('button', { type: 'button', class: 'readmore', id: 'readout-more', 'aria-expanded': 'false', 'aria-controls': 'readout-details',
     onclick: () => setReadoutDetails(!readoutDetails) });
   const details = h('div', { class: 'readdetails', id: 'readout-details', hidden: true });
-  const trail = h('canvas', { class: 'rtrail', hidden: true, style: `left:${P.carX - P.left}px;top:${P.carY}px;width:${P.carW}px;height:${P.carH}px` });
-  const top = sv('svg', { class: 'readsvg readtop', width: P.W, height: P.H, viewBox: `${P.left} 0 ${P.W} ${P.H}`, 'aria-hidden': 'true' });
+  const trail = h('canvas', { class: 'rtrail', hidden: true, style: `left:${P.carX}px;top:${P.carY}px;width:${P.carW}px;height:${P.carH}px` });
+  const top = sv('svg', { class: 'readsvg readtop', width: P.W, height: P.H, viewBox: `0 0 ${P.W} ${P.H}`, 'aria-hidden': 'true' });
   // round 107: the replay's pedals, a layer of their own over the others (not a .readsvg, so the grey of a drive that does
   // not fit the setup does not reach it: the pedals come from the recording); each bar's track and its fill, clipped to the
   // track's rounded shape; hidden until updatePedals shows them
@@ -1792,7 +1791,7 @@ function readoutParts() {
   // which wins over the attribute of an svg (no rule of the sheet gives a g a display)
   const pedalGroup = sv('g', { role: 'img', 'aria-label': pedalLook, display: 'none' },
     pedalBars.brake.track, pedalBars.brake.fill, pedalBars.gas.track, pedalBars.gas.fill);
-  const pedalsTop = sv('svg', { class: 'readpedals', width: P.W, height: P.H, viewBox: `${P.left} 0 ${P.W} ${P.H}` },
+  const pedalsTop = sv('svg', { class: 'readpedals', width: P.W, height: P.H, viewBox: `0 0 ${P.W} ${P.H}` },
     sv('defs', {}, pedalBars.brake.clip, pedalBars.gas.clip), pedalGroup);
   const main = h('div', { class: 'readmain' }, svg, trail, top, pedalsTop);
   const row = h('div', { class: 'readpanel' }, main, more, details);
@@ -1875,12 +1874,13 @@ function drawPanel(parts, look, restTyre) {
     const droopSteps = zones.filter(z => z === 'droop').length, bumpFrom = zones.indexOf('bump') < 0 ? zones.length : zones.indexOf('bump');
     const band = (cls, [from, to]) => sv('rect', { class: cls, x, y: fix1(y(to)), width: P.barW, height: fix1(Math.max(0, y(from) - y(to))) });
     const now = sv('rect', { class: 'rnow', x, width: P.barW, height: 2 });
-    // drive round 148 part B: a small light per stop, on the bar's outer side (left of the rear bars, right of the front ones), at the
-    // middle height of that stop's zone; app.css lights it from the group's class (onbump, ondroop: updatePanel's stopOn). None for a
-    // stop the axle has not
+    // drive round 148 part B: a small light per stop, on the bar's outer side (left of the rear bars, right of the front ones); fix 1: at
+    // fixed heights, the same on every car and setup, the bump light lightEdge px under the bar's top edge and the droop light lightEdge
+    // px above its bottom edge. app.css lights it from the group's class (onbump, ondroop: updatePanel's stopOn). None for a stop the
+    // axle has not
     const lightX = w === 'rear' ? x - P.lightGap - P.lightR : x + P.barW + P.lightGap + P.lightR;
-    const light = (kind, [from, to]) => (stops[kind] == null || from >= to ? null
-      : sv('circle', { class: `rlight ${kind}`, cx: lightX, cy: fix1((y(from) + y(to)) / 2), r: P.lightR }));
+    const light = kind => (stops[kind] == null ? null
+      : sv('circle', { class: `rlight ${kind}`, cx: lightX, cy: kind === 'bump' ? y0 + P.lightEdge : y0 + P.barH - P.lightEdge, r: P.lightR }));
     const name = look.names[w][side > 0 ? 0 : 1];
     const group = sv('g', { class: 'rbar', role: 'img', 'aria-label': name }, sv('title', {}, name),
       sv('rect', { class: 'rtrack', x, y: y0, width: P.barW, height: P.barH, rx: 2 }),
@@ -1888,9 +1888,9 @@ function drawPanel(parts, look, restTyre) {
       layer('rdroopadd', 0, droopSteps, i => inner[i] + outer[i]), layer('rbumpadd', bumpFrom, zones.length, i => inner[i] + outer[i]),
       layer('rspring', 0, zones.length, i => inner[i]),
       sv('rect', { class: 'rrest', x, y: fix1(y(marks.rest) - 0.5), width: P.barW, height: 1 }), now,
-      light('droop', marks.droopZone), light('bump', marks.bumpZone));
+      light('droop'), light('bump'));
     groups.push(group);
-    const num = sv('text', { class: 'rnum', x: w === 'rear' ? x - P.numGap : x + P.barW + P.numGap, y: y0 + P.barH / 2,
+    const num = sv('text', { class: 'rnum', x: w === 'rear' ? x - 4 : x + P.barW + 4, y: y0 + P.barH / 2,
       'text-anchor': w === 'rear' ? 'end' : 'start', 'dominant-baseline': 'central' });
     nums.push(num);
     bars[`${w} ${side}`] = { w, stops, rest, y, now, num, group };
@@ -2783,22 +2783,32 @@ function mapBoxPx() {
  * map's top to the stage's bottom, less what stands under it in its column at its small size (the suspension chart's box with a
  * small chart, or its tab, and the column's gap) and the margin fitSusp keeps; it goes to app.css as --map-side on the box, written
  * only when it changes. The suspension chart then takes the room fitSusp gives it. Nothing while the box is hidden or small.
+ * Round 148 fix 1: while placeMap has pushed it down, the room ends at the top of the box with Gear / Speed / Revs (mapBigAt).
  */
 function fitMap() {
   const box = document.getElementById('replaymapbox'), stage = document.querySelector('.viewstage');
   if (!box || !stage || box.hidden || !box.classList.contains('big')) return;
-  const side = `${mapBigAt(box, stage, box.getBoundingClientRect().top)}px`;
+  const pushed = (Number.parseFloat(box.style.marginTop) || 0) > 0; // placeMap moved it down under the readout
+  const side = `${mapBigAt(box, stage, box.getBoundingClientRect().top, pushed)}px`;
   if (box.style.getPropertyValue('--map-side') !== side) box.style.setProperty('--map-side', side);
 }
 
 /** Round 141 part C (fitMap's room), round 148 part E: the big map's side (mapBigSide) when the map's box has its top at `top` (window
- *  px): the room from there to the stage's bottom, less what stands under it at its small size, the column's gap and the margin kept. */
-function mapBigAt(box, stage, top) {
+ *  px): the room from there to the stage's bottom, less what stands under it at its small size, the column's gap and the margin kept.
+ *  Round 148 fix 1: a map `pushed` down under the readout has its room end at the top of the box with Gear / Speed / Revs (#replaydash,
+ *  at the stage's bottom right) while that box is shown, so it never reaches under it; an unpushed map keeps round 141's room. */
+function mapBigAt(box, stage, top, pushed = false) {
   const susp = document.getElementById('replaysuspbox'), tab = document.getElementById('susptab'), canvas = document.getElementById('replaysusp');
   const under = !susp.hidden ? susp.getBoundingClientRect().height - canvas.getBoundingClientRect().height + MAP_SMALL_PX
     : tab.hidden ? 0 : tab.getBoundingClientRect().height;
   const gap = under ? parseFloat(getComputedStyle(box.parentElement).rowGap) || 0 : 0;
-  return mapBigSide({ room: stage.getBoundingClientRect().bottom - top - gap - under - SUSP_STAGE_MARGIN, stageW: stage.clientWidth });
+  let bottom = stage.getBoundingClientRect().bottom;
+  const dash = pushed ? document.getElementById('replaydash') : null;
+  if (dash && !dash.hidden) {
+    const d = dash.getBoundingClientRect();
+    if (d.height) bottom = Math.min(bottom, d.top);
+  }
+  return mapBigSide({ room: bottom - top - gap - under - SUSP_STAGE_MARGIN, stageW: stage.clientWidth });
 }
 
 /**
@@ -3142,14 +3152,27 @@ async function openReplayList() {
     // are asked with them too and read at that size, so drives can give each drive its stage time (none from an older app)
     const graphicsBytes = Number.isInteger(index.graphicsBytes) && index.graphicsBytes >= 42 ? index.graphicsBytes : 0;
     const stretches = [];
+    let plain = false; // round 148 fix 1: an overview came without the graphics bytes
     for (const s of index.stretches) {
       try {
-        stretches.push({ ...s, overview: columns(await companion.telemetryRecords({ stretch: s.id, every: 100,
-          ...(graphicsBytes ? { graphics: true } : {}), keepSeconds: index.keepSeconds }), graphicsBytes) });
+        const bytes = await companion.telemetryRecords({ stretch: s.id, every: 100,
+          ...(graphicsBytes ? { graphics: true } : {}), keepSeconds: index.keepSeconds });
+        let overview;
+        try {
+          overview = columns(bytes, graphicsBytes);
+        } catch (e) {
+          // not whole records with the graphics bytes: an app that leaves `graphics` out sends plain records, read as they are (an
+          // answer of neither size still fails); the list never fails over the stage clock, its drives just have no stage time
+          if (!graphicsBytes || !(e instanceof RangeError)) throw e;
+          overview = columns(bytes);
+          plain = true;
+        }
+        stretches.push({ ...s, overview });
       } catch (e) {
         if (e.code !== 'no-stretch') throw e; // gone since the index: not listed
       }
     }
+    if (plain) for (const s of stretches) delete s.overview.stageMs; // no drive gets a stage time from part of its stretches
     if (run !== listRun) return;
     RL.drives = drives(stretches, index.recording, index.now, clockNow);
     RL.stretches = index.stretches;
