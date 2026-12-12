@@ -443,7 +443,8 @@ a.act{text-decoration:none}
 .setlist li .rowact:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 .setmain section{margin-bottom:34px}
-.viewpanel{position:relative;padding:0;overflow:hidden}
+/* round 142: centred in its column, which matters once its side handles make it narrower (page.js sideHandle: its max-width) */
+.viewpanel{position:relative;padding:0;overflow:hidden;margin-left:auto;margin-right:auto}
 #view{display:block;width:100%;height:min(62vw,540px);touch-action:none;cursor:grab}
 /* fix 1 of round 101: the arrow over the panel's car while its tooltip shows (page.js carCursor); before :active, which
    has the same weight, so a press there still shows the grabbing hand */
@@ -733,6 +734,17 @@ body.scrubbing,body.scrubbing *{cursor:ew-resize !important;user-select:none}
   border-radius:2px;background:var(--line)}
 .vresize:hover::after,body.vresizing .vresize::after{background:var(--accent-edge)}
 body.vresizing,body.vresizing *{cursor:ns-resize !important;user-select:none}
+/* round 142: the handles along the panel's left and right edges, over its height above the bar: drag to make the view narrower
+   or wider (it stays centred). Over the canvas's edge only: every box of the stage stands 10 px or more from it. The bar's grip,
+   upright, at their middle height */
+.hresize{position:absolute;top:0;bottom:9px;width:8px;z-index:1;cursor:ew-resize;touch-action:none}
+.hresize.left{left:0}
+.hresize.right{right:0}
+.hresize::after{content:"";position:absolute;top:50%;left:50%;width:3px;height:44px;margin:-22px 0 0 -1.5px;
+  border-radius:2px;background:var(--line)}
+.hresize:hover::after,body.hresizing .hresize::after{background:var(--accent-edge)}
+body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
+@media (max-width:720px){.hresize{display:none}}
 
 /* the readout's stops column: a stop carrying load stands out */
 .simtable td.onstop{color:var(--warn-text);font-weight:600}
@@ -746,8 +758,11 @@ body.vresizing,body.vresizing *{cursor:ns-resize !important;user-select:none}
   .setmain.pinmeasures{display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,44%);column-gap:28px;align-items:start}
   .setmain.pinmeasures > .viewer{grid-column:1 / -1}
   .setmain.pinmeasures > .editor{grid-column:1;grid-row:2}
-  .setmain.pinmeasures > .measures{grid-column:2;grid-row:2;position:sticky;top:var(--pin-top,12px);
-    max-height:calc(100vh - var(--pin-top,12px) - 130px);overflow:auto;padding-right:4px} /* short enough to stay put to the page's end */
+  /* round 142: as tall as page.js fitPin's room (--pin-room: to 12 px above the window's visible bottom, or above the columns'
+     end at the page's end), today's height until it is set; the bottom margin is those 12 px, so at the columns' end the box
+     fits above it and keeps its top */
+  .setmain.pinmeasures > .measures{grid-column:2;grid-row:2;position:sticky;top:var(--pin-top,12px);margin-bottom:12px;
+    max-height:var(--pin-room, calc(100vh - var(--pin-top,12px) - 130px));overflow:auto;padding-right:4px}
   .setmain.pinmeasures .mtable{min-width:0}
   .setmain.pinmeasures .mtable th,.setmain.pinmeasures .mtable td{padding:5px 7px}
   .setmain.pinmeasures .measures .cap{font-size:12px}
@@ -1048,6 +1063,7 @@ body.vresizing,body.vresizing *{cursor:ns-resize !important;user-select:none}
 .replayline.bad{color:var(--warn-text)} /* after .replayline (0,1,0) and .bad; (0,2,0) wins over both */
 .replayline.need{color:var(--muted-text);font-style:italic}
 .replaylist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px;max-height:190px;overflow:auto}
+.replaylist + .replayline.hint{margin:6px 0 0} /* round 142: the line under the list of drives: beats .replayline.hint (0,2,0) */
 .replaylist button,.replaylist li.other{display:block;width:100%;box-sizing:border-box;text-align:left;font:inherit;
   color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:6px 9px}
 .replaylist button{cursor:pointer}

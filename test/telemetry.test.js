@@ -6,6 +6,7 @@ import { columns, slice, join, staticNames, drives, driveLine, noDriveText, mark
   ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve, stageClockMs, stageTimes, stageResult } from '../js/setups/telemetry.js';
 import { levelFrame } from '../js/setups/replay.js';
 import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP, MAP_SMALL_PX, MAP_BIG_PX } from '../js/setups/telemetry.js';
+import { dragViewWidth, pinRoom, keptDrivesText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
 
 const still = () => readFileSync(new URL('./fixtures/replay-still.bin', import.meta.url));
 // The records of the still fixture as separate copies, so a test can drop, repeat or change one.
@@ -2968,4 +2969,64 @@ test('mapBigSide (part C): 300 when there is room, the room when less, within th
   assert.equal(mapBigSide({ room: 900, stageW: 420 }), 240);
   assert.equal(mapBigSide({ room: 900, stageW: 330 }), 150);
   assert.equal(mapBigSide({ room: 900, stageW: 100 }), 150);
+});
+
+// ------------------------------------------------------------------ drive round 142
+
+test('dragViewWidth (part A): twice the pointer\'s travel, so the panel stays centred; held at the least width; the column\'s width or more is the default (null)', () => {
+  assert.equal(VIEW_MIN_WIDTH, 360);
+  const at = (start, dx, side, column = 1200) => dragViewWidth({ start, dx, side, least: VIEW_MIN_WIDTH, column });
+  // the right handle dragged left by 50 px, or the left handle dragged right by 50 px: 100 px narrower
+  assert.equal(at(1000, -50, 'right'), 900);
+  assert.equal(at(1000, 50, 'left'), 900);
+  // the other way: wider
+  assert.equal(at(800, 50, 'right'), 900);
+  assert.equal(at(800, -50, 'left'), 900);
+  assert.equal(at(1000, 0, 'right'), 1000, 'no travel: the width at the press');
+  // held at the least width
+  assert.equal(at(500, -200, 'right'), 360);
+  assert.equal(at(500, 400, 'left'), 360);
+  assert.equal(at(361, -1, 'right'), 360);
+  // at the column's width or over it: the default
+  assert.equal(at(1100, 50, 'right'), null, 'exactly the column\'s width');
+  assert.equal(at(1100, -50, 'left'), null);
+  assert.equal(at(1100, 300, 'right'), null, 'beyond it');
+  assert.equal(at(1100, 49, 'right'), 1198);
+  // a column narrower than the least width: the default (the panel follows its column)
+  assert.equal(dragViewWidth({ start: 300, dx: -50, side: 'right', least: 360, column: 300 }), null);
+  assert.equal(dragViewWidth({ start: 300, dx: 50, side: 'right', least: 360, column: 300 }), null);
+  // whole px; a travel that is not a number moves nothing
+  assert.equal(at(1000, -10.3, 'right'), 979);
+  assert.equal(at(1000, NaN, 'right'), 1000);
+});
+
+test('pinRoom (part B): to the window\'s visible bottom while the columns go on under it, to the columns\' bottom where they end inside it; 12 px kept; never under 120; whole px', () => {
+  assert.deepEqual([PIN_MARGIN, PIN_LEAST], [12, 120]);
+  const room = (top, bottom, end) => pinRoom({ top, bottom, end, margin: PIN_MARGIN, least: PIN_LEAST });
+  // the columns go on under the window: the window's bottom - top - 12
+  assert.equal(room(12, 1000, 2400), 976);
+  assert.equal(room(430, 1000, 1001), 558);
+  // the columns end inside the window: the columns' bottom - top - 12
+  assert.equal(room(12, 1000, 800), 776);
+  assert.equal(room(430, 1000, 1000), 558, 'ending at the window\'s bottom: the same either way');
+  // never under 120
+  assert.equal(room(12, 1000, 100), 120);
+  assert.equal(room(900, 1000, 2400), 120);
+  // whole px, never more than the room
+  assert.equal(room(12.4, 1000.9, 2400), 976);
+  assert.equal(room(12, 999.5, 2400), 975);
+});
+
+test('keptDrivesText (part C): the app\'s minutes as noDriveText reads them, then the sentence that only driving counts', () => {
+  const tail = 'Only driving counts: a drive stays until newer driving takes its place, or until the app is closed.';
+  const text = m => `The companion app keeps the last ${m} minutes of driving. ${tail}`;
+  const none = `The companion app keeps the newest driving. ${tail}`;
+  assert.equal(keptDrivesText(1500), text(25));
+  assert.equal(keptDrivesText(1200), text(20));
+  assert.equal(keptDrivesText(1259), text(20), 'rounded down');
+  assert.equal(keptDrivesText(60), text(1));
+  assert.equal(keptDrivesText(59), none, 'never "0 minutes"');
+  for (const v of [NaN, undefined, null, 0, -60, Infinity, '1200']) assert.equal(keptDrivesText(v), none, String(v));
+  // noDriveText stays as it is
+  assert.equal(noDriveText(1500), 'No drive recorded yet. The companion app keeps the last 25 minutes of driving while the game runs.');
 });

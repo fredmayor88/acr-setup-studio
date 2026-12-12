@@ -85,7 +85,9 @@ checked against the running game; what differs on the other cars is listed under
   the top of the window (and to the visible part when zoomed) while the editor scrolls under it, at
   the same size unless it would not fit. The bar under the view drags it taller or shorter: down to
   300 px, or 380 px while a drive is loaded (on a narrow window, where the default is smaller, down
-  to the default); double-click the bar for the default size.
+  to the default); double-click the bar for the default size. The left and right edges of the view
+  are handles too: drag one to make the view narrower or wider, from 360 px to the width of its
+  column, and it stays centred; double-click one for the full width.
   Warnings sit in the bottom right: an axle resting on its bump or droop stop, and values that are
   not legal. The **×** in the box's top right corner closes it. It stays closed while only the same
   kinds of warning remain (a changed percentage is not a new one), shows again when a warning of

@@ -282,8 +282,9 @@ test('floating, the view leaves room for the replay row and its list on a short 
 function viewSizing({ width = 1280, height = 900, defaultHeight } = {}) {
   const fromPage = name => src.match(new RegExp(`\\n((?:let|const) ${name} = [^\\n]*)\\n`))[1];
   const decl = name => (name === 'defaultViewHeight' && defaultHeight !== undefined ? `const defaultViewHeight = () => ${defaultHeight};` : fromPage(name));
-  const make = pageFunction('$', 'h', 'document', 'window', 'innerWidth', 'innerHeight', 'S',
-    `${['viewHeight', 'PHONE_MAX_WIDTH', 'PHONE_DEFAULT_FLOOR', 'defaultViewHeight', 'VIEW_MIN_HEIGHT', 'VIEW_MIN_HEIGHT_REPLAY'].map(decl).join('\n')}
+  // round 142: and the width dragged with the side handles (nothing dragged here), the pinned measurements' room asked for
+  const make = pageFunction('$', 'h', 'document', 'window', 'innerWidth', 'innerHeight', 'S', 'pinSoon',
+    `${['viewHeight', 'viewWidth', 'PHONE_MAX_WIDTH', 'PHONE_DEFAULT_FLOOR', 'defaultViewHeight', 'VIEW_MIN_HEIGHT', 'VIEW_MIN_HEIGHT_REPLAY'].map(decl).join('\n')}
 ${body('viewMinHeight')}${body('draggedViewHeight')}${body('sizeView')}${body('resizeBar')}
 return { sizeView, resizeBar };`);
   const canvas = { style: {}, getBoundingClientRect: () => ({ height: parseFloat(canvas.style.height) }) };
@@ -294,7 +295,7 @@ return { sizeView, resizeBar };`);
   const el = () => ({ addEventListener: (type, f) => { listeners[type] = f; }, removeEventListener: () => {}, setPointerCapture: () => {} });
   const win = { visualViewport: { offsetTop: 0, height } };
   const S = { replay: null };
-  const page = make(sel => els[sel] ?? null, el, { body: { classList: { add: () => {}, remove: () => {} } } }, win, width, height, S);
+  const page = make(sel => els[sel] ?? null, el, { body: { classList: { add: () => {}, remove: () => {} } } }, win, width, height, S, () => {});
   page.resizeBar();
   const shown = () => { page.sizeView(); return parseFloat(canvas.style.height); };
   shown();
@@ -402,12 +403,12 @@ ${body('viewMinHeight')}return viewMinHeight();`)(320, { replay });
 test('drive round 119: a phone turned or a window resized across 720 px: the default follows the width at once; the dragged height and the double-click as before', () => {
   // the page's sizing with a window whose width changes (innerWidth read at each sizing)
   const decl = name => src.match(new RegExp(`\\n((?:let|const) ${name} = [^\\n]*)\\n`))[1];
-  const win = { innerWidth: 393, innerHeight: 800, S: { replay: null } };
+  const win = { innerWidth: 393, innerHeight: 800, S: { replay: null }, pinSoon: () => {} };
   const canvas = { style: {}, getBoundingClientRect: () => ({ height: parseFloat(canvas.style.height) }) };
   const viewer = { style: {}, classList: { contains: () => false }, getBoundingClientRect: () => ({ height: 0 }) };
   const listeners = {};
   const page = pageFunction('live', '$', 'h', 'document', 'window', `with (live) {
-${['viewHeight', 'PHONE_MAX_WIDTH', 'PHONE_DEFAULT_FLOOR', 'defaultViewHeight', 'VIEW_MIN_HEIGHT', 'VIEW_MIN_HEIGHT_REPLAY'].map(decl).join('\n')}
+${['viewHeight', 'viewWidth', 'PHONE_MAX_WIDTH', 'PHONE_DEFAULT_FLOOR', 'defaultViewHeight', 'VIEW_MIN_HEIGHT', 'VIEW_MIN_HEIGHT_REPLAY'].map(decl).join('\n')}
 ${body('viewMinHeight')}${body('draggedViewHeight')}${body('sizeView')}${body('resizeBar')}
 return { sizeView, resizeBar };
 }`)(win, sel => ({ '.viewer': viewer, '#view': canvas }[sel] ?? null),
@@ -1621,8 +1622,9 @@ test('drive round 96: the warning never makes the panel wider; it wraps, and eac
 
 test('drive round 96: the ? stands under the warning however many lines it takes (round 102: in the box\'s bottom left corner); the replay row sizes the view again', () => {
   let sized = 0, fitted = 0, susp = 0, charts = 0, maps = 0;
-  const f = pageFunction('sizeView', 'fitHelps', 'fitSusp', 'fitCharts', 'fitMap', 'RP', `${body('readoutResized')}\nreturn readoutResized;`)(
-    () => { sized++; }, () => { fitted++; }, () => { susp++; }, () => { charts++; }, () => { maps++; }, { dirty: false });
+  // (round 142: widthChanged, a width change of the stage or the replay row, stood in for: none here)
+  const f = pageFunction('sizeView', 'fitHelps', 'fitSusp', 'fitCharts', 'fitMap', 'RP', 'widthChanged', `${body('readoutResized')}\nreturn readoutResized;`)(
+    () => { sized++; }, () => { fitted++; }, () => { susp++; }, () => { charts++; }, () => { maps++; }, { dirty: false }, () => false);
   f([{ target: { id: 'readout' } }]);
   assert.equal(sized, 0, 'the panel alone does not size the view');
   f([{ target: { id: 'replaybar' } }]);
@@ -5652,4 +5654,243 @@ test('drive round 139: the new key is in both language files, in source order (t
     assert.ok(lang.Stage, `${code}: Stage exists`);
     assert.ok(!raw.includes('\r'), `${code}: LF`);
   }
+});
+
+// ------------------------------------------------------------------ drive round 142
+
+// the bar's title, which the side handles share (no new key)
+const BAR_TITLE = 'Drag to resize the view. Double-click: back to the default size.';
+const pageDecl = name => src.match(new RegExp(`\\n((?:let|const) ${name} = [^\\n]*)\\n`))[1];
+
+/**
+ * Drive round 142 part A: the side handles (sideHandle) with sizeView, run on stand-ins: the view's panel in a column `column`
+ * px wide (the viewer's width less its padding), as wide as its column with nothing set and never wider than its max-width, as
+ * the browser holds it. `drag(side, dx)`: a press on that handle, a move of dx px sideways, a lift -> { width: the panel's
+ * max-width ('' with nothing set), during: whether the page was in its resizing look while dragged }.
+ */
+function sideHandles({ column = 1200 } = {}) {
+  const make = pageFunction('$', 'h', 'document', 'window', 'innerWidth', 'innerHeight', 'S', 'pinSoon', 'getComputedStyle', 'dragViewWidth', 'VIEW_MIN_WIDTH',
+    `${['viewHeight', 'viewWidth', 'PHONE_MAX_WIDTH', 'PHONE_DEFAULT_FLOOR', 'defaultViewHeight', 'VIEW_MIN_HEIGHT', 'VIEW_MIN_HEIGHT_REPLAY'].map(pageDecl).join('\n')}
+${body('viewMinHeight')}${body('draggedViewHeight')}${body('sizeView')}${body('resizeBar')}${body('viewColumnWidth')}${body('sideHandle')}
+return { sizeView, resizeBar, sideHandle };`);
+  const room = { column };
+  const panel = { style: { maxWidth: '' }, getBoundingClientRect: () => ({ width: Math.min(room.column, Number.parseFloat(panel.style.maxWidth) || Infinity) }) };
+  const canvas = { style: {}, getBoundingClientRect: () => ({ height: Number.parseFloat(canvas.style.height) }) };
+  const viewer = { style: {}, get clientWidth() { return room.column + 20; }, classList: { contains: () => false }, getBoundingClientRect: () => ({ height: 0 }) };
+  const els = { '.viewer': viewer, '.viewpanel': panel, '#view': canvas };
+  const classes = new Set();
+  const el = (tag, attrs) => {
+    const n = { tag, attrs, on: {}, addEventListener: (t, f) => { n.on[t] = f; }, removeEventListener: t => { delete n.on[t]; }, setPointerCapture: () => {} };
+    return n;
+  };
+  const page = make(sel => els[sel] ?? null, el, { body: { classList: { add: c => classes.add(c), remove: c => classes.delete(c) } } },
+    { visualViewport: { offsetTop: 0, height: 900 } }, 1280, 900, { replay: null }, () => {},
+    () => ({ paddingLeft: '10px', paddingRight: '10px' }), T.dragViewWidth, T.VIEW_MIN_WIDTH);
+  const handles = { left: page.sideHandle('left'), right: page.sideHandle('right') };
+  page.sizeView();
+  return {
+    handles, panel, canvas, classes,
+    drag(side, dx, button = 0) {
+      const hd = handles[side];
+      hd.on.pointerdown({ button, clientX: 500, pointerId: 1, preventDefault: () => {} });
+      hd.on.pointermove?.({ clientX: 500 + dx });
+      const during = classes.has('hresizing');
+      hd.on.pointerup?.();
+      return { width: panel.style.maxWidth, during };
+    },
+    dbl(side) { handles[side].on.dblclick(); return panel.style.maxWidth; },
+    resize(c) { room.column = c; page.sizeView(); return panel.style.maxWidth; },
+  };
+}
+
+test('drive round 142 part A: two handles, separators with the bar\'s title; a drag changes the width by twice the travel, held at 360 and by the column; a double-click gives the default back', () => {
+  const v = sideHandles({ column: 1200 });
+  for (const side of ['left', 'right']) {
+    const a = v.handles[side].attrs;
+    assert.equal(a.class, `hresize ${side}`);
+    assert.equal(a.role, 'separator');
+    assert.equal(a['aria-orientation'], 'vertical');
+    assert.equal(a.title, BAR_TITLE, 'the bar\'s own title');
+  }
+  assert.equal(v.panel.style.maxWidth, '', 'nothing dragged: the panel follows its column');
+  const height = v.canvas.style.height;
+  // the right handle 50 px left: 100 px narrower; the page in its resizing look only while dragged
+  assert.deepEqual(v.drag('right', -50), { width: '1100px', during: true });
+  assert.ok(!v.classes.has('hresizing'), 'lifted: the page as before');
+  assert.equal(v.drag('left', 50).width, '1000px', 'the left handle 50 px right: 100 px narrower');
+  assert.equal(v.drag('right', 50).width, '1100px', 'the other way: wider');
+  assert.equal(v.drag('left', -50).width, '', 'out to the column\'s width: the default');
+  assert.equal(v.drag('right', -2000).width, '360px', 'held at the least width');
+  assert.equal(v.canvas.style.height, height, 'the height does not change with the width');
+  assert.equal(v.dbl('left'), '', 'a double-click: the default');
+  assert.equal(v.drag('left', 100).width, '1000px');
+  assert.equal(v.dbl('right'), '');
+  assert.equal(v.drag('right', -50, 2).width, '', 'another button: nothing');
+});
+
+test('drive round 142 part A: the width dragged is a limit (max-width): a narrower column holds the panel and the width comes back with the room; not kept in the browser', () => {
+  const v = sideHandles({ column: 1200 });
+  assert.equal(v.drag('right', -150).width, '900px');
+  assert.equal(v.resize(700), '900px', 'a narrower column: the limit stays');
+  assert.equal(v.panel.getBoundingClientRect().width, 700, 'the column holds the panel');
+  assert.equal(v.resize(1200), '900px');
+  assert.equal(v.panel.getBoundingClientRect().width, 900, 'the room back: the width dragged');
+  // dragged in the narrow column: from the width the panel has at the press
+  v.resize(700);
+  assert.equal(v.drag('right', -50).width, '600px');
+  assert.match(body('sizeView'), /\.style\.maxWidth/);
+  for (const f of ['sideHandle', 'sizeView', 'viewColumnWidth']) assert.ok(!/localStorage/.test(body(f)), f);
+  assert.equal(pageDecl('viewWidth'), 'let viewWidth = null;');
+});
+
+test('drive round 142 part A: the panel holds both handles after the replay row, before the bar; the look; hidden on a phone; the panel centred in its column', () => {
+  assert.match(body('layout'), /h\('div', \{ class: 'replaybar', id: 'replaybar' \}\),\s*(?:\/\/[^\n]*\n\s*)?sideHandle\('left'\), sideHandle\('right'\),\s*resizeBar\(\)\)\)/);
+  assert.match(src, /import \{[^}]*\bdragViewWidth\b[^}]*\bVIEW_MIN_WIDTH\b[^}]*\} from '\.\/telemetry\.js'|import \{[^}]*\bVIEW_MIN_WIDTH\b[^}]*\bdragViewWidth\b[^}]*\} from '\.\/telemetry\.js'/);
+  assert.equal(cssDecl('.viewpanel', 'margin-left'), 'auto');
+  assert.equal(cssDecl('.viewpanel', 'margin-right'), 'auto');
+  for (const [p, want] of [['position', 'absolute'], ['top', '0'], ['bottom', '9px'], ['width', '8px'], ['cursor', 'ew-resize'], ['touch-action', 'none']]) {
+    assert.equal(cssDecl('.hresize', p), want, p);
+  }
+  assert.equal(cssDecl('.vresize', 'height'), '9px', 'the bar the handles stop above');
+  assert.equal(cssDecl('.hresize.left', 'left'), '0');
+  assert.equal(cssDecl('.hresize.right', 'right'), '0');
+  // the grip: the bar's mark turned upright, at the middle height, lit on hover and while dragged
+  assert.deepEqual([cssDecl('.vresize::after', 'width'), cssDecl('.vresize::after', 'height')], ['44px', '3px']);
+  assert.deepEqual([cssDecl('.hresize::after', 'width'), cssDecl('.hresize::after', 'height'), cssDecl('.hresize::after', 'top')], ['3px', '44px', '50%']);
+  assert.equal(cssDecl('.hresize::after', 'background'), cssDecl('.vresize::after', 'background'));
+  assert.equal(cssDecl('.hresize:hover::after', 'background'), 'var(--accent-edge)');
+  assert.equal(cssDecl('body.hresizing .hresize::after', 'background'), 'var(--accent-edge)');
+  assert.match(css, /body\.hresizing,body\.hresizing \*\{cursor:ew-resize !important;user-select:none\}/);
+  assert.match(css, /@media \(max-width:720px\)\{\.hresize\{display:none\}\}/);
+  // no box of the stage reaches the 8 px at its edges: the boxes stand 10 px or more from them
+  assert.equal(cssDecl('.readoutwrap', 'left'), '10px');
+  assert.equal(cssDecl('.replayboxes', 'left'), '10px');
+  assert.equal(cssDecl('.viewctl', 'right'), '12px');
+});
+
+test('drive round 142 part A: a width change of the stage or the replay row draws the moment again (the timeline at its new width), also while paused', () => {
+  const widthChanged = pageFunction(`const resizedWidths = new WeakMap();\n${body('widthChanged')}\nreturn widthChanged;`)();
+  const RP = { dirty: false };
+  const f = pageFunction('sizeView', 'fitHelps', 'fitSusp', 'fitCharts', 'fitMap', 'RP', 'widthChanged', `${body('readoutResized')}\nreturn readoutResized;`)(
+    () => {}, () => {}, () => {}, () => {}, () => {}, RP, widthChanged);
+  const stage = { classList: { contains: c => c === 'viewstage' } }, bar = { id: 'replaybar' }, gg = { id: 'replayggbox' };
+  f([{ target: stage, contentRect: { width: 1000, height: 540 } }]);
+  assert.equal(RP.dirty, true, 'first seen');
+  RP.dirty = false;
+  f([{ target: stage, contentRect: { width: 1000, height: 600 } }]);
+  assert.equal(RP.dirty, false, 'the height alone: as before');
+  f([{ target: stage, contentRect: { width: 900, height: 600 } }]);
+  assert.equal(RP.dirty, true, 'narrower');
+  RP.dirty = false;
+  f([{ target: bar, contentRect: { width: 900, height: 80 } }]);
+  assert.equal(RP.dirty, true, 'the replay row');
+  RP.dirty = false;
+  f([{ target: bar, contentRect: { width: 900, height: 120 } }, { target: gg, contentRect: { width: 10, height: 10 } }]);
+  assert.equal(RP.dirty, false, 'a chart box is not the stage');
+  assert.match(body('replayFrame'), /if \(!RP\.dirty\) return;\s*RP\.dirty = false;\s*drawMoment\(\);/);
+  assert.match(body('updateReplayControls'), /drawTimeline\(\);\n\}/, 'the timeline drawn with the moment');
+  assert.ok(!/\btr\(/.test(body('widthChanged')));
+});
+
+test('drive round 142 part B: fitPin hands pinRoom\'s room to app.css as --pin-room on .setmain; written only when it changes; not pinned or a narrow window: no property', () => {
+  const props = {};
+  let writes = 0, pinned = true, wide = true, end = 3000, boxTop = 12, stick = '12px';
+  const main = { classList: { contains: c => c === 'pinmeasures' && pinned }, getBoundingClientRect: () => ({ bottom: end }),
+    style: { getPropertyValue: k => props[k] ?? '', setProperty: (k, v) => { writes++; props[k] = v; }, removeProperty: k => { delete props[k]; } } };
+  const box = { getBoundingClientRect: () => ({ top: boxTop }) };
+  const win = { visualViewport: { offsetTop: 0, height: 1000 }, matchMedia: q => ({ matches: q === '(min-width:1100px)' && wide }) };
+  const fit = pageFunction('$', 'window', 'innerHeight', 'getComputedStyle', 'pinRoom', 'PIN_MARGIN', 'PIN_LEAST',
+    `${pageDecl('PIN_WIDE')}\n${body('fitPin')}\nreturn fitPin;`)(sel => ({ '.setmain': main, '#measures': box }[sel] ?? null), win, 1000,
+    el => (el === box ? { top: stick } : {}), T.pinRoom, T.PIN_MARGIN, T.PIN_LEAST);
+  const room = () => { fit(); return props['--pin-room']; };
+  assert.equal(room(), '976px', 'the columns go on under the window: down to 12 px above its bottom');
+  assert.equal(writes, 1);
+  assert.equal(room(), '976px');
+  assert.equal(writes, 1, 'the same: not written again');
+  boxTop = 400;
+  assert.equal(room(), '588px', 'not stuck yet: from its own top');
+  boxTop = 12; end = 800;
+  assert.equal(room(), '776px', 'the columns end inside the window: 12 px above their end');
+  boxTop = -10;
+  assert.equal(room(), '776px', 'slid up: worked out from the top where it sticks, so it keeps it');
+  boxTop = 510; stick = '510px'; end = 3000;
+  assert.equal(room(), '478px', 'under the floating view');
+  win.visualViewport = { offsetTop: 200, height: 500 };
+  boxTop = 12; stick = '12px';
+  assert.equal(room(), '676px', 'zoomed in: the visible bottom');
+  end = 50;
+  assert.equal(room(), '120px', 'never under 120');
+  pinned = false;
+  assert.equal(room(), undefined, 'not pinned: no property');
+  pinned = true; end = 3000;
+  assert.equal(room(), '676px');
+  wide = false;
+  assert.equal(room(), undefined, 'under 1100 px: no property');
+  assert.equal(pageDecl('PIN_WIDE'), "const PIN_WIDE = '(min-width:1100px)'; // app.css's query of the pinned measurements");
+  assert.ok(css.includes('@media (min-width:1100px){\n  .setmain.pinmeasures{'), 'the same query in app.css');
+});
+
+test('drive round 142 part B: worked out again at most once a frame: on scroll, from sizeView (the window, the visible area, the view\'s height, Pin), and when the setup or the measurements are drawn', () => {
+  let frames = 0, fits = 0;
+  const queue = [];
+  const soon = pageFunction('requestAnimationFrame', 'fitPin', `${pageDecl('pinFrame')}\n${body('pinSoon')}\nreturn pinSoon;`)(
+    f => { queue.push(f); return ++frames; }, () => { fits++; });
+  soon(); soon(); soon();
+  assert.equal(frames, 1, 'one frame asked for');
+  queue.shift()();
+  assert.equal(fits, 1);
+  soon();
+  assert.equal(frames, 2, 'the next one after it ran');
+  assert.match(src, /\nwindow\.addEventListener\('scroll', pinSoon, \{ passive: true \}\);/);
+  assert.match(body('sizeView'), /\n {2}pinSoon\(\);/);
+  for (const ev of ["window.visualViewport?.addEventListener('resize', sizeView);", "window.visualViewport?.addEventListener('scroll', sizeView);", "window.addEventListener('resize', sizeView);"]) assert.ok(src.includes(ev), ev);
+  assert.match(body('setPinMeasures'), /sizeView\(\);/);
+  for (const f of ['renderMeasures', 'renderEditor']) assert.match(body(f), /\n {2}pinSoon\(\);/, f);
+  assert.match(body('renderReplayBar'), /sizeView\(\);/, 'a replay\'s row appearing: through sizeView');
+  for (const f of ['fitPin', 'pinSoon', 'viewColumnWidth']) assert.ok(!/\btr\(/.test(body(f)), `${f}: no text`);
+});
+
+test('drive round 142 part B: the css takes the room with today\'s calc as its fallback, and the box\'s bottom margin is the 12 px kept, so it never slides up at the columns\' end', () => {
+  // the rule is wrapped over two lines (cssDecl reads a declaration after a ; only): read here as one
+  const rule = css.match(/\n {2}\.setmain\.pinmeasures > \.measures\{([^}]*)\}/)[1].replace(/\s*\n\s*/g, '');
+  const decl = prop => rule.match(new RegExp(`(?:^|;)${prop}:([^;]+)`))?.[1];
+  assert.equal(decl('max-height'), 'var(--pin-room, calc(100vh - var(--pin-top,12px) - 130px))');
+  assert.equal(decl('margin-bottom'), '12px');
+  assert.equal(decl('position'), 'sticky');
+  assert.equal(decl('top'), 'var(--pin-top,12px)');
+  assert.equal(decl('overflow'), 'auto');
+  assert.ok(css.slice(css.indexOf('@media (min-width:1100px){'), css.indexOf('/* "on the bump stop"')).includes('.setmain.pinmeasures > .measures{'), 'inside the wide window\'s query');
+});
+
+test('drive round 142 parts A and B: no new language key (the handles share the bar\'s two)', () => {
+  assert.deepEqual([...body('sideHandle').matchAll(/\btr\('([^']*)'\)/g)].map(m => m[1]), ['Drag to resize the view.', 'Double-click: back to the default size.']);
+  assert.deepEqual([...body('resizeBar').matchAll(/\btr\('([^']*)'\)/g)].map(m => m[1]), ['Drag to resize the view.', 'Double-click: back to the default size.']);
+});
+
+test('drive round 142 part C: the three new keys are in both language files, in the brief\'s words, where tools/langKeys.mjs puts them (after the empty list\'s sentence)', () => {
+  const want = {
+    'The companion app keeps the last {0} minutes of driving.': ['La app complementaria guarda los últimos {0} minutos de conducción.', 'コンパニオンアプリは直近{0}分間の走行を保持します。'],
+    'The companion app keeps the newest driving.': ['La app complementaria guarda la conducción más reciente.', 'コンパニオンアプリは最新の走行を保持します。'],
+    'Only driving counts: a drive stays until newer driving takes its place, or until the app is closed.': [
+      'Solo cuenta el tiempo de conducción: una pasada se conserva hasta que conducción más reciente ocupa su lugar o hasta que se cierra la app.',
+      'カウントされるのは走行時間だけです。走行は、新しい走行に置き換えられるか、アプリを閉じるまで残ります。'],
+  };
+  for (const [i, code] of ['es', 'ja'].entries()) {
+    const raw = readFileSync(new URL(`../lang/${code}.json`, import.meta.url), 'utf8');
+    const lang = JSON.parse(raw);
+    for (const [k, v] of Object.entries(want)) assert.equal(lang[k], v[i], `${code}: ${k}`);
+    const keys = Object.keys(lang), at = keys.indexOf('The companion app keeps the newest driving while the game runs.');
+    assert.deepEqual(keys.slice(at + 1, at + 4), Object.keys(want), code);
+    assert.ok(!raw.includes('\r'), `${code}: LF`);
+  }
+  // the text lives with noDriveText; the page takes it from there
+  assert.match(src, /import \{[^}]*\bkeptDrivesText\b[^}]*\} from '\.\/telemetry\.js'/);
+  assert.match(body('replayList'), /h\('p', \{ class: 'replayline hint' \}, keptDrivesText\(RL\.keepSeconds\)\)/);
+  assert.ok(!src.includes('Only driving counts'), 'the sentence lives in telemetry.js');
+  assert.match(css, /\.replaylist \+ \.replayline\.hint\{margin:6px 0 0\}/);
+});
+
+test('drive round 142: the README says the side edges of the view are handles', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(readme.includes('double-click the bar for the default size. The left and right edges of the view are handles too: drag one to make the view narrower or wider, from 360 px to the width of its column, and it stays centred; double-click one for the full width.'));
 });

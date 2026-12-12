@@ -10,7 +10,7 @@ import { rangeTip, check, decimals, isNumeric, format, options, step, parse } fr
 import { CompanionError, refusalText, saveThrough } from '../js/setups/companion.js';
 import * as sfile from '../js/setups/savefile.js';
 import { rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
-import { warningBox } from '../js/setups/telemetry.js';
+import { warningBox, keptDrivesText, noDriveText } from '../js/setups/telemetry.js';
 import { charUnits } from '../js/svg.js';
 
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
@@ -407,8 +407,8 @@ test('stopWarnings, renderWarnings and renderMeasures: the axle that sits on a s
   // the Measurements panel: its head, the lines for an axle on its bump stop, the table's heads
   const panel = S0 => {
     let out = null;
-    run(['S', 'h', '$', 'measureRows', 'stopWarnings', 'APPROX', 'setPinMeasures', 'cap'],
-      [S0, h, () => ({ replaceChildren: (...k) => { out = k; } }), () => [], () => ['x'], tipsRun().APPROX, () => {}, cap],
+    run(['S', 'h', '$', 'measureRows', 'stopWarnings', 'APPROX', 'setPinMeasures', 'cap', 'pinSoon'],
+      [S0, h, () => ({ replaceChildren: (...k) => { out = k; } }), () => [], () => ['x'], tipsRun().APPROX, () => {}, cap, () => {}],
       `${body('renderMeasures')}\nreturn renderMeasures;`)();
     return out;
   };
@@ -634,10 +634,10 @@ function editorRun(current, { params, locked = false, gameVersion = '0.7', setup
   const S = { current, data: { gameVersion, compounds: [{ id: 'TS', label: 'Tarmac Soft' }], setups }, compound: 'TS', errors: {}, notes: {} };
   const changedIds = (ps, v, b) => new Set(ps.filter(p => v[p.id] !== b[p.id]).map(p => p.id));
   run(['S', 'h', '$', 'P', 'changed', 'problems', 'document', 'setupLocked', 'isNumeric', 'check', 'decimals', 'format', 'control',
-    'hintFor', 'setValue', 'rememberCurrent', 'shareGearing', 'renderAll'],
+    'hintFor', 'setValue', 'rememberCurrent', 'shareGearing', 'renderAll', 'pinSoon'],
   [S, h, () => ({ replaceChildren: (...k) => { out = k; }, classList: { toggle: () => {} } }), () => params, changedIds, () => [],
     { activeElement: null, getElementById: () => null }, () => locked, isNumeric, check, decimals, format, control,
-    () => '', () => {}, () => {}, () => {}, () => {}],
+    () => '', () => {}, () => {}, () => {}, () => {}, () => {}],
   `${body('shownName')}\n${body('tyrePicker')}\n${body('renderEditor')}\nreturn renderEditor;`)();
   return out;
 }
@@ -4126,4 +4126,33 @@ test('drive round 141 part A: the box\'s button: a × of type button with the la
   assert.match(rule('.viewopts .warnbox'), /position:relative/, 'the corner the button is placed in');
   // the box is one of the boxes a click does not play or pause through, and the button is inside it
   assert.match(src, /const VIEW_BOXES = '[^']*\.warnbox';/);
+});
+
+// ------------------------------------------------------------------ drive round 142 part C: what keeps a drive
+
+test('drive round 142 part C: under a list with drives, a hint line says what keeps a drive; not while the list loads, failed, is too old or is empty, nor while a drive loads', () => {
+  const drives = [{ track: 'Ice Track', carModel: 'm' }, { track: 'Loutraki', carModel: 'other' }];
+  const list = rl => scoped(body('replayList'), {
+    RL: { progress: null, state: 'open', keepSeconds: 1500, drives, ...rl }, S: { game: { replay: { carModel: 'm' } } }, driveLine: () => 'now',
+    keptDrivesText, noDriveText, progressText: () => 'Loading the drive', askReplayCars: () => {}, otherCarLine: () => [{ text: 'elsewhere' }],
+  }, 'replayList()');
+  const tail = 'Only driving counts: a drive stays until newer driving takes its place, or until the app is closed.';
+  const shown = list({});
+  assert.equal(shown.kids.length, 2, 'the list, then the line');
+  assert.equal(shown.kids[0].tag, 'ul');
+  assert.equal(shown.kids[0].attrs.class, 'replaylist');
+  assert.equal(shown.kids[0].kids.length, 2, 'both drives listed');
+  assert.equal(ser(shown.kids[1]), `<p.replayline.hint>The companion app keeps the last 25 minutes of driving. ${tail}</p>`);
+  assert.equal(text(list({ keepSeconds: 1200 }).kids[1]), `The companion app keeps the last 20 minutes of driving. ${tail}`);
+  assert.equal(text(list({ keepSeconds: undefined }).kids[1]), `The companion app keeps the newest driving. ${tail}`);
+  assert.equal(text(list({ drives: drives.slice(0, 1) }).kids[1]), `The companion app keeps the last 25 minutes of driving. ${tail}`, 'one drive');
+  // the other states keep their own lines
+  for (const [name, rl] of [['loading', { state: 'loading' }], ['failed', { state: 'failed' }], ['old', { state: 'old' }],
+    ['empty', { drives: [] }], ['a drive loading', { progress: 0.4 }]]) {
+    const node = list(rl);
+    assert.equal(node.tag, 'p', name);
+    assert.ok(!text(node).includes(tail), name);
+  }
+  assert.equal(text(list({ drives: [] })), noDriveText(1500), 'the empty list\'s sentence as it was');
+  assert.equal(list({ state: 'closed' }), null);
 });

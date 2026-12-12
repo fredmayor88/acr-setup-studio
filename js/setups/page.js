@@ -26,7 +26,8 @@ import { connectFailure, createCompanion, permissionState, refusalText, saveChan
 import * as store from './store.js';
 import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggPoints, ggScale, ggSpan, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
-  ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip } from './telemetry.js';
+  ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
+  VIEW_MIN_WIDTH, dragViewWidth, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText } from './telemetry.js';
 import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
 import { acceptedValues, driveSetupChoice, driveSetupOwn } from './drivesetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -2293,8 +2294,24 @@ function readoutResized(entries) {
   fitCharts(); // round 141: the room for two big charts may be gone (the view dragged lower, a smaller window)
   fitMap();
   if (entries?.some(e => e.target?.id === 'replaymapbox')) RP.dirty = true; // the map's box changed size: its line is drawn again
+  // round 142: the stage or the replay's row at another width (the side handles, the window): the moment is drawn again, the
+  // timeline at its new width, also while paused
+  if (entries?.some(widthChanged)) RP.dirty = true;
   fitSusp();
   fitHelps();
+}
+
+// round 142: the width each of the stage and the replay's row had when readoutResized last saw it
+const resizedWidths = new WeakMap();
+
+/** Round 142 part A: whether a ResizeObserver entry is the view stage or the replay's row at another width than it last had. */
+function widthChanged(e) {
+  const t = e.target;
+  if (t?.id !== 'replaybar' && !t?.classList?.contains('viewstage')) return false;
+  const width = e.contentRect?.width;
+  if (resizedWidths.get(t) === width) return false;
+  resizedWidths.set(t, width);
+  return true;
 }
 
 const SUSP_STAGE_MARGIN = 10; // room kept between the suspension chart's box and the view stage's bottom edge (px)
@@ -2406,6 +2423,9 @@ function setFloat(on) {
 // the height dragged with the bar under the view (px); null: the default. Kept as dragged: the least height for the
 // present state (viewMinHeight) is applied when the view is sized, so it comes back when a drive is closed
 let viewHeight = null;
+// round 142 part A: the width dragged with the side handles of the view's panel (px); null: the default (the panel follows its
+// column). A limit, never a demand (the panel's max-width): a narrower column holds the panel to its own width. Not kept.
+let viewWidth = null;
 // drive round 119: a phone, a window at most this wide (px): the site's phone breakpoint, @media (max-width:720px) in app.css
 const PHONE_MAX_WIDTH = 720;
 // round 119 fix 1: the least default height on a phone, the height at which the whole car is clear of the panel of values
@@ -2448,9 +2468,13 @@ function sizeView() {
   const bar = floating ? $('#replaybar')?.getBoundingClientRect().height ?? 0 : 0;
   if (floating) height = Math.min(height, Math.max(120, (vv?.height ?? innerHeight) * 0.75 - bar));
   canvas.style.height = `${Math.round(height)}px`;
+  // round 142 part A: the width dragged, as the panel's max-width (centred by app.css); written only when it changes
+  const panel = $('.viewpanel'), width = viewWidth === null ? '' : `${viewWidth}px`;
+  if (panel && panel.style.maxWidth !== width) panel.style.maxWidth = width;
   // the pinned measurements stop just under the floating view, or near the top of the window
   const main = $('.setmain');
   if (main) main.style.setProperty('--pin-top', `${floating ? Math.round(viewer.getBoundingClientRect().height) + 10 : 12}px`);
+  pinSoon(); // round 142 part B: and reach down as far as the window lets them
 }
 
 /** Pin the measurements in a column beside the setup values, where they stay in view. */
@@ -2485,6 +2509,75 @@ function resizeBar() {
   bar.addEventListener('dblclick', () => { viewHeight = null; sizeView(); });
   return bar;
 }
+
+/** Round 142 part A: the room the view's panel has across: its column, the viewer's width less its padding (px). */
+function viewColumnWidth() {
+  const viewer = $('.viewer');
+  if (!viewer) return 0;
+  const cs = getComputedStyle(viewer);
+  return viewer.clientWidth - (Number.parseFloat(cs.paddingLeft) || 0) - (Number.parseFloat(cs.paddingRight) || 0);
+}
+
+/**
+ * Round 142 part A: a handle along the left or the right edge (`side`) of the view's panel, the bar's kind turned upright: a drag
+ * makes the panel narrower or wider by twice the pointer's sideways travel, so it stays centred, between VIEW_MIN_WIDTH and its
+ * column's width (dragViewWidth: out to the column's width, the default); a double-click gives the default back. Whatever
+ * follows the stage's size follows it (readoutResized, the 3D view's own observer).
+ */
+function sideHandle(side) {
+  const handle = h('div', { class: `hresize ${side}`, role: 'separator', 'aria-orientation': 'vertical',
+    title: sentences(tr('Drag to resize the view.'), tr('Double-click: back to the default size.')) });
+  handle.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = $('.viewpanel').getBoundingClientRect().width, column = viewColumnWidth();
+    document.body.classList.add('hresizing');
+    const move = ev => {
+      viewWidth = dragViewWidth({ start: w0, dx: ev.clientX - x0, side, least: VIEW_MIN_WIDTH, column });
+      sizeView();
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      document.body.classList.remove('hresizing');
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up, { once: true });
+    handle.addEventListener('pointercancel', up, { once: true });
+  });
+  handle.addEventListener('dblclick', () => { viewWidth = null; sizeView(); });
+  return handle;
+}
+
+const PIN_WIDE = '(min-width:1100px)'; // app.css's query of the pinned measurements
+let pinFrame = 0; // round 142 part B: the frame asked for by pinSoon, 0 while none is
+
+/**
+ * Round 142 part B: the room the pinned measurements' box has (pinRoom), from where things are on the screen: the box's own
+ * top, or the top where it sticks (its sticky top) when it has slid up above it at the page's end, so it keeps that top; the
+ * window's visible bottom; the bottom of .setmain, the columns' end. It goes to app.css as --pin-room on .setmain, written only
+ * when it changes; not pinned, or a window under 1100 px: no property (app.css's own height, which applies only pinned).
+ */
+function fitPin() {
+  const main = $('.setmain'), box = $('#measures');
+  if (!main || !box) return;
+  if (!main.classList.contains('pinmeasures') || !window.matchMedia?.(PIN_WIDE).matches) {
+    if (main.style.getPropertyValue('--pin-room')) main.style.removeProperty('--pin-room');
+    return;
+  }
+  const vv = window.visualViewport;
+  const bottom = vv ? vv.offsetTop + vv.height : innerHeight;
+  const top = Math.max(box.getBoundingClientRect().top, Number.parseFloat(getComputedStyle(box).top) || 0);
+  const room = `${pinRoom({ top, bottom, end: main.getBoundingClientRect().bottom, margin: PIN_MARGIN, least: PIN_LEAST })}px`;
+  if (main.style.getPropertyValue('--pin-room') !== room) main.style.setProperty('--pin-room', room);
+}
+
+/** Round 142 part B: fitPin at the next frame, once however often it is asked for before then. */
+function pinSoon() {
+  if (pinFrame) return;
+  pinFrame = requestAnimationFrame(() => { pinFrame = 0; fitPin(); });
+}
+window.addEventListener('scroll', pinSoon, { passive: true });
 
 function showHelp(on) {
   const help = $('#simhelp');
@@ -3268,7 +3361,8 @@ function replayList() {
     return h('p', { class: 'replayline hint' }, noDriveText(RL.keepSeconds));
   }
   const now = new Date();
-  return h('ul', { class: 'replaylist' }, ...RL.drives.map(d => {
+  // round 142 part C: the line under the list says what keeps a drive
+  return h('div', { class: 'replaydrives' }, h('ul', { class: 'replaylist' }, ...RL.drives.map(d => {
     const line = [h('span', { class: 't' }, gameText('stage', d.track)), h('span', { class: 's' }, ` · ${driveLine(d, now)}`)];
     if (d.carModel !== S.game.replay.carModel) {
       // another car's run: listed, with its name, but it cannot be loaded here: a link to the page that can
@@ -3278,7 +3372,7 @@ function replayList() {
       return h('li', { class: 'other' }, ...line, h('span', { class: 's' }, ...pieces));
     }
     return h('li', {}, h('button', { type: 'button', onclick: () => loadDrive(d) }, ...line));
-  }));
+  })), h('p', { class: 'replayline hint' }, keptDrivesText(RL.keepSeconds)));
 }
 
 /**
@@ -5198,6 +5292,8 @@ function layout() {
               // round 101: the value under the mouse on a chart, over everything in the stage (showChartTip)
               h('div', { class: 'charttip', id: 'charttip', hidden: true, 'aria-hidden': 'true' })),
             h('div', { class: 'replaybar', id: 'replaybar' }),
+            // round 142: the handles along its two side edges, then the bar under it
+            sideHandle('left'), sideHandle('right'),
             resizeBar())),
         h('section', { class: 'measures', id: 'measures' }),
         h('section', { class: 'editor', id: 'editor' }))));
@@ -5584,6 +5680,7 @@ function measureRows() {
 }
 
 function renderMeasures() {
+  pinSoon(); // round 142 part B: pinned, the box's room worked out again
   const el = $('#measures');
   if (!S.measures) {
     el.replaceChildren(h('h2', {}, tr('Measurements')), h('p', { class: 'cap' }, tr('Loading…')));
@@ -5786,6 +5883,7 @@ function setLive(p, v) {
 }
 
 function renderEditor() {
+  pinSoon(); // round 142 part B: the columns' end may have moved
   const el = $('#editor');
   if (!S.current) return;
   const diff = changed(P(), S.current.values, S.current.base);

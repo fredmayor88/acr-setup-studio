@@ -330,6 +330,17 @@ export function noDriveText(keepSeconds) {
     : tr('The companion app keeps the newest driving while the game runs.'));
 }
 
+/** Drive round 142 part C: the line under a list of drives, what keeps a drive. keepSeconds as noDriveText reads it (whole
+ *  minutes, rounded down; without a usable number, the first sentence names no length), then the sentence that only driving
+ *  counts. */
+export function keptDrivesText(keepSeconds) {
+  const minutes = typeof keepSeconds === 'number' && Number.isFinite(keepSeconds) ? Math.floor(keepSeconds / 60) : 0;
+  return sentences(minutes >= 1
+    ? tr('The companion app keeps the last {0} minutes of driving.', minutes)
+    : tr('The companion app keeps the newest driving.'),
+  tr('Only driving counts: a drive stays until newer driving takes its place, or until the app is closed.'));
+}
+
 /** The line after a drive of another car in the list. index: setups-data/replay-cars.json (carModel -> the pages
  *  that take it, [{ slug, name }]), or nothing while it is not there; ownSlug: this page, never linked.
  *  -> parts to show in a row: { text } plain, { text, slug } a link to that car's Setups page. One page that takes the
@@ -1377,6 +1388,39 @@ export const MAP_SMALL_PX = 150, MAP_BIG_PX = 300;
  */
 export function mapBigSide({ room, stageW }) {
   return Math.max(MAP_SMALL_PX, Math.min(MAP_BIG_PX, Math.floor(room), stageW - 180));
+}
+
+/** Drive round 142 part A: the least width the view's panel can be dragged to with its side handles (px). */
+export const VIEW_MIN_WIDTH = 360;
+
+/**
+ * Drive round 142 part A: the width of the view's panel after a drag of one of its side handles. `start`: the panel's width at
+ * the press (px); `dx`: the pointer's sideways travel since (px, right positive); `side`: 'left' or 'right', the handle dragged;
+ * `least`: the least width; `column`: the column's width. The panel stays centred, so the width changes by twice the travel:
+ * the right handle dragged right, or the left one dragged left, makes it wider. -> the width in whole px, at least `least`; or
+ * null (the default: the panel follows its column) when that is the column's width or more, or when the column is narrower
+ * than `least`. A travel that is not a finite number moves nothing.
+ */
+export function dragViewWidth({ start, dx, side, least, column }) {
+  if (!(column >= least)) return null;
+  const travel = Number.isFinite(dx) ? dx : 0;
+  const width = Math.round(start + 2 * (side === 'left' ? -travel : travel));
+  return width >= column ? null : Math.max(least, width);
+}
+
+// drive round 142 part B: the pinned measurements' box ends PIN_MARGIN above the window's visible bottom or the columns' end,
+// and has at least PIN_LEAST of room (px)
+export const PIN_MARGIN = 12, PIN_LEAST = 120;
+
+/**
+ * Drive round 142 part B: the room (px) the pinned measurements' box has down the page. `top`: the box's top where it sticks;
+ * `bottom`: the window's visible bottom; `end`: the columns' bottom (the bottom of .setmain), all in the same window
+ * coordinates; `margin`: the room kept under the box; `least`: the least room. -> down to `margin` above the window's bottom
+ * while the columns go on under it, or above the columns' end where they end inside the window; never under `least`; whole px,
+ * rounded down.
+ */
+export function pinRoom({ top, bottom, end, margin = PIN_MARGIN, least = PIN_LEAST }) {
+  return Math.max(least, Math.floor(Math.min(bottom, end) - top - margin));
 }
 
 /** The most a double-click's two presses on the 3D view may be apart for it to count (ms): quicker than the browser's own 500. */
