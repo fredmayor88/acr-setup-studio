@@ -131,8 +131,8 @@ checked against the running game; what differs on the other cars is listed under
   so links already shared keep working; a setting with no key yet is written under its full id. Where the browser does
   not allow the clipboard, the link is put into the address bar.
 - **Replay a drive**: a row under the 3D view, part of its panel. While the game runs, the
-  [companion app](#companion-app) keeps the last 20
-  minutes of the game's driving data (15 with app 0.2.0); with the app connected,
+  [companion app](#companion-app) keeps the newest of the game's driving data: the
+  minutes the player set in the app (15 to 60, 25 by default); with the app connected,
   **Replay a drive** lists the drives in it, newest first: the stage, when the drive started, how
   long it took and how far it went (a pause in the game is left out; a drive of another car is
   listed with a link to that car's page). A loaded drive plays, forward or backwards, in the 3D view in

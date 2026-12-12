@@ -3530,6 +3530,15 @@ test('drive round 65: the README says the values are locked while a drive is loa
   assert.ok(readme.includes('then calipers, then pads) follow it. While a drive is loaded the values are locked; **Close** the drive to change them.'));
 });
 
+test('drive round 145: every download of records passes the seconds the index said the app keeps', () => {
+  assert.equal([...src.matchAll(/\btelemetryRecords\(/g)].length, 2);
+  // the list: the index it just read (RL.keepSeconds is set after the overviews); loading a drive: the one kept from it
+  assert.match(body('openReplayList'), /telemetryRecords\(\{ stretch: s\.id, every: 100, keepSeconds: index\.keepSeconds \}\)/);
+  const load = body('loadDrive');
+  const call = load.slice(load.indexOf('telemetryRecords('), load.indexOf('onProgress:', load.indexOf('telemetryRecords(')));
+  assert.match(call, /\bkeepSeconds: RL\.keepSeconds, $/);
+});
+
 test('the sentence of an empty list comes from what the app says it keeps, not from a fixed number', () => {
   assert.match(src, /noDriveText\(RL\.keepSeconds\)/);
   assert.match(src, /import \{[^}]*\bnoDriveText\b[^}]*\} from '\.\/telemetry\.js'/);
@@ -5473,7 +5482,7 @@ const STAGE_TEXT = 'Stage time (the game\'s clock)';
 test('drive round 139: the list keeps the index\'s graphicsBytes (42 or more, else 0) beside the stretches; the overviews stay as before', () => {
   const list = body('openReplayList');
   assert.match(list, /RL\.graphicsBytes = /);
-  assert.match(list, /every: 100 \}\)\)/, 'the overview request is unchanged');
+  assert.match(list, /every: 100, keepSeconds: index\.keepSeconds \}\)\)/, 'the overview request is unchanged (drive round 145: with the time limit\'s keepSeconds)');
   assert.doesNotMatch(list.slice(list.indexOf('every: 100') - 60, list.indexOf('every: 100') + 20), /graphics/);
   assert.match(src, /\nconst RL = \{[^}]*graphicsBytes: 0/);
   // run on stand-ins: what is kept for each index

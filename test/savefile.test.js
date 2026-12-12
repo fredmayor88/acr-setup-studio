@@ -250,3 +250,29 @@ test('renameSetup: a setup that is in no list changes nothing; a name outside AS
   const again = renameSetup(next, next.cars[1].setups[0], 'Plain');
   assert.deepEqual(serializeSave(again), serializeSave(renameSetup(save, save.cars[1].setups[0], 'Plain')));
 });
+
+// ---- drive round 145: the brake bias in half percents (made-up saves only)
+
+test('drive round 145: a save setup with a bias of 0.585 is legal, opens with 0.585, and is written again as 0.585000', () => {
+  const mark = 'CarSetupsSaveGameData';
+  const head = new Uint8Array(4 + mark.length + 1);
+  new DataView(head.buffer).setInt32(0, mark.length + 1, true);
+  head.set(new TextEncoder().encode(mark), 4);
+  const tarmac = data.setups.find(s => s.surface === 'Tarmac').values;
+  // every value of the Tarmac default as the game writes it, with the bias the game moved to in half percents
+  const params = data.params.flatMap(p => p.corners.map(k => [k, toSave(p, tarmac[p.id])]))
+    .map(([k, v]) => [k, k === 'Brakes.BrakesMain.FrontBias' ? '0.585000' : v]);
+  const save = parseSave(serializeSave({ head, version: 3, cars: [{ id: 'LanciaStratosHF', setups: [{
+    flags: 2, marker: 255, one: 1, name: 'half', author: 'a', ticks: dateToTicks(new Date(Date.UTC(2026, 11, 1))),
+    version: '0.7.0.1', car: 'LanciaStratosHF', track: 'Hafren', surfaces: ['Tarmac'], weathers: [], extra: [], params }] }] }));
+  const [read] = listSetups(save);
+  assert.equal(read.raw['Brakes.BrakesMain.FrontBias'], '0.585000');
+  const values = valuesFromSave(data.params, read.raw);
+  assert.equal(values['Brakes.BrakesMain.FrontBias'], 0.585);
+  assert.deepEqual(problems(data.params, values), []);
+  const next = addSetup(save, data.params, values,
+    { name: 'half again', track: 'Hafren', surface: 'Tarmac', carId: 'LanciaStratosHF', version: '0.7.0.1' }, new Date('2026-12-12T12:00:00Z'));
+  const again = listSetups(parseSave(serializeSave(next))).find(s => s.name === 'half again');
+  assert.equal(again.raw['Brakes.BrakesMain.FrontBias'], '0.585000');
+  assert.equal(toSave(P('Brakes.BrakesMain.FrontBias'), 0.515), '0.515000');
+});

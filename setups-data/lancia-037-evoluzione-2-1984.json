@@ -1434,7 +1434,7 @@
    "kind": "float",
    "min": 0.25,
    "max": 0.75,
-   "step": 0.01
+   "step": 0.005
   },
   {
    "id": "Brakes.BrakesMain.MasterCylinderFront",

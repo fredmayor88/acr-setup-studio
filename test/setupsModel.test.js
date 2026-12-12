@@ -118,3 +118,62 @@ test('drive round 65: the tooltip of the range bar: the range, and how to set it
   assert.equal(rangeTip(plates, true), `${plates.min} to ${plates.max}.`);
   assert.equal(rangeTip(plates), `${plates.min} to ${plates.max}. Click or drag to set.`);
 });
+
+// ---- drive round 145: the brake bias moves in the game's own step
+
+const carData = slug => JSON.parse(readFileSync(`setups-data/${slug}.json`, 'utf8'));
+const bias = P('Brakes.BrakesMain.FrontBias'); // the Stratos: 0.005, from its car data
+const bias037 = carData('lancia-037-evoluzione-2-1984').params.find(p => p.id === 'Brakes.BrakesMain.FrontBias');
+
+test('drive round 145: the bias step in every car\'s data: the car\'s own (0.005 on all 14, the 037 too), the range as it was', () => {
+  const withBias = ['audi-quattro-gr4-1981', 'citroen-xsara-wrc-2003', 'fiat-131-abarth-1976', 'hyundai-i20-rally2-2021',
+    'lancia-037-evoluzione-2-1984', 'lancia-delta-integrale-evoluzione-1992', 'lancia-delta-s4-1986',
+    'lancia-delta-s4-evo2-italtecnica-2021', 'lancia-stratos', 'peugeot-206-wrc-1999', 'peugeot-306-ii-maxi-1997',
+    'skoda-fabia-rs-rally2-2022', 'subaru-impreza-555-s3-1993', 'volkswagen-polo-gti-r5-2018'];
+  for (const slug of withBias) {
+    const p = carData(slug).params.find(x => x.id === 'Brakes.BrakesMain.FrontBias');
+    assert.deepEqual([p.kind, p.min, p.max, p.step], ['float', 0.25, 0.75, 0.005], slug);
+  }
+  // the other setting without bounds of its own keeps its fixed step
+  for (const slug of ['alfa-romeo-gta-1300-junior-1972', 'alpine-a110-1-8-1973', 'fiat-124-abarth-rally-16v-1974',
+    'lancia-fulvia-coupe-hf-1970', 'mini-cooper-s-1964']) {
+    const p = carData(slug).params.find(x => x.id === 'Brakes.BrakesMain.ProportioningRatio');
+    assert.deepEqual([p.min, p.max, p.step], [0, 1, 0.01], slug);
+  }
+});
+
+test('drive round 145: a bias of 0.515 shows three decimals; - and + move by 0.005, with Shift by ten steps', () => {
+  assert.equal(decimals(bias.step), 3);
+  assert.equal(format(bias, 0.515), '0.515');
+  assert.equal(format(bias, 0.53), '0.530');
+  assert.equal(step(bias, 0.515, 1), 0.52);
+  assert.equal(step(bias, 0.515, -1), 0.51);
+  assert.equal(step(bias, 0.515, 1, 10), 0.565);
+  assert.equal(step(bias, 0.515, -1, 10), 0.465);
+  assert.equal(step(bias, 0.75, 1), 0.75, 'kept inside the range');
+  assert.equal(step(bias, 0.26, -1, 10), 0.25);
+  // the Lancia 037 as every car: its setup asset's 0.001 is not what the game's screen does
+  assert.equal(step(bias037, 0.515, 1), 0.52);
+  assert.equal(parse(bias037, '0.513').value, 0.515);
+});
+
+test('drive round 145: a typed 0.513 rounds to 0.515 with the usual note; 0.585 is on the grid', () => {
+  const r = parse(bias, '0.513');
+  assert.equal(r.ok, true);
+  assert.equal(r.value, 0.515);
+  assert.equal(r.note, 'Rounded to 0.515: the game moves in steps of 0.005');
+  assert.deepEqual(parse(bias, '0,585'), { ok: true, value: 0.585 });
+  assert.deepEqual(check(bias, 0.53), { ok: true, value: 0.53 }, 'a value on a whole hundredth, as before');
+  assert.match(parse(bias, '0.8').error, /0\.250 to 0\.750/);
+});
+
+test('drive round 145: the range bar under the bias box: the range as before', () => {
+  assert.equal(rangeTip(bias), '0.25 to 0.75. Click or drag to set.');
+  assert.equal(rangeTip(bias037, true), '0.25 to 0.75.');
+});
+
+test('drive round 145: a setup with a bias of 0.585 has no problem; nor one on a whole hundredth', () => {
+  for (const v of [0.585, 0.515, 0.53]) {
+    assert.deepEqual(problems(data.params, { ...tarmac, 'Brakes.BrakesMain.FrontBias': v }), [], String(v));
+  }
+});

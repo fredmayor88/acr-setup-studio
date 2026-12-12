@@ -16,9 +16,19 @@ export const APP_NAME = 'acr-car-lab-companion';
 
 /** Reads and writes are not the search for the app, so they get a generous fixed limit. */
 const TRANSFER_TIMEOUT_MS = 10000;
-/** A drive's records: 20 minutes of them are about 324 MB (15 minutes, with app 0.2.0: about 245 MB). The limit
- *  covers the whole transfer, so it grows with the size: 5 minutes for 245 MB became 7 minutes for 324 MB. */
+/** A drive's records: one drive can be as long as all the driving the app keeps, the minutes the player set in the
+ *  app (15 to 60, 25 by default; 20 before that setting, 15 with app 0.2.0). The limit covers the whole transfer, so
+ *  it grows with what is kept: 7 minutes for up to 20 minutes kept. */
 const RECORDS_TIMEOUT_MS = 7 * 60 * 1000;
+const RECORDS_TIMEOUT_KEPT_S = 1200;
+
+/** The time limit of one download of records, for the seconds the app says it keeps (`keepSeconds` of its index):
+ *  7 minutes up to 1200 s and for anything that is not a finite positive number; beyond, in proportion (3600 s:
+ *  21 minutes). A whole number of ms. */
+export function recordsTimeoutMs(keepSeconds) {
+  if (typeof keepSeconds !== 'number' || !Number.isFinite(keepSeconds) || keepSeconds <= RECORDS_TIMEOUT_KEPT_S) return RECORDS_TIMEOUT_MS;
+  return Math.round(RECORDS_TIMEOUT_MS * keepSeconds / RECORDS_TIMEOUT_KEPT_S);
+}
 
 /** The refusals of PUT /v1/save, by status. Anything else is 'failed'. */
 const REFUSALS = { 423: 'game-running', 409: 'changed', 428: 'no-if-match', 404: 'no-save', 400: 'not-a-setups-save' };
@@ -222,9 +232,10 @@ export function createCompanion({ fetch, timeoutMs = 1000 }) {
    * `graphics=1` and an app that has it (the index names `graphicsBytes`) answers with records of 808 + graphicsBytes
    * bytes: the 808 bytes, then the first graphicsBytes bytes of the game's graphics page as they were when the record
    * was kept (telemetry.js columns reads them). An app that does not know the query sends the 808-byte records, so the
-   * page asks for graphics only when the index named graphicsBytes.
+   * page asks for graphics only when the index named graphicsBytes. `keepSeconds`: what the index said the app keeps,
+   * for the time limit (recordsTimeoutMs); it is not sent.
    */
-  async function telemetryRecords({ stretch, from, to, every = 1, graphics, onProgress } = {}) {
+  async function telemetryRecords({ stretch, from, to, every = 1, graphics, keepSeconds, onProgress } = {}) {
     const q = new URLSearchParams({ stretch: String(stretch) });
     if (from != null) q.set('from', String(from));
     if (to != null) q.set('to', String(to));
@@ -232,7 +243,7 @@ export function createCompanion({ fetch, timeoutMs = 1000 }) {
     if (graphics === true) q.set('graphics', '1');
     let res;
     try {
-      res = await download(fetch, kept(), `/v1/telemetry/records?${q}`, RECORDS_TIMEOUT_MS, onProgress);
+      res = await download(fetch, kept(), `/v1/telemetry/records?${q}`, recordsTimeoutMs(keepSeconds), onProgress);
     } catch (e) {
       if (e instanceof CompanionError) throw e;
       throw new CompanionError('unreachable', 'The companion app did not answer');

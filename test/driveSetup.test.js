@@ -220,3 +220,28 @@ test('round 131: a setup that names a surface is as before, its tyres included; 
   assert.equal(driveSetupOwn(file({ surface: 'Snow', compound: 'GravelHard' }), car).compound, 'GravelHard');
   assert.equal(gravelValues['Suspensions.Front.SpringStiffness'] !== undefined, true);
 });
+
+// ------------------------------------------------------------------ round 145: the brake bias in the game's own step
+
+test('round 145: a setup kept from before (the current setup, a kept drive, a drive file) opens with the same bias', async () => {
+  const { acceptedValues } = await import('../js/setups/drivesetup.js');
+  const { columns } = await import('../js/setups/telemetry.js');
+  const { decodeDrive, encodeDrive, readDriveSetup } = await import('../js/setups/drivefile.js');
+  const cols = columns(readFileSync(new URL('./fixtures/replay-drive.bin', import.meta.url)));
+  const BIAS = 'Brakes.BrakesMain.FrontBias';
+  for (const slug of ['lancia-stratos', 'lancia-037-evoluzione-2-1984']) {
+    const data = load(slug), c = carOf(data);
+    const d = data.setups.find(x => x.surface === 'Tarmac');
+    for (const v of [0.25, 0.53, 0.57, 0.75, 0.515]) {
+      const where = `${slug} ${v}`;
+      const setup = { name: 'kept', surface: 'Tarmac', values: { ...d.values, [BIAS]: v }, compound: c.compoundFor('Tarmac') };
+      // a drive file, and a kept drive (its file's bytes in the browser): read back through the same checks
+      const back = decodeDrive(encodeDrive({ cols, carModel: 'm', track: 't', started: new Date(0), setup })).setup;
+      assert.equal(driveSetupOwn(back, c).values[BIAS], v, where);
+      // the kept current setup of a drive or a link (page.js restoreCurrent): its setup, then its edits, both checked
+      const own = driveSetupOwn(readDriveSetup({ ...setup, values: { ...d.values } }), c);
+      const edits = acceptedValues(c.paramsFor('Tarmac'), { [BIAS]: v });
+      assert.equal(settle(c.paramsFor('Tarmac'), { ...own.values, ...edits })[BIAS], v, where);
+    }
+  }
+});

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PORTS, PROTOCOL, APP_NAME, CompanionError, createCompanion, saveThrough, permissionState,
+  PORTS, PROTOCOL, APP_NAME, CompanionError, createCompanion, recordsTimeoutMs, saveThrough, permissionState,
   servedFromThisPc, connectsOnLoad,
   watchPermission, connectFailure, saveChanged, refusalText,
 } from '../js/setups/companion.js';
@@ -435,6 +435,35 @@ test('telemetryRecords: a stretch that is gone is no-stretch, an app without the
   await assert.rejects(failed.telemetryRecords({ stretch: 3 }), e => e.code === 'failed' && e.reason === 'out of memory');
   const lost = await connected(telemetryApp(() => { throw new TypeError('Failed to fetch'); }));
   await assert.rejects(lost.telemetryRecords({ stretch: 3 }), code('unreachable'));
+});
+
+test('recordsTimeoutMs: 7 minutes up to 1200 s kept and for no usable number; beyond, in proportion', () => {
+  const MIN = 60 * 1000;
+  assert.equal(recordsTimeoutMs(900), 7 * MIN);
+  assert.equal(recordsTimeoutMs(1200), 7 * MIN);
+  assert.equal(recordsTimeoutMs(1500), 8.75 * MIN);
+  assert.equal(recordsTimeoutMs(3600), 21 * MIN);
+  for (const v of [undefined, NaN, 0, -5, Infinity, null, '3600']) assert.equal(recordsTimeoutMs(v), 7 * MIN, String(v));
+  assert.ok(Number.isInteger(recordsTimeoutMs(1201)), 'a whole number of ms');
+  assert.equal(recordsTimeoutMs(1201), Math.round(7 * MIN * 1201 / 1200));
+});
+
+test('telemetryRecords: the time limit of the download follows the keepSeconds it was given', async (t) => {
+  const app = telemetryApp(u => (u.pathname === '/v1/telemetry/records' ? chunked([[1, 2]]) : json(404, {})));
+  const c = await connected(app);
+  const timer = t.mock.method(globalThis, 'setTimeout');
+  const limit = async keepSeconds => {
+    timer.mock.resetCalls();
+    await c.telemetryRecords({ stretch: 3, every: 1, keepSeconds });
+    assert.equal(timer.mock.callCount(), 1, String(keepSeconds));
+    return timer.mock.calls[0].arguments[1];
+  };
+  assert.equal(await limit(3600), 21 * 60 * 1000);
+  assert.equal(await limit(1500), 8.75 * 60 * 1000);
+  assert.equal(await limit(900), 7 * 60 * 1000);
+  assert.equal(await limit(undefined), 7 * 60 * 1000);
+  // the query is the one of before: keepSeconds is not sent
+  assert.equal(app.calls.at(-1).url, 'http://127.0.0.1:48620/v1/telemetry/records?stretch=3&every=1');
 });
 
 test('PORTS, PROTOCOL and APP_NAME', () => {

@@ -509,9 +509,25 @@ COMMON_UNEDITED = {'Other.Electronic.ABS', 'Other.Electronic.TCS', 'Other.Lights
 
 
 # The brake data's class defaults (a value equal to its default is not stored in the asset), read
-# out of the car data's constructor in acr.exe (0x144f910c0, ACR 0.7).
+# out of the car data's constructor in acr.exe (0x144f910c0, ACR 0.7; the bias step at 0x144f91242).
 BRAKES_DEFAULTS = {'PropValvePressure': 2.75, 'PropValvePressureMin': 0.0, 'PropValvePressureMax': 5.0,
-                   'CockpitPropValvePressureAdjustStep': 0.5}
+                   'CockpitPropValvePressureAdjustStep': 0.5, 'CockpitBiasAdjustStep': 0.01}
+# The step of a setting without bounds of its own that the car's data gives no step for (Proportioning Ratio).
+INHERITED_STEP_DEFAULT = 0.01
+
+
+def inherited_range(stem, suffix, stored_step, brakes):
+    """A setting whose setup asset stores no bounds (kind 'inherit'), other than the valve's preload:
+    (min, max, step). The bounds are the setting definition's (M.DEFINITION_RANGES). The brake bias
+    steps by the car's own CockpitBiasAdjustStep (0.005 on every car in ACR 0.7; the class default
+    0.01 when the car's data does not store it); any other such setting by 0.01.
+    `stored_step`, the step the setup asset may store beside no bounds, is not used: checked in the
+    game on the Lancia 037, whose setup asset says 0.001 for the bias while its setup screen moves
+    by 0.005. `brakes`: the car's brakes data with BRAKES_DEFAULTS under it."""
+    mn, mx = M.DEFINITION_RANGES[stem]
+    if suffix == 'FrontBias':
+        return mn, mx, brakes['CockpitBiasAdjustStep']
+    return mn, mx, INHERITED_STEP_DEFAULT
 
 
 def car_data(path):
@@ -691,8 +707,7 @@ def build(slug, paths, tables, db, skeletons, car_row, folder, meshes, avatar, t
                 step = brakes['CockpitPropValvePressureAdjustStep']
                 mx = mn + math.ceil((brakes['PropValvePressureMax'] - mn) / step - 1e-4) * step
             elif kind == 'inherit':
-                mn, mx = M.DEFINITION_RANGES[stem]
-                step = 0.01
+                mn, mx, step = inherited_range(stem, suffix, c, brakes)
             if not step:
                 step = STEP_FALLBACK.get(suffix, 0)
             p.update(kind='int' if kind == 'int' else 'float', min=snap(mn), max=snap(mx),

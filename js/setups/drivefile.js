@@ -29,7 +29,7 @@ export const DRIVE_FILE_EXT = '.acrdrive';
 const MAGIC = 'ACRDRIVE';
 const TYPES = { f64: Float64Array, f32: Float32Array, i32: Int32Array };
 const NAME_MAX = 100;
-// the longest drive a file may hold, in seconds (the app keeps 20 minutes, 15 with app 0.2.0); stops a made-up time span from asking the page for gigabytes
+// the longest drive a file may hold, in seconds (the app keeps the minutes the player set in it, 15 to 60); stops a made-up time span from asking the page for gigabytes
 const MAX_SPAN_S = 6 * 3600;
 const LITTLE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1; // the machine's own byte order
 

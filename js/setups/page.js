@@ -2628,8 +2628,8 @@ function stopSim() {
 
 // ------------------------------------------------------------------ replay of a recorded drive
 //
-// While the game runs, the companion app keeps the last 20 minutes of its physics packets (15 with app 0.2.0)
-// (js/setups/telemetry.js reads them). Here the page lists the drives in them, loads one and plays
+// While the game runs, the companion app keeps the newest of its physics packets, the minutes the player set in the app
+// (15 to 60, 25 by default; its index names them as keepSeconds) (js/setups/telemetry.js reads them). Here the page lists the drives in them, loads one and plays
 // it in the 3D view: the recorded motion drawn with the setup and tyres selected on the page
 // (js/setups/replay.js). Offered only on the cars whose data says so (car.replay); no other car's
 // page asks the app anything about recordings. The app is asked only when the list is opened or a
@@ -3073,7 +3073,7 @@ async function openReplayList() {
     const stretches = [];
     for (const s of index.stretches) {
       try {
-        stretches.push({ ...s, overview: columns(await companion.telemetryRecords({ stretch: s.id, every: 100 })) });
+        stretches.push({ ...s, overview: columns(await companion.telemetryRecords({ stretch: s.id, every: 100, keepSeconds: index.keepSeconds })) });
       } catch (e) {
         if (e.code !== 'no-stretch') throw e; // gone since the index: not listed
       }
@@ -3141,7 +3141,7 @@ async function loadDrive(d) {
     for (const [k, p] of d.parts.entries()) {
       const last = k === d.parts.length - 1;
       const bytes = await companion.telemetryRecords({ stretch: p.stretch, from: p.from, to: d.live && last ? undefined : p.to,
-        every: 1, ...(graphicsBytes ? { graphics: true } : {}), onProgress: (got, total) => progress(k, got, total) });
+        every: 1, ...(graphicsBytes ? { graphics: true } : {}), keepSeconds: RL.keepSeconds, onProgress: (got, total) => progress(k, got, total) });
       if (run !== replayRun) return;
       done += bytes.byteLength;
       expect[k] = bytes.byteLength;

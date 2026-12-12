@@ -272,3 +272,41 @@ test('the module and its tests hold no replacement character, only its escape', 
   }
   assert.ok(readFileSync(new URL('../js/setups/sharelink.js', import.meta.url), 'utf8').includes("'" + String.fromCharCode(92) + "uFFFD'"));
 });
+
+// ---- drive round 145: the brake bias in the game's own step. A link holds the value itself, never a count of steps.
+
+test('drive round 145: a link made before, with the bias on a whole hundredth, opens with the same value', () => {
+  const BIAS = 'Brakes.BrakesMain.FrontBias';
+  for (const slug of ['lancia-stratos', 'lancia-037-evoluzione-2-1984']) {
+    const data = load(slug);
+    const d = data.setups.find(x => x.surface === 'Tarmac');
+    // the settings as the page had them before this round: the bias in steps of 0.01
+    const before = data.params.map(p => (p.id === BIAS ? { ...p, step: 0.01 } : p));
+    for (const v of [0.25, 0.53, 0.6, 0.75]) {
+      const setup = { ...shown(data, d), values: { ...d.values, [BIAS]: v } };
+      const hash = encodeShare(setup, before);
+      assert.ok(pairs(hash).some(([k, x]) => k === 'bfb' && x === String(v)), `${slug} ${v}: ${hash}`);
+      const own = open(hash, data);
+      assert.equal(own.values[BIAS], v, `${slug} ${v}`);
+      assert.deepEqual(own.values, setup.values, `${slug} ${v}: and nothing else changes`);
+    }
+  }
+  // as such a link reads, written by hand
+  assert.equal(open('#setup=1&n=x&s=Tarmac&t=TarmacSoft&bfb=0.57', stratos).values['Brakes.BrakesMain.FrontBias'], 0.57);
+});
+
+test('drive round 145: a link made now with a bias of 0.515 opens with 0.515, on the Lancia 037 too', () => {
+  const BIAS = 'Brakes.BrakesMain.FrontBias';
+  const now = { ...shown(stratos, tarmac), values: { ...tarmac.values, [BIAS]: 0.515 } };
+  const hash = encodeShare(now, stratos.params);
+  assert.ok(pairs(hash).some(([k, v]) => k === 'bfb' && v === '0.515'), hash);
+  assert.equal(open(hash, stratos).values[BIAS], 0.515);
+  const lancia = load('lancia-037-evoluzione-2-1984');
+  const d = lancia.setups.find(x => x.surface === 'Tarmac');
+  const fine = { ...shown(lancia, d), values: { ...d.values, [BIAS]: 0.515 } };
+  const h037 = encodeShare(fine, lancia.params);
+  assert.ok(pairs(h037).some(([k, v]) => k === 'bfb' && v === '0.515'), h037);
+  assert.deepEqual(open(h037, lancia).values, fine.values);
+  // a value between two steps of the car becomes the nearest, as a typed one does
+  assert.equal(open('#setup=1&n=x&s=Tarmac&t=TarmacSoft&bfb=0.513', stratos).values[BIAS], 0.515);
+});

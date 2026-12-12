@@ -321,7 +321,8 @@ export function drives(stretches, recording, now, clockNow) {
 }
 
 /** The sentence under the Replay button when the app has no drive. keepSeconds: what the app says it keeps
- *  (`keepSeconds` of its answer to GET /v1/telemetry: 1200 in the app after 0.2.0, 900 in 0.2.0). Whole minutes, rounded
+ *  (`keepSeconds` of its answer to GET /v1/telemetry: the minutes the player set in the app, 15 to 60, 25 by default;
+ *  1200 in the app before that setting, 900 in 0.2.0). Whole minutes, rounded
  *  down; without a usable number (not a finite number of at least 60), the sentence names no length. */
 export function noDriveText(keepSeconds) {
   const minutes = typeof keepSeconds === 'number' && Number.isFinite(keepSeconds) ? Math.floor(keepSeconds / 60) : 0;
