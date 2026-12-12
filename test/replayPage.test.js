@@ -199,18 +199,19 @@ test('with a run loaded press and lift is off: the two loops never both request 
   // Close: the replay loop stops and the run is forgotten
   const close = body('closeReplay');
   assert.match(close, /RP\.on = false;/);
-  assert.match(close, /store\.remove\('replay'\)/);
+  assert.match(close, /forgetKeptReplay\(\);/); // drive round 146: the tab's own kept drive
 });
 
 test('the kept run comes back only on the page of the car it was driven with', () => {
   const b = body('restoreReplay');
-  const get = b.indexOf("store.get('replay')");
+  const get = b.indexOf('store.get(key)'); // drive round 146: the tab's own key
   const same = b.indexOf('kept?.carModel !== S.game.replay.carModel');
   const use = b.indexOf('useReplay(');
   assert.ok(get > 0 && same > get && use > same, 'read, compare the car, then use');
   // kept: the columns and the drive, never the raw records
   const keep = body('keepReplay');
-  assert.match(keep, /store\.put\('replay', \{ version: REPLAY_KEPT_VERSION, carModel: S\.game\.replay\.carModel, track: [^}]+, started: [^}]+, cols: [^}]+\}\)/);
+  assert.match(keep, /const value = \{ version: REPLAY_KEPT_VERSION, carModel: S\.game\.replay\.carModel, track: [^}]+, started: [^}]+, cols: [^}]+\};/);
+  assert.match(keep, /tabDriveKey\.then\(key => store\.put\(key, value\)\)/);
 });
 
 test('a kept run of another format, or with no records, is dropped and never shown', () => {
@@ -218,7 +219,7 @@ test('a kept run of another format, or with no records, is dropped and never sho
   const b = body('restoreReplay');
   const version = b.indexOf('kept?.version !== REPLAY_KEPT_VERSION'), use = b.indexOf('useReplay(');
   assert.ok(version > 0 && use > version, 'the version is checked before the run is used');
-  assert.match(b.slice(version, use), /store\.remove\('replay'\)/);
+  assert.match(b.slice(version, use), /store\.remove\(key\)/);
   assert.match(b, /!kept\?\.cols\?\.n/);
 });
 
@@ -2047,7 +2048,7 @@ test('drive round 38 fix 1: a chosen file takes over cleanly, a drive that canno
   assert.ok(take.indexOf('RL.progress = null') < take.indexOf('renderReplayBar()'), 'before the first draw');
   // C: useReplay throwing ends as a refused file
   const caught = open.slice(open.indexOf('} catch (e) {'));
-  assert.match(caught, /if \(S\.replay\) \{[\s\S]*?S\.replay = null;[\s\S]*?store\.remove\('replay'\)[\s\S]*?renderAll\(\);[\s\S]*?\} else renderReplayBar\(\);/);
+  assert.match(caught, /if \(S\.replay\) \{[\s\S]*?S\.replay = null;[\s\S]*?forgetKeptReplay\(\);[\s\S]*?renderAll\(\);[\s\S]*?\} else renderReplayBar\(\);/);
   assert.ok(caught.indexOf('DF.error =') < caught.indexOf('renderAll()'), 'the line is set before the page is drawn again');
   assert.ok(open.indexOf('useReplay(') < open.indexOf('keepReplay()'), 'kept only after it was shown');
   // E and F
@@ -3180,7 +3181,7 @@ test('drive round 61: opening a file puts its setup on screen through pick (aske
   // the app's drives have no setup; the kept drive brings its own back and selects nothing
   assert.match(body('loadDrive'), /useReplay\(\{ cols, drive: \{ track: d\.track, started: d\.started, app \} \}\);/);
   assert.match(body('restoreReplay'), /useReplay\(\{ cols: kept\.cols, drive: \{ track: kept\.track, started: new Date\(kept\.started\), app: appVersionText\(kept\.app\) \}, setup: readDriveSetup\(kept\.setup\) \}\);/);
-  assert.match(body('keepReplay'), /cols: R\.cols,\s*setup: R\.setup, app: R\.drive\.app \}\)/);
+  assert.match(body('keepReplay'), /cols: R\.cols,\s*setup: R\.setup, app: R\.drive\.app, keptAt: Date\.now\(\) \};/); // drive round 146: keptAt
   assert.match(src, /const REPLAY_KEPT_VERSION = 1;/, 'an old kept drive reads as one without a setup');
   // no new counted event
   assert.deepEqual([...open.matchAll(/trackEvent\(('[^']*')\)/g)].map(m => m[1]), ["'setups-replay-open-file'"]);
@@ -5424,13 +5425,15 @@ test('drive round 137: a kept drive carries the version through keepReplay and r
   const { appVersionText } = await import('../js/setups/drivefile.js');
   let put;
   const S = { game: { replay: { carModel: 'c' } }, replay: { cols: { n: 1 }, setup: null, drive: { track: 't', started: new Date(5), app: '0.2.1' } } };
-  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console);
+  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabDriveKey', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'));
+  await new Promise(r => setTimeout(r)); // drive round 146: put once the tab's key is known
   assert.equal(put.app, '0.2.1');
   const restored = async kept => {
     let got;
     const run = pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'readDriveSetup', 'appVersionText', 'useReplay', 'replayRun', 'console', 'renderAll',
-      `${body('restoreReplay')}\nreturn restoreReplay;`);
-    await run(S, { get: async () => kept, remove: async () => {} }, 1, () => null, appVersionText, a => { got = a.drive; }, 0, console, () => {})();
+      'tabDriveKey', `${body('restoreReplay')}\nreturn restoreReplay;`);
+    await run(S, { get: async () => kept, remove: async () => {} }, 1, () => null, appVersionText, a => { got = a.drive; }, 0, console, () => {},
+      Promise.resolve('replay:t'))();
     return got;
   };
   assert.equal((await restored({ ...put, version: 1 })).app, '0.2.1');
@@ -5643,7 +5646,8 @@ test('drive round 139: a kept drive carries stageMs (the columns are kept whole)
   let put;
   const cols = { n: 2, stageMs: Int32Array.from([0, 5]) };
   const S = { game: { replay: { carModel: 'c' } }, replay: { cols, setup: null, drive: { track: 't', started: new Date(5), app: null } } };
-  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console);
+  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabDriveKey', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'));
+  await new Promise(r => setTimeout(r)); // drive round 146: put once the tab's key is known
   assert.equal(put.cols.stageMs, cols.stageMs);
   const { stageTimes, stageResult } = await import('../js/setups/telemetry.js');
   const useReplay = pageFunction('stageTimes', 'stageResult', 'cols', `const S = { replay: null }; ${'S.replay = { cols }; S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) };'}\nreturn S.replay.stage;`);
@@ -6313,4 +6317,181 @@ test('drive round 148 part D: the new key is in both language files, in the brie
     assert.ok(!raw.includes('\r'), `${code}: LF`);
   }
   assert.ok(tele.includes("tr('stage time {0}', clockText(drive.stageMs / 1000))"));
+});
+
+// ------------------------------------------------------------------ drive round 146: each tab keeps its own drive
+
+/** Drive round 146: a browser's Web Locks for its tabs, as navigator.locks gives them: one set of held names for the
+ *  browser, a `navigator` per tab, and `gone` to release a tab's locks as the browser does when the tab goes away. */
+const browserLocks = () => {
+  const held = new Set();
+  return () => {
+    const mine = new Set();
+    const navigator = { locks: {
+      async request(name, options, cb) {
+        assert.equal(options.ifAvailable, true, 'never waits for a lock');
+        if (held.has(name)) return cb(null);
+        held.add(name);
+        mine.add(name);
+        try { return await cb({ name, mode: 'exclusive' }); } finally { held.delete(name); mine.delete(name); }
+      },
+      async query() { return { held: [...held].map(name => ({ name, mode: 'exclusive' })), pending: [] }; },
+    } };
+    return { navigator, gone: () => { for (const n of mine) held.delete(n); mine.clear(); } };
+  };
+};
+/** The browser's IndexedDB store, shared by its tabs, with the real store.js's pure parts. */
+const browserStore = async () => {
+  const real = await import('../js/setups/store.js');
+  const map = new Map();
+  return { map, store: { ...real, keys: async () => [...map.keys()].sort(), get: async k => map.get(k), put: async (k, v) => { map.set(k, v); }, remove: async k => { map.delete(k); } } };
+};
+const sessionStore = (from = {}) => {
+  const m = { ...from };
+  return { m, getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } };
+};
+const settle = () => new Promise(r => setTimeout(r, 0));
+const pageConst = name => src.match(new RegExp(`\\nconst ${name} = [^\\n]*\\n`))[0];
+// a tab of the Setups page on `carModel`: claimTab as boot starts it, then keepReplay, restoreReplay and closeReplay
+// run with stand-ins for the rest of the page
+const TAB_NAMES = ['store', 'sessionStorage', 'navigator', 'S', 'REPLAY_KEPT_VERSION', 'readDriveSetup', 'appVersionText', 'useReplay',
+  'console', 'renderAll', 'RP', 'DF', 'RL', 'SIM', 'CLICKS', 'PRESSES', 'document', 'stopStepRepeat', 'cancelAnimationFrame',
+  'setMapDragCursor', 'hideChartTip', 'closeBoxHelps', 'applyGearing', 'readSharedGearing', 'slug', 'standIn', 'rememberCurrent',
+  'shareGearing', 'carTipPlace', 'replayRun'];
+const makeTab = ({ store, session, navigator, carModel = 'c' }) => {
+  const shown = [];
+  const S = { game: { replay: { carModel } }, replay: null };
+  const noop = () => {};
+  const code = `${pageConst('TAB_ID_KEY')}${pageConst('TAB_LOCK')}let tabDriveKey = Promise.resolve(store.REPLAY_KEY);
+${body('holdLock')}\n${body('removeLeft')}\n${body('copyKept')}\n${body('claimTab')}\n${body('keepReplay')}\n${body('restoreReplay')}
+${body('forgetKeptReplay')}\n${body('closeReplay')}
+return { start: () => { tabDriveKey = claimTab(S.game.replay.carModel); return tabDriveKey; }, keep: keepReplay, restore: restoreReplay, close: closeReplay };`;
+  const t = pageFunction(...TAB_NAMES, code)(store, session, navigator, S, 1, () => null, a => a, r => { S.replay = r; shown.push(r); },
+    { warn: noop, error: noop }, noop, {}, {}, {}, {}, [], [], { getElementById: () => null }, noop, noop, noop, noop, noop, noop, noop, 'slug', null,
+    noop, noop, null, 0);
+  return { ...t, S, shown, load: (track, started = 5) => { S.replay = { cols: { n: 1 }, setup: null, drive: { track, started: new Date(started), app: null } }; t.keep(); } };
+};
+const keptDrive = (carModel, track, keptAt) => ({ version: 1, carModel, track, started: 5, cols: { n: 1 }, setup: null, app: null, ...(keptAt === undefined ? {} : { keptAt }) });
+
+test('drive round 146: each tab keeps, restores and closes its own drive under \'replay:\' + its id; a drive of another tab is never touched', async () => {
+  const { map, store } = await browserStore();
+  const tab = browserLocks();
+  // the drive the page before this round kept: the first tab takes it over, under its own key, and the old key goes
+  map.set('replay', keptDrive('c', 'Old stage'));
+  const lA = tab(), sA = sessionStore();
+  const A = makeTab({ store, session: sA, navigator: lA.navigator });
+  const keyA = await A.start();
+  assert.match(keyA, /^replay:.+/);
+  assert.equal(keyA, `replay:${sA.m['acr-car-lab-tab']}`, 'the id is kept in the tab\'s sessionStorage');
+  await settle();
+  assert.ok(!map.has('replay'), 'the old key is gone');
+  assert.equal(map.get(keyA).track, 'Old stage');
+  await A.restore();
+  assert.deepEqual(A.shown.map(r => r.drive.track), ['Old stage']);
+  // a second tab: the first one's drive is an open tab's, so it starts without one
+  const lB = tab(), sB = sessionStore();
+  const B = makeTab({ store, session: sB, navigator: lB.navigator });
+  const keyB = await B.start();
+  assert.notEqual(keyB, keyA);
+  await B.restore();
+  assert.deepEqual(B.shown, [], 'nothing shown');
+  B.load('B stage', 7);
+  await settle();
+  assert.equal(map.get(keyB).track, 'B stage');
+  assert.equal(map.get(keyB).carModel, 'c');
+  assert.ok(Number.isFinite(map.get(keyB).keptAt), 'kept with the time it was kept');
+  assert.equal(map.get(keyA).track, 'Old stage', 'the other tab\'s drive is untouched by a load');
+  // Close in the second tab: its own drive goes, the first tab's stays
+  B.close();
+  await settle();
+  assert.ok(!map.has(keyB));
+  assert.equal(map.get(keyA).track, 'Old stage', 'untouched by close');
+  // the first tab reloads: the same id, its own drive back
+  A.load('A stage', 9);
+  await settle();
+  lA.gone();
+  const A2 = makeTab({ store, session: sA, navigator: lA.navigator });
+  assert.equal(await A2.start(), keyA);
+  await A2.restore();
+  assert.deepEqual(A2.shown.map(r => r.drive.track), ['A stage']);
+  // "Duplicate tab" copies sessionStorage: a new id, the same drive shown, kept under its own key from then on
+  const lC = tab(), sC = sessionStore(sA.m);
+  const C = makeTab({ store, session: sC, navigator: lC.navigator });
+  const keyC = await C.start();
+  assert.notEqual(keyC, keyA);
+  assert.equal(keyC, `replay:${sC.m['acr-car-lab-tab']}`);
+  assert.equal(sA.m['acr-car-lab-tab'], keyA.slice('replay:'.length), 'the first tab keeps its id');
+  await C.restore();
+  assert.deepEqual(C.shown.map(r => r.drive.track), ['A stage']);
+  C.close();
+  await settle();
+  assert.ok(!map.has(keyC));
+  assert.equal(map.get(keyA).track, 'A stage', 'the copied tab\'s drive stays');
+  // the first tab goes away: a new tab (no id) on this car takes its drive by taking its id, no copy
+  lA.gone();
+  const before = map.get(keyA);
+  const D = makeTab({ store, session: sessionStore(), navigator: tab().navigator });
+  assert.equal(await D.start(), keyA);
+  assert.equal(map.get(keyA), before, 'the same drive, not a copy');
+  await D.restore();
+  assert.deepEqual(D.shown.map(r => r.drive.track), ['A stage']);
+});
+
+test('drive round 146: a new tab takes the newest left drive of its car, keeps the newest left of the other cars, removes the rest', async () => {
+  const { map, store } = await browserStore();
+  const tab = browserLocks();
+  const open = tab();
+  // an open tab holds its lock (until it goes away: never, here)
+  open.navigator.locks.request('acr-car-lab-tab:open', { ifAvailable: true }, () => new Promise(() => {}));
+  await settle();
+  map.set('replay:open', keptDrive('c', 'Open tab', 100));
+  map.set('replay:c-old', keptDrive('c', 'Old', 1));
+  map.set('replay:c-new', keptDrive('c', 'New', 5));
+  map.set('replay:m-old', keptDrive('mini', 'Mini old', 2));
+  map.set('replay:m-new', keptDrive('mini', 'Mini new', 6));
+  map.set('replay', keptDrive('fulvia', 'Before'));
+  map.set('save', { bytes: 1 });
+  const T = makeTab({ store, session: sessionStore(), navigator: tab().navigator });
+  assert.equal(await T.start(), 'replay:c-new');
+  await settle();
+  assert.deepEqual([...map.keys()].sort(), ['replay:c-new', 'replay:m-new', 'replay:open', 'save']);
+  await T.restore();
+  assert.deepEqual(T.shown.map(r => r.drive.track), ['New']);
+});
+
+test('drive round 146: without navigator.locks, or where sessionStorage or the lock fails, the one key \'replay\' as before, no error', async () => {
+  const cases = {
+    'no navigator.locks': { session: sessionStore(), navigator: {} },
+    'sessionStorage refused': { session: { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } }, navigator: browserLocks()().navigator },
+    'the lock refused': { session: sessionStore(), navigator: { locks: { request: async () => { throw new Error('SecurityError'); }, query: async () => ({ held: [] }) } } },
+  };
+  for (const [what, { session, navigator }] of Object.entries(cases)) {
+    const { map, store } = await browserStore();
+    map.set('replay', keptDrive('c', 'Kept'));
+    const T = makeTab({ store, session, navigator });
+    assert.equal(await T.start(), 'replay', what);
+    await T.restore();
+    assert.deepEqual(T.shown.map(r => r.drive.track), ['Kept'], what);
+    T.load('Loaded');
+    await settle();
+    assert.deepEqual([...map.keys()], ['replay'], what);
+    assert.equal(map.get('replay').track, 'Loaded', what);
+    T.close();
+    await settle();
+    assert.equal(map.size, 0, what);
+  }
+});
+
+test('drive round 146: boot settles the tab\'s key before the kept drive is read; every read, write and removal of the kept drive uses it', () => {
+  const b = body('boot');
+  const claim = b.indexOf('if (S.game.replay) tabDriveKey = claimTab(S.game.replay.carModel);');
+  assert.ok(claim > 0 && claim < b.indexOf('restoreReplay()'), 'claimed first, on a visit that opened on a link too');
+  assert.match(src, /\nlet tabDriveKey = Promise\.resolve\(store\.REPLAY_KEY\);/);
+  assert.match(src, /\nconst TAB_ID_KEY = 'acr-car-lab-tab';/);
+  assert.doesNotMatch(src, /store\.(?:get|put|remove)\('replay'\)/, 'no read, write or removal of the one key left');
+  assert.match(body('forgetKeptReplay'), /tabDriveKey\.then\(key => store\.remove\(key\)\)/);
+  for (const name of ['closeReplay', 'openDriveFile']) assert.match(body(name), /forgetKeptReplay\(\);/, name);
+  assert.match(body('restoreReplay'), /const key = await tabDriveKey;/);
+  // no new text: the tab's own key adds nothing to the page
+  assert.doesNotMatch(body('claimTab') + body('holdLock') + body('removeLeft') + body('copyKept'), /\btr\(/);
 });

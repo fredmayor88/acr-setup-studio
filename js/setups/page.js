@@ -139,6 +139,8 @@ async function boot() {
   renderAll();
   // the drive replayed last, kept in the browser: there without the app (never asks the app); not on a visit that
   // opened on a link's setup, which would be locked under it (the drive stays kept for the next visit)
+  // drive round 146: first the key this tab keeps its drive under (claimTab), also on a visit that opened on a link
+  if (S.game.replay) tabDriveKey = claimTab(S.game.replay.carModel);
   if (S.game.replay && !linked) restoreReplay().catch(e => console.error(e));
   onSharedGearing(slug, takeGearing);
   // Back or Forward from the bfcache does not boot again
@@ -2681,9 +2683,9 @@ function stopSim() {
 // it in the 3D view: the recorded motion drawn with the setup and tyres selected on the page
 // (js/setups/replay.js). Offered only on the cars whose data says so (car.replay); no other car's
 // page asks the app anything about recordings. The app is asked only when the list is opened or a
-// drive is loaded. The run loaded last is kept in the browser (store.js, key 'replay'): its columns
-// and its car, stage and start (and the setup its file held), never the raw records. While a run is loaded press and
-// lift is off.
+// drive is loaded. The run loaded last is kept in the browser (store.js), each tab's under a key of its own (drive round
+// 146, claimTab): its columns and its car, stage and start (and the setup its file held), never the raw records. While a
+// run is loaded press and lift is off.
 // A loaded drive can also be saved to a file the player chooses (the browser's "Save as" dialog where it has one,
 // else a download) and opened again later with the ordinary file picker (js/setups/drivefile.js): all in the
 // page, the app is not asked, and the page keeps no list, handle or folder of those files. The file holds the setup
@@ -2729,6 +2731,14 @@ const MAP_RADIUS_KEPT_MAX = 1e6; // a kept radius is read with this upper limit:
 const TRACE_BLOCK = 32; // the timeline's trace: records per block of the per-block largest compression
 // The kept run's format: a kept run of another one (or none) is dropped, never shown.
 const REPLAY_KEPT_VERSION = 1;
+// Drive round 146: each tab keeps its drive under 'replay:' + its id (store.js tabKey). The id is kept in the tab's
+// sessionStorage (it survives a reload, and other tabs do not share it), and the tab holds a Web Lock named after it for
+// as long as it is open, so that a tab can tell which kept drives belong to a tab still open (claimTab).
+const TAB_ID_KEY = 'acr-car-lab-tab'; // sessionStorage: this tab's id
+const TAB_LOCK = 'acr-car-lab-tab:'; // a tab's Web Lock: this, then its id
+// the key this tab keeps its drive under, settled once per page load (boot starts claimTab): store.REPLAY_KEY, the one
+// key for every tab as before round 146, until then and where the browser cannot tell its tabs apart
+let tabDriveKey = Promise.resolve(store.REPLAY_KEY);
 // A held step button's repeat. One for the page, not one per button: a button the bar's rebuild
 // removed gets no pointerup, so the rebuild (and Close) stop it here.
 let stepTimer = 0;
@@ -3067,23 +3077,101 @@ function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
   renderAll();
 }
 
-/** Keep the run in the browser: its columns, car, stage, start and the setup its file held (null: none). */
+/** The tab's Web Lock `name`, held until the tab goes away -> true when this tab got it, false when another tab holds it. */
+function holdLock(name) {
+  return new Promise((resolve, reject) => {
+    navigator.locks.request(name, { ifAvailable: true }, lock => {
+      resolve(Boolean(lock));
+      return lock ? new Promise(() => {}) : null; // never settles: held for as long as the page is open
+    }).catch(reject);
+  });
+}
+
+/** A left drive removed while this tab holds its tab's lock, so that a tab starting at the same moment cannot take it
+ *  meanwhile; one whose lock another tab holds stays. The one key of before has no lock. */
+function removeLeft(key) {
+  const id = store.tabId(key);
+  if (id === null) return store.remove(key);
+  return navigator.locks.request(TAB_LOCK + id, { ifAvailable: true }, lock => (lock ? store.remove(key) : null));
+}
+
+/** The drive kept under `from` copied under `to` -> false when it could not be. */
+async function copyKept(from, to) {
+  try {
+    const d = await store.get(from);
+    if (d) await store.put(to, d);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Drive round 146: the key this tab keeps its drive under, settled at boot (store.js claimDrive decides): the tab's own id
+ * after a reload; a new id with a copy of the drive when another open tab holds the id ("Duplicate tab" copies
+ * sessionStorage); for a tab that starts without an id, the id of the newest drive of this car left by a tab that is
+ * gone, else a new one, and the drives left behind trimmed. -> 'replay:' + the id; store.REPLAY_KEY, as before this round,
+ * without Web Locks or where sessionStorage or the lock fails. Never throws.
+ */
+async function claimTab(carModel) {
+  try {
+    const locks = navigator.locks;
+    if (typeof locks?.request !== 'function' || typeof locks?.query !== 'function') return store.REPLAY_KEY;
+    const was = sessionStorage.getItem(TAB_ID_KEY);
+    const held = ((await locks.query()).held ?? []).map(l => l.name)
+      .filter(n => typeof n === 'string' && n.startsWith(TAB_LOCK)).map(n => n.slice(TAB_LOCK.length));
+    const kept = [];
+    if (was === null) { // only a tab that starts without an id looks at the drives left behind: read those, not an open tab's
+      for (const key of await store.keys()) {
+        const id = store.tabId(key);
+        if (key !== store.REPLAY_KEY && (id === null || held.includes(id))) continue;
+        const d = await store.get(key).catch(() => null);
+        kept.push({ key, carModel: d?.carModel, keptAt: d?.keptAt });
+      }
+    }
+    const plan = store.claimDrive({ kept, held, carModel, id: was });
+    let id = plan.take, copy = plan.copy;
+    if (id === null || !(await holdLock(TAB_LOCK + id))) {
+      if (id !== null) copy = null; // taken by a tab that started at the same moment: this one starts without a drive
+      id = crypto.randomUUID();
+      if (!(await holdLock(TAB_LOCK + id))) return store.REPLAY_KEY;
+    }
+    sessionStorage.setItem(TAB_ID_KEY, id);
+    const key = store.tabKey(id);
+    const copied = copy ? await copyKept(copy, key) : true;
+    // the old key goes only once its drive is under this tab's key
+    for (const k of plan.remove) if (copied || k !== copy) await removeLeft(k).catch(() => {});
+    return key;
+  } catch {
+    return store.REPLAY_KEY;
+  }
+}
+
+/** Keep the run in the browser, under this tab's key: its columns, car, stage, start, the setup its file held (null: none)
+ *  and when it was kept (keptAt, drive round 146). */
 function keepReplay() {
   const R = S.replay;
-  store.put('replay', { version: REPLAY_KEPT_VERSION, carModel: S.game.replay.carModel, track: R.drive.track, started: R.drive.started.getTime(), cols: R.cols,
-    setup: R.setup, app: R.drive.app })
+  const value = { version: REPLAY_KEPT_VERSION, carModel: S.game.replay.carModel, track: R.drive.track, started: R.drive.started.getTime(), cols: R.cols,
+    setup: R.setup, app: R.drive.app, keptAt: Date.now() };
+  tabDriveKey.then(key => store.put(key, value))
     .catch(e => console.warn('The drive could not be kept in the browser:', e));
+}
+
+/** The drive kept for this tab goes (Close, and a drive that cannot be shown); another tab's stays. */
+function forgetKeptReplay() {
+  tabDriveKey.then(key => store.remove(key)).catch(() => {});
 }
 
 /** The run kept from an earlier visit, on the page of the car it was driven with only. */
 async function restoreReplay() {
   if (!S.game?.replay) return;
   const run = ++replayRun;
-  const kept = await store.get('replay').catch(() => null);
+  const key = await tabDriveKey; // drive round 146: this tab's
+  const kept = await store.get(key).catch(() => null);
   if (run !== replayRun || !kept) return;
   // kept by an earlier version of the page, or with no records: dropped, not shown
   if (kept?.version !== REPLAY_KEPT_VERSION || !kept?.cols?.n) {
-    store.remove('replay').catch(() => {});
+    store.remove(key).catch(() => {});
     return;
   }
   if (kept?.carModel !== S.game.replay.carModel) return;
@@ -3093,7 +3181,7 @@ async function restoreReplay() {
   } catch (e) {
     console.warn('The kept drive could not be shown:', e);
     S.replay = null;
-    store.remove('replay').catch(() => {});
+    store.remove(key).catch(() => {});
     renderAll();
   }
 }
@@ -3133,7 +3221,7 @@ function closeReplay() {
   S.replay = null;
   RL.state = 'closed';
   RL.progress = null;
-  store.remove('replay').catch(() => {});
+  forgetKeptReplay();
   SIM.dirty = true; // press and lift draws the car at once
   // the setup is no longer locked: the Gearing tab's gearing, not applied while the drive was loaded, is read and
   // applied as at the page's start (boot), so the two tabs agree again
@@ -3323,7 +3411,7 @@ async function openDriveFile() {
       : tr('This file is not a saved drive.');
     if (S.replay) { // a drive that cannot be shown: nothing of it stays
       S.replay = null;
-      store.remove('replay').catch(() => {});
+      forgetKeptReplay();
       renderAll();
     } else renderReplayBar();
   }
