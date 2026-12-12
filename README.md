@@ -49,7 +49,9 @@ checked against the running game; what differs on the other cars is listed under
   damping), so the car can be lifted clear and dropped. The tyres squash in both modes (drawn
   flat where they meet the ground); the anti-roll bars are the bold white U across each axle,
   drawn schematically (the game gives their stiffness, not their shape). Each spring is drawn from
-  its seat at the adjuster ring, at its real length; a gap at its top means the spring is slack.
+  its seat at the adjuster ring, at its real length: the adjuster ring is drawn as a collar under
+  the spring, the spring's top end is a ring of its own and the seat above it is grey; a gap
+  between that ring and the seat means the spring is slack.
   Not modelled: tyre grip, body flex, large angles.
   The panel of values in the top left is always there, on every car. The button in its top left corner collapses it
   to one line and opens it again; the **?** in its bottom left corner says what it shows. The main panel has a standing

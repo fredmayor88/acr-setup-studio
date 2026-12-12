@@ -1225,8 +1225,11 @@ export function springShape({ line, ring, freeLength }) {
 /**
  * Drive round 149: a spring on its line from car end C to hub end H, placed by springShape: the coil (the helix, 7 turns
  * at every length, so a compressed spring shows a tighter pitch) from its seat to its top, then the piece of the line
- * that carries the seat (when the ring is over 0), the seat at the ring and the upper seat at the car end. A slack spring
- * leaves the gap between its top and the upper seat empty.
+ * that carries the seat (when the ring is over 0), the upper seat at the car end and, last, the coil's end ring and the
+ * collar at the adjuster ring. A slack spring leaves the gap between its top and the upper seat empty.
+ * Drive round 150: the order is coil, carrier, upper seat (16, chassis 1.6: grey, not the spring's colour), the coil's end
+ * ring (16, spring 2, radius 0.034, across the line at coilTo: it lies against the upper seat on a compressed spring and
+ * marks the coil's end under the gap on a slack one), the collar at the adjuster ring (ringCollar: 16 + 16 + 8).
  */
 function springSegs(C, H, ring, freeLength) {
   const d = [C[0] - H[0], C[1] - H[1], C[2] - H[2]];
@@ -1237,8 +1240,26 @@ function springSegs(C, H, ring, freeLength) {
   const at = dist => [0, 1, 2].map(k => H[k] + n[k] * dist); // a point on the line, from the hub end
   const segs = helix(at(shape.coilFrom), at(shape.coilTo), 0.034, 7);
   if (shape.seatAt > 0) segs.push({ a: H, b: at(shape.seatAt), kind: 'chassis', width: 1.2 });
-  segs.push(...polyline(circle(at(shape.seatAt), u, v, 0.044, 16), 'spring', 1.6));
-  segs.push(...polyline(circle(C, u, v, 0.044, 16), 'spring', 1.2));
+  segs.push(...polyline(circle(C, u, v, 0.044, 16), 'chassis', 1.6));
+  segs.push(...polyline(circle(at(shape.coilTo), u, v, 0.034, 16), 'spring', 2));
+  segs.push(...ringCollar(at(shape.seatAt), n, u, v));
+  return segs;
+}
+
+/** Drive round 150: the adjuster ring's collar height, along the spring line (m). */
+export const COLLAR_HEIGHT = 0.016;
+
+/**
+ * Drive round 150: the adjuster ring drawn as a collar, a short cylinder on the spring line whose top face is the seat the
+ * coil rests on: the top ring at `top`, radius 0.044, 16 sides; the bottom ring COLLAR_HEIGHT lower along the line (n, the
+ * unit vector from the hub end to the car end; u and v across it), the same size; and 8 lines joining them at every second
+ * corner. All of kind spring: the setting the user turns. The rings 2 wide, the lines 1.2 wide.
+ */
+export function ringCollar(top, n, u, v) {
+  const bottom = [0, 1, 2].map(k => top[k] - n[k] * COLLAR_HEIGHT);
+  const upper = circle(top, u, v, 0.044, 16), lower = circle(bottom, u, v, 0.044, 16);
+  const segs = [...polyline(upper, 'spring', 2), ...polyline(lower, 'spring', 2)];
+  for (let i = 0; i < 16; i += 2) segs.push({ a: upper[i], b: lower[i], kind: 'spring', width: 1.2 });
   return segs;
 }
 

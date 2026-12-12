@@ -105,6 +105,7 @@ const turnAbout = (axis, angle, p) => {
 // the five spring segments (150, 450, 525, 825, 1200) are the coil's from its seat at the adjuster ring, at its real
 // length (the old helix went from the car end to the hub end), and 750, a ring the bump stop closes on, is in the stops'
 // colour, 2.2 wide (was chassis, 1.4), at the same points; the indices are asBefore's (the added segments taken out).
+// Drive round 150 changes none of the samples.
 const BEFORE = {
   count: 1426,
   samples: [[0,"link",1.4,[0.39149998903274535,0.2975080815558775,1.3743400382137299],[0.5915254077384755,0.3111064081237205,1.396860415345377]],[75,"stop",1.3,[0.4483646037467086,0.31382386161987597,1.2640071160842659],[0.4419979810506171,0.308679448590301,1.2585371321719914]],[150,"spring",1.2,[0.43105656367535006,0.33032511818220767,1.3124798857527704],[0.4390462749694555,0.33926135716576084,1.3030462500137536]],[225,"tyre",1.4,[0.8404483483908016,0.00200354738605657,1.347766938688224],[0.839641454313016,0.02388092950242615,1.4103301969112172]],[300,"disc",1.6,[0.6381340410788567,0.37786893125529375,1.3762659528042063],[0.6373667074423615,0.3990705190453168,1.348617070985209]],[375,"stop",1.3,[-0.37152762417008106,0.34816441365157574,1.2818420822777397],[-0.37273270116987073,0.34913756828264264,1.2740575786873198]],[450,"spring",1.2,[-0.4675452017309063,0.23821833658341207,1.3124828658630139],[-0.4571309926438213,0.23228472542695558,1.303047727033869]],[525,"spring",1.2,[-0.3765737492317264,0.35081688009953693,1.251209552795428],[-0.38683566148264653,0.3615893939305489,1.2478433324066451]],[600,"tyre",1.4,[-0.603627112271085,0,1.2159952809132994],[-0.603886213316289,0,1.2818615220733907]],[675,"disc",1.6,[-0.6089053369394467,0.4113796320876536,1.3164146958371798],[-0.6087455562898222,0.4159255221381404,1.2818623276786656]],[750,"stop",2.2,[0.5519007374728954,0.6607766502954442,-0.8749665787575798],[0.5589557430656752,0.6616617073763598,-0.8856078984062451]],[825,"spring",1.2,[0.52845865670826,0.5427928294533215,-0.9287932588542264],[0.5163007955856653,0.5446653835958543,-0.9193589686323311]],[900,"tyre",1.4,[0.8787265657366801,0.3557169977587999,-0.6095826192753926],[0.876648878850767,0.4182458817732807,-0.6314744918975104]],[975,"chassis",1,[0.8745870014534405,0.480282058124912,-0.8981612755037481],[0.8748024490576741,0.47379450824495206,-0.9474663040902032]],[1050,"stop",1.3,[-0.5229371111916358,0.7828938031906701,-0.9214707694313964],[-0.5310590819807063,0.7839126933551701,-0.9160013044385509]],[1125,"stop",1.3,[-0.5620031209633927,0.5811877750035115,-0.8885046664535214],[-0.5565761935843312,0.5805069618643457,-0.8803190359545481]],[1200,"spring",1.2,[-0.5459833016322697,0.6401285604418868,-0.9287931561203168],[-0.5573018775260524,0.6449462182937784,-0.919358862789984]],[1275,"tyre",1.4,[-0.5639003077859521,0.34525631890018654,-0.6095818969789211],[-0.5618226209000391,0.40778520291466736,-0.6314737696010388]],[1350,"disc",1.6,[-0.651321768567149,0.34904537568312854,-1.0137751502392802],[-0.6523909739834335,0.3168654782026016,-1.02711185858464]],[1425,"grid",0.6,[-1.5,0,2.4],[1.5,0,2.4]]],
@@ -116,18 +117,21 @@ const BEFORE = {
 };
 
 /**
- * Drive round 149: the scene's segments with what round 149 added taken out, so that the list lines up with BEFORE's
- * again: per corner, after the spring's coil, the piece of the line that carries its seat (when the ring is over 0), the
- * seat at the adjuster ring (the only segments of kind spring 1.6 wide) and the upper seat (the 16 after it); after each
- * stop plate's ring (kind stop, 2.2 wide), its two diameters.
+ * Drive round 149: the scene's segments with what rounds 149 and 150 added taken out, so that the list lines up with
+ * BEFORE's again: per corner, after the spring's coil: the piece of the line that carries the collar (when the ring is
+ * over 0), the upper seat (16, grey, chassis 1.6), then 56 more that start with the only segments of kind spring 2 wide
+ * that follow something else: the coil's end ring (16), the collar's two rings (16 + 16) and its 8 lines. Round 150:
+ * the upper seat is now taken out as the 16 before that mark, not the 16 after the old seat mark, and the mark is spring
+ * 2 wide (was spring 1.6 wide), 56 long (was 32). After each stop plate's ring (kind stop, 2.2 wide), its two diameters.
  */
 function asBefore(segs) {
   const out = [];
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
-    if (s.kind === 'spring' && s.width === 1.6) {
+    if (s.kind === 'spring' && s.width === 2) {
+      out.length -= 16;
       if (out.at(-1).kind === 'chassis' && out.at(-1).width === 1.2) out.pop();
-      i += 16 + 16 - 1;
+      i += 16 + 16 + 16 + 8 - 1;
       continue;
     }
     out.push(s);
@@ -137,7 +141,7 @@ function asBefore(segs) {
 }
 
 test('without the new fields the segments are exactly as before', () => {
-  // drive round 149: with the seats, the upper seats and the stop plates' diameters taken out (asBefore); the springs'
+  // drive round 149: with the collars, the upper seats and the stop plates' diameters taken out (asBefore); the springs'
   // coils are drawn from their seats at their real length, and the plates in the stops' colour, 2.2 wide
   const segs = asBefore(buildScene(scene));
   // drive round 124: the floor's rectangle (its four edges, indices 1402 to 1405, just before the grid) is now the
@@ -1976,8 +1980,12 @@ test('drive round 149: springShape: the seat at the ring up the line from the hu
 
 /**
  * Drive round 149: each corner's spring in a scene, FL, FR, RL, RR: its coil (the helix, from its first point to its
- * last), its seat at the ring and its upper seat (16 segments each), the piece of the line that carries the seat (null at
- * ring 0); and its line, from the hub end H to the car end C, worked out as buildScene places the corner's points.
+ * last), the piece of the line that carries the collar (null at ring 0), the upper seat (`top`, 16), the coil's end ring
+ * (`endRing`, 16), the collar's top ring (`seat`, 16), its bottom ring (`bottom`, 16) and its 8 joining lines (`posts`);
+ * and its line, from the hub end H to the car end C, worked out as buildScene places the corner's points.
+ * Drive round 150: found by the coil's end ring (the first of the 48 consecutive segments of kind spring 2 wide); the
+ * order in the list is coil, carrier, upper seat, end ring, collar's top ring, bottom ring, lines (was: coil, carrier,
+ * seat, upper seat).
  */
 function springsOf(sc) {
   const segs = buildScene(sc), L = layout(sc), out = [];
@@ -1990,19 +1998,20 @@ function springsOf(sc) {
       out.push({ C, H, line: Math.hypot(...sub(C, H)), n: unit(sub(C, H)) });
     }
   }
-  const seats = segs.flatMap((s, i) => (s.kind === 'spring' && s.width === 1.6 && !(segs[i - 1].kind === 'spring' && segs[i - 1].width === 1.6) ? [i] : []));
-  assert.equal(seats.length, 4, 'one seat per corner');
-  return seats.map((i, c) => {
-    const carrier = segs[i - 1].kind === 'chassis' ? segs[i - 1] : null;
-    const end = carrier ? i - 1 : i;
-    return { ...out[c], carrier, coil: segs.slice(end - 100, end), seat: segs.slice(i, i + 16), top: segs.slice(i + 16, i + 32) };
+  const starts = segs.flatMap((s, i) => (s.kind === 'spring' && s.width === 2 && !(segs[i - 1].kind === 'spring' && segs[i - 1].width === 2) ? [i] : []));
+  assert.equal(starts.length, 4, 'one end ring per corner');
+  return starts.map((i, c) => {
+    const carrier = segs[i - 17].kind === 'chassis' && segs[i - 17].width === 1.2 ? segs[i - 17] : null;
+    const end = carrier ? i - 17 : i - 16;
+    return { ...out[c], carrier, coil: segs.slice(end - 100, end), top: segs.slice(i - 16, i), endRing: segs.slice(i, i + 16),
+      seat: segs.slice(i + 16, i + 32), bottom: segs.slice(i + 32, i + 48), posts: segs.slice(i + 48, i + 56) };
   });
 }
 const along = (sp, p) => sub(p, sp.H).reduce((a, x, k) => a + x * sp.n[k], 0); // how far up the line from the hub end
 const offLine = (sp, p) => Math.hypot(...sub(sub(p, sp.H), sp.n.map(x => x * along(sp, p))));
 const centreOf = ring => [0, 1, 2].map(k => ring.reduce((a, s) => a + s.a[k], 0) / ring.length);
 
-test('drive round 149: buildScene draws each spring from its seat at the ring: the seat ring and the upper seat, the coil between, the piece of line under the seat', () => {
+test('drive round 149: buildScene draws each spring from its seat at the ring: the collar and the upper seat, the coil between, the piece of line under the collar', () => {
   const sc = carScene('lancia-stratos');
   sc.axles.front.ring = 0.05; sc.axles.rear.ring = 0.065;
   for (const [c, sp] of springsOf(sc).entries()) {
@@ -2013,12 +2022,12 @@ test('drive round 149: buildScene draws each spring from its seat at the ring: t
     assert.ok(Math.abs(along(sp, sp.coil.at(-1).b) - shape.coilTo) < 1e-9 && offLine(sp, sp.coil.at(-1).b) < 1e-9, `${c}: and ends at its top`);
     // 7 turns at every length: the helix's points go round 7 times (14 points a turn) between its straight ends
     assert.equal(sp.coil.length - 2, 7 * 14);
-    // the seat: a ring across the line, `ring` up from the hub end, 0.044 m round, spring 1.6
-    assert.ok(sp.seat.every(s => s.kind === 'spring' && s.width === 1.6));
+    // the collar's top ring (drive round 150: spring 2, was the seat ring, spring 1.6): across the line, `ring` up from the hub end, 0.044 m round
+    assert.ok(sp.seat.every(s => s.kind === 'spring' && s.width === 2));
     near(centreOf(sp.seat), sp.H.map((x, k) => x + sp.n[k] * ring), 1e-9, `${c}: the seat's centre`);
     for (const s of sp.seat) assert.ok(Math.abs(offLine(sp, s.a) - 0.044) < 1e-9 && Math.abs(along(sp, s.a) - ring) < 1e-9, `${c}: across the line`);
-    // the upper seat: at the car end, the same size, spring 1.2
-    assert.ok(sp.top.every(s => s.kind === 'spring' && s.width === 1.2));
+    // the upper seat: at the car end, the same size (drive round 150: chassis 1.6, was spring 1.2)
+    assert.ok(sp.top.every(s => s.kind === 'chassis' && s.width === 1.6));
     near(centreOf(sp.top), sp.C, 1e-9, `${c}: the upper seat's centre`);
     for (const s of sp.top) assert.ok(Math.abs(offLine(sp, s.a) - 0.044) < 1e-9, `${c}: the upper seat across the line`);
     // what carries the seat: the line from the hub end up to it
@@ -2059,11 +2068,17 @@ test('drive round 149: far in droop with the ring at 0 the spring is slack: the 
     near(sp.coil[0].a, sp.H, 1e-12, `${c}: the coil on the hub end`);
     const top = sp.coil.at(-1).b;
     assert.ok(Math.abs(Math.hypot(...sub(sp.C, top)) - shape.gap) < 1e-9, `${c}: short of the car end by the gap`);
-    // nothing in the gap: every point of the spring's parts at the coil's top or below it, or on the upper seat
-    for (const s of [...sp.coil, ...sp.seat, ...sp.top]) for (const p of [s.a, s.b]) {
+    // nothing in the gap, nothing of the spring's kind at the car end (drive round 150: the upper seat is grey): every
+    // point of the spring's parts at the coil's top or below it; the upper seat, of kind chassis, at the car end
+    for (const s of [...sp.coil, ...sp.endRing, ...sp.seat, ...sp.bottom, ...sp.posts]) for (const p of [s.a, s.b]) {
+      assert.equal(s.kind, 'spring');
       const t = along(sp, p);
-      assert.ok(t <= shape.coilTo + 1e-9 || Math.abs(t - sp.line) < 1e-9, `${c}: a point in the gap at ${t}`);
+      assert.ok(t <= shape.coilTo + 1e-9, `${c}: a point in the gap at ${t}`);
     }
+    for (const s of sp.top) for (const p of [s.a, s.b]) assert.ok(Math.abs(along(sp, p) - sp.line) < 1e-9, `${c}: the upper seat at the car end`);
+    // the coil's end ring: gap short of the car end, centred on the coil's top
+    near(centreOf(sp.endRing), sp.H.map((x, k) => x + sp.n[k] * shape.coilTo), 1e-9, `${c}: the end ring's centre`);
+    assert.ok(Math.abs(Math.hypot(...sub(sp.C, centreOf(sp.endRing))) - shape.gap) < 1e-9, `${c}: the end ring gap short of the car end`);
   }
 });
 
@@ -2111,6 +2126,71 @@ test('drive round 149: every stop plate drawn as stopPlate: none of the old grey
       assert.deepEqual(segs.slice(i + 16, i + 18).map(s => [s.kind, s.width]), [['stop', 1], ['stop', 1]], `${slug}: its diameters`);
       for (const s of segs.slice(i + 16, i + 18)) near(mid(s.a, s.b), centre, 1e-9, `${slug}: through its centre`);
       assert.ok(r > 0.01, `${slug}: round`);
+    }
+  }
+});
+
+// ------------------------------------------------------------------ drive round 150: the collar, the end of the spring
+
+test('drive round 150: ringCollar: two rings of 16 on radius 0.044, spring 2, the top at the point and the bottom 0.016 under it along the line, and 8 lines of spring 1.2 at every second corner', () => {
+  const n = unit([0.2, 1, 0.1]), u = unit([n[1], -n[0], 0]);
+  const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const top = [0.3, 0.4, -1.1], bottom = top.map((x, k) => x - 0.016 * n[k]);
+  assert.equal(view3d.COLLAR_HEIGHT, 0.016);
+  const segs = view3d.ringCollar(top, n, u, v);
+  assert.equal(segs.length, 16 + 16 + 8);
+  const [rt, rb, posts] = [segs.slice(0, 16), segs.slice(16, 32), segs.slice(32)];
+  for (const [ring, centre] of [[rt, top], [rb, bottom]]) {
+    assert.ok(ring.every(s => s.kind === 'spring' && s.width === 2));
+    near(centreOf(ring), centre, 1e-9, 'ring centre');
+    for (const s of ring) {
+      const d = sub(s.a, centre);
+      assert.ok(Math.abs(Math.hypot(...d) - 0.044) < 1e-9 && Math.abs(d.reduce((a, x, k) => a + x * n[k], 0)) < 1e-9, 'on radius 0.044, across the line');
+    }
+  }
+  assert.ok(posts.every(s => s.kind === 'spring' && s.width === 1.2));
+  posts.forEach((s, i) => {
+    near(s.a, rt[2 * i].a, 1e-9, `post ${i} from a corner of the top ring`);
+    near(s.b, rb[2 * i].a, 1e-9, `post ${i} to the same corner of the bottom ring`);
+    assert.ok(Math.abs(Math.hypot(...sub(s.a, s.b)) - 0.016) < 1e-9, `post ${i} 0.016 long`);
+  });
+});
+
+test('drive round 150: buildScene: the upper seat is a grey ring at the car end, the coil ends in a ring of its own of radius 0.034, slack or not', () => {
+  const sc = carScene('lancia-stratos');
+  sc.axles.front.ring = 0.05; sc.axles.rear.ring = 0.065;
+  const check = (sps, rings, what) => {
+    for (const [c, sp] of sps.entries()) {
+      const shape = view3d.springShape({ line: sp.line, ring: rings[c < 2 ? 'front' : 'rear'], freeLength: sc.axles[c < 2 ? 'front' : 'rear'].axle.freeLength });
+      assert.ok(sp.top.every(s => s.kind === 'chassis' && s.width === 1.6), `${what} ${c}: grey, 1.6`);
+      near(centreOf(sp.top), sp.C, 1e-9, `${what} ${c}: upper seat on the car end`);
+      for (const s of sp.top) assert.ok(Math.abs(offLine(sp, s.a) - 0.044) < 1e-9, `${what} ${c}: radius 0.044`);
+      assert.ok(sp.endRing.every(s => s.kind === 'spring' && s.width === 2), `${what} ${c}: end ring spring 2`);
+      near(centreOf(sp.endRing), sp.H.map((x, k) => x + sp.n[k] * shape.coilTo), 1e-9, `${what} ${c}: end ring at coilTo`);
+      for (const s of sp.endRing) {
+        assert.ok(Math.abs(offLine(sp, s.a) - 0.034) < 1e-9 && Math.abs(along(sp, s.a) - shape.coilTo) < 1e-9, `${what} ${c}: radius 0.034 across the line`);
+      }
+    }
+  };
+  check(springsOf(sc), { front: 0.05, rear: 0.065 }, 'rest');
+  const slack = carScene('lancia-stratos');
+  for (const w of ['front', 'rear']) {
+    const susp = slack.axles[w].axle.susp;
+    slack.axles[w].ring = 0;
+    slack.axles[w].states = { 1: new Corner(susp).solve(-0.08, 0), [-1]: new Corner(susp).solve(-0.08, 0) };
+  }
+  check(springsOf(slack), { front: 0, rear: 0 }, 'slack');
+});
+
+test('drive round 150: buildScene: the collar\'s top ring is centred `ring` from the hub end along the spring line, where the coil starts; the bottom ring 0.016 under it', () => {
+  for (const [f, r] of [[0, 0], [0.05, 0.065]]) {
+    const sc = carScene('lancia-stratos');
+    sc.axles.front.ring = f; sc.axles.rear.ring = r;
+    for (const [c, sp] of springsOf(sc).entries()) {
+      const ring = c < 2 ? f : r, at = sp.H.map((x, k) => x + sp.n[k] * ring);
+      near(centreOf(sp.seat), at, 1e-9, `${c}: collar top at ring ${ring}`);
+      near(sp.coil[0].a, at, 1e-9, `${c}: the coil's first point there too`);
+      near(centreOf(sp.bottom), at.map((x, k) => x - 0.016 * sp.n[k]), 1e-9, `${c}: collar bottom`);
     }
   }
 });

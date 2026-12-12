@@ -1729,8 +1729,9 @@ function panelWords() {
  * clear of the bar; fix 1: at fixed heights, the bump light's centre lightEdge px under the bar's top edge and the droop light's
  * lightEdge px above its bottom edge, on every car and setup: above and below the travel number's line, beside it in x. Nothing else
  * moves (fix 1: the drawing keeps its 336 px; a light that reaches past its edge shows, as .readsvg has overflow visible).
+ * Drive round 150: lightGap is 5 px (was 3).
  */
-const PANEL = { W: 336, H: 122, top: 2, left: 0, num: 47, lightR: 2, lightGap: 3, lightEdge: 5, barW: 18, barH: 48, gap: 8, rearX: 51, frontX: 267,
+const PANEL = { W: 336, H: 122, top: 2, left: 0, num: 47, lightR: 2, lightGap: 5, lightEdge: 5, barW: 18, barH: 48, gap: 8, rearX: 51, frontX: 267,
   carX: 81, carY: 22, carW: 150, carH: 64, carR: 12, latX: 243, latW: 8, longY: 112, longH: 8, dotR: 4, wheelX: 30, wheelW: 32, wheelH: 10,
   pedalX: 267, pedalW: 64, pedalH: 4, brakeY: 110, gasY: 116 };
 /** Round 100 (drawPanel's, round 98): where the weight's shares put the dot in the drawing, before dotInCar holds it inside

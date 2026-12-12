@@ -4169,9 +4169,9 @@ test('drive round 142 part C: under a list with drives, a hint line says what ke
 /** Drive round 148 part B: an axle of the panel's page with other stops: `edit` changes what its stopTravels() gives. */
 const withStops = (axle, edit) => Object.assign(Object.create(axle), { stopTravels: () => edit({ ...axle.stopTravels() }) });
 
-test('drive round 148 part B (fix 1): each bar has two small lights, one per stop, on its outer side, 3 px clear of it; the bump light 5 px under the bar\'s top edge, the droop light 5 px above its bottom edge; above and below the number\'s line; the drawing and the numbers as before', async () => {
+test('drive round 148 part B (fix 1): each bar has two small lights, one per stop, on its outer side, 5 px clear of it (drive round 150: was 3); the bump light 5 px under the bar\'s top edge, the droop light 5 px above its bottom edge; above and below the number\'s line; the drawing and the numbers as before', async () => {
   const P = panelConst();
-  assert.deepEqual([P.lightR, P.lightGap, P.lightEdge], [2, 3, 5]);
+  assert.deepEqual([P.lightR, P.lightGap, P.lightEdge], [2, 5, 5]);
   assert.deepEqual([P.left, P.W], [0, 336], 'the drawing not widened (fix 1)');
   assert.equal(P.numGap, undefined);
   const page = await panelPage();
@@ -4188,9 +4188,9 @@ test('drive round 148 part B (fix 1): each bar has two small lights, one per sto
     assert.equal(Number(num.attrs.y), top + P.barH / 2);
     for (const l of lights) {
       const cx = Number(l.attrs.cx), cy = Number(l.attrs.cy);
-      // the outer side: left of the rear (left) bars, right of the front (right) bars; 4 px across, 3 px clear of the bar
-      if (rear) assert.equal(cx + 2, x - 3, 'left of the bar');
-      else assert.equal(cx - 2, x + P.barW + 3, 'right of the bar');
+      // the outer side: left of the rear (left) bars, right of the front (right) bars; 4 px across, 5 px clear of the bar
+      if (rear) assert.equal(cx + 2, x - 5, 'left of the bar');
+      else assert.equal(cx - 2, x + P.barW + 5, 'right of the bar');
       // the fixed heights
       assert.equal(cy, l.attrs.class.endsWith('bump') ? top + 5 : bottom - 5, l.attrs.class);
       // inside the drawing
@@ -4369,6 +4369,6 @@ test('drive round 149: panelWords measures the word slack for the Spring column,
 
 test('drive round 149: the README says how the spring is drawn and what the Spring value reads for a slack spring', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('Each spring is drawn from its seat at the adjuster ring, at its real length; a gap at its top means the spring is slack.'));
+  assert.ok(readme.includes('Each spring is drawn from its seat at the adjuster ring, at its real length: the adjuster ring is drawn as a collar under the spring, the spring\'s top end is a ring of its own and the seat above it is grey; a gap between that ring and the seat means the spring is slack.'));
   assert.ok(readme.includes('Where the spring is slack and holds nothing, the Spring value reads "slack".'));
 });
