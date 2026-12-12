@@ -2737,6 +2737,9 @@ const REPLAY_KEPT_VERSION = 1;
 // as long as it is open, so that a tab can tell which kept drives belong to a tab still open (claimTab).
 const TAB_ID_KEY = 'acr-car-lab-tab'; // sessionStorage: this tab's id
 const TAB_LOCK = 'acr-car-lab-tab:'; // a tab's Web Lock: this, then its id
+// fix round 1: how long a tab that starts with an id whose lock is held waits for it (ms): after a reload the page before
+// may not have let go yet; a lock still held after this is another open tab's
+const OWN_LOCK_WAIT_MS = 1000;
 // the key this tab keeps its drive under, settled once per page load (boot starts claimTab): store.REPLAY_KEY, the one
 // key for every tab as before round 146, until then and where the browser cannot tell its tabs apart
 let tabDriveKey = Promise.resolve(store.REPLAY_KEY);
@@ -3088,6 +3091,26 @@ function holdLock(name) {
   });
 }
 
+/** Drive round 146 fix 1: the tab's Web Lock `name`, waited for at most `ms`, then held until the tab goes away like
+ *  holdLock's -> true when it came in time, false when not (the request ended by its signal is no error, and no longer
+ *  waits). A signal and ifAvailable cannot be given together. */
+function waitLock(name, ms) {
+  let signal, timer;
+  if (typeof AbortSignal.timeout === 'function') signal = AbortSignal.timeout(ms);
+  else {
+    const c = new AbortController();
+    timer = setTimeout(() => c.abort(), ms);
+    signal = c.signal;
+  }
+  return new Promise((resolve, reject) => {
+    navigator.locks.request(name, { signal }, () => {
+      clearTimeout(timer);
+      resolve(true);
+      return new Promise(() => {}); // never settles: held for as long as the page is open
+    }).catch(e => (signal.aborted ? resolve(false) : reject(e)));
+  });
+}
+
 /** A left drive removed while this tab holds its tab's lock, so that a tab starting at the same moment cannot take it
  *  meanwhile; one whose lock another tab holds stays. The one key of before has no lock. */
 function removeLeft(key) {
@@ -3110,29 +3133,35 @@ async function copyKept(from, to) {
 /**
  * Drive round 146: the key this tab keeps its drive under, settled at boot (store.js claimDrive decides): the tab's own id
  * after a reload; a new id with a copy of the drive when another open tab holds the id ("Duplicate tab" copies
- * sessionStorage); for a tab that starts without an id, the id of the newest drive of this car left by a tab that is
- * gone, else a new one, and the drives left behind trimmed. -> 'replay:' + the id; store.REPLAY_KEY, as before this round,
- * without Web Locks or where sessionStorage or the lock fails. Never throws.
+ * sessionStorage; first it waits OWN_LOCK_WAIT_MS for its lock, which after a reload the page before may still hold);
+ * for a tab that starts without an id, the id of the newest drive of this car left by a tab that is gone, else a new one,
+ * and the drives left behind more than store.LEFT_DRIVE_DAYS days ago removed (the others stay: their tab may only be
+ * asleep). -> 'replay:' + the id; store.REPLAY_KEY, as before this round, without Web Locks or where sessionStorage or
+ * the lock fails. Never throws.
  */
 async function claimTab(carModel) {
   try {
     const locks = navigator.locks;
     if (typeof locks?.request !== 'function' || typeof locks?.query !== 'function') return store.REPLAY_KEY;
     const was = sessionStorage.getItem(TAB_ID_KEY);
-    const held = ((await locks.query()).held ?? []).map(l => l.name)
+    let held = ((await locks.query()).held ?? []).map(l => l.name)
       .filter(n => typeof n === 'string' && n.startsWith(TAB_LOCK)).map(n => n.slice(TAB_LOCK.length));
+    // fix round 1: its own id's lock held: the page before a reload may not have let go yet; it comes in time: no copy
+    const own = was !== null && held.includes(was) && (await waitLock(TAB_LOCK + was, OWN_LOCK_WAIT_MS));
+    if (own) held = held.filter(h => h !== was);
     const kept = [];
     if (was === null) { // only a tab that starts without an id looks at the drives left behind: read those, not an open tab's
       for (const key of await store.keys()) {
         const id = store.tabId(key);
         if (key !== store.REPLAY_KEY && (id === null || held.includes(id))) continue;
-        const d = await store.get(key).catch(() => null);
+        let d;
+        try { d = await store.get(key); } catch { continue; } // fix round 1: could not be read: neither taken nor removed
         kept.push({ key, carModel: d?.carModel, keptAt: d?.keptAt });
       }
     }
-    const plan = store.claimDrive({ kept, held, carModel, id: was });
+    const plan = store.claimDrive({ kept, held, carModel, id: was, now: Date.now() });
     let id = plan.take, copy = plan.copy;
-    if (id === null || !(await holdLock(TAB_LOCK + id))) {
+    if (id === null || !(own || (await holdLock(TAB_LOCK + id)))) {
       if (id !== null) copy = null; // taken by a tab that started at the same moment: this one starts without a drive
       id = crypto.randomUUID();
       if (!(await holdLock(TAB_LOCK + id))) return store.REPLAY_KEY;

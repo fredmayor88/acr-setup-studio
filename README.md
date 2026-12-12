@@ -193,7 +193,8 @@ checked against the running game; what differs on the other cars is listed under
   Left and Right step, with Shift 0.1 s, - and + make it slower and faster. The -1 s and +1 s buttons jump 1 second back and forward, and so do Ctrl+Left and Ctrl+Right. Next to the stage's name the row shows how long the drive is, in km. From a companion app that hands over the game's stage clock, the row also shows the stage time at the moment shown, right after the drive's own time, as "Stage 1:02.345", and the final time after a slash ("Stage 1:02.345 / 2:40.127") when the drive holds the finish; a drive without the clock shows nothing there. Press and lift is off while a drive is loaded; **Close** forgets the drive
   and brings it back. The page keeps the drive loaded last in the browser (IndexedDB,
   `js/setups/store.js`), so it is there after a reload and without the app. Each browser tab keeps its own drive, and a
-  new tab shows the newest drive of its car that a closed tab left behind. **Save to a file…** writes the drive to a file
+  new tab shows the newest drive of its car that a closed tab left behind. A drive left by a tab that is gone stays for a
+  later visit, and is removed once it is more than 14 days old. **Save to a file…** writes the drive to a file
   you choose (`.acrdrive`; the browser's Save as dialog where it has one, else a download), and **Open a drive file…**
   reads it again, with the app connected or not; the page keeps no list of those files. The file also holds the setup
   selected on the page when it was saved (its name, surface, values with any unsaved changes, and the tyres), and the

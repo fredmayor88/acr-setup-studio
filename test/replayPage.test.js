@@ -6322,22 +6322,45 @@ test('drive round 148 part D: the new key is in both language files, in the brie
 // ------------------------------------------------------------------ drive round 146: each tab keeps its own drive
 
 /** Drive round 146: a browser's Web Locks for its tabs, as navigator.locks gives them: one set of held names for the
- *  browser, a `navigator` per tab, and `gone` to release a tab's locks as the browser does when the tab goes away. */
+ *  browser, a `navigator` per tab, and `gone` to release a tab's locks as the browser does when the tab goes away.
+ *  Fix round 1: a request with a `signal` waits for a held lock, in turn, until it is granted or the signal ends it
+ *  (rejected with the signal's reason, and no longer waiting); `ifAvailable` and `signal` together are refused, as in a
+ *  browser. */
 const browserLocks = () => {
   const held = new Set();
+  const waiting = []; // { name, grant }
+  // a lock let go goes to the first request waiting for it, at once (it stays held)
+  const release = name => {
+    const i = waiting.findIndex(w => w.name === name);
+    if (i < 0) held.delete(name);
+    else waiting.splice(i, 1)[0].grant();
+  };
   return () => {
     const mine = new Set();
     const navigator = { locks: {
       async request(name, options, cb) {
-        assert.equal(options.ifAvailable, true, 'never waits for a lock');
-        if (held.has(name)) return cb(null);
+        const { signal } = options;
+        if (options.ifAvailable && signal) throw new DOMException('ifAvailable and signal together', 'NotSupportedError');
+        assert.ok(options.ifAvailable === true || signal, 'never waits for a lock without an end');
+        if (signal?.aborted) throw signal.reason;
+        if (held.has(name)) {
+          if (options.ifAvailable) return cb(null);
+          await new Promise((resolve, reject) => {
+            const w = { name, grant: resolve };
+            waiting.push(w);
+            signal.addEventListener('abort', () => {
+              const i = waiting.indexOf(w);
+              if (i >= 0) { waiting.splice(i, 1); reject(signal.reason); }
+            }, { once: true });
+          });
+        }
         held.add(name);
         mine.add(name);
-        try { return await cb({ name, mode: 'exclusive' }); } finally { held.delete(name); mine.delete(name); }
+        try { return await cb({ name, mode: 'exclusive' }); } finally { if (mine.delete(name)) release(name); }
       },
-      async query() { return { held: [...held].map(name => ({ name, mode: 'exclusive' })), pending: [] }; },
+      async query() { return { held: [...held].map(name => ({ name, mode: 'exclusive' })), pending: waiting.map(w => ({ name: w.name, mode: 'exclusive' })) }; },
     } };
-    return { navigator, gone: () => { for (const n of mine) held.delete(n); mine.clear(); } };
+    return { navigator, gone: () => { for (const n of [...mine]) { mine.delete(n); release(n); } } };
   };
 };
 /** The browser's IndexedDB store, shared by its tabs, with the real store.js's pure parts. */
@@ -6357,18 +6380,19 @@ const pageConst = name => src.match(new RegExp(`\\nconst ${name} = [^\\n]*\\n`))
 const TAB_NAMES = ['store', 'sessionStorage', 'navigator', 'S', 'REPLAY_KEPT_VERSION', 'readDriveSetup', 'appVersionText', 'useReplay',
   'console', 'renderAll', 'RP', 'DF', 'RL', 'SIM', 'CLICKS', 'PRESSES', 'document', 'stopStepRepeat', 'cancelAnimationFrame',
   'setMapDragCursor', 'hideChartTip', 'closeBoxHelps', 'applyGearing', 'readSharedGearing', 'slug', 'standIn', 'rememberCurrent',
-  'shareGearing', 'carTipPlace', 'replayRun'];
-const makeTab = ({ store, session, navigator, carModel = 'c' }) => {
+  'shareGearing', 'carTipPlace', 'replayRun', 'OWN_LOCK_WAIT_MS', 'AbortSignal'];
+// fix round 1: `wait` stands in for OWN_LOCK_WAIT_MS (the suite does not wait a full second), `abortSignal` for AbortSignal
+const makeTab = ({ store, session, navigator, carModel = 'c', wait = 20, abortSignal = AbortSignal }) => {
   const shown = [];
   const S = { game: { replay: { carModel } }, replay: null };
   const noop = () => {};
   const code = `${pageConst('TAB_ID_KEY')}${pageConst('TAB_LOCK')}let tabDriveKey = Promise.resolve(store.REPLAY_KEY);
-${body('holdLock')}\n${body('removeLeft')}\n${body('copyKept')}\n${body('claimTab')}\n${body('keepReplay')}\n${body('restoreReplay')}
+${body('holdLock')}\n${body('waitLock')}\n${body('removeLeft')}\n${body('copyKept')}\n${body('claimTab')}\n${body('keepReplay')}\n${body('restoreReplay')}
 ${body('forgetKeptReplay')}\n${body('closeReplay')}
 return { start: () => { tabDriveKey = claimTab(S.game.replay.carModel); return tabDriveKey; }, keep: keepReplay, restore: restoreReplay, close: closeReplay };`;
   const t = pageFunction(...TAB_NAMES, code)(store, session, navigator, S, 1, () => null, a => a, r => { S.replay = r; shown.push(r); },
     { warn: noop, error: noop }, noop, {}, {}, {}, {}, [], [], { getElementById: () => null }, noop, noop, noop, noop, noop, noop, noop, 'slug', null,
-    noop, noop, null, 0);
+    noop, noop, null, 0, wait, abortSignal);
   return { ...t, S, shown, load: (track, started = 5) => { S.replay = { cols: { n: 1 }, setup: null, drive: { track, started: new Date(started), app: null } }; t.keep(); } };
 };
 const keptDrive = (carModel, track, keptAt) => ({ version: 1, carModel, track, started: 5, cols: { n: 1 }, setup: null, app: null, ...(keptAt === undefined ? {} : { keptAt }) });
@@ -6437,26 +6461,161 @@ test('drive round 146: each tab keeps, restores and closes its own drive under \
   assert.deepEqual(D.shown.map(r => r.drive.track), ['A stage']);
 });
 
-test('drive round 146: a new tab takes the newest left drive of its car, keeps the newest left of the other cars, removes the rest', async () => {
+test('drive round 146 fix 1: a new tab takes the newest left drive of its car; the other left drives stay, unless more than 14 days old or without a time', async () => {
   const { map, store } = await browserStore();
   const tab = browserLocks();
   const open = tab();
   // an open tab holds its lock (until it goes away: never, here)
   open.navigator.locks.request('acr-car-lab-tab:open', { ifAvailable: true }, () => new Promise(() => {}));
   await settle();
-  map.set('replay:open', keptDrive('c', 'Open tab', 100));
-  map.set('replay:c-old', keptDrive('c', 'Old', 1));
-  map.set('replay:c-new', keptDrive('c', 'New', 5));
-  map.set('replay:m-old', keptDrive('mini', 'Mini old', 2));
-  map.set('replay:m-new', keptDrive('mini', 'Mini new', 6));
-  map.set('replay', keptDrive('fulvia', 'Before'));
+  const ago = days => Date.now() - days * 24 * 60 * 60 * 1000;
+  map.set('replay:open', keptDrive('c', 'Open tab', ago(30)));
+  map.set('replay:c-old', keptDrive('c', 'Old', ago(3)));
+  map.set('replay:c-older', keptDrive('c', 'Older', ago(20)));
+  map.set('replay:c-new', keptDrive('c', 'New', ago(1)));
+  map.set('replay:m-old', keptDrive('mini', 'Mini old', ago(15)));
+  map.set('replay:m-young', keptDrive('mini', 'Mini young', ago(13)));
+  map.set('replay:m-new', keptDrive('mini', 'Mini new', ago(2)));
+  map.set('replay:f-new', keptDrive('fulvia', 'Fulvia new', ago(1)));
+  map.set('replay:no-time', keptDrive('fulvia', 'No time'));
+  map.set('replay', keptDrive('alpine', 'Before'));
   map.set('save', { bytes: 1 });
   const T = makeTab({ store, session: sessionStore(), navigator: tab().navigator });
   assert.equal(await T.start(), 'replay:c-new');
   await settle();
-  assert.deepEqual([...map.keys()].sort(), ['replay:c-new', 'replay:m-new', 'replay:open', 'save']);
+  assert.deepEqual([...map.keys()].sort(), ['replay', 'replay:c-new', 'replay:c-old', 'replay:f-new', 'replay:m-new', 'replay:m-young', 'replay:open', 'save']);
   await T.restore();
   assert.deepEqual(T.shown.map(r => r.drive.track), ['New']);
+});
+
+test('drive round 146 fix 1: tabs asleep keep their drives when a new tab opens; one woken after the new tab took its id gets a new id and a copy', async () => {
+  const { map, store } = await browserStore();
+  const tab = browserLocks();
+  // B and C on car c, C's drive the newer; both asleep (the browser let go of their locks, sessionStorage kept)
+  const lB = tab(), sB = sessionStore(), lC = tab(), sC = sessionStore();
+  const B = makeTab({ store, session: sB, navigator: lB.navigator }), C = makeTab({ store, session: sC, navigator: lC.navigator });
+  const keyB = await B.start(), keyC = await C.start();
+  B.load('Q', 5);
+  await settle();
+  C.load('R', 6);
+  await settle();
+  lB.gone();
+  lC.gone();
+  // a new tab on car c takes C's drive; B's stays
+  const N = makeTab({ store, session: sessionStore(), navigator: tab().navigator });
+  assert.equal(await N.start(), keyC);
+  await settle();
+  assert.equal(map.get(keyB).track, 'Q', 'the sleeping tab\'s drive stays');
+  // B wakes: its own id, its drive back
+  const B2 = makeTab({ store, session: sB, navigator: tab().navigator });
+  assert.equal(await B2.start(), keyB);
+  await B2.restore();
+  assert.deepEqual(B2.shown.map(r => r.drive.track), ['Q']);
+  // C wakes: the new tab holds its id: a new id, with a copy of R
+  const C2 = makeTab({ store, session: sC, navigator: tab().navigator });
+  const keyC2 = await C2.start();
+  assert.notEqual(keyC2, keyC);
+  await C2.restore();
+  assert.deepEqual(C2.shown.map(r => r.drive.track), ['R']);
+  assert.equal(map.get(keyC).track, 'R', 'the new tab\'s drive is untouched');
+});
+
+test('drive round 146 fix 1: a kept drive that cannot be read at start is neither taken nor removed', async () => {
+  const { map, store } = await browserStore();
+  const unreadable = new Set(['replay:bad', 'replay']);
+  const reading = { ...store, get: async k => { if (unreadable.has(k)) throw new Error('could not be read'); return map.get(k); } };
+  map.set('replay:bad', keptDrive('c', 'Bad', Date.now()));
+  map.set('replay', keptDrive('c', 'Before'));
+  // alone: the tab starts without a drive, and the two stay
+  const T = makeTab({ store: reading, session: sessionStore(), navigator: browserLocks()().navigator });
+  const key = await T.start();
+  await settle();
+  assert.match(key, /^replay:.+/);
+  assert.ok(!['replay:bad', 'replay'].includes(key), 'not taken');
+  assert.deepEqual([...map.keys()].sort(), ['replay', 'replay:bad'], 'not removed');
+  // beside a readable left drive of this car: that one is taken, the two stay
+  map.set('replay:ok', keptDrive('c', 'Ok', Date.now() - 1000));
+  const U = makeTab({ store: reading, session: sessionStore(), navigator: browserLocks()().navigator });
+  assert.equal(await U.start(), 'replay:ok');
+  await settle();
+  assert.deepEqual([...map.keys()].sort(), ['replay', 'replay:bad', 'replay:ok']);
+});
+
+test('drive round 146 fix 1: a reload whose page before still holds the tab\'s lock waits for it: the same id, no copy, the lock then held', async () => {
+  for (const [what, abortSignal] of [['AbortSignal.timeout', AbortSignal], ['no AbortSignal.timeout: an AbortController with a timer', {}]]) {
+    const { map, store } = await browserStore();
+    const tab = browserLocks();
+    const lA = tab(), sA = sessionStore();
+    const A = makeTab({ store, session: sA, navigator: lA.navigator });
+    const keyA = await A.start();
+    const idA = keyA.slice('replay:'.length);
+    A.load('A stage', 9);
+    await settle();
+    // the reload starts while the page before still holds the lock; the page before lets go a moment later, within the wait
+    const lA2 = tab();
+    const A2 = makeTab({ store, session: sA, navigator: lA2.navigator, wait: 1000, abortSignal });
+    const started = A2.start();
+    await settle();
+    assert.deepEqual((await lA2.navigator.locks.query()).pending.map(l => l.name), [`acr-car-lab-tab:${idA}`], `${what}: waits for its lock`);
+    lA.gone();
+    assert.equal(await started, keyA, `${what}: the same id`);
+    assert.equal(sA.m['acr-car-lab-tab'], idA, what);
+    assert.deepEqual([...map.keys()], [keyA], `${what}: no copy`);
+    await A2.restore();
+    assert.deepEqual(A2.shown.map(r => r.drive.track), ['A stage'], what);
+    // the lock is held until the page goes away: a tab with the same id now is a duplicate
+    assert.deepEqual((await lA2.navigator.locks.query()).held.map(l => l.name), [`acr-car-lab-tab:${idA}`], `${what}: held`);
+    const D = makeTab({ store, session: sessionStore(sA.m), navigator: tab().navigator, abortSignal });
+    assert.notEqual(await D.start(), keyA, `${what}: a duplicate after it`);
+  }
+});
+
+test('drive round 146 fix 1: a tab whose lock another open tab keeps holding past the wait: a new id and a copy; the wait is withdrawn', async () => {
+  for (const [what, abortSignal] of [['AbortSignal.timeout', AbortSignal], ['no AbortSignal.timeout: an AbortController with a timer', {}]]) {
+    const { map, store } = await browserStore();
+    const tab = browserLocks();
+    const lA = tab(), sA = sessionStore();
+    const A = makeTab({ store, session: sA, navigator: lA.navigator });
+    const keyA = await A.start();
+    const idA = keyA.slice('replay:'.length);
+    A.load('A stage', 9);
+    await settle();
+    const lC = tab(), sC = sessionStore(sA.m);
+    const C = makeTab({ store, session: sC, navigator: lC.navigator, wait: 30, abortSignal });
+    const t0 = Date.now();
+    const keyC = await C.start();
+    assert.ok(Date.now() - t0 >= 25, `${what}: waited for the lock first`);
+    assert.notEqual(keyC, keyA, `${what}: a new id`);
+    assert.equal(keyC, `replay:${sC.m['acr-car-lab-tab']}`, what);
+    assert.equal(sA.m['acr-car-lab-tab'], idA, `${what}: the other tab keeps its id`);
+    await settle();
+    assert.equal(map.get(keyC).track, 'A stage', `${what}: the copy`);
+    assert.equal(map.get(keyA).track, 'A stage', `${what}: the other tab's drive stays`);
+    assert.deepEqual((await lC.navigator.locks.query()).pending, [], `${what}: no longer waiting`);
+    // the first tab goes away: the withdrawn wait does not take its lock
+    lA.gone();
+    await settle();
+    assert.ok(!(await lC.navigator.locks.query()).held.some(l => l.name === `acr-car-lab-tab:${idA}`), what);
+  }
+});
+
+test('drive round 146 fix 1: claimTab hands the present time to claimDrive', async () => {
+  const { store } = await browserStore();
+  const calls = [];
+  const watched = { ...store, claimDrive: a => { calls.push(a); return store.claimDrive(a); } };
+  const before = Date.now();
+  await makeTab({ store: watched, session: sessionStore(), navigator: browserLocks()().navigator }).start();
+  assert.equal(calls.length, 1);
+  assert.ok(Number.isFinite(calls[0].now) && calls[0].now >= before && calls[0].now <= Date.now(), 'now, in milliseconds');
+  assert.match(body('claimTab'), /now: Date\.now\(\)/);
+  assert.match(src, /\nconst OWN_LOCK_WAIT_MS = 1000;/);
+  // the wait is a request with a signal that ends it, never with ifAvailable as well; one ended by its signal is no error
+  const w = body('waitLock');
+  assert.match(w, /AbortSignal\.timeout/);
+  assert.match(w, /new AbortController\(\)/);
+  assert.match(w, /\{ signal \}/);
+  assert.doesNotMatch(w, /ifAvailable/);
+  assert.match(body('claimTab'), /waitLock\(TAB_LOCK \+ was, OWN_LOCK_WAIT_MS\)/);
 });
 
 test('drive round 146: without navigator.locks, or where sessionStorage or the lock fails, the one key \'replay\' as before, no error', async () => {

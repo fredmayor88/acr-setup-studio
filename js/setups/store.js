@@ -38,27 +38,35 @@ export const tabId = key => (typeof key === 'string' && key.startsWith(`${REPLAY
 // when a drive was kept; one kept before round 146 has no time and counts as the oldest
 const keptTime = d => (Number.isFinite(d.keptAt) ? d.keptAt : -Infinity);
 const newest = list => list.reduce((a, d) => (a && keptTime(a) >= keptTime(d) ? a : d), null);
+// Drive round 146 fix 1: a drive left by a tab that is gone stays for a later visit (the tab may only be asleep), and is
+// removed once it was kept more than this many days ago
+export const LEFT_DRIVE_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Which kept drive a tab takes when it starts, and which kept drives go. `kept`: the kept drives, { key, carModel,
  * keptAt }; `held`: the ids whose tab is open (it holds its lock); `carModel`: this page's car; `id`: the tab's id from
- * its sessionStorage, null for a tab that starts without one. -> { take, copy, remove }: take, the id the tab takes as
- * its own (null: it makes a new one); copy, the key whose drive is copied under the tab's new key (null: none); remove,
- * the keys to remove, after the copy.
+ * its sessionStorage, null for a tab that starts without one; `now`: the present time (ms). -> { take, copy, remove }:
+ * take, the id the tab takes as its own (null: it makes a new one); copy, the key whose drive is copied under the tab's
+ * new key (null: none); remove, the keys to remove, after the copy.
  * - A tab with an id keeps it, unless another open tab holds it ("Duplicate tab" copies sessionStorage): then a new id,
  *   with a copy of that tab's drive. Nothing else is looked at.
  * - A tab without one: the drives whose tab is gone are left (and the one under REPLAY_KEY). The tab takes the newest
- *   left drive of its car, by its id; under REPLAY_KEY, by a copy, and the old key goes. Of the left drives of other cars
- *   the newest stays, for a later visit to its car's page; every other left drive goes. A drive of an open tab is never
- *   taken or removed, and a key that keeps no drive is never touched.
+ *   left drive of its car, however old, by its id; under REPLAY_KEY, by a copy, and the old key goes (also when a newer
+ *   drive of this car is taken). A drive left by a tab that is gone stays for a later visit (that tab may only be
+ *   asleep), and is removed once it is more than LEFT_DRIVE_DAYS days old, or when it has no time; the one under
+ *   REPLAY_KEY of another car has no time and stays. A drive of an open tab is never taken or removed, and a key that
+ *   keeps no drive is never touched.
  */
-export function claimDrive({ kept, held, carModel, id }) {
+export function claimDrive({ kept, held, carModel, id, now }) {
   const open = new Set(held);
   if (id !== null && id !== undefined) return open.has(id) ? { take: null, copy: tabKey(id), remove: [] } : { take: id, copy: null, remove: [] };
   const left = kept.filter(d => d.key === REPLAY_KEY || (tabId(d.key) !== null && !open.has(tabId(d.key))));
   const mine = newest(left.filter(d => d.carModel === carModel));
-  const stays = newest(left.filter(d => d.carModel !== carModel));
-  const remove = left.filter(d => d !== mine && d !== stays).map(d => d.key);
+  const old = d => !Number.isFinite(d.keptAt) || now - d.keptAt > LEFT_DRIVE_DAYS * DAY_MS;
+  const remove = left.filter(d => d !== mine && d.key !== REPLAY_KEY && old(d)).map(d => d.key);
+  // the old key of this car goes in every case: taken by a copy, or older than the drive taken
+  if (mine && mine.key !== REPLAY_KEY && left.some(d => d.key === REPLAY_KEY && d.carModel === carModel)) remove.push(REPLAY_KEY);
   if (!mine) return { take: null, copy: null, remove };
   if (mine.key === REPLAY_KEY) return { take: null, copy: REPLAY_KEY, remove: [...remove, REPLAY_KEY] };
   return { take: tabId(mine.key), copy: null, remove };
