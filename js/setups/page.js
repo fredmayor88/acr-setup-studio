@@ -3491,7 +3491,7 @@ async function loadDrive(d) {
 }
 
 // What the page says about a drive file, nothing more: loading holds the replayRun of a file being read (so a later
-// load, restore or Close ends it), error the line under the open button, saveError the line under the timeline.
+// load, restore or Close ends it), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline.
 const DF = { loading: 0, error: '', saveError: '' };
 
 /** Open a drive file: the ordinary file picker, then the same as a drive from the app. */
@@ -3501,11 +3501,14 @@ async function openDriveFile() {
   if (!file) return;
   const run = ++replayRun;
   listRun++; // a list still being made is not wanted now
-  RL.progress = null; // a drive being loaded from the app is dropped, with its line
+  // what the pick drops from the bar (a drive being loaded from the app, with its line, or a list still being made) is
+  // drawn by the whole bar; a list that is open stays as it is, so it needs nothing
+  const dropped = RL.progress !== null || RL.state === 'loading';
+  RL.progress = null;
   if (RL.state === 'loading') RL.state = 'closed';
   DF.error = '';
   DF.loading = run;
-  showFileLine();
+  showFileLine(dropped);
   let taken = false; // set right before the drive is put on the page: after it, a failure drops the new drive
   try {
     const drive = decodeDrive(await file.arrayBuffer());
@@ -3536,9 +3539,10 @@ async function openDriveFile() {
 }
 
 /** The line about a drive file being read or refused: with a drive open, only the lines under its timeline are drawn
- *  again (the drive goes on playing, the zoom and the focus stay); with none, the whole bar. */
-function showFileLine() {
-  if (S.replay) showSaveError();
+ *  again (the drive goes on playing, the zoom and the focus stay); with none, or when `whole` (the list or a drive
+ *  from the app was dropped, whose lines only the bar draws), the whole bar. */
+function showFileLine(whole = false) {
+  if (S.replay && !whole) showSaveError();
   else renderReplayBar();
 }
 

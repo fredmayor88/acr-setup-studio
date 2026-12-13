@@ -2050,7 +2050,7 @@ test('drive round 38 fix 1: a chosen file takes over cleanly, a drive that canno
   assert.ok(open.indexOf('pickFiles(') < open.indexOf('RL.progress = null'), 'nothing is cancelled before a file is chosen');
   assert.match(take, /listRun\+\+;[\s\S]*RL\.progress = null;/);
   assert.match(take, /if \(RL\.state === 'loading'\) RL\.state = 'closed';/);
-  assert.ok(take.indexOf('RL.progress = null') < take.indexOf('showFileLine()'), 'before the first draw');
+  assert.ok(take.indexOf('RL.progress = null') < take.indexOf('showFileLine('), 'before the first draw');
   // C: useReplay throwing ends as a refused file
   const caught = open.slice(open.indexOf('} catch (e) {'));
   assert.match(caught, /if \(taken\) \{[\s\S]*?S\.replay = null;[\s\S]*?forgetKeptReplay\(\);[\s\S]*?renderAll\(\);[\s\S]*?\} else showFileLine\(\);/);
@@ -7505,7 +7505,7 @@ test('drive round 159: openDriveFile no longer stops on an open drive; the file\
   assert.match(open, /let taken = false;/);
   assert.ok(open.indexOf('taken = true;') < open.indexOf('useReplay('), 'the flag is set right before useReplay');
   assert.match(open, /if \(taken\) \{/);
-  assert.match(body('showFileLine'), /if \(S\.replay\) showSaveError\(\);\s*else renderReplayBar\(\);/);
+  assert.match(body('showFileLine'), /if \(S\.replay && !whole\) showSaveError\(\);\s*else renderReplayBar\(\);/);
   const lines = body('replayLines');
   assert.match(lines, /DF\.loading && DF\.loading === replayRun && h\('p', \{ class: 'replayline hint', role: 'status' \}, tr\('Loading…'\)\),/);
   assert.match(lines, /DF\.error && h\('p', \{ class: 'replayline bad' \}, DF\.error\),/);
@@ -7513,13 +7513,13 @@ test('drive round 159: openDriveFile no longer stops on an open drive; the file\
 
 test('drive round 159: opening a file with a drive open: refusals leave the drive as it was, a good file replaces it', async () => {
   const { DriveFileError } = await import('../js/setups/drivefile.js');
-  const make = ({ picked, decode, useFails = false }) => {
-    const calls = [];
+  const make = ({ picked, decode, useFails = false, list = {}, noDrive = false }) => {
+    const calls = [], bars = [];
     const S = { game: { replay: { carModel: 'Car A' } }, data: { compounds: [{ id: 'G', label: 'Gravel Hard' }] }, compound: 'G',
-      current: { name: 'N', values: {}, base: {} }, replay: { check: { state: 'fits' }, playing: true, time: 12.5 } };
+      current: { name: 'N', values: {}, base: {} }, replay: noDrive ? null : { check: { state: 'fits' }, playing: true, time: 12.5 } };
     const open = S.replay;
     const DF = { loading: 0, error: '', saveError: '' };
-    const RL = { state: 'closed', progress: null };
+    const RL = { state: 'closed', progress: null, ...list };
     const shownLines = [];
     const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
     const document = { getElementById: id => (id === 'replaylines' ? { replaceChildren: (...k) => shownLines.push(k) } : null) };
@@ -7530,8 +7530,8 @@ test('drive round 159: opening a file with a drive open: refusals leave the driv
       'keepReplay', 'forgetKeptReplay', 'renderAll', 'renderReplayBar', 'trackEvent', 'console', code)(S, DF, RL, h, document, () => [], () => new Set(),
       async () => { calls.push('pick'); return picked; }, '.acrdrive', decode, DriveFileError,
       (d, o) => { calls.push(['useReplay', d, o]); S.replay = { replaced: true }; if (useFails) throw new Error('cannot be shown'); }, () => calls.push('keepReplay'), () => calls.push('forgetKeptReplay'),
-      () => calls.push('renderAll'), () => calls.push('renderReplayBar'), name => calls.push(['trackEvent', name]), { warn() {} });
-    return { page, S, DF, open, calls, lineText, shownLines };
+      () => calls.push('renderAll'), () => { calls.push('renderReplayBar'); bars.push({ error: DF.error, progress: RL.progress, state: RL.state }); }, name => calls.push(['trackEvent', name]), { warn() {} });
+    return { page, S, DF, RL, open, calls, bars, lineText, shownLines };
   };
   const file = bytes => [{ arrayBuffer: async () => bytes }];
   // the picker cancelled: nothing at all
@@ -7559,6 +7559,30 @@ test('drive round 159: opening a file with a drive open: refusals leave the driv
   assert.equal(t.S.replay, t.open);
   assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'useReplay') && !t.calls.includes('forgetKeptReplay') && !t.calls.includes('keepReplay'));
   assert.ok(t.lineText().includes('replayline bad||This drive was recorded with another car: Car B.'));
+  // fix round 1: a list or a drive of the app being loaded is dropped by the pick, so the whole bar is drawn again (no
+  // frozen "Loading… 40%" or list line left); the open drive is the same object
+  t = make({ picked: file(1), decode: () => { throw new DriveFileError('bad'); }, list: { progress: 0.4 } });
+  await t.page.openDriveFile();
+  assert.equal(t.RL.progress, null);
+  assert.ok(t.calls.includes('renderReplayBar') && t.bars.every(b => b.progress === null), 'the whole bar, drawn without the progress');
+  assert.equal(t.S.replay, t.open);
+  assert.ok(!t.calls.includes('forgetKeptReplay'));
+  t = make({ picked: file(1), decode: () => { throw new DriveFileError('bad'); }, list: { state: 'loading' } });
+  await t.page.openDriveFile();
+  assert.equal(t.RL.state, 'closed');
+  assert.ok(t.calls.includes('renderReplayBar') && t.bars.every(b => b.state === 'closed'));
+  assert.equal(t.S.replay, t.open);
+  // an open list (not loading) is not touched by the pick: no rebuild
+  t = make({ picked: file(1), decode: () => { throw new DriveFileError('bad'); }, list: { state: 'ready' } });
+  await t.page.openDriveFile();
+  assert.equal(t.RL.state, 'ready');
+  assert.ok(!t.calls.includes('renderReplayBar'));
+  // no drive open: a refused file draws the bar, with the sentence
+  t = make({ picked: file(1), decode: () => { throw new DriveFileError('bad'); }, noDrive: true });
+  await t.page.openDriveFile();
+  assert.equal(t.S.replay, null);
+  assert.ok(t.bars.length >= 2 && t.bars.at(-1).error === 'This file is not a saved drive.', JSON.stringify(t.bars));
+  assert.ok(!t.calls.includes('forgetKeptReplay') && !t.calls.includes('renderAll'));
   // loading: the line is among the lines while the file is read, and the drive is untouched
   let release;
   const held = make({ picked: [{ arrayBuffer: () => new Promise(r => { release = () => r(1); }) }],
