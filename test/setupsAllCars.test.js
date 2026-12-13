@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { Axle, CREW_KG, STIFFNESS_STEP, WEIGHT_WINDOW_S, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, rubberForce, sprungLoads, springForce,
+import { Axle, CREW_KG, STIFFNESS_STEP, WEIGHT_WINDOW_S, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, rubberForce, sprungLoads, springForce, springStiffness,
   BAR_LAYERS, springWidth, stepZones, stiffnessAt, stiffnessProfile, stopWidth, travelBar, travelEnds, unsprungKg,
   axleZ, bodyFloor, floorAt, floorHull, floorLanes, floorProfileAt, rideLanes, rideRefOfLanes } from '../js/setups/derived.js';
 import { AxleSim, BodySim, FLOOR_C, FLOOR_K, FLOOR_POINTS, HAND_FORCE_DOWN, HAND_REACH_DOWN, floorRates, floorShareCount } from '../js/setups/dynamics.js';
@@ -748,6 +748,24 @@ test('the spring: the Mini alone rises in rate, the others are straight', () => 
   assert.equal(springForce({}, 65000, 0.05), 3250);
   assert.equal(springForce({}, 65000, -0.01), 0);
   assert.equal(rubberForce({ Length: 0.05, BaseArea: 0.0005 }, 0.01), 0, 'no rubber constants, no force');
+});
+
+test('drive round 164: springStiffness is the slope of springForce: below and above the packer range, with and without ProgressiveK, and a slack spring', () => {
+  const d = 1e-7;
+  const slope = (hub, k, x) => (springForce(hub, k, x + d) - springForce(hub, k, x - d)) / (2 * d);
+  const hubs = { straight: {}, progressive: { ProgressiveK: 15e6 }, packer: { PackerRange: 0.08 }, both: { ProgressiveK: 15e6, PackerRange: 0.08 } };
+  for (const [name, hub] of Object.entries(hubs)) {
+    for (const x of [0.001, 0.03, 0.0799 - d, 0.0801 + d, 0.12]) {
+      const want = slope(hub, 55000, x), got = springStiffness(hub, 55000, x);
+      assert.ok(Math.abs(got - want) <= 1e-4 * want, `${name} at ${x}: ${got} against ${want}`);
+    }
+  }
+  // the packer adds its 500000 N/m past its range, and only past it
+  assert.equal(springStiffness(hubs.packer, 55000, 0.12), 55000 + 500000);
+  assert.equal(springStiffness(hubs.packer, 55000, 0.05), 55000);
+  assert.equal(springStiffness(hubs.progressive, 550000, 0.012), 550000 + 15e6 * 0.012);
+  // slack: the spring pushes with nothing, as springForce does
+  for (const x of [0, -0.01]) assert.equal(springStiffness(hubs.both, 55000, x), 0);
 });
 
 test('press and lift: every car settles where the static measurement puts it, and a live axle rolls softer than it heaves', () => {

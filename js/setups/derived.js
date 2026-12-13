@@ -113,6 +113,12 @@ export function springForce(hub, k, x) {
 }
 /** Its rate (N/m) there. */
 export const springRate = (hub, k, x) => k + (hub.ProgressiveK || 0) * Math.max(0, x);
+/** Drive round 164: the stiffness of the spring itself (N/m) at compression x (m): the slope of springForce there. The
+ *  setup's k, plus the progressive part, plus the packer's 500000 N/m past its range; nothing when the spring is slack. */
+export function springStiffness(hub, k, x) {
+  if (x <= 0) return 0;
+  return k + (hub.ProgressiveK || 0) * x + (hub.PackerRange && x > hub.PackerRange ? 500000 : 0);
+}
 
 /**
  * One stop as the game sets it up at the design position (every part at its stored place).

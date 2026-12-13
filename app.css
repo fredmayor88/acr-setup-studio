@@ -552,7 +552,10 @@ a.act{text-decoration:none}
 .simtable thead th{color:var(--muted-text)}
 /* the head row is 24 px high (round 60 fix 1; was 30): its text on an 18 px line at the top, 6 px under it before the
    first row */
-.simtable thead th{height:24px;padding-top:0;padding-bottom:0;vertical-align:top;line-height:18px}
+/* drive round 164 (amendment 6): a head may stand on two lines inside its column (the cells stay on one line), on the bottom of the
+   head row: a one-line head stays over its values, a two-line head rises over it; the 6 px under them are kept (the row is
+   24 px high while every head has one line); two lines on 14 px lines */
+.simtable thead th{height:18px;padding-top:0;padding-bottom:6px;vertical-align:bottom;line-height:14px;white-space:normal}
 .simtable tbody th{color:var(--muted-text);font-family:-apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif}
 .viewctl .weld[hidden]{display:none}
 .viewctl #roadwrap[hidden],.viewctl #arrowswrap[hidden],.viewctl #ridewrap[hidden]{display:none}
@@ -593,6 +596,8 @@ a.act{text-decoration:none}
 .readout.offsetup .arbline{color:var(--muted-text);opacity:.55}
 .readout.offsetup .simtable .air{color:var(--muted-text)}
 .readout.offsetup .simtable td.onstop{color:var(--muted-text);font-weight:400}
+.readout.offsetup .simtable td.ondroopstop{color:var(--muted-text);font-weight:400}
+.readout.offsetup .simtable td.spin,.readout.offsetup .simtable td.lock{color:var(--muted-text);font-weight:400}
 /* the ? of the panel of values, and its help panel under the box. The wrapper lets the pointer through, so both ask for
    it. No older rule reaches them: they are not inside .readout, .simtable or .viewctl; .minihelp has the look. Round 103
    (A9, A10): the ? in the box's bottom left corner, 4 px from the inner left and bottom edges (the wrapper is as tall as
@@ -753,6 +758,11 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 
 /* the readout's stops column: a stop carrying load stands out */
 .simtable td.onstop{color:var(--warn-text);font-weight:600}
+/* drive round 164: the droop stop's force in cyan, as its light; the stops column writes the force alone */
+.simtable td.ondroopstop{color:var(--accent-text);font-weight:600}
+/* drive round 164 (amendment 5): the slip column: a wheel that spins in green, one that locks in red (the colours of the wheels' fills) */
+.simtable td.spin{color:var(--throttle);font-weight:600}
+.simtable td.lock{color:var(--brake);font-weight:600}
 .simtable td.dim{color:var(--muted-text)}
 
 /* "Pin" the measurements: two columns under the 3D view, the setup values scrolling on the left and

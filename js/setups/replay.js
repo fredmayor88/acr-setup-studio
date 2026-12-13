@@ -202,7 +202,8 @@ export function wheelState(corner, axle, travel, other, rod) {
 
 /**
  * What the spring and the stops hold at the wheel (N) for a wheel of a moment, for the setup
- * `s` ({ ring, k, rod }): { spring, bump, droop }. Axle.forces at each millimetre of travel (worked
+ * `s` ({ ring, k, rod }): { spring, bump, droop, x } (drive round 164: x, the spring's own compression in m, read where the
+ * spring is, as its force is). Axle.forces at each millimetre of travel (worked
  * out once each, kept in `cache`), straight between them. On a live axle each is read where it sits
  * on the axle (levers), between this wheel's travel and the other's: the spring then has the
  * compression that was recorded, and a stop touches when it is reached itself.
@@ -213,7 +214,7 @@ export function wheelForces(axle, s, travel, other = travel, cache = new Map()) 
       let f = null;
       try {
         const F = axle.forces(mm / 1000, s.rod, s.ring, s.k);
-        f = { spring: F.spring * F.mrS, bump: F.up * F.mrUp, droop: F.down * F.mrDn };
+        f = { spring: F.spring * F.mrS, bump: F.up * F.mrUp, droop: F.down * F.mrDn, x: F.x };
       } catch { /* past what the links reach */ }
       cache.set(mm, f);
     }
@@ -222,12 +223,13 @@ export function wheelForces(axle, s, travel, other = travel, cache = new Map()) 
   const read = t => {
     const i = Math.floor(t * 1000), u = t * 1000 - i;
     const A = at(i) ?? at(i + 1), B = at(i + 1) ?? A;
-    if (!A) return { spring: 0, bump: 0, droop: 0 };
-    return { spring: A.spring + (B.spring - A.spring) * u, bump: A.bump + (B.bump - A.bump) * u, droop: A.droop + (B.droop - A.droop) * u };
+    if (!A) return { spring: 0, bump: 0, droop: 0, x: 0 };
+    return { spring: A.spring + (B.spring - A.spring) * u, bump: A.bump + (B.bump - A.bump) * u, droop: A.droop + (B.droop - A.droop) * u, x: A.x + (B.x - A.x) * u };
   };
   const L = levers(axle);
   if (!L.live) return read(travel);
-  return { spring: read(alongAxle(L.spring, travel, other)).spring, bump: read(alongAxle(L.up, travel, other)).bump,
+  const sp = read(alongAxle(L.spring, travel, other));
+  return { spring: sp.spring, x: sp.x, bump: read(alongAxle(L.up, travel, other)).bump,
     droop: read(alongAxle(L.down, travel, other)).droop };
 }
 

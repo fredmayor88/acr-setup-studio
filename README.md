@@ -75,6 +75,12 @@ checked against the running game; what differs on the other cars is listed under
   and squash, and what a bump stop or a droop stop carries at the wheel; under them, what each anti-roll bar pushes
   with. Forces are in kg, or in kN with **kN** ticked. Where the spring is slack and holds nothing, the Spring value
   reads "slack".
+  The first two columns of the details follow the **Spring only** checkbox (next to **kN**, off at first, the choice kept).
+  Unticked they show **Spring at wheel**, the force of the spring at the wheel, and **Wheel rate**, the stiffness at the
+  wheel with the levers and a stop when the wheel is on it. Ticked they show **Spring force**, the force in the spring
+  itself, and **Spring rate**, the stiffness of the spring itself, both without the levers and the stops; a slack spring
+  reads "slack" in both.
+  The Stops column shows the force alone: red for a bump stop, cyan for a droop stop.
   The ride heights sit outboard of the tyres on the side facing the camera; in a replay they are shown on both sides
   of each axle, and where two labels would cover each other on the screen, the farther one is moved up above the
   nearer one. The help is
@@ -177,8 +183,8 @@ checked against the running game; what differs on the other cars is listed under
   brake, green the throttle, and a full bar is a pedal pressed all the way. The four wheels of the car in the panel are
   spin and lock meters: a wheel fills toward the front of the car in green when it spins, and toward the rear in red
   when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as
-  fast as the ground under it moves. The details show it as a number in their last column, Spin / lock: how much
-  faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed
+  fast as the ground under it moves. The details show it as a number in their last column, Slip: how much
+  faster (spin, written +35% in green) or slower (lock, written −35% in red) the wheel turns than the ground under it moves, in percent of the ground's speed
   (below 20 km/h, a spin is in percent of 20 km/h). The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
   makes the weight's dot leave a dot at each place it has been while the drive plays, and **Whole drive** beside it
   shows the dot's places over the whole drive, faint (both off at first, the choices kept); double-click the car to

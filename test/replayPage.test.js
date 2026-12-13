@@ -61,7 +61,7 @@ const READOUT_HELP = () => ({ rest: readoutHelp('rest').slice(0, 1).map(helpText
 // round 102: the panel of values takes its words and its details' widths from panelWords (the old table's readoutWords is
 // gone); these are its declarations, and what it gives, run as the page runs it
 const PANEL_WORDS = () => `${['SQUASH_CH', 'STIFFNESS_WIDEST', 'SLIP_MOST'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))[0]).join('')}`
-  + `let panelLook = null;\n${body('panelWords')}\n`;
+  + `let panelLook = null;\n${body('headUnits')}\n${body('panelWords')}\n`;
 const panelLook = () => pageFunction('charUnits', `${PANEL_WORDS()}return panelWords();`)(charUnits);
 
 test('every text of the replay is the approved wording, exactly', () => {
@@ -938,9 +938,9 @@ test('drive round 10: the README names the g arrow, the brake lights and the map
 test('drive round 11: the details\' spring column is named Spring (round 64; was Spring force), and Spring holds is nowhere', () => {
   // round 102: the heads are panelWords', and the details' head row is built from them after the names column's empty head
   assert.ok(body('detailCells').includes("const heads = look.heads.map(t => h('th', {}, t));") && body('detailCells').includes("h('thead', {}, h('tr', {}, h('th', {}, ''), ...heads))")) // drive round 163: the heads kept, for the help box;
-  assert.deepEqual(panelLook().heads, ['Spring', 'Stiffness', 'Tyre: load, squash', 'Stops', 'Spin / lock']);
+  assert.deepEqual(panelLook().heads, ['Spring at wheel', 'Wheel rate', 'Tyre: load, squash', 'Stops', 'Slip']);
   assert.equal(panelLook().folded, 'Suspension', 'the collapsed bar\'s word');
-  assert.ok(!src.includes("'Spring force'"), 'the old head is gone');
+  assert.ok(!src.includes("tr('Spring')"), 'the plain Spring head is gone: the head is Spring at wheel, or Spring force with Spring only ticked');
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   assert.ok(!src.includes('Spring holds') && !readme.includes('Spring holds'));
   for (const f of ['js/setups/view3d.js', 'js/setups/telemetry.js', 'js/setups/replay.js']) {
@@ -1550,13 +1550,15 @@ test('drive round 35 (round 102: the details\' head row and the warning line, th
     const r = rules.filter(([s]) => s.split(',').map(x => x.trim()).includes(sel)).map(([, b]) => b.match(new RegExp(`(?:^|;)${prop}:([^;]+)`))).find(Boolean);
     return r && r[1].trim();
   };
-  // round 60 fix 1: the head row is 24 px: its text on an 18 px line at the top, and 6 px under it before the first row of
-  // values; no vertical padding
-  assert.equal(Number.parseFloat(decl('.simtable thead th', 'height')), 24);
+  // round 60 fix 1: the head row is 24 px: 18 px of text and 6 px under it before the first row of values. Drive round 164
+  // (amendment 6): the heads stand on the bottom of the row and may wrap onto two lines of 14 px (the cells stay on one line)
+  assert.equal(Number.parseFloat(decl('.simtable thead th', 'height')) + Number.parseFloat(decl('.simtable thead th', 'padding-bottom')), 24);
   assert.equal(decl('.simtable thead th', 'padding-top'), '0');
-  assert.equal(decl('.simtable thead th', 'padding-bottom'), '0');
-  assert.equal(decl('.simtable thead th', 'vertical-align'), 'top');
-  assert.equal(Number.parseFloat(decl('.simtable thead th', 'line-height')), 18);
+  assert.equal(decl('.simtable thead th', 'vertical-align'), 'bottom');
+  assert.equal(Number.parseFloat(decl('.simtable thead th', 'line-height')), 14);
+  assert.equal(decl('.simtable thead th', 'white-space'), 'normal');
+  assert.equal(decl('.simtable th', 'white-space'), 'nowrap', 'the cells and the row names stay on one line');
+  assert.equal(decl('.simtable td', 'white-space'), 'nowrap');
   // the fold button as high as the ?, 18 px; folded, on the bar's first text line, 7..25 px
   const button = Number.parseFloat(decl('.minihelp', 'height'));
   assert.equal(button, 18);
@@ -1932,7 +1934,7 @@ test('drive round 36: the tyre\'s load and squash each line up, inside the one c
   assert.ok(w >= '50.0 mm'.length, `${w}ch holds 50.0 mm`);
   // panelWords holds the same width for the squash's place in the Tyre column's least width
   assert.match(src, new RegExp(`\\nconst SQUASH_CH = ${w};`));
-  assert.ok(body('panelWords').includes('charUnits(`${f}, `) + SQUASH_CH'));
+  assert.ok(body('panelWords').includes("`${f}, ${'0'.repeat(SQUASH_CH)}`"));
   const col = Number.parseFloat(panelLook().widths[3]);
   assert.ok(col >= '12.00 kN, '.length + w, 'the longest tyre text fits its column');
   assert.match(css, /\.simtable \.air\{/, 'in the air keeps its colour rule');
@@ -2545,15 +2547,15 @@ test('drive round 84b and its follow-up 1 (round 89: in two rows; round 97: Angl
   const l = shown(body('layout'));
   const top = l.slice(l.indexOf("h('div', { class: 'viewctl' }"), l.indexOf("class: 'replaymapbox'"));
   const row = top.slice(top.indexOf("h('div', { class: 'viewrow' }"));
-  assert.deepEqual([...row.matchAll(/\}\), '([^']+)'\)/g)].map(m => m[1]), ['Float', 'kN', 'Dampers off'], 'the checkboxes of the rows');
+  assert.deepEqual([...row.matchAll(/\}\), '([^']+)'\)/g)].map(m => m[1]), ['Float', 'kN', 'Spring only', 'Dampers off'], 'the checkboxes of the rows');
   // the four view buttons first, then (round 89: in the next row) Float
   assert.match(row, /^h\('div', \{ class: 'viewrow' \},\s*\.\.\.\['three', 'front', 'side', 'top'\]\.map\(v => h\('button', [^\n]*\n\s*\{ three: '3D', front: 'Front', side: 'Side', top: 'Top' \}\[v\]\)\)\),\s*(?:\/\/[^\n]*\s*)*h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s/);
   // each in a label.exag, its input, handler and ids as before (Float: its new name and title; Dampers off
   // still hidden at first), and Dampers off the last item of the row
-  assert.match(row, /h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s*onchange: e => setFloat\(e\.target\.checked\) \}\), 'Float'\),\s*h\('label', \{ class: 'exag', title: 'Shows the forces in kilonewtons instead of kilograms\.' \},\s*h\('input', \{ type: 'checkbox', id: 'units', onchange: \(\) => drawReadout\(\.\.\.lastReadout\) \}\), 'kN'\),\s*h\('label', \{ class: 'exag', id: 'dampbox', hidden: true, title: 'Leaves the dampers out, to see the springs alone\.' \},\s*h\('input', \{ type: 'checkbox', id: 'nodamp', onchange: e => \{\s*if \(SIM\.sim\) \{ SIM\.sim\.dampers = !e\.target\.checked; SIM\.dirty = true; \}\s*\} \}\), 'Dampers off'\)\),\s*\/\/ the map of the line/);
+  assert.match(row, /h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s*onchange: e => setFloat\(e\.target\.checked\) \}\), 'Float'\),\s*h\('label', \{ class: 'exag', title: 'Shows the forces in kilonewtons instead of kilograms\.' \},\s*h\('input', \{ type: 'checkbox', id: 'units', onchange: \(\) => drawReadout\(\.\.\.lastReadout\) \}\), 'kN'\),\s*h\('label', \{ class: 'exag', title: 'Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension\.' \},\s*h\('input', \{ type: 'checkbox', id: 'springonly', checked: localStorage\.getItem\(SPRINGONLY_KEY\) === 'shown',\s*onchange: e => setSpringOnly\(e\.target\.checked\) \}\), 'Spring only'\),\s*h\('label', \{ class: 'exag', id: 'dampbox', hidden: true, title: 'Leaves the dampers out, to see the springs alone\.' \},\s*h\('input', \{ type: 'checkbox', id: 'nodamp', onchange: e => \{\s*if \(SIM\.sim\) \{ SIM\.sim\.dampers = !e\.target\.checked; SIM\.dirty = true; \}\s*\} \}\), 'Dampers off'\)\),\s*\/\/ the map of the line/);
   const opts = l.slice(l.indexOf("class: 'viewctl viewopts'"), l.indexOf("id: 'viewempty'"));
-  for (const t of ["id: 'float'", "id: 'units'", "id: 'dampbox'", "id: 'nodamp'", "'Float'", "'kN'", "'Dampers off'"]) assert.ok(!opts.includes(t), `${t}: not in the options row`);
-  for (const id of ['float', 'units', 'dampbox', 'nodamp']) assert.equal(src.split(`id: '${id}'`).length, 2, `one ${id}`);
+  for (const t of ["id: 'float'", "id: 'units'", "id: 'springonly'", "id: 'dampbox'", "id: 'nodamp'", "'Float'", "'kN'", "'Spring only'", "'Dampers off'"]) assert.ok(!opts.includes(t), `${t}: not in the options row`);
+  for (const id of ['float', 'units', 'springonly', 'dampbox', 'nodamp']) assert.equal(src.split(`id: '${id}'`).length, 2, `one ${id}`);
   // what reads, shows and hides them finds them by their ids, as before
   assert.match(src, /SIM\.sim\.dampers = !\$\('#nodamp'\)\.checked;/);
   assert.match(src, /const inKN = \$\('#units'\)\?\.checked;/);
@@ -3434,7 +3436,7 @@ test('drive round 102: the README describes the panel of values on every car: th
     assert.ok(!readme.includes(gone), gone);
   }
   // the Spin / lock percent as the panel's help says it
-  assert.ok(readme.includes('how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground\'s speed (below 20 km/h, a spin is in percent of 20 km/h)'));
+  assert.ok(readme.includes('how much faster (spin, written +35% in green) or slower (lock, written \u221235% in red) the wheel turns than the ground under it moves, in percent of the ground\'s speed (below 20 km/h, a spin is in percent of 20 km/h)'));
 });
 
 // ------------------------------------------------------------------ round 65: the setup's values are locked while a drive is loaded
@@ -4005,7 +4007,7 @@ test('drive round 89: the top right of the view holds, in this order, a row of t
   // the second row: the checkboxes, each a label.exag with its input, in the order of before
   assert.deepEqual([checks.t, checks.p], ["'div'", "{ class: 'viewrow' }"]);
   for (const label of checks.c) assert.match(label, /^h\('label', \{ class: 'exag'/, label);
-  assert.deepEqual(checks.c.map(c => c.match(/h\('input', \{ type: 'checkbox', id: '([^']+)'/)?.[1]), ['float', 'units', 'nodamp']);
+  assert.deepEqual(checks.c.map(c => c.match(/h\('input', \{ type: 'checkbox', id: '([^']+)'/)?.[1]), ['float', 'units', 'springonly', 'nodamp']);
   // then the map's box
   assert.equal(map.t, "'div'");
   assert.match(map.p, /^\{ class: 'replaymapbox', id: 'replaymapbox', hidden: true \}$/);
@@ -8039,11 +8041,19 @@ const AT_REST = 'The thin mark is the share at rest.';
 const WEIGHT1 = "Weight: the dot in the car shows where the car's weight is. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left.";
 const SMOOTH = 'In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump.';
 const CLEAR = 'Double-click the car to clear the trail.';
-const HEADS = ["Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio.",
-  'Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.',
+const WHEEL_RATE = 'Wheel rate: how stiff the suspension is at the wheel at this moment. It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it. Tick Spring only to see the stiffness of the spring itself.';
+const SPRING_STIFF = 'Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops. It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.';
+const SPRING_BOX = 'Spring: the force in the spring itself, without the levers of the suspension. Untick Spring only to see the force at the wheel.';
+const RATE_BOX = 'Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops. It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed. Untick Spring only to see the wheel rate.';
+const STOPS_HELP = 'Stops: the force of a rubber bump stop or droop stop at the wheel. Red is the bump stop, cyan is the droop stop. The levers are taken into account as for the spring force.';
+const SLIP_HELP = "Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. + in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h.";
+// amendment 7: the Tyre head's second paragraph, with a drive loaded (tipPage's S) and Spring only unticked
+const TYRE_SUM = "With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself. In a replay the load is the one the game recorded. While the car moves, the dampers and the anti-roll bars add to it, so the columns do not add up. The dampers' forces are not shown.";
+const HEADS = ["Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio. With Spring only ticked it is the force in the spring itself.",
+  WHEEL_RATE,
   'Tyre: the load on the tyre, and how far that load squashes it.',
-  'Stops: the force of a rubber bump stop or droop stop at the wheel. The levers are taken into account as for the spring force.',
-  "Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed. Below 20 km/h, spin is in percent of 20 km/h."];
+  STOPS_HELP,
+  SLIP_HELP];
 const ARBS = 'Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.';
 const BUMP_LIGHT = 'Light of the bump stop: dim red when the wheel is on its bump stop, bright red when the stop is fully pressed in.';
 const DROOP_LIGHT = 'Light of the droop stop: pale cyan while the spring is slack, bright cyan when the wheel is on its droop stop.';
@@ -8182,7 +8192,7 @@ test('drive round 163: the details: each head its own text, the first head, a ro
   assert.equal(hoverHelp(p, ...centre(k.heads[0])), null);
   p.flags.details = true;
   const rect = k.heads[0].getBoundingClientRect();
-  for (let i = 0; i < 5; i++) { assert.deepEqual(hoverHelp(p, ...centre(k.heads[i])), { title: null, paras: [HEADS[i]] }, `head ${i}`); p.hideChartTip(); }
+  for (let i = 0; i < 5; i++) { assert.deepEqual(hoverHelp(p, ...centre(k.heads[i])), { title: null, paras: i === 2 ? [HEADS[2], TYRE_SUM] : [HEADS[i]] }, `head ${i}`); p.hideChartTip(); }
   assert.deepEqual(hoverHelp(p, ...centre(k.arb)), { title: null, paras: [ARBS] });
   p.hideChartTip();
   // the empty first head, a row's name and a value cell are not elements of the table: nothing (the page keeps no stand-in for them)
@@ -8192,7 +8202,7 @@ test('drive round 163: the details: each head its own text, the first head, a ro
   assert.match(body('detailCells'), /const heads = look\.heads\.map\(t => h\('th', \{\}, t\)\);/);
   assert.match(body('detailCells'), /return parts\.cells = \{ rows, arb, heads \};/);
   // folded: the details' texts go with the panel
-  assert.deepEqual(hoverHelp(p, ...centre(k.heads[2])), { title: null, paras: [HEADS[2]] });
+  assert.deepEqual(hoverHelp(p, ...centre(k.heads[2])), { title: null, paras: [HEADS[2], TYRE_SUM] });
   p.flags.details = false;
   p.hideChartHelp('details');
   assert.equal(p.helpShown(), null, 'the details closed while it shows one of their texts');
@@ -8386,10 +8396,10 @@ test('drive round 163: the wait: 500 ms on the same element, a move inside it ne
 });
 
 test('drive round 163: one source of the sentences: the help panel\'s lines are as they were, and the tooltips take the same strings', async () => {
-  const before = JSON.parse(String.raw`{"rest":["These values are worked out from the car's data and the setup selected here, for the car at rest or as you drag its suspension.",{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the drive plays, the weight dot leaves a dot at each place it has been. Whole drive: the dot's places over the whole drive, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio.","Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.","Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed. Below 20 km/h, spin is in percent of 20 km/h.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."],"drive":["In a replay the game recorded two of these values: how far each spring is compressed, and the load on each tyre.",["The rest is worked out from them with the setup selected here: the travel from rest, the spring force, the stops and the anti-roll bars. They are right only with the setup you drove. ",{"strong":"That is why it is very important to select the correct setup."}],{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the drive plays, the weight dot leaves a dot at each place it has been. Whole drive: the dot's places over the whole drive, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio.","Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.","Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed. Below 20 km/h, spin is in percent of 20 km/h.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."]}`);
+  const before = JSON.parse(String.raw`{"rest":["These values are worked out from the car's data and the setup selected here, for the car at rest or as you drag its suspension.",{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the drive plays, the weight dot leaves a dot at each place it has been. Whole drive: the dot's places over the whole drive, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio. With Spring only ticked it is the force in the spring itself.","Wheel rate: how stiff the suspension is at the wheel at this moment. It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it. Tick Spring only to see the stiffness of the spring itself.","Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops. It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.","Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. + in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. Red is the bump stop, cyan is the droop stop. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."],"drive":["In a replay the game recorded two of these values: how far each spring is compressed, and the load on each tyre.",["The rest is worked out from them with the setup selected here: the travel from rest, the spring force, the stops and the anti-roll bars. They are right only with the setup you drove. ",{"strong":"That is why it is very important to select the correct setup."}],{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the drive plays, the weight dot leaves a dot at each place it has been. Whole drive: the dot's places over the whole drive, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio. With Spring only ticked it is the force in the spring itself.","Wheel rate: how stiff the suspension is at the wheel at this moment. It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it. Tick Spring only to see the stiffness of the spring itself.","Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops. It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.","Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. + in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. Red is the bump stop, cyan is the droop stop. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."]}`);
   for (const mode of ['rest', 'drive']) assert.deepEqual(JSON.parse(JSON.stringify(readoutHelp(mode))), before[mode], mode);
   const p = await tipPage(), T = p.readoutTexts(), lines = readoutHelp('drive').map(helpText);
-  for (const t of [T.suspension, T.travelBar, T.stiffBar, T.weight, T.trail, T.wheels, T.pedals, T.spring, T.stiffness, T.slip, T.tyre, T.stops, T.arbs]) {
+  for (const t of [T.suspension, T.travelBar, T.stiffBar, T.weight, T.trail, T.wheels, T.pedals, T.spring, T.wheelRate, T.springStiff, T.slip, T.tyre, T.stops, T.arbs]) {
     assert.ok(lines.includes(t), t);
   }
   assert.equal(T.weightDot, WEIGHT1);
@@ -8408,14 +8418,15 @@ test('drive round 163: one source of the sentences: the help panel\'s lines are 
   assert.ok(!/average/i.test(shown(body('readoutTexts'))));
 });
 
+const KEYS164 = 723; // drive round 164: 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones
 test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');
   assert.equal(es[DROOP_LIGHT], 'Luz del tope de extensión: cian pálido mientras el muelle está suelto, cian vivo cuando la rueda está sobre su tope de extensión.');
   assert.equal(ja[BUMP_LIGHT], 'バンプストップのランプ：ホイールがバンプストップに当たっていると暗い赤、バンプストップが限界まで縮むと明るい赤になります。');
   assert.equal(ja[DROOP_LIGHT], 'ドループストップのランプ：スプリングに遊びがある間は淡いシアン、ホイールがドループストップに当たると明るいシアンになります。');
-  assert.equal(Object.keys(es).length, 707);
-  assert.equal(Object.keys(ja).length, 707);
+  assert.equal(Object.keys(es).length, KEYS164);
+  assert.equal(Object.keys(ja).length, KEYS164);
   // no event is sent by the help box
   assert.ok(!/trackEvent/.test(src.slice(src.indexOf('drive round 163: the help box on the panel of values'), src.indexOf('The map: the line driven'))));
 });
@@ -8444,4 +8455,169 @@ test('drive round 163 fix 1: a press on the stage, through the listener the layo
   p.carTipMove(p.ev(p.view, p.O.x + p.PANEL.carX + 40, p.O.y + p.PANEL.carY + 30));
   press(p.ev(p.view, p.O.x + p.PANEL.carX + 40, p.O.y + p.PANEL.carY + 30, { buttons: 1 }));
   assert.equal(p.tip.hidden, false, '#charttip is left as it was by a press');
+});
+
+// ------------------------------------------------------------------ drive round 164: the stiffness column switches, a shorter Stops column
+
+test('drive round 164: the Spring only checkbox is kept as the Trail one is: "shown" is ticked, anything else is not; a change keeps the choice and draws the panel again', () => {
+  assert.match(src, /\nconst SPRINGONLY_KEY = 'acr-car-lab-springonly';\n/);
+  const kept = {}, drawn = [];
+  const set = pageFunction('localStorage', 'drawReadout', 'lastReadout', `const SPRINGONLY_KEY = 'acr-car-lab-springonly';\n${body('setSpringOnly')}\nreturn setSpringOnly;`)(
+    { setItem: (k, v) => { kept[k] = v; } }, (...a) => drawn.push(a), ['snap', 'arb', 0.4, 0.6]);
+  set(true);
+  assert.deepEqual(kept, { 'acr-car-lab-springonly': 'shown' });
+  assert.deepEqual(drawn, [['snap', 'arb', 0.4, 0.6]], 'the panel drawn again with the last moment');
+  set(false);
+  assert.deepEqual(kept, { 'acr-car-lab-springonly': 'hidden' });
+  assert.equal(drawn.length, 2);
+  // the layout reads it back as ticked only for 'shown'; the key is used in those two places only
+  assert.equal(src.split('SPRINGONLY_KEY').length, 4, 'the constant, the checkbox, the setter');
+  assert.ok(!/trackEvent\([^)]*springstiff/i.test(src), 'no event');
+});
+
+test('drive round 164: the stops: the droop stop is cyan like its light, greyed with the other cells of a drive that does not fit; the bump stop stays red', () => {
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  assert.equal(rule('.simtable td.onstop'), 'color:var(--warn-text);font-weight:600');
+  assert.equal(rule('.simtable td.ondroopstop'), 'color:var(--accent-text);font-weight:600');
+  assert.ok(css.indexOf('\n.simtable td.ondroopstop{') > css.indexOf('\n.simtable td.onstop{'), 'next to it, after it');
+  assert.equal(rule('.readout.offsetup .simtable td.ondroopstop'), 'color:var(--muted-text);font-weight:400');
+  assert.equal(rule('.readout.offsetup .simtable td.onstop'), 'color:var(--muted-text);font-weight:400', 'the bump stop\'s as it was');
+  // the words are gone: the force alone
+  assert.doesNotMatch(src, /tr\('(?:bump|droop) \{0\}'/);
+  assert.match(body('drawReadout'), /'ondroopstop'/);
+});
+
+test('drive round 164: the help box over the stiffness head: the wheel rate unticked, the spring\'s own ticked, a key of its own for each; over the Stops head the new sentence', async () => {
+  const p = await tipPage();
+  p.flags.details = true;
+  const centre = el => { const r = el.getBoundingClientRect(); return [r.left - p.O.x + r.width / 2, r.top - p.O.y + r.height / 2]; };
+  const [h1, h3] = [p.readoutKept.cells.heads[1], p.readoutKept.cells.heads[3]];
+  assert.deepEqual(hoverHelp(p, ...centre(h1)), { title: null, paras: [WHEEL_RATE] }, 'unticked');
+  const wheelKey = p.helpKey();
+  // ticked while the box shows over the head: the next move writes the other text, not the box's old one
+  p.els.springonly = { checked: true };
+  p.carTipMove(p.ev(p.view, p.O.x + centre(h1)[0] + 1, p.O.y + centre(h1)[1]));
+  assert.deepEqual(p.helpShown(), { title: null, paras: [RATE_BOX] });
+  assert.notEqual(p.helpKey(), wheelKey, 'its own key');
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, ...centre(h1)), { title: null, paras: [RATE_BOX] }, 'ticked, from nothing');
+  p.hideChartTip();
+  // the Spring head: its three sentences unticked, the spring's own text ticked, a key of its own for each
+  const h0 = p.readoutKept.cells.heads[0];
+  assert.deepEqual(hoverHelp(p, ...centre(h0)), { title: null, paras: [SPRING_BOX] }, 'Spring, ticked');
+  const own0 = p.helpKey();
+  p.els.springonly = { checked: false };
+  p.carTipMove(p.ev(p.view, p.O.x + centre(h0)[0] + 1, p.O.y + centre(h0)[1]));
+  assert.deepEqual(p.helpShown(), { title: null, paras: [HEADS[0]] }, 'Spring, unticked, at once');
+  assert.notEqual(p.helpKey(), own0);
+  p.hideChartTip();
+  p.els.springonly = { checked: true };
+  // the other heads are the same in both states
+  assert.deepEqual(hoverHelp(p, ...centre(h3)), { title: null, paras: [STOPS_HELP] });
+  p.hideChartTip();
+  p.els.springonly = { checked: false };
+  assert.deepEqual(hoverHelp(p, ...centre(h1)), { title: null, paras: [WHEEL_RATE] }, 'unticked again');
+  const T = p.readoutTexts();
+  assert.deepEqual([T.wheelRate, T.springStiff, T.stops, T.springOwnBox, T.springRateBox], [WHEEL_RATE, SPRING_STIFF, STOPS_HELP, SPRING_BOX, RATE_BOX]);
+  // the page reads the checkbox, and the head's text is not in helpAt
+  assert.match(body('helpAt'), /\$\('#springonly'\)\?\.checked/);
+});
+
+test('drive round 164: both language files hold the new texts, exactly, and not the ones that went', () => {
+  const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
+  const table = [
+    ['Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension.', 'Muestra en los detalles el muelle por sí solo: su propia fuerza y su propia rigidez, sin el efecto palanca de la suspensión.', '詳細に、スプリング単体の値を表示します。サスペンションのてこ比を含まない、スプリング自体の力と硬さです。'],
+    ['With Spring only ticked it is the force in the spring itself.', 'Con Solo el muelle marcado, es la fuerza en el propio muelle.', '「スプリングのみ」にチェックを入れると、スプリング自体にかかる力を表示します。'],
+    ['Spring: the force in the spring itself, without the levers of the suspension.', 'Muelle: la fuerza en el propio muelle, sin el efecto palanca de la suspensión.', 'スプリング：スプリング自体にかかる力です。サスペンションのてこ比は含みません。'],
+    ['Untick Spring only to see the force at the wheel.', 'Desmarca Solo el muelle para ver la fuerza en la rueda.', '「スプリングのみ」のチェックを外すと、ホイール位置での力を表示します。'],
+    ['Untick Spring only to see the wheel rate.', 'Desmarca Solo el muelle para ver la rigidez en la rueda.', '「スプリングのみ」のチェックを外すと、ホイールレートを表示します。'],
+    ['Spring only', 'Solo el muelle', 'スプリングのみ'],
+    ['Spring rate', 'Rigidez del muelle', 'スプリングレート'],
+    ['Wheel rate: how stiff the suspension is at the wheel at this moment.', 'Rigidez en la rueda: lo rígida que es la suspensión en la rueda en este momento.', 'ホイールレート：この瞬間のホイール位置でのサスペンションの硬さです。'],
+    ['It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it.', 'Es la rigidez del muelle × la relación de movimiento², más el tope cuando la rueda está sobre él.', 'スプリングの硬さ × モーションレシオ² に、ホイールがストッパーに当たっているときはストッパーの分を加えた値です。'],
+    ['Tick Spring only to see the stiffness of the spring itself.', 'Marca Solo el muelle para ver la rigidez del propio muelle.', '「スプリングのみ」にチェックを入れると、スプリング自体の硬さを表示します。'],
+    ['Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops.', 'Rigidez del muelle: la rigidez del propio muelle en este momento, sin el efecto palanca y sin los topes.', 'スプリングレート：この瞬間のスプリング自体の硬さです。てこ比とストッパーは含みません。'],
+    ['It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.', 'Es el valor de rigidez del muelle de la configuración, o más cuando el muelle se endurece al comprimirse.', 'セットアップのスプリングの硬さの値と同じです。縮むほど硬くなるスプリングでは、それより大きくなります。'],
+    ['Red is the bump stop, cyan is the droop stop.', 'El rojo es el tope de compresión, el cian es el tope de extensión.', '赤はバンプストップ、シアンはドループストップです。'],
+  ];
+  for (const [key, e, j] of table) { assert.equal(es[key], e, key); assert.equal(ja[key], j, key); }
+  for (const gone of ['Shows the stiffness of the spring itself in the details, in place of the wheel rate.', 'Stiffness', 'bump {0}', 'droop {0}', 'Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.']) {
+    assert.ok(!(gone in es) && !(gone in ja), gone);
+  }
+  assert.equal(es['Wheel rate'], 'Rigidez en la rueda', 'the existing head');
+});
+
+test('drive round 164 (amendment 7): the help box over the Tyre head: the ? panel\'s line, then how the columns add up, in the four states; its key differs with each', async () => {
+  const p = await tipPage();
+  p.flags.details = true;
+  const head = p.readoutKept.cells.heads[2], r = head.getBoundingClientRect(), at = [r.left - p.O.x + r.width / 2, r.top - p.O.y + r.height / 2];
+  const TYRE = 'Tyre: the load on the tyre, and how far that load squashes it.';
+  const REST = 'With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.';
+  const REPLAY = 'In a replay the load is the one the game recorded.';
+  const MOVES = 'While the car moves, the dampers and the anti-roll bars add to it, so the columns do not add up.';
+  const DAMPERS = "The dampers' forces are not shown.";
+  const OWN = 'With Spring only ticked, the first column is the force in the spring itself, not the spring at the wheel.';
+  const keys = new Set();
+  for (const [drive, ticked] of [[false, false], [true, false], [false, true], [true, true]]) {
+    p.S.replay = drive ? {} : null;
+    p.els.springonly = { checked: ticked };
+    p.hideChartTip();
+    const want = [REST, ...(drive ? [REPLAY] : []), MOVES, DAMPERS, ...(ticked ? [OWN] : [])].join(' ');
+    assert.deepEqual(hoverHelp(p, ...at), { title: null, paras: [TYRE, want] }, `drive ${drive}, ticked ${ticked}`);
+    keys.add(p.helpKey());
+  }
+  assert.equal(keys.size, 4, 'a key for each state');
+  // the ? panel's Tyre line is as it was in both modes
+  for (const mode of ['rest', 'drive']) assert.ok(readoutHelp(mode).map(helpText).includes(TYRE));
+  assert.ok(!readoutHelp('drive').map(helpText).some(l => l.includes('the columns do not add up')), 'help box only');
+});
+
+test('drive round 164 (amendment 5): slipCell: spin +35% green, lock with the real minus, 0%, in the air, the cap; headUnits on the heads of three languages', () => {
+  const { slipCell, headUnits } = pageFunction('charUnits', `${constSrc('SLIP_MOST')}${body('slipCell')}\n${body('headUnits')}\nreturn { slipCell, headUnits };`)(charUnits);
+  assert.deepEqual(slipCell(0.35), { text: '+35%', look: 'spin' });
+  assert.deepEqual(slipCell(-0.35), { text: '\u221235%', look: 'lock' });
+  assert.deepEqual(slipCell(-1), { text: '\u2212100%', look: 'lock' });
+  assert.deepEqual(slipCell(0.004), { text: '0%', look: '' });
+  assert.deepEqual(slipCell(-0.004), { text: '0%', look: '' });
+  assert.deepEqual(slipCell(-0.006), { text: '\u22121%', look: 'lock' });
+  assert.deepEqual(slipCell(Number.NaN), { text: 'in the air', look: '' });
+  assert.deepEqual(slipCell(25), { text: '+999%', look: 'spin' });
+  assert.deepEqual(slipCell(-25), { text: '\u2212999%', look: 'lock' });
+  // two lines at most: the best split at a space, a word whole, a head without spaces half its units rounded up
+  assert.equal(headUnits('Spring at wheel'), 8);
+  assert.equal(headUnits('Spring force'), 6);
+  assert.equal(headUnits('Tyre: load, squash'), 11);
+  assert.equal(headUnits('Wheel rate'), 5);
+  assert.equal(headUnits('Slip'), 4);
+  assert.equal(headUnits('Stops'), 5);
+  assert.equal(headUnits('Muelle en la rueda'), 9);
+  assert.equal(headUnits('Rigidez en la rueda'), 10);
+  assert.equal(headUnits('Deslizamiento'), 13);
+  assert.equal(headUnits('ホイール位置のスプリング'), 12);
+  assert.equal(headUnits('スリップ'), 4);
+  assert.equal(headUnits('ストッパー'), 5);
+  assert.equal(headUnits('スプリングの力'), 7);
+});
+
+test('drive round 164 (amendment 5): the slip colours: spin in the throttle\'s green, lock in the brake\'s red, greyed with the other cells; the help box and the keys', () => {
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  assert.equal(rule('.simtable td.spin'), 'color:var(--throttle);font-weight:600');
+  assert.equal(rule('.simtable td.lock'), 'color:var(--brake);font-weight:600');
+  assert.match(css, /\n\.readout\.offsetup \.simtable td\.spin,\.readout\.offsetup \.simtable td\.lock\{color:var\(--muted-text\);font-weight:400\}/);
+  const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
+  const M = '\u2212';
+  for (const [k, e, j] of [['Slip', 'Deslizamiento', 'スリップ'],
+    ["Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed.", 'Deslizamiento: cuánto más rápido o más lento gira la rueda de lo que se mueve el suelo bajo ella, en porcentaje de la velocidad del suelo.', 'スリップ：ホイールが下の路面より速く、または遅く回る度合いで、路面の速さに対する割合（%）です。'],
+    ['+ in green is spin: the wheel turns faster.', '+ en verde es patinaje: la rueda gira más rápido.', '緑の + はスピン：ホイールが路面より速く回っています。'],
+    [`${M} in red is lock: the wheel turns slower.`, `${M} en rojo es bloqueo: la rueda gira más lento.`, `赤の ${M} はロック：ホイールが路面より遅く回っています。`],
+    ['With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.', 'Con el coche en reposo: carga del neumático = muelle en la rueda + topes + el peso de la propia rueda.', '静止時：タイヤ荷重 = ホイール位置のスプリング + ストッパー + ホイール自体の重さ。'],
+    ['In a replay the load is the one the game recorded.', 'En una repetición, la carga es la que registró el juego.', 'リプレイでは、荷重はゲームが記録した値です。'],
+    ['While the car moves, the dampers and the anti-roll bars add to it, so the columns do not add up.', 'Mientras el coche se mueve, los amortiguadores y las barras estabilizadoras se suman a ella, así que las columnas no cuadran.', '車が動いている間は、ダンパーとアンチロールバーの力が加わるため、各列の合計とは一致しません。'],
+    ['With Spring only ticked, the first column is the force in the spring itself, not the spring at the wheel.', 'Con Solo el muelle marcado, la primera columna es la fuerza en el propio muelle, no el muelle en la rueda.', '「スプリングのみ」にチェックを入れると、最初の列はホイール位置の値ではなく、スプリング自体にかかる力になります。']]) {
+    assert.equal(es[k], e, k); assert.equal(ja[k], j, k);
+  }
+  assert.ok(!('Spin / lock' in es) && !('Spin / lock' in ja) && !('Spring' in es));
+  // the wheel's tooltip on the car keeps its words
+  assert.ok(es['spin {0}%'] && ja['lock {0}%']);
+  assert.match(src, /\$\{WHEEL_LETTERS\[WHEELS\[k\]\.join\(' '\)\]\} \$\{slipText\(parts\.shape\.slip\[k\]\)\}/);
 });

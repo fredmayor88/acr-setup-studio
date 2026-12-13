@@ -13,7 +13,7 @@ import '../theme.js';
 import '../sitefooter.js';
 import { markSeen as markNewsSeen } from '../news.js';
 import { onThemeChange } from '../theme.js';
-import { Axle, WEIGHT_WINDOW_S, bodyFloor, floorHull, floorLanes, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, rideLanes, rideRefOfLanes, springWidth, stepZones, stiffnessAt,
+import { Axle, WEIGHT_WINDOW_S, bodyFloor, floorHull, floorLanes, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, rideLanes, rideRefOfLanes, springForce as springPush, springStiffness, springWidth, stepZones, stiffnessAt,
   stiffnessProfile, stopOn, bumpFullOn, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
 import { charUnits } from '../svg.js';
 import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
@@ -1544,7 +1544,7 @@ function readoutHelpLines(mode) {
     { head: T.mainHead },
     T.suspension, T.travelBar, T.stiffBar, T.weight, T.trail, T.wheels, T.pedals,
     { head: T.detailsHead },
-    T.spring, T.stiffness, T.slip, T.tyre, T.stops, T.arbs, T.units, T.dampers,
+    T.spring, T.wheelRate, T.springStiff, T.slip, T.tyre, T.stops, T.arbs, T.units, T.dampers,
   ];
 }
 /**
@@ -1555,9 +1555,11 @@ function readoutHelpLines(mode) {
 function readoutTexts() {
   const suspension = sentences(tr('Suspension: how far the wheel has moved from where it rests.'), tr('+ means compressed, − means extended.'));
   const spring = sentences(tr('Spring: the force of the spring at the wheel.'),
-    tr("The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio."));
+    tr("The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio."),
+    tr('With Spring only ticked it is the force in the spring itself.'));
   const tyre = tr('Tyre: the load on the tyre, and how far that load squashes it.');
-  const stops = sentences(tr('Stops: the force of a rubber bump stop or droop stop at the wheel.'), tr('The levers are taken into account as for the spring force.'));
+  const stops = sentences(tr('Stops: the force of a rubber bump stop or droop stop at the wheel.'), tr('Red is the bump stop, cyan is the droop stop.'),
+    tr('The levers are taken into account as for the spring force.'));
   const arbs = sentences(tr('Anti-roll bars: what each bar pushes with.'), tr('It comes from the difference between the left and the right wheel.'));
   const units = sentences(tr('kg is the weight of that many kilograms.'), tr('Tick kN for kilonewtons.'));
   const dampers = tr("The dampers' forces are not shown.");
@@ -1585,13 +1587,26 @@ function readoutTexts() {
   const pedals = sentences(tr('Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green).'),
     tr('A full bar is a pedal pressed all the way.'));
   const detailsHead = tr('Details panel');
-  const stiffness = tr('Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.');
+  // drive round 164: the stiffness column's two states, each its own text (the help box shows the one that is ticked)
+  const wheelRate = sentences(tr('Wheel rate: how stiff the suspension is at the wheel at this moment.'),
+    tr('It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it.'), tr('Tick Spring only to see the stiffness of the spring itself.'));
+  const springStiff = sentences(tr('Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops.'),
+    tr('It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.'));
   // round 103: the Spin / lock column
-  const slip = sentences(tr("Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed."),
-    tr('Below 20 km/h, spin is in percent of 20 km/h.'));
-  return { suspension, spring, tyre, stops, arbs, units, dampers, mainHead, travelBar, stiffBar, weight, trail, wheels, pedals, detailsHead, stiffness, slip,
+  // drive round 164 (amendment 5): the column is Slip, signed and in colours
+  const slip = sentences(tr("Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed."),
+    tr('+ in green is spin: the wheel turns faster.'), tr('− in red is lock: the wheel turns slower.'), tr('Below 20 km/h, spin is in percent of 20 km/h.'));
+  // amendment 3 of round 164: the help box's own texts over the two heads while Spring only is ticked (the ? panel lists the lines above)
+  const tyreRest = tr('With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.');
+  const tyreReplay = tr('In a replay the load is the one the game recorded.');
+  const tyreMoves = tr('While the car moves, the dampers and the anti-roll bars add to it, so the columns do not add up.');
+  const tyreOwn = tr('With Spring only ticked, the first column is the force in the spring itself, not the spring at the wheel.');
+  const springOwnBox = sentences(tr('Spring: the force in the spring itself, without the levers of the suspension.'), tr('Untick Spring only to see the force at the wheel.'));
+  const springRateBox = sentences(tr('Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops.'),
+    tr('It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.'), tr('Untick Spring only to see the wheel rate.'));
+  return { suspension, spring, tyre, stops, arbs, units, dampers, mainHead, travelBar, stiffBar, weight, trail, wheels, pedals, detailsHead, wheelRate, springStiff, slip,
     // the help box only: the weight's two paragraphs, the double-click's sentence, and the two lights
-    weightDot: sentences(dot, braking, leftTurn), smoothed, clear,
+    weightDot: sentences(dot, braking, leftTurn), smoothed, clear, springOwnBox, springRateBox, tyreRest, tyreReplay, tyreMoves, tyreOwn,
     lights: { bump: tr('Light of the bump stop: dim red when the wheel is on its bump stop, bright red when the stop is fully pressed in.'),
       droop: tr('Light of the droop stop: pale cyan while the spring is slack, bright cyan when the wheel is on its droop stop.') } };
 }
@@ -1675,6 +1690,31 @@ function slipText(v) {
   if (p === 0) return '0%';
   return v > 0 ? tr('spin {0}%', p) : tr('lock {0}%', p);
 }
+
+/**
+ * Drive round 164 (amendment 5): a wheel's slip as the details' last column writes it: -> { text, look }. Spin (rounds to more
+ * than 0): "+35%", look 'spin'; lock: "−35%" with the real minus sign, look 'lock'; one that rounds to 0: "0%"; not a number
+ * (in the air): the words. The size is capped at SLIP_MOST as slipText's. look '' is no class (the cell keeps its look).
+ */
+function slipCell(v) {
+  if (!Number.isFinite(v)) return { text: tr('in the air'), look: '' };
+  const p = Math.min(SLIP_MOST, Math.round(100 * Math.abs(v)));
+  if (p === 0) return { text: '0%', look: '' };
+  return v > 0 ? { text: `+${p}%`, look: 'spin' } : { text: `−${p}%`, look: 'lock' };
+}
+
+/**
+ * Drive round 164 (amendment 6): the width (ch units, charUnits) a column head needs on two lines at most. A head with
+ * spaces: the best split at a space, the smaller of the longer parts over every split (one word: its length). A head without
+ * spaces that has wide characters (Japanese): half its units, rounded up. Other single words: their length.
+ */
+function headUnits(head) {
+  const whole = charUnits(head), words = head.split(' ');
+  if (words.length === 1) return [...head].some(isWide) ? Math.ceil(whole / 2) : whole;
+  let best = whole;
+  for (let i = 1; i < words.length; i++) best = Math.min(best, Math.max(charUnits(words.slice(0, i).join(' ')), charUnits(words.slice(i).join(' '))));
+  return best;
+}
 /** Drive round 149: the details' Spring cell: the word "slack" where the spring holds exactly nothing (force, N: 0, -0
  *  too; derived.js springForce gives 0 when the spring is not compressed), else `text`, the force as the column writes it. */
 function springText(force, text) {
@@ -1692,9 +1732,10 @@ let panelLook = null; // what panelWords worked out, once: the language never ch
  * wheel that leaves the ground or touches a stop, never makes a column wider, whichever unit is shown; the names'
  * column as wide as its longest name needs: 0.8 of its character units (the names are in the page's sans-serif), rounded
  * up. The table is laid out by the browser (app.css .simtable): these widths are its columns' least, and a text that
- * needs more gets it, never cut. Spring and Stops hold the longest force in each unit, Spring also the word for a slack
+ * needs more gets it, never cut. Spring and Stops hold the longest force in each unit (round 164: Stops the force alone), Spring also the word for a slack
  * spring (springText, drive round 149); Tyre the load, its comma and the
- * squash's place (SQUASH_CH), or the words of a wheel in the air; Stiffness its longest value (STIFFNESS_WIDEST); Spin /
+ * squash's place (SQUASH_CH), or the words of a wheel in the air; Stiffness its longest value (STIFFNESS_WIDEST) or head, of the wheel rate or
+ * (round 164) the spring's own stiffness; Spin /
  * lock its longest text (slipText). The texts that hold a value are looked up as they are drawn, as their value changes
  * with every moment.
  */
@@ -1702,21 +1743,25 @@ function panelWords() {
   if (panelLook) return panelLook;
   // the longest force in each unit: 12.00 kN (no corner holds 100 kN), 1223 kg
   const forces = ['00.00 kN', '0000 kg'];
-  const folded = tr('Suspension'), spring = tr('Spring'), tyre = tr('Tyre: load, squash'), stops = tr('Stops'), air = tr('in the air');
+  const folded = tr('Suspension'), spring = tr('Spring at wheel'), springForceHead = tr('Spring force'), tyre = tr('Tyre: load, squash'), stops = tr('Stops'), air = tr('in the air');
   const slack = tr('slack'); // drive round 149: what the Spring column writes for a slack spring (springText)
   const names = { front: [tr('Front left'), tr('Front right')], rear: [tr('Rear left'), tr('Rear right')] };
   const atRest = tr('The thin mark is the share at rest.');
   const widest = texts => Math.max(...texts.map(charUnits));
-  const stopUnits = widest([stops, ...forces.flatMap(f => [tr('bump {0}', f), tr('droop {0}', f)])]);
-  const stiffness = tr('Stiffness');
+  // drive round 164: a stop's force alone (the colour tells which stop); the stiffness column's head is the wheel rate, or the
+  // spring's own stiffness when its checkbox is ticked: its least width holds the longer head and the longest value of either
+  // drive round 164 (amendment 6): a head wraps inside its column, so a column holds its longest value and each head on two lines
+  // at most (headUnits)
+  const need = (heads, values) => Math.max(widest(values), ...heads.map(headUnits));
+  const stiffness = tr('Wheel rate'), springRateHead = tr('Spring rate');
   // round 103: the Spin / lock column, last
-  const slip = tr('Spin / lock'), slipWidest = [slip, tr('spin {0}%', SLIP_MOST), tr('lock {0}%', SLIP_MOST), air];
+  const slip = tr('Slip'), slipWidest = [`+${SLIP_MOST}%`, `\u2212${SLIP_MOST}%`, air]; // amendment 5: signed; the head counts by headUnits
   const gap = units => `${units + 1.5}ch`;
   return panelLook = {
-    folded, air, names, heads: [spring, stiffness, tyre, stops, slip],
-    widths: [`${Math.ceil(widest(Object.values(names).flat()) * 0.8)}ch`, gap(widest([spring, slack, ...forces])),
-      gap(widest([stiffness, STIFFNESS_WIDEST])), gap(Math.max(widest([tyre, air]), ...forces.map(f => charUnits(`${f}, `) + SQUASH_CH))),
-      gap(stopUnits), gap(widest(slipWidest))],
+    folded, air, names, heads: [spring, stiffness, tyre, stops, slip], springForceHead, springRateHead,
+    widths: [`${Math.ceil(widest(Object.values(names).flat()) * 0.8)}ch`, gap(need([spring, springForceHead], [slack, ...forces])),
+      gap(need([stiffness, springRateHead], [slack, STIFFNESS_WIDEST])),
+      gap(need([tyre], [air, ...forces.map(f => `${f}, ${'0'.repeat(SQUASH_CH)}`)])), gap(need([stops], forces)), gap(need([slip], slipWidest))],
     car: tr("Weight: the dot in the car shows where the car's weight is."),
     // round 100: the car's words while a drive is loaded, when a double-click on it clears the weight trail
     carDrive: sentences(tr("Weight: the dot in the car shows where the car's weight is."), tr('Double-click to clear.')),
@@ -2174,24 +2219,34 @@ function drawReadout(snap, arb, front, left) {
   if (!readoutDetails) return; // closed: the details panel is neither worked out nor written
   // forces in kN, or as the mass that weighs as much (kg); `kn` shows the size only
   const inKN = $('#units')?.checked;
+  const own = Boolean($('#springonly')?.checked); // drive round 164: the stiffness column shows the spring's own stiffness
   const force = f => (inKN ? `${(f / 1000).toFixed(2)} kN` : `${Math.round(f / 9.81)} kg`);
   const kn = f => force(Math.abs(f));
   const cells = detailCells(parts, look);
+  putText(cells.heads[0], own ? look.springForceHead : look.heads[0]);
+  putText(cells.heads[1], own ? look.springRateHead : look.heads[1]); // the head's text only: the table is not built again
   for (const r of cells.rows) {
     const c = snap.find(k => k.w === r.w && k.side === r.side), rest = shape.bars[`${r.w} ${r.side}`].rest;
     const k = stiffnessAt(parts.profiles[r.w].p, rest + c.fromRest);
-    // what the rubber stops carry (under 5 N: not touching, as far as anyone can tell)
-    const stop = c.stops?.bump > 5 ? tr('bump {0}', kn(c.stops.bump)) : c.stops?.droop > 5 ? tr('droop {0}', kn(c.stops.droop)) : '';
+    // what the rubber stops carry (under 5 N: not touching, as far as anyone can tell): the force alone, red for the bump stop
+    // (onstop) and cyan for the droop stop (ondroopstop)
+    const stop = c.stops?.bump > 5 ? { text: kn(c.stops.bump), look: 'onstop' } : c.stops?.droop > 5 ? { text: kn(c.stops.droop), look: 'ondroopstop' } : null;
     const load = force(c.tyre), squash = `${(c.squash * 1000).toFixed(1)} mm`;
     const spring = springs.get(c);
-    putText(r.spring, springText(spring, force(spring)));
-    putText(r.stiff, k === null ? '—' : `${(k / 1000).toFixed(1)} kN/m`);
+    // amendment 2 of round 164: Spring only ticked, the force in the spring itself in place of the force at the wheel
+    const pushed = own ? springOwnShown(snap, c) : spring;
+    putText(r.spring, pushed === null ? '—' : springText(spring, force(pushed)));
+    // round 164: the wheel rate; or the spring's own stiffness, the word slack where the Spring cell says it (the same `spring`)
+    const own1 = own ? springStiffShown(snap, c) : null;
+    putText(r.stiff, own ? (own1 === null ? '—' : springText(spring, `${(own1 / 1000).toFixed(1)} kN/m`)) : k === null ? '—' : `${(k / 1000).toFixed(1)} kN/m`);
     fill(r.tyre, c.airborne ? 'air' : `${load}|${squash}`,
       () => (c.airborne ? [h('span', { class: 'air' }, look.air)] : [`${load}, `, h('span', { class: 'sq' }, squash)]));
-    put(r.stop, 'class', stop ? 'onstop' : 'dim');
-    putText(r.stop, stop || '—');
+    put(r.stop, 'class', stop ? stop.look : 'dim');
+    putText(r.stop, stop ? stop.text : '—');
     // round 103: the wheel's spin or lock at the moment shown (slipText); no drive: the dash of the weight's numbers
-    putText(r.slip, S.replay && c.slip !== undefined ? slipText(c.slip) : '—');
+    const sl = S.replay && c.slip !== undefined ? slipCell(c.slip) : { text: '—', look: '' };
+    put(r.slip, 'class', sl.look);
+    putText(r.slip, sl.text);
   }
   putText(cells.arb, tr('Anti-roll bars: front {0}, rear {1}', kn(arb.front), kn(arb.rear)));
 }
@@ -2211,6 +2266,15 @@ const TRAIL_WHOLE_KEY = 'acr-car-lab-weightwhole';
 // how far the checkboxes' row stands over the drawing's top (px): into the box's top padding (app.css .readout, 6 px),
 // 2 px clear of its border, so the row ends 4 px over the car's wheels
 const TRAIL_LIFT = 4;
+// drive round 164: the Spring only checkbox in the view's row, as kept: 'shown' = ticked; anything else (nothing at first) = off
+const SPRINGONLY_KEY = 'acr-car-lab-springonly';
+
+/** Drive round 164: the Spring only checkbox ticked or not: kept, and the panel drawn again with its last moment. */
+function setSpringOnly(on) {
+  localStorage.setItem(SPRINGONLY_KEY, on ? 'shown' : 'hidden');
+  drawReadout(...lastReadout);
+}
+
 /** Round 100: the two checkboxes over the car, as kept: Trail (the bright points, and the marking) and Whole drive (the
  *  faint points). Set by setTrailShow. */
 const TRAIL_SHOW = { trail: localStorage.getItem(TRAIL_KEY) === 'shown', whole: localStorage.getItem(TRAIL_WHOLE_KEY) === 'shown' };
@@ -4548,6 +4612,14 @@ const SPRING = { cache: new Map(), key: {} };
  * wheelForces' spring, for the setup on screen. The one rule behind the Spring value at rest, in press and lift and in a replay.
  */
 function springForce(w, travel, other) {
+  return springState(w, travel, other).spring;
+}
+
+/**
+ * Drive round 164: the spring's state at the wheel: replay.js wheelForces' result for the spring alone: `spring` (N, at the wheel)
+ * and `x` (m, the spring's own compression), kept per axle as springForce's was.
+ */
+function springState(w, travel, other) {
   const ax = S.axles[w], a = ax.values(axleValues(w, S.current.values)), rod = rodOf(w);
   const key = `${a.ring} ${a.k} ${rod}`;
   if (SPRING.key[w] !== key || SPRING.axle?.[w] !== ax) {
@@ -4555,7 +4627,7 @@ function springForce(w, travel, other) {
     SPRING.key[w] = key;
     (SPRING.axle ??= {})[w] = ax;
   }
-  return wheelForces(ax, { ring: a.ring, k: a.k, rod }, travel, other, SPRING.cache.get(w)).spring;
+  return wheelForces(ax, { ring: a.ring, k: a.k, rod }, travel, other, SPRING.cache.get(w));
 }
 
 /**
@@ -4564,10 +4636,35 @@ function springForce(w, travel, other) {
  * replay, the car at rest).
  */
 function springShown(snap, c) {
+  return springForce(c.w, ...springTravels(snap, c));
+}
+
+/** Drive round 164: the two travels the spring's state is worked out from, for a corner of snap: its own, and the other wheel
+ *  of its axle's. The Spring value and the spring's own stiffness both start from these. */
+function springTravels(snap, c) {
   const rest = S.measures[c.w].m.travel;
   const travelOf = k => k.travel ?? rest + k.fromRest;
   const other = snap.find(k => k.w === c.w && k.side !== c.side) ?? c;
-  return springForce(c.w, travelOf(c), travelOf(other));
+  return [travelOf(c), travelOf(other)];
+}
+
+/** Drive round 164 (amendment 2): the force in the spring itself (N, no motion ratio) for a corner of snap, from the same state
+ *  springShown reads: derived.js springForce at that state's compression. None (null): the compression is not a number. */
+function springOwnShown(snap, c) {
+  const [travel, other] = springTravels(snap, c), F = springState(c.w, travel, other);
+  if (!Number.isFinite(F.x)) return null;
+  // as springStiffShown: a wheel force that is not 0 is a spring that is pressed
+  return F.spring > 0 ? springPush(S.axles[c.w].hub, S.axles[c.w].values(axleValues(c.w, S.current.values)).k, Math.max(F.x, 1e-9)) : 0;
+}
+
+/** Drive round 164: the stiffness of the spring itself (N/m) for a corner of snap, from the same state springShown reads: the
+ *  setup's rate, a progressive spring's rise and a packer's rate (derived.js springStiffness), without levers or stops. None
+ *  (null): the compression is not a number. */
+function springStiffShown(snap, c) {
+  const [travel, other] = springTravels(snap, c), F = springState(c.w, travel, other);
+  if (!Number.isFinite(F.x)) return null;
+  // a force that is not 0 is a spring that is pressed, even where the compression read off the travel's steps rounds to 0
+  return springStiffness(S.axles[c.w].hub, S.axles[c.w].values(axleValues(c.w, S.current.values)).k, F.spring > 0 ? Math.max(F.x, 1e-9) : 0);
 }
 
 /** The moment at the run's time, in the 3D view and its read-out. */
@@ -5631,7 +5728,14 @@ function helpAt(x, y) {
   // 9 a column head of the details' table, 10 the anti-roll bars' line
   const heads = parts.cells?.heads ?? [];
   const column = heads.findIndex(th => inside(th));
-  if (column >= 0) return { key: `head ${column}`, part: 'details', title: null, paras: T => [[T.spring, T.stiffness, T.tyre, T.stops, T.slip][column]] };
+  // drive round 164: the Spring head (0) and the stiffness head (1) show the text of the state the Spring only checkbox is in, each state with a key of its own
+  // amendment 7: the Tyre head (2) also shows how the columns add up, with a drive or not, and one more sentence while Spring only is ticked
+  const ticked = Boolean($('#springonly')?.checked), drive = Boolean(S.replay);
+  const own = column >= 0 && column <= 1 && ticked;
+  if (column === 2) return { key: `head 2 ${drive ? 'drive' : 'rest'}${ticked ? ' own' : ''}`, part: 'details', title: null,
+    paras: T => [T.tyre, sentences(T.tyreRest, ...(drive ? [T.tyreReplay] : []), T.tyreMoves, T.dampers, ...(ticked ? [T.tyreOwn] : []))] };
+  if (column >= 0) return { key: `head ${column}${own ? ' own' : ''}`, part: 'details', title: null,
+    paras: T => [[own ? T.springOwnBox : T.spring, own ? T.springRateBox : T.wheelRate, T.tyre, T.stops, T.slip][column]] };
   if (inside(parts.cells?.arb)) return { key: 'arbs', part: 'details', title: null, paras: T => [T.arbs] };
   return null;
 }
@@ -5837,6 +5941,9 @@ function layout() {
                       onchange: e => setFloat(e.target.checked) }), tr('Float')),
                   h('label', { class: 'exag', title: tr('Shows the forces in kilonewtons instead of kilograms.') },
                     h('input', { type: 'checkbox', id: 'units', onchange: () => drawReadout(...lastReadout) }), 'kN'),
+                  h('label', { class: 'exag', title: tr('Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension.') },
+                    h('input', { type: 'checkbox', id: 'springonly', checked: localStorage.getItem(SPRINGONLY_KEY) === 'shown',
+                      onchange: e => setSpringOnly(e.target.checked) }), tr('Spring only')),
                   h('label', { class: 'exag', id: 'dampbox', hidden: true, title: tr('Leaves the dampers out, to see the springs alone.') },
                     h('input', { type: 'checkbox', id: 'nodamp', onchange: e => {
                       if (SIM.sim) { SIM.sim.dampers = !e.target.checked; SIM.dirty = true; }
