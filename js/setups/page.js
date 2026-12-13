@@ -29,6 +29,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText,
   bodyPush, hitMarks, END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark } from './telemetry.js';
+import { DEMO_INDEX, demosFor, fetchDemo } from './demodrives.js';
 import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
 import { acceptedValues, driveSetupChoice, driveSetupOwn } from './drivesetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -3495,8 +3496,8 @@ async function loadDrive(d) {
 }
 
 // What the page says about a drive file, nothing more: loading holds the replayRun of a file being read (so a later
-// load, restore or Close ends it), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline.
-const DF = { loading: 0, error: '', saveError: '' };
+// load, restore or Close ends it), progress the share of a demo drive fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline.
+const DF = { loading: 0, error: '', saveError: '', progress: null };
 
 /** Open a drive file: the ordinary file picker, then the same as a drive from the app. */
 async function openDriveFile() {
@@ -3512,6 +3513,7 @@ async function openDriveFile() {
   if (RL.state === 'loading') RL.state = 'closed';
   DF.error = '';
   DF.loading = run;
+  DF.progress = null;
   showFileLine(dropped);
   let taken = false; // set right before the drive is put on the page: after it, a failure drops the new drive
   try {
@@ -3539,6 +3541,52 @@ async function openDriveFile() {
       forgetKeptReplay();
       renderAll();
     } else showFileLine(); // a file that was refused: a drive that is open stays as it was
+  }
+}
+
+/** Open a demo drive of the site: fetched when its link is clicked (never before), then the same as a picked file. Only with no
+ *  drive open (the links are not shown with one). A newer load, of a file, a list or another demo, wins: this one applies nothing. */
+async function openDemoDrive(d) {
+  if (!S.game?.replay || S.replay) return;
+  const run = ++replayRun;
+  listRun++; // a list still being made is not wanted now
+  RL.progress = null;
+  if (RL.state === 'loading') RL.state = 'closed';
+  demoAbort?.abort();
+  const abort = demoAbort = new AbortController();
+  DF.error = '';
+  DF.loading = run;
+  DF.progress = 0;
+  renderReplayBar();
+  // only the line's text changes as the bytes arrive: the bar is not drawn again for each part
+  const onProgress = share => {
+    if (run !== replayRun) return;
+    DF.progress = share;
+    const line = document.getElementById('replayfileline');
+    if (line) line.textContent = fileProgressText();
+  };
+  let taken = false; // set right before the drive is put on the page: after it, a failure drops the new drive
+  try {
+    const bytes = await fetchDemo(d, { fetch, base: SITE, onProgress, signal: abort.signal });
+    if (run !== replayRun) return;
+    const drive = decodeDrive(bytes);
+    if (drive.carModel !== S.game.replay.carModel) throw new DriveFileError('other-car');
+    DF.loading = 0;
+    DF.progress = null;
+    taken = true;
+    useReplay({ cols: drive.cols, drive: { track: drive.track, started: drive.started, app: drive.app }, setup: drive.setup }, { choose: true });
+    keepReplay();
+  } catch (e) {
+    if (run !== replayRun) return;
+    DF.loading = 0;
+    DF.progress = null;
+    console.warn('The demo drive could not be loaded:', e);
+    DF.error = tr('The demo drive could not be loaded.');
+    if (taken) { // a drive that cannot be shown: nothing of it stays
+      S.replay = null;
+      forgetKeptReplay();
+      renderAll();
+    } else renderReplayBar();
   }
 }
 
@@ -3593,6 +3641,7 @@ function showSaveError() {
   if (lines && S.replay) lines.replaceChildren(...replayLines().filter(Boolean));
 }
 
+const fileProgressText = () => tr('Loading… {0}%', Math.floor(100 * DF.progress));
 const progressText = () => tr('Loading… {0}%', Math.floor(100 * (RL.progress ?? 0)));
 
 // (drive round 148 part D: clockText, m:ss.mmm, lives in telemetry.js, shared with the list of drives' line)
@@ -3672,6 +3721,31 @@ function askReplayCars() {
   json('setups-data/replay-cars.json').then(index => { RC.index = index; renderReplayBar(); }, () => {});
 }
 
+// The demo drives shipped with the site (demo-drives/index.json, kept by tools/demo_drives.mjs): the index is asked once, the
+// first time the row of a car with replay is drawn without a drive; the demos of this car are offered at the right end of
+// that row, with or without the app. If the index cannot be fetched, or is not well formed: no demos, no error text, no retry.
+const DEMOS = { list: [], asked: false };
+let demoAbort = null; // the fetch of the demo being loaded: a newer demo ends it
+function askDemos() {
+  if (DEMOS.asked || !S.game?.replay) return;
+  DEMOS.asked = true;
+  json(DEMO_INDEX).then(index => {
+    DEMOS.list = demosFor(index, S.game.replay.carModel);
+    if (DEMOS.list.length && !S.replay) renderReplayBar();
+  }, () => {});
+}
+
+/** The demo drives of this car, as one span at the right end of the row under the 3D view: [] when there are none. */
+function demoLinks() {
+  if (!DEMOS.list.length) return [];
+  return [h('span', { class: 'demodrives', id: 'replay-demos' }, h('span', { class: 'demolabel' }, tr('Demo drives:')),
+    ...DEMOS.list.map(d => {
+      const name = gameText('stage', d.track), length = distanceText(d.lengthM);
+      return h('button', { type: 'button', class: 'linkbtn', 'data-demo': d.id, title: tr('Replay this demo drive'), onclick: () => openDemoDrive(d) },
+        length ? `${name}, ${length}` : name);
+    }))];
+}
+
 /** The drives under the button: loading, the app too old, none, or one line each. */
 function replayList() {
   if (RL.progress !== null) return h('p', { class: 'replayline', id: 'replayprogress', role: 'status' }, progressText());
@@ -3718,15 +3792,17 @@ function renderReplayBar() {
   const focused = bar.contains(document.activeElement) ? document.activeElement.id : null;
   const R = S.replay;
   if (!R) {
+    askDemos();
     const openFile = h('button', { type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openDriveFile }, tr('Open a drive file…'));
     // about the file: being read, or why it was not opened
-    const fileLine = DF.loading && DF.loading === replayRun ? h('p', { class: 'replayline hint', role: 'status' }, tr('Loading…'))
+    const fileLine = DF.loading && DF.loading === replayRun
+      ? h('p', { class: 'replayline hint', id: 'replayfileline', role: 'status' }, typeof DF.progress === 'number' ? fileProgressText() : tr('Loading…'))
       : DF.error ? h('p', { class: 'replayline bad' }, DF.error) : null;
     bar.replaceChildren(
       h('div', { class: 'replayrow' },
         ...(connected ? [h('button', { type: 'button', class: 'pushbtn', id: 'replay-open', 'aria-expanded': String(RL.state !== 'closed'),
           onclick: toggleReplayList }, tr('Replay a drive'))] : []),
-        openFile),
+        openFile, ...demoLinks()),
       ...(connected ? [] : [h('p', { class: 'replayline hint' }, tr('Replay a drive from the game: needs the companion app connected.'))]),
       ...[fileLine].filter(Boolean),
       ...[connected && replayList()].filter(Boolean));

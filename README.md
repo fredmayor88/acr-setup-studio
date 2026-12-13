@@ -343,6 +343,32 @@ from the companion app), `setups-replay-play` (**Play** pressed on a loaded driv
 `setups-open-link` (a link's setup put on screen). No value, name or
 file content is sent, only the event's name.
 
+### Demo drives
+
+The site can ship a few drives to try the replay with. They are in `demo-drives/`: `index.json` (the list, in the order
+shown: id, car model, stage, length, seconds and size of each) and one `<id>.acrdrive.gz` per entry, a drive file
+gzipped. With no drive open, the row under the 3D view shows the demos of the page's car at its right end, with or without
+the app. A demo is fetched only when its link is clicked, never before, and it opens as a picked file does. No event is
+sent for it. The list is empty until a demo is added.
+
+`node tools/demo_drives.mjs` keeps the folder (no dependencies; `--dir <folder>` uses another folder):
+
+- `node tools/demo_drives.mjs add my.acrdrive --id stratos-alsace --setup-name "Demo setup"` adds a drive, or replaces the
+  one with that id in the same place of the list. The drive file is only read.
+- `node tools/demo_drives.mjs remove stratos-alsace`
+- `node tools/demo_drives.mjs move stratos-alsace 1` (1 is the first place)
+- `node tools/demo_drives.mjs list`
+- `node tools/demo_drives.mjs check` (exit 0 when the folder and the index agree: every file is there, has the size the
+  index says, gunzips, opens as a drive, and holds the car and stage the entry says; no other file is in the folder)
+
+`add` changes two things in the file's header, because the file would otherwise publish them: the setup's name (it is the
+name from the player's own save file, so `--setup-name` is required when the drive holds a setup) and the time of day of
+the start (it becomes 12:00:00 UTC on the same date, or the time given with `--started <ISO time>`). The columns are copied as
+they are. The car model must be one the site replays (`setups-data/replay-cars.json`).
+
+A drive is about 110 KB per second of driving, about 70 KB once gzipped, so a 3 minute demo is about 12 MB. GitHub refuses
+files over 100 MB.
+
 ### Companion app
 
 A small Windows program that reads and writes the game's save file for the page, over HTTP on
@@ -1017,6 +1043,9 @@ a language of `LANGS`.
 | `tools/build_setups_game.mjs` | The car itself for the Setups tab, `setups-data/<slug>.game.json`, and `setups-data/replay-cars.json`. |
 | `setups-data/` | The Setups tab's data: per car `<slug>.json` (ranges, steps, options, the game's default setups, the body) and `<slug>.game.json` (geometry, tyres, discs, stages), and `replay-cars.json`. Generated. Never edit by hand. |
 | `tools/devserver.mjs` | Local server for the Setups tab (port 8123): this repo, and the local save file, read only. Never used by the deployed site. |
+| `js/setups/demodrives.js` | The demo drives of the site: which entries of `demo-drives/index.json` are for a car, and fetching and gunzipping a demo. Pure. |
+| `demo-drives/` | The demo drives the site ships: `index.json` and one `<id>.acrdrive.gz` per entry. Kept with `tools/demo_drives.mjs`, never by hand. |
+| `tools/demo_drives.mjs` | Adds, replaces, removes, moves, lists and checks the demo drives; `tools/demo_drives_lib.mjs` is its pure part. |
 | `tools/make_replay_fixture.mjs` | Cuts the replay tests' fixtures out of recordings of a drive. |
 | `research/` | `game-assumptions.md`: everything the site takes from the game, and the check after a game update. `game-files/`: how the game's files and `acr.exe` were read (`FINDINGS.md`). `telemetry/`: the tools of that check: a recorder of the game's live data, and the checks of what the game sent and of how well the page's model fits it. |
 | `data/` | Generated. Never edit by hand. |

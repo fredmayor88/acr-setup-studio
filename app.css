@@ -887,6 +887,11 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 /* the three are quiet: the muted text colour in place of the links' accent, the underline alone says they act */
 #replay-openother,#replay-save,#replay-close{color:var(--muted-text)}
 #replay-openother:hover,#replay-save:hover,#replay-close:hover{color:var(--fg)}
+.demodrives{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:6px 8px}
+.demolabel{color:var(--muted-text);font-size:12px}
+/* the demo links are as quiet as the open drive's three: the muted text colour, the underline says they act */
+.demodrives .linkbtn{color:var(--muted-text)}
+.demodrives .linkbtn:hover{color:var(--fg)}
 #replay-rev,#replay-play{min-width:34px}
 /* the help of the timeline: the round ? in the panel's bottom right corner, the box in the flow under the lines;
    the panel keeps its right side free for the button, so it covers nothing */

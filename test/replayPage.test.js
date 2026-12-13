@@ -1976,11 +1976,12 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   // the open button in both no-drive rows (one row, the connected one adds Replay a drive before it)
   const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
   assert.match(noDrive, /h\('button', \{ type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openDriveFile \}, 'Open a drive file…'\)/);
-  assert.match(noDrive, /h\('div', \{ class: 'replayrow' \},\s*\.\.\.\(connected \? \[h\('button'[^]*?'Replay a drive'\)\] : \[\]\),\s*openFile\)/, 'the open button in the row, with or without the app');
+  assert.match(noDrive, /h\('div', \{ class: 'replayrow' \},\s*\.\.\.\(connected \? \[h\('button'[^]*?'Replay a drive'\)\] : \[\]\),\s*openFile, \.\.\.demoLinks\(\)\)/, 'the open button in the row, with or without the app; drive round 160: the demo links follow it');
   assert.match(noDrive, /\.\.\.\(connected \? \[\] : \[h\('p', \{ class: 'replayline hint' \}, 'Replay a drive from the game: needs the companion app connected\.'\)\]\)/);
   assert.equal(src.split("'Replay a drive from the game: needs the companion app connected.'").length, 2);
   assert.ok(!src.includes("'Replay a drive: needs the companion app connected.'"), 'the old hint is gone');
-  assert.match(noDrive, /DF\.loading && DF\.loading === replayRun \? h\('p', \{ class: 'replayline hint', role: 'status' \}, 'Loading…'\)/);
+  // drive round 160: the line has an id and says the share of a demo being downloaded (a file read from disk has none)
+  assert.match(noDrive, /DF\.loading && DF\.loading === replayRun\s*\? h\('p', \{ class: 'replayline hint', id: 'replayfileline', role: 'status' \}, typeof DF\.progress === 'number' \? fileProgressText\(\) : 'Loading…'\)/);
   assert.match(noDrive, /DF\.error \? h\('p', \{ class: 'replayline bad' \}, DF\.error\)/);
   // the save button directly before Close, in the control row; the open button is not there
   const ctl = bar.slice(bar.indexOf('} else {'));
@@ -3184,7 +3185,8 @@ test('drive round 61: opening a file puts its setup on screen through pick (aske
   assert.ok(chosen > 0 && chosen < use.indexOf('compute();') && chosen < use.indexOf('rebuildReplay()'), 'chosen before the run is built');
   assert.equal(src.split('selectDriveSetup()').length, 3, 'defined once, called only from useReplay');
   assert.match(src, /\{ choose: true \}/);
-  assert.equal(src.split('{ choose: true }').length, 2, 'only a drive file just opened chooses');
+  // drive round 160: a demo drive is a drive file too, opened from the site: the one more
+  assert.equal(src.split('{ choose: true }').length, 3, 'only a drive file just opened (picked, or a demo drive of the site) chooses');
   assert.match(body('selectDriveSetup'), /const choice = loadedDriveChoice\(\);\s*if \(choice\) pick\(choice\.src, \{ compound: choice\.compound \}\);/);
   // the question comes before anything changes, and a refusal changes nothing; a gone entry is not asked about (fix 1)
   const pick = body('pick');
@@ -7640,4 +7642,218 @@ test('drive round 159: the two new texts are in both language files, in the sour
 test('drive round 159: the README says what Open a file… does with a drive open', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('With a drive open, **Open a file…** opens another drive file in its place.'));
+});
+
+// ------------------------------------------------------------------ drive round 160: demo drives shipped with the site
+
+test('drive round 160: the page takes the list from demodrives.js and asks the index once, only on a car with replay', async () => {
+  assert.match(src, /import \{ DEMO_INDEX, demosFor, fetchDemo \} from '\.\/demodrives\.js';/);
+  assert.match(src, /const DEMOS = \{ list: \[\], asked: false \};/);
+  assert.match(src, /let demoAbort = null;/);
+  // the index is asked where the bar of a car with replay is drawn without a drive, never before the early return for a car without
+  const bar = body('renderReplayBar');
+  assert.ok(bar.indexOf('askDemos()') > bar.indexOf('Replay is not available for this car yet.'), 'after the car without replay returned');
+  assert.ok(bar.indexOf('askDemos()') < bar.indexOf('} else {'), 'in the no-drive branch');
+  assert.equal(src.split('askDemos()').length, 3, 'its definition and that one call');
+  const make = (replay, { fails = false, index } = {}) => {
+    const asked = [], bars = [];
+    const S = { game: replay ? { replay: { carModel: 'Car A' } } : {}, replay: null };
+    const json = path => { asked.push(path); return fails ? Promise.reject(new Error('404')) : Promise.resolve(index); };
+    const code = `const DEMOS = { list: [], asked: false };\n${body('askDemos')}\nreturn { askDemos, DEMOS };`;
+    const page = pageFunction('S', 'json', 'DEMO_INDEX', 'demosFor', 'renderReplayBar', code)(S, json, 'demo-drives/index.json', demosFor, () => bars.push(1));
+    return { ...page, asked, bars, S };
+  };
+  const { demosFor } = await import('../js/setups/demodrives.js');
+  const entry = (id, carModel) => ({ id, file: `${id}.acrdrive.gz`, carModel, track: 'Stage', lengthM: 1000, seconds: 60, bytes: 10 });
+  const flush = () => new Promise(r => setImmediate(r));
+  // a car with replay: asked once, however often the bar is drawn; the car's entries are kept, then the bar is drawn
+  let t = make(true, { index: { version: 1, drives: [entry('a', 'Car A'), entry('b', 'Car B')] } });
+  t.askDemos(); t.askDemos(); t.askDemos();
+  await flush();
+  assert.deepEqual(t.asked, ['demo-drives/index.json']);
+  assert.deepEqual(t.DEMOS.list.map(d => d.id), ['a']);
+  assert.equal(t.bars.length, 1);
+  // not fetchable, or malformed: no demos, no error text, no retry
+  t = make(true, { fails: true });
+  t.askDemos(); await flush(); t.askDemos(); await flush();
+  assert.deepEqual(t.DEMOS.list, []);
+  assert.equal(t.asked.length, 1);
+  t = make(true, { index: { version: 7 } });
+  t.askDemos(); await flush();
+  assert.deepEqual(t.DEMOS.list, []);
+  assert.equal(t.bars.length, 0, 'an empty list draws nothing again');
+  // a car without replay never asks (and the bar of such a car returns before it gets here)
+  t = make(false, { index: { version: 1, drives: [] } });
+  t.askDemos(); await flush();
+  assert.deepEqual(t.asked, []);
+  assert.equal(t.DEMOS.asked, false);
+});
+
+test('drive round 160: the no-drive row holds #replay-demos after #replay-openfile with the label and one button per entry; the open drive\'s row has none', () => {
+  const bar = shown(body('renderReplayBar'));
+  const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
+  const ctl = bar.slice(bar.indexOf('} else {'));
+  assert.match(noDrive, /h\('div', \{ class: 'replayrow' \},\s*\.\.\.\(connected \? \[h\('button'[^]*?'Replay a drive'\)\] : \[\]\),\s*openFile,\s*\.\.\.demoLinks\(\)\)/, 'after the open button, with or without the app');
+  assert.ok(!ctl.includes('demoLinks') && !ctl.includes('replay-demos'), 'none with a drive open');
+  const fn = shown(body('demoLinks'));
+  assert.match(fn, /if \(!DEMOS\.list\.length\) return \[\];/);
+  assert.match(fn, /h\('span', \{ class: 'demodrives', id: 'replay-demos' \}, h\('span', \{ class: 'demolabel' \}, 'Demo drives:'\),/);
+  assert.match(fn, /h\('button', \{ type: 'button', class: 'linkbtn', 'data-demo': d\.id, title: 'Replay this demo drive', onclick: \(\) => openDemoDrive\(d\) \},\s*length \? `\$\{name\}, \$\{length\}` : name\)/);
+  const make = list => {
+    const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
+    return pageFunction('DEMOS', 'h', 'gameText', 'distanceText', 'openDemoDrive', `${body('demoLinks')}\nreturn demoLinks();`)(
+      { list }, h, (kind, track) => `${kind}:${track}`, T.distanceText, d => d);
+  };
+  assert.deepEqual(make([]), [], 'an empty list adds nothing to the row');
+  const [row] = make([{ id: 'a', track: 'Stage A', lengthM: 4123.4 }, { id: 'b', track: 'Stage B', lengthM: 900 }]);
+  assert.equal(row.attrs.id, 'replay-demos');
+  assert.equal(row.attrs.class, 'demodrives');
+  assert.equal(row.kids[0].attrs.class, 'demolabel');
+  assert.deepEqual(row.kids[0].kids, ['Demo drives:']);
+  const buttons = row.kids.slice(1);
+  assert.deepEqual(buttons.map(b => [b.tag, b.attrs.type, b.attrs.class, b.attrs['data-demo'], b.attrs.title, b.kids.join('')]), [
+    ['button', 'button', 'linkbtn', 'a', 'Replay this demo drive', 'stage:Stage A, 4.1 km'],
+    ['button', 'button', 'linkbtn', 'b', 'Replay this demo drive', 'stage:Stage B, 0.9 km']]);
+  // a length that gives no text: the name alone
+  const [odd] = make([{ id: 'c', track: 'Stage C', lengthM: NaN }]);
+  assert.equal(odd.kids[1].kids.join(''), 'stage:Stage C');
+});
+
+test('drive round 160: the css puts the demo links at the row\'s right end, quiet', () => {
+  assert.match(css, /\.demodrives\{[^}]*margin-left:auto/);
+  assert.match(css, /\.demodrives\{[^}]*display:flex;[^}]*flex-wrap:wrap;[^}]*justify-content:flex-end;[^}]*align-items:baseline/);
+  assert.match(css, /\.demolabel\{[^}]*color:var\(--muted-text\)[^}]*font-size:12px/);
+  assert.match(css, /\.demodrives \.linkbtn\{color:var\(--muted-text\)\}/);
+  assert.match(css, /\.demodrives \.linkbtn:hover\{color:var\(--fg\)\}/);
+  assert.ok(css.indexOf('.demodrives{') > css.indexOf('.replayrow{'), 'next to .replayrow');
+  assert.ok(!/\.demodrives[^{]*\{[^}]*(#[0-9a-fA-F]{3,6}|rgb)/.test(css), 'no new colour');
+});
+
+test('drive round 160: openDemoDrive: the good path, each failure with the one sentence, a stale run applies nothing, no tracking event', async () => {
+  const { DriveFileError } = await import('../js/setups/drivefile.js');
+  const open = body('openDemoDrive');
+  assert.doesNotMatch(open, /trackEvent/, 'no tracking event');
+  assert.doesNotMatch(src.slice(src.indexOf('function demoLinks'), src.indexOf('function openDemoDrive')), /trackEvent/);
+  assert.match(open, /if \(!S\.game\?\.replay \|\| S\.replay\) return;/);
+  assert.match(open, /useReplay\(\{ cols: drive\.cols, drive: \{ track: drive\.track, started: drive\.started, app: drive\.app \}, setup: drive\.setup \}, \{ choose: true \}\);\s*keepReplay\(\);/);
+  assert.ok(open.indexOf('taken = true;') < open.indexOf('useReplay('));
+  assert.ok(open.indexOf('S.game.replay.carModel') < open.indexOf('taken = true;'), 'the car is compared before the drive is taken');
+  const make = ({ fetched, decode, useFails = false, drive = false, list = {} }) => {
+    const calls = [], bars = [], texts = [];
+    const S = { game: { replay: { carModel: 'Car A' } }, replay: drive ? { open: true } : null };
+    const DF = { loading: 0, error: '', saveError: '', progress: null };
+    const RL = { state: 'closed', progress: null, ...list };
+    const line = { set textContent(v) { texts.push(v); } };
+    const document = { getElementById: id => (id === 'replayfileline' ? line : null) };
+    const code = `let replayRun = 0, listRun = 0, demoAbort = null;\n${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('openDemoDrive')}\nreturn { openDemoDrive, run: () => replayRun, bump: () => ++replayRun };`;
+    const page = pageFunction('S', 'DF', 'RL', 'document', 'fetch', 'SITE', 'fetchDemo', 'decodeDrive', 'DriveFileError', 'useReplay', 'keepReplay', 'forgetKeptReplay', 'renderAll',
+      'renderReplayBar', 'trackEvent', 'console', code)(S, DF, RL, document, 'FETCH', 'SITE', async (d, o) => {
+      calls.push(['fetchDemo', d.id, o.fetch, o.base, o.signal instanceof AbortSignal]);
+      return fetched(d, o, page);
+    }, decode, DriveFileError, (d, o) => { calls.push(['useReplay', d, o]); S.replay = { replaced: true }; if (useFails) throw new Error('cannot be shown'); },
+      () => calls.push('keepReplay'), () => calls.push('forgetKeptReplay'), () => calls.push('renderAll'),
+      () => { calls.push('renderReplayBar'); bars.push({ loading: DF.loading, error: DF.error, progress: DF.progress }); }, name => calls.push(['trackEvent', name]), { warn() {} });
+    return { page, S, DF, RL, calls, bars, texts };
+  };
+  const entry = { id: 'a', file: 'a.acrdrive.gz', carModel: 'Car A', track: 'Stage A', lengthM: 1000, seconds: 60, bytes: 10 };
+  const SENTENCE = 'The demo drive could not be loaded.';
+  const goodDrive = { carModel: 'Car A', cols: { n: 3 }, track: 'Stage A', started: new Date(0), app: 'v', setup: { name: 'Demo' } };
+  // the good path
+  let t = make({ fetched: async (d, o) => { o.onProgress(0.25); o.onProgress(0.5); return new Uint8Array(3); }, decode: () => goodDrive });
+  await t.page.openDemoDrive(entry);
+  assert.equal(t.calls[0], 'renderReplayBar');
+  assert.deepEqual(t.calls[1], ['fetchDemo', 'a', 'FETCH', 'SITE', true]);
+  const use = t.calls.find(c => Array.isArray(c) && c[0] === 'useReplay');
+  assert.deepEqual(use[1], { cols: goodDrive.cols, drive: { track: 'Stage A', started: goodDrive.started, app: 'v' }, setup: goodDrive.setup });
+  assert.deepEqual(use[2], { choose: true });
+  assert.deepEqual(t.calls.filter(c => c !== t.calls[0]).map(c => (Array.isArray(c) ? c[0] : c)), ['fetchDemo', 'useReplay', 'keepReplay']);
+  assert.deepEqual(t.texts, ['Loading… 25%', 'Loading… 50%'], 'only the line\'s text changes as the bytes arrive');
+  assert.equal(t.calls.filter(c => c === 'renderReplayBar').length, 1, 'the bar is not rebuilt per chunk');
+  assert.deepEqual(t.bars, [{ loading: t.page.run(), error: '', progress: 0 }], 'the first draw shows 0 %');
+  assert.equal(t.DF.loading, 0);
+  assert.equal(t.DF.error, '');
+  // the failures: the fetch, gunzip (the fetch rejects), decode, another car's drive
+  for (const [what, opts] of [['fetch', { fetched: async () => { throw new Error('404'); }, decode: () => goodDrive }],
+    ['decode', { fetched: async () => new Uint8Array(1), decode: () => { throw new DriveFileError('bad'); } }],
+    ['another car', { fetched: async () => new Uint8Array(1), decode: () => ({ ...goodDrive, carModel: 'Car B' }) }]]) {
+    t = make(opts);
+    await t.page.openDemoDrive(entry);
+    assert.equal(t.DF.error, SENTENCE, what);
+    assert.equal(t.DF.loading, 0, what);
+    assert.equal(t.S.replay, null, what);
+    assert.deepEqual(t.bars.at(-1), { loading: 0, error: SENTENCE, progress: null }, what);
+    assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'useReplay') && !t.calls.includes('keepReplay'), what);
+    assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'trackEvent'), what);
+  }
+  // a failure after the drive was taken: nothing of it stays
+  t = make({ fetched: async () => new Uint8Array(1), decode: () => goodDrive, useFails: true });
+  await t.page.openDemoDrive(entry);
+  assert.equal(t.S.replay, null);
+  assert.deepEqual(t.calls.slice(-2), ['forgetKeptReplay', 'renderAll']);
+  assert.equal(t.DF.error, SENTENCE);
+  assert.ok(!t.calls.includes('keepReplay'));
+  // a drive open, or a car without replay: nothing at all
+  t = make({ fetched: async () => { throw new Error('not reached'); }, decode: () => goodDrive, drive: true });
+  await t.page.openDemoDrive(entry);
+  assert.deepEqual(t.calls, []);
+  assert.equal(t.page.run(), 0);
+  // a list load or a drive from the app being loaded is dropped, as a picked file drops it
+  t = make({ fetched: async () => new Uint8Array(1), decode: () => goodDrive, list: { state: 'loading', progress: 0.4 } });
+  await t.page.openDemoDrive(entry);
+  assert.equal(t.RL.progress, null);
+  assert.equal(t.RL.state, 'closed');
+  // a stale run (a newer action while it loads) applies nothing, and its progress goes nowhere
+  let release;
+  t = make({ fetched: (d, o) => new Promise(r => { release = () => { o.onProgress(0.9); r(new Uint8Array(1)); }; }), decode: () => goodDrive });
+  const running = t.page.openDemoDrive(entry);
+  await new Promise(r => setImmediate(r));
+  t.page.bump();
+  release();
+  await running;
+  assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'useReplay') && !t.calls.includes('keepReplay'));
+  assert.deepEqual(t.texts, [], 'no text after it was replaced');
+  assert.equal(t.DF.error, '');
+  t = make({ fetched: (d, o) => new Promise((_, rej) => { release = () => rej(new Error('late')); }), decode: () => goodDrive });
+  const failing = t.page.openDemoDrive(entry);
+  await new Promise(r => setImmediate(r));
+  t.page.bump();
+  release();
+  await failing;
+  assert.equal(t.DF.error, '', 'a stale failure says nothing');
+  // a second demo while one loads: the newer wins, the older fetch is aborted
+  const signals = [];
+  t = make({ fetched: (d, o) => { signals.push(o.signal); return new Promise(() => {}); }, decode: () => goodDrive });
+  t.page.openDemoDrive(entry);
+  await new Promise(r => setImmediate(r));
+  t.page.openDemoDrive({ ...entry, id: 'b' });
+  await new Promise(r => setImmediate(r));
+  assert.equal(signals.length, 2);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[1].aborted, false);
+});
+
+test('drive round 160: the file\'s line shows the share of a demo and a picked file clears it; no tracking event is added anywhere', () => {
+  const bar = shown(body('renderReplayBar'));
+  const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
+  assert.match(noDrive, /DF\.loading && DF\.loading === replayRun\s*\? h\('p', \{ class: 'replayline hint', id: 'replayfileline', role: 'status' \}, typeof DF\.progress === 'number' \? fileProgressText\(\) : 'Loading…'\)/);
+  assert.match(src, /const fileProgressText = \(\) => tr\('Loading… \{0\}%', Math\.floor\(100 \* DF\.progress\)\);/);
+  assert.match(body('openDriveFile'), /DF\.loading = run;\s*DF\.progress = null;/, 'a file has no share');
+  assert.match(src, /const DF = \{ loading: 0, error: '', saveError: '', progress: null \};/);
+  // the events of the page are the ones there were: none in the demo's code
+  const names = [...src.matchAll(/trackEvent\('([^']*)'\)/g)].map(m => m[1]);
+  assert.ok(!names.some(n => /demo/.test(n)));
+});
+
+test('drive round 160: the three new texts are in both language files, in the source order of the page', () => {
+  for (const [lang, texts] of [['es', ['Pasadas de demostración:', 'Reproducir esta pasada de demostración', 'No se ha podido cargar la pasada de demostración.']],
+    ['ja', ['デモ走行：', 'このデモ走行をリプレイ', 'デモ走行を読み込めませんでした。']]]) {
+    const text = readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8');
+    const json = JSON.parse(text);
+    const keys = ['Demo drives:', 'Replay this demo drive', 'The demo drive could not be loaded.'];
+    keys.forEach((k, i) => assert.equal(json[k], texts[i], `${lang} ${k}`));
+    // the failure sentence is first used by openDemoDrive, which comes before the links in the source
+    const order = ['The demo drive could not be loaded.', 'Demo drives:', 'Replay this demo drive'];
+    assert.deepEqual(order.map(k => text.indexOf(`"${k}"`)), order.map(k => text.indexOf(`"${k}"`)).sort((a, b) => a - b), `${lang} order`);
+  }
+  for (const s of ["tr('Demo drives:')", "tr('Replay this demo drive')", "tr('The demo drive could not be loaded.')"]) assert.equal(src.split(s).length, 2, s);
 });
