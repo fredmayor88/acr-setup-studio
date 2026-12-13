@@ -21,6 +21,45 @@ Where things are:
   new recording.
 - The companion app: <https://github.com/fredmayor88/acr-car-lab-companion> (`internal/telemetry`
   is the recorder, `internal/game` finds the game and its save folder).
+- After the two halves, sections of their own: the Gearing pages and the power and torque curves,
+  the cars one by one, everything typed in by hand, what to do when an update adds something,
+  the checks done in the game by hand, the companion app, and where the checks are thin.
+
+## Start here: the order of work after a game update
+
+Do the steps in this order. Each names the section with the details. When a step disagrees with
+this file, stop and settle that first: the later steps build on the earlier ones. With nothing
+changed, the whole list takes about two hours.
+
+1. **Write down what changed.** The new game version (the tools read `ProjectVersion` from the
+   install) and the patch notes. Mark which of these the notes name: physics, suspension, tyres,
+   a car's data, a new car, a new stage, the setup screen, telemetry. Those sections come first.
+2. **Start clean.** Both repositories and the second checkout committed, so that every difference
+   after this is the update's.
+3. **The companion app, five minutes** ("The companion app" → "What to check, in order", steps 1
+   to 5): the game is found, a drive is recorded, the list shows its stage and car. If this fails,
+   the Drive check still works: `record.py` reads the game's memory itself.
+4. **Drive** (20 minutes; "The check after a game update" → "Drive"): the session, `session.py`,
+   `fit.mjs` on the Stratos. It says whether the game still does what the model assumes. While
+   the recording plays on the page, also look at "The marks, the bump light and the body hits" and
+   "What the dashboard shows": no script checks those.
+5. **Rebuild** in the order of "Rebuild: the steps" → "The order". Read every diff. A changed
+   value is the patch; a missing key, a `null` or a value of the wrong size is a layout that moved.
+6. **The gearing pages' own checks** ("The Gearing pages and the power and torque curves" →
+   "Checks after the export").
+7. **The numbers typed in by hand** ("Typed in by hand": every row). A rebuild does not refresh
+   them, and the tests pass with the old ones.
+8. **The cars the diff touched** ("The cars, one by one"). A car whose mass, fuel, weight split,
+   hubs, springs or suspension asset changed needs its own standstill recording again before its
+   replay can be trusted.
+9. **In the game, by hand** (10 minutes; "In the game, by hand").
+10. **What the update added or removed** ("When an update adds or removes something"): a car, a
+    stage, a surface, a tyre, a setting.
+11. **Tests** on the PC with the game: `npm test` and `npm run test:build` (the tests that compare
+    the shipped data with the install run only there), and the second checkout's own tests.
+12. **Write it down**: a row in the version log at the end of this file with the game version, the
+    app version and what was checked; new test fixtures only if the old ones no longer stand for
+    the game; then the site's changelog and the release.
 
 ## The check after a game update
 
@@ -68,15 +107,15 @@ named pieces of shared memory, with the ACC layout.
 |---|---|---|
 | Names `Local\acpmf_physics`, `Local\acpmf_graphics`, `Local\acpmf_static`. The game's process is `acr.exe`. | App: `internal/telemetry` (names), `internal/game` (process name). | `record.py` prints "memory found" as soon as it can open all three mappings by these names, which can be before a stage loads (in the main menu they exist and are zero). |
 | Physics page: 800 bytes used, little endian, `packetId` (int32) at byte 0. | App: `PacketBytes = 800`. Site: `PACKET_BYTES` in `js/setups/telemetry.js`. | `session.py`: the live packets have 370 or more filled bytes; `fit.mjs` reads sensible numbers. |
-| While driving, a new packet every 3.000 ms (333.3 a second), `packetId` + 1 each time. | Site: time comes from packet numbers (`columns` in `telemetry.js`). App: ring of 400,800 records = 20 minutes (300,600 and 15 minutes in app 0.2.0). | `session.py`: LIVE runs at 333.3/s, skipped ids 0 (a few in the first seconds of a stage loading). `fit.mjs` line 1: 3.0000 ms. |
-| Main menu, no stage loaded: all three pages are zero, no packets, `packetId` 0. A new stage starts counting from 1. | App: a packet number that does not go up starts a new stretch. Site: `drives` cuts there. | `session.py`: the empty run between two stages has almost no packets and the next LIVE run starts at a low `packetId`. |
+| While driving, a new packet every 3.000 ms (333.3 a second), `packetId` + 1 each time. | Site: time comes from packet numbers (`columns` in `telemetry.js`). App: a ring sized at 334 records a second, 25 minutes by default and 15 to 60 by its setting (app 0.3.0; 20 minutes in 0.2.1, 15 in 0.2.0). It holds driving only, so its length in time stands only while the game sends about 333 packets a second. | `session.py`: LIVE runs at 333.3/s, skipped ids 0 (a few in the first seconds of a stage loading). `fit.mjs` line 1: 3.0000 ms. |
+| Main menu, no stage loaded: all three pages are zero, no packets, `packetId` 0. A new stage starts counting from 1. | App: a new stretch starts when the packet number does not go up, after an empty packet, after 1 s without a packet, and when the memory was opened again. Site: `drives` cuts there. | `session.py`: the empty run between two stages has almost no packets and the next LIVE run starts at a low `packetId`. |
 | **Pause: "empty packets".** The game keeps sending packets with the next `packetId` and every other byte zero, 750 to 800 a second. On resume the car is where it was (one packet's travel) and `packetId` has moved on by the number of empty packets. | App: an empty packet (bytes 4..799 zero) is not kept, and it ends the stretch. Site: a pause joins two stretches into one drive and its time skips the pause (`drives`, `join`). | `session.py`: an `empty` run at 600 to 800/s between two LIVE runs; the second LIVE run says "from the last live packet: 0.05 m". |
-| **Restart from the pause menu:** empty packets, about 10 live packets at the old place, about 100 empty ones, then live packets at the start line at speed 0. `packetId` goes on. | Site: a drive is cut where the next stretch starts more than 5 m from where the last ended. | `session.py`: after the pause's empty run a LIVE run of about 0.03 s, an empty run of about 0.3 s, then a LIVE run that starts hundreds of metres away at speed 0. |
+| **Restart from the pause menu:** empty packets, about 10 live packets at the old place, about 100 empty ones, then live packets at the start line at speed 0. `packetId` goes on. | Site: a drive is cut where the car jumps more than 5 m (`JOIN_M`) beyond what its speed covers in the time between, from one stretch to the next and inside a stretch (read on every 100th record). Two stretches join into one drive only with the same car and track names and a rising `packetId`. A drive with less than 5 s above 5 km/h is not listed (`MOVING_S`, `MOVING_KMH`). | `session.py`: after the pause's empty run a LIVE run of about 0.03 s, an empty run of about 0.3 s, then a LIVE run that starts hundreds of metres away at speed 0. |
 | **Stage finish, result screen, the game's own replay:** the car is slowed to walking pace, then only empty packets. The game's replay publishes nothing. | The app never holds anything but the player's own driving; the page needs no rule to tell a replay from a drive. | `session.py`: the last run is `empty` and covers the result screen and the replay. If it shows LIVE packets during the game's replay, the page needs a rule to drop them. |
 | No empty packet inside a piece of driving. | App: one empty packet ends the stretch. | `session.py`: the LIVE runs are long and few; a flood of short runs means this broke. |
 | Static page: `carModel` is 33 UTF-16 units at byte 68, `track` 33 units at byte 134. The player's name starts at byte 200. `carModel` equals `car.name` in `setups-data/<slug>.game.json` (`Lancia Stratos HF`). `track` is the game's own name for the road (`Greece Loutraki - Aghii Theodori`, `Alsace Obersteigen`), not always the stage's title in the menu. | App: copies 200 bytes of the static page and never more. Site: `staticNames`, and `car.replay.carModel` decides which car's page may load a drive. | `session.py`: the last block prints `carModel` and `track` at each change. |
 | The static page is written a little after a stage's first physics packets: at packet 6 it was still zero, by packet 14 it was filled. It goes back to zero when the stage is left. | App: a stretch's copy of the static page is taken again at each record until it is not all zero; after that it never changes. | Start the game, drive the first stage, open the page's list: the drive must show its stage name. A line with no stage and no car name means the names came later than the app waited for. |
-| Graphics page: `status` is 0 all the time, also while driving. `currentTime` (text at byte 12) is the **stage clock**, used since drive round 139. The app hands the page the first 42 bytes of this page with each record (`graphicsBytes` in its index, 42; records of 808 + 42 bytes when the page asks with `graphics=1`): packet number (int32, byte 0), status (int32, byte 4), session (int32, byte 8), then the clock as text at bytes 12 to 41, up to 15 UTF-16 units (little endian) ended by a zero unit, such as `02:40.127` (minutes, seconds, thousandths); all zero when the app could not read the page. What one recording of the game (0.7) showed: it is `00:00.000` while the car waits at the start (about 14 s of records), then runs; it holds during a pause (the app keeps no records in a pause) and starts at 0 again after a restart (which is a new drive already); at the finish line it stops and keeps the final time while the game slows the car (about 9.5 s more of records), on the result screen and in the game's own replay; the game rewrites it about 100 times a second while records come 333 times a second, so 3 or 4 records in a row carry the same text; it does not run exactly with the packet count (over a stage of 160 s it was 61 ms behind the packets' 3 ms each), so the page takes the clock's own values and never works the stage time out from the drive's time and one offset. | Site: `stageClockMs` (the text as whole milliseconds, -1 when it is not a clock) and `columns` (the column `stageMs`), `stageTimes` (the stage time at each record: a clock step is a run of equal values, and inside it the time runs on with the drive's time up to the next step), `stageResult` (the final time, only when the drive ends on the finish: the last value held for at least 1 s, after a smaller one), all in `js/setups/telemetry.js`; the drive file's column `stageMs` and the stage time in its name (`js/setups/drivefile.js`); the player's row (`showStageClock` in `js/setups/page.js`). App: the 42 bytes with each record. | **Drive:** finish a short stage, load the drive on the page: the time after `Stage` at the end of the drive must be the time the game's result screen showed (and the file's name ends with it). `session.py` prints the stage clock at each change; check that it still starts at `00:00.000`, runs, and holds its last value after the finish. An app without the 42 bytes (up to 0.2.1) shows no stage time and nothing else changes. |
+| Graphics page: `status` is 0 all the time, also while driving. `currentTime` (text at byte 12) is the **stage clock**, used since drive round 139. The app hands the page the first 42 bytes of this page with each record (`graphicsBytes` in its index, 42; records of 808 + 42 bytes when the page asks with `graphics=1`): packet number (int32, byte 0), status (int32, byte 4), session (int32, byte 8), then the clock as text at bytes 12 to 41, up to 15 UTF-16 units (little endian) ended by a zero unit, such as `02:40.127` (minutes, seconds, thousandths); all zero when the app could not read the page. What one recording of the game (0.7) showed: it is `00:00.000` while the car waits at the start (about 14 s of records), then runs; it holds during a pause (the app keeps no records in a pause) and starts at 0 again after a restart (which is a new drive already); at the finish line it stops and keeps the final time while the game slows the car (about 9.5 s more of records), on the result screen and in the game's own replay; the game rewrites it about 100 times a second while records come 333 times a second, so 3 or 4 records in a row carry the same text; it does not run exactly with the packet count (over a stage of 160 s it was 61 ms behind the packets' 3 ms each), so the page takes the clock's own values and never works the stage time out from the drive's time and one offset. | Site: `stageClockMs` (the text as whole milliseconds, -1 when it is not a clock) and `columns` (the column `stageMs`), `stageTimes` (the stage time at each record: a clock step is a run of equal values, and inside it the time runs on with the drive's time up to the next step), `stageResult` (the final time, only when the drive ends on the finish: the last value held for at least 1 s, after a smaller one), all in `js/setups/telemetry.js`; the drive file's column `stageMs` and the stage time in its name (`js/setups/drivefile.js`); the player's row (`showStageClock` in `js/setups/page.js`); the list of drives shows the stage time too (`drives` reads it on every 100th record). The clock counts as running only when its next step comes within 0.25 s (`STAGE_HOLD_S`), a final time must be held 1 s (`STAGE_DONE_S`), and the page takes the clock from an app that hands 42 bytes or more. App: the 42 bytes with each record. | **Drive:** finish a short stage, load the drive on the page: the time after `Stage` at the end of the drive must be the time the game's result screen showed (and the file's name ends with it). `session.py` prints the clock only on the lines where the car, the track or the graphics status changes, so it shows that the clock starts at `00:00.000` and not that it runs; see it run and hold its last value on the page (the stage time in the player's row while the drive plays). An app without the 42 bytes (up to 0.2.1) shows no stage time and nothing else changes. |
 
 ### The physics page: the fields the site reads
 
@@ -111,6 +150,33 @@ The world is in metres, Y up. Facing along +z, +x is to the left.
 | `steerAngle` is positive to the **right**; between 21° and 35° at the road wheels per unit, depending on the car (about 33° on the Stratos, 26° on the Skoda, 21° on the Citroën Xsara WRC). | r = −0.999 against the wheels' own direction. Skoda Fabia RS Rally2: about −26° of road wheel per unit (−26.4° on gravel, −25.1° on tarmac). Fiat 131 Abarth −26.7° and Mini Cooper S −26.6°. Peugeot 306 Maxi −25.0° (−24.8° on its second start), Peugeot 208 Rally4 −26.3°, Lancia 037 −25.8°, Fiat 124 Abarth −31.3° (2026-12-08, tarmac default). Lancia Delta S4 −27.0°, Audi Quattro −27.0°, Lancia Delta Integrale −27.2°, Subaru Impreza −32.7°, Citroën Xsara WRC −21.2° (2026-12-08, tarmac default). Lancia Delta S4 Evo2 −25.8°, Hyundai i20 Rally2 −22.4°, Peugeot 206 WRC −21.2°, VW Polo R5 −24.3° (2026-12-08, tarmac default). Alfa Romeo GTA −34.6°, Lancia Fulvia −31.7°, Alpine A110 −31.4° (2026-12-08, tarmac default). Over the 19 cars of the tarmac recordings of 2026-12-08 the road wheel turns −21.2° to −34.6° per unit. | Nothing reads it for drawing (the wheels' direction is recorded); a test compares. | 5 |
 | `velocity` is in the world; its y is the body's vertical speed. | Used only while no wheel has load (a jump): the body's height follows it between the last and the next loaded moment. | `replay.js`: the stretch with no loaded wheel. | (in the tests) |
 | **A wheel's spin and lock.** `wheelAngularSpeed` is in rad/s and **positive forward**; `tyreContactHeading` has **length 1** and points to the **wheel's rear**; the ground's speed along a wheel is its `tyreContactPoint`'s movement over ±0.025 s projected on that heading, and the wheel's rim speed uses the tyre's **free radius** (`free_radius` of the tyre data). | A 192 s gravel drive of the Stratos (332 records a second), sampled above 30 km/h: the heading's length 1.0000 (least to largest), its dot product with `velocity` negative in every sample, `wheelAngularSpeed` positive in all but the locked samples. With the brake off above 20 km/h the front wheels, which nothing drives, read −0.3% to +1.5% (1st to 99th percentile, radius 0.299 m), the rear wheels' median about +8.5%. | `telemetry.js`: `wheelSlip` (the spin and lock fill of the Stratos panel's wheels, their tooltip and the details' Spin / lock column). | (in the tests) |
+
+### The marks, the bump light and the body hits
+
+The replay's timeline marks, the colours of the wheels' tracks and the small lights beside the
+suspension bars all come from the rows below. `fit.mjs` checks none of them: look at them on the
+page with the recording of the Drive check.
+
+| Assumption (ACR 0.7) | Measured | Code that leans on it | How to check |
+|---|---|---|---|
+| **A wheel in the air** has `wheelLoad` 0 or less. | The fixture `replay-air.bin` is a real jump of the Stratos: the loads go to 0 and come back. | `marks` in `js/setups/telemetry.js` (kind `air`, when it lasts 0.03 s or longer, `AIR_S`); `buildReplay` in `js/setups/replay.js` (a wheel without load has no squash and does not count for the body's height). | Drive over a crest with the Air box ticked: blue marks where the wheels leave the ground, none on a flat road. Blue marks everywhere, or none on a jump, means the load's zero changed. |
+| **A wheel on its bump stop**: the wheel's travel is at or past the travel where the stop first touches (`stopTravels().bump`). The travel is not recorded: it comes from `suspensionTravel` through the car's geometry and the setup selected. On a live axle the stop is read where it sits on the axle, between the two wheels' travels. | The fixture `replay-bump.bin` (Stratos, a landing). The Alfa's and the Fulvia's recordings are standstills, so the live-axle rule was never seen on a real contact. | `marks` (kind `bump`); `bumpStopTravel` in `replay.js`; `stopOn` in `js/setups/derived.js` (the panel's dim red and blue lights). | Rebuild: the "Touch" columns of the stops table in "The cars, one by one". Drive: red marks at landings with the Stops box ticked. |
+| **A bump stop fully pressed in**: the travel is at or past `stopTravels().bumpFull`, 70 % of the rubber's length. | See "The bump stop's 70 % point" below. | `marks` (kind `end`, the pink "Bottoming out" marks, which the timeline snaps to); `bumpFullOn` in `derived.js` (the panel's bump light turns alert red, class `onfull`, colour `--stopfull`). | The same section. The pink mark and the alert-red light use the same travel and the same number, so they must agree at every moment. |
+| **A hit on the body.** While only the tyres hold the car, the sum of the four `wheelLoad` follows the vertical g (`accG`, its second value) and the springs' acceleration (the second difference of `suspensionTravel`, front and rear). The page fits that over the drive (records with all four wheels loaded, above 5 km/h); the fit's constant is the car's weight. A moment where the fit says more than the loads hold, by 0.25 of the weight or more (`HIT_SHARE`), is a push on the body from outside. | Two drives of the Stratos (2026-12-12): on a Sweden stage five marks, each a snowbank the driver remembers hitting; on a Greece stage one mark at a hit. The marks of other drives were not judged. | `bodyPush`, `hitMarks` in `telemetry.js` (`PUSH_SPAN` 3, `PUSH_MEAN` 2, `PUSH_MIN_KMH` 5, `PUSH_MIN_RECORDS` 100, `HIT_JOIN_S` 0.1, `HIT_PAD_S` 0.02); kind `hit`, the yellow marks. | Drive: touch a bank once on purpose: one yellow mark there. A clean drive of a few minutes has none. Yellow marks all over a clean drive, or none at a hard hit, means the middle value of `accG` or the meaning of `wheelLoad` changed; the tests would not see it (they run on made-up drives). |
+
+### What the dashboard shows
+
+These fields are shown as the game sends them. No script prints them; compare with what was
+driven.
+
+| Assumption (ACR 0.7) | Code that leans on it | How to check |
+|---|---|---|
+| `gear`: 0 is reverse, 1 is neutral, 2 is first gear. | `gearText` in `telemetry.js`. | Drive: stand in neutral, pull away in first, reverse once; the replay shows `N`, `1`, `R` at those moments. |
+| `rpms` is the engine speed in revolutions a minute. | The dashboard's number. | Drive: at the limiter the number equals the car's rev limit on its gearing page. |
+| `speedKmh` is the car's speed in km/h. | The dashboard; every speed threshold of the replay (standstill under 0.5 km/h, moving above 5 km/h, the cut of drives). | Drive: the number agrees with the game's own speedometer. `fit.mjs` uses it for its thresholds only. |
+| `gas` and `brake` run from 0 to 1. | The pedal bars; the brake lights (on from 0.02, `BRAKE_MIN` in `js/setups/view3d.js`). | Drive: full pedal fills the bar; the lights come on with the brake. |
+| `accG` holds three values in g: the first sideways (positive when the path bends to the left), the second vertical, the third lengthways (positive when accelerating). | `gAt`, `ggPoints` in `telemetry.js` (the G numbers and the map's colours); `bodyPush` (the vertical one). | Drive: a left turn shows `L`, braking shows a negative lengthways value. |
+| Read into the drive file and used by nothing on the page: `clutch`, `localAngularVel`, `localVelocity`. `steerAngle` is read by `fit.mjs` and a test only. | `FIELDS` in `telemetry.js`, `js/setups/drivefile.js`. | Nothing to check until something uses them. |
 
 ### How well the model fits (the baseline to compare an update with)
 
@@ -272,9 +338,26 @@ The scripts in `game-files/` carry the paths of the PC they were written on in t
 (the game's folder, and a second checkout with the readers they import; the README's "Updating
 after a game patch" says which). Set them first.
 
+**The order.** Some steps read what an earlier one wrote. Keep this order:
+
+1. The property tables and the schemas (steps 1 and 2 below).
+2. In the second checkout: the game version file and the car templates, both from the new
+   install (`make extract` there; "The Gearing pages and the power and torque curves" says what
+   the templates hold). Read that checkout's diff.
+3. `python tools/car-lab/export_car_data.py --all`: the gearing data. The Setups build reads the
+   Peugeot 206's primary gear from `data/<slug>.json`, and `setups-data/replay-cars.json` takes
+   the cars' names from `data/index.json`.
+4. The Setups data (step 3 below).
+5. `python tools/car-lab/export_car_data.py --engine-layout`, then `--pages`: the gearing page's
+   engine line is a copy of the Setups data's `engine`, so after `--all` it is one step behind.
+6. The game's texts (step 4), the tests (step 5), the gearing pages' own checks (step 6).
+
 1. `python research/game-files/reflect.py` (in an empty folder; 2 seconds). It reads the property
    tables out of `acr.exe` and writes `reflect.json`. On 0.7 it prints `arrays 24571` and
    `owned structs 19212`. Numbers far from these mean the scanner itself no longer fits the exe.
+   Then copy the new `reflect.json` to `research/game-files/reflect.json` (the file is not in
+   git): `udecode.py` reads it from there, and `tools/build_setups_data.py` decodes through
+   `udecode.py`. With the old file left there, step 3 reads the new install with the old layouts.
 2. `python research/game-files/gen_schemas.py reflect.json schemas.json`, then compare with
    `js/game/schemas.json`. On 0.7: `88 schemas`, and the file is identical byte for byte.
    - **It will fail first.** `gen_schemas.py`, `decode_car.py` and `tools/build_setups_data.py`
@@ -313,7 +396,8 @@ after a game patch" says which). Set them first.
    own change and ships as it is. See "The game's own texts" below.
 5. `npm test` and `npm run test:build` on the PC with the game: the tests that compare the
    shipped data with the install run there (they are skipped elsewhere).
-6. The gearing pages have their own steps: the README's "Updating after a game patch".
+6. The gearing pages have their own checks: "The Gearing pages and the power and torque curves"
+   below, and the README's "Updating after a game patch".
 
 Every `0x14…` address in FINDINGS.md and in the code's comments belongs to the 0.7 build. To find
 a function again, search for a text it uses and ask which code points at it
@@ -348,14 +432,57 @@ too (`ksPhysicsAC/CustomSuspension.cpp`).
 | Assumption (ACR 0.7) | Code that leans on it | Check |
 |---|---|---|
 | **Spring.** Compression x = (design length − length now) + rod length + adjuster ring. Force = (K + 0.5 × ProgressiveK × x) × x, never a pull. So the free length is the design length + rod length, and the ring is a spring seat. | `derived.js` (`springForce`, `springRate`, `Axle.forces`, `Axle.staticTravel`), `replay.js` (the travel table, `checkSetup`). | **Drive**: `fit.mjs` line 3 on two setups with different rings and springs (gravel and tarmac default): both must say "fits". On 0.7: 0.7 mm and 1.3 mm. This is the best-checked row of the file. |
-| No car has a rod length, a helper range or a packer range (all 0 or unset): helper spring and packer are unused. Only the Mini has a `ProgressiveK` (15e6 on 550,000 N/m). | `derived.js` (the packer is not modelled). | Rebuild: `node research/game-files/all_cars.mjs` lists every car's hub data. |
+| No car has a rod length, a helper range or a packer range (all 0 or unset): helper spring and packer are unused. Only the Mini has a `ProgressiveK` (15e6 on 550,000 N/m). | `derived.js` (`springForce`: `ProgressiveK`, and a packer of 500,000 N/m past `PackerRange` as the exe has it, which no car's data switches on; the helper spring is not modelled). | Rebuild: `node research/game-files/all_cars.mjs` lists every car's hub data. |
 | **The adjuster ring moves neither the damper nor the stops.** The travel between the stops is the same for every ring; only where the car rests in it changes. | `derived.js` (stops against damper length), `replay.js` (the travel table ends at the stops). | Drive, weakly: `fit.mjs` line 3 says `held 0%` on a drive with landings (no recorded compression lies past the stops). Otherwise Code. |
-| **Bump stops.** Force for compression x: x′ = min(x, 0.7 L), s = min(L / (L − x′), 3.333), F = 2 (C1 + C2 s)(s − s⁻²) × BaseArea × (1 − AreaReduction / s) × 1e6, plus damping. Past 85% of L a rigid contact. A stop on the damper touches at gap + rod length (+ the rubber's length) from the design damper length. | `derived.js` (`rubberForce`, `HARD_AT = 0.85`), `dynamics.js`, `replay.js` (the table's ends). | Code. **Never checked in the running game.** |
-| **Damper.** Slow rate below the knee speed, fast rate above it, for bump and for rebound. Its length is the spring's line when it shares it. | `dynamics.js` (`damperForce`). | Code. Never checked in the running game. The replay does not use it. |
+| **Bump stops.** Force for compression x: x′ = min(x, 0.7 L), s = min(L / (L − x′), 3.333), F = 2 (C1 + C2 s)(s − s⁻²) × BaseArea × (1 − AreaReduction / s) × 1e6, plus damping. Past 85% of L a rigid contact. A stop on the damper touches at gap + rod length (+ the rubber's length) from the design damper length. The page's model leaves the stop's own damping out and puts a spring of 2e7 N/m (`HARD_RATE`, the page's own number) in place of the rigid contact. | `derived.js` (`rubberForce`, `FULL_AT = 0.7`, `HARD_AT = 0.85`, `HARD_RATE`, `stopTravels`), `dynamics.js`, `replay.js` (the table's ends). The 70 % point has uses of its own: "The bump stop's 70 % point" below. | Code for the formula. In the running game: only what "The bump stop's 70 % point" says. |
+| **Damper.** Slow rate below the knee speed, fast rate above it, for bump and for rebound. Its length is the spring's line when it shares it. The knee speeds are the car's own (`FastThresholdBump`, `FastThresholdRebound` of its hub data; 0.2 m/s where the data has none). Three cars have the knee as a setting (`BumpTransition`, `ReboundTransition`: the Fiat 131 Abarth, the Lancia Delta Integrale, the Subaru Impreza): the page shows and saves it, and press and lift does not use it. | `dynamics.js` (`damperForce`). | Code. Never checked in the running game. The replay does not use it. |
 | **Anti-roll bar.** F = K × (difference of the two hubs' heights in the body's frame), at the wheel, no lever ratio. | `dynamics.js` (press and lift), `replay.js` (`checkSetup`). | Code. Its static force was checked in the running game on the Skoda Fabia RS Rally2 standing with roll (2026-12-08: −0.9° on gravel, −0.4° on tarmac). On gravel its rear bar (16,750 N/m) carried 60 to 95 N from one side to the other, 3 to 5 mm of spring. With the bar's force counted, the worst spring difference per standstill went from 3.5 / 5.5 / 5.0 mm to 0.8 / 1.6 / 1.6 mm on gravel and from 1.4 mm to 0.3 mm on tarmac. The replay's setup check uses it. How it works in motion was not checked. |
 | **Toe** is a length change of the steering rod: design length + Toe × s, s = −sign(z of the rod's outer end). A positive Toe is toe-in on both axles. Stratos: +0.001 m is 0.49° of toe-in per front wheel, 0.23° per rear wheel. | `derived.js` (`Axle.measure`), `kinematics.js`, `replay.js` (the steering is the wheel's recorded direction less this toe). | Checked once in the running game (2026-11-30: Toe −0.001 on the screen gave toe-out). Again: record a standstill with front Toe at +0.001 and one at −0.001; the two front wheels' `tyreContactHeading` must turn towards each other for the positive value, by about 1° between the two recordings. Not scripted. |
 | **Static camber** is the camber at the design position, a rotation of the hub about the car's forward axis; the geometry's camber change adds to it. | `derived.js` (camber at ride height), `view3d.js`. | Code. The game's `camberRAD` is empty in 0.7; if an update fills it, compare. Never checked in the running game. |
 | The setup's values reach the physics unchanged (`wheelRate` → K, adjuster ring, camber, toe, dampers). | Everything that reads a setup. | Drive: `fit.mjs` lines 2 and 3 (springs, rings, pressures). |
+
+### The bump stop's 70 % point
+
+The exe's bump stop force (the row above) holds the compression it uses at 70 % of the rubber's
+length: from there to the rigid contact at 85 % the rubber pushes back no harder. A wheel that has
+pressed its stop in to 70 % has used the stop up; the page calls that bottoming out. The two
+shares are typed into the page: `FULL_AT = 0.7` and `HARD_AT = 0.85` in `js/setups/derived.js`.
+
+What leans on the 70 % point:
+
+- `Axle.stopTravels()` in `derived.js`: `bumpFull`, the wheel travel at which the bump stop is
+  pressed in by 70 % (beside `bump`, the first touch, `bumpEnd`, the 85 % point, and `droop` and
+  `droopEnd` for the droop stop). It comes from the geometry alone and is the same for every
+  setup. The stops table in "The cars, one by one" lists all of them for each car.
+- The replay's pink marks ("Bottoming out") on the timeline and on the wheels' tracks, and the
+  timeline's snapping to them (`marks`, kind `end`, in `js/setups/telemetry.js`).
+- The main panel's bump light beside each suspension bar: dim red from the first touch, alert red
+  from 70 % (`bumpFullOn` in `derived.js`, class `onfull`, colour `--stopfull` in `app.css`).
+- `rubberForce` in `derived.js`, so press and lift and the stiffness bars.
+
+What was checked in the running game (0.7, Stratos, 2026-12-12; 70 % is 60.0 mm of wheel travel
+in front and 102.6 mm at the rear):
+
+- An Alsace drive on a soft tarmac setup, on which the driver felt the car bottom out: 9 pink
+  marks, all on the front wheels. A second Alsace drive read with the same setup: 16. A Greece
+  drive: 6. Five other drives: none, the nearest 0.1 mm short of the point.
+- With the 85 % point as the rule (67.2 and 112.3 mm), the first drive gave one run of 6 ms, which
+  missed what the driver felt: the wheels almost never reach 85 %.
+- Not checked: that the game's force really stays the same between 70 % and 85 %. It is read from
+  the code.
+
+How to check after an update:
+
+- **Rebuild**: `git diff setups-data/` for `BpUpDef`, `BpDnDef` (the gap and the rubber's
+  `Length`, `BaseArea`, `AreaReduction`, `C1Coeff`, `C2Coeff`), `BpUpType`, `BpDnType` and the
+  stops' attachment points. Any change moves that car's row of the stops table: work the row out
+  again (`new Axle(car, 'front').stopTravels()`; `node research/game-files/car_numbers.mjs --print
+  <slug>` prints the room before each stop).
+- **Drive**: a soft setup on a rough stage. A pink mark must sit where the car was felt to bottom
+  out, and the panel's bump light must be alert red inside every pink mark and nowhere else.
+- **Code**, when the patch notes name the suspension: the function that uses the text
+  `[CustSusp] bumpstop up` holds the 0.7, the 0.85 and the 3.333 (see "Rebuild: the steps" for how
+  to find it again).
 
 ### The car's weight and where it rests
 
@@ -366,6 +493,7 @@ too (`ksPhysicsAC/CustomSuspension.cpp`).
 | Each car's hub data holds its Tarmac default's spring and ring, except the Alpine A110 and the Fiat 131 (their Gravel default's). | Nothing directly (the page reads each setup's own values). It explains why those two cars' pictures sit lower. | Rebuild: `all_cars.mjs`. |
 | **The page's rest position against the recording, on the last three cars measured** (each on its Tarmac default, 2026-12-08; spring compression at rest, front / rear, the page's model against the recording): Alpine A110 25.6 / 40.0 mm against 25.4 / 40.0 mm; Alfa Romeo GTA 25.9 / 72.3 mm against 25.0 / 71.9 mm; Lancia Fulvia 82.4 / 80.4 mm against 82.4 / 80.4 mm. Before their measured numbers went in (230.7 kg, their data's split, no live axle counted) the model gave 23.0 / 35.3, 27.3 / 75.5 and 87.5 / 77.6 mm. The model now puts the Fulvia 30 / 29 mm of wheel travel below the design position on its Tarmac default, 6 mm clear of its front bump rubbers; the recording agrees that it sits far below it (its springs are compressed 21 / 28 mm more than their rings of 61 / 52 mm). The Mini was recorded: at rest on its Tarmac default its springs are compressed 16.3 mm in front and 10.9 mm at the rear (rings 12 and 10 mm), which the model puts at about 23 mm and about 5 mm of wheel travel past the design position, the front just touching its bump rubbers. | `derived.js`; the pages of those cars. | Drive that car on its default setup and run `fit.mjs` (lines 2 and 3). Recorded on all 20 cars (2026-12-08); all 20 offer the replay and fit. |
 | The body is two masses joined by a flex spring; two more masses are added when set and are not in the total. | Nothing (the page's body is rigid). | Code. Could explain the 1.2% above. |
+| The body's inertia is the car data's `Inertia`: three values in kg·m², taken as pitch, yaw and roll (Stratos 869, 855, 164). The Lancia 037 and both Delta S4s have the same three values, the same mass and the same weight split in the data. | `js/setups/dynamics.js` (`BodySim`: the first value for pitch, the third for roll, in press and lift; 900 and 250 when a car has none). | Rebuild for the values. Which value is which axis is the code's reading, **never checked in the running game**; it only sets how fast the body moves in press and lift. |
 
 ### Cars measured in the running game
 
@@ -405,7 +533,7 @@ data would come out the same, with the old default filled in.
 |---|---|---|
 | Bump stop: Length 0.05, BaseArea 0.0005, AreaReduction 0.25, C1 0.45, C2 0.15, DampingBump 0, DampingRebound 500. | `js/game/gameData.js` (`BUMPSTOP_DEFAULTS`). | Code (constructor at `0x144f853e0` in 0.7). |
 | Tyre: Width 0.15, VerticalStiffnessDeflated 50,000, DamperRate0 400. | `gameData.js` (`TYRE_DEFAULTS`). | Code (`0x144f90a00`). Drive, for the damping: `fit.mjs` line 6 on a tyre whose damping is the default (the Stratos's winter and snow tarmac tyres have 400). |
-| Suspension data: wheelbase 3.0, tracks 1.6, HelperK 5000, both damper knee speeds 0.2, everything else 0. | `gameData.js` (`DAMPER_KNEE_DEFAULT`). | Code (`0x144f907a0`). |
+| Suspension data: wheelbase 3.0, tracks 1.6, HelperK 5000, both damper knee speeds 0.2, everything else 0. Only the knee speed is typed into the code: every car's data stores its own wheelbase and tracks, and the helper spring is not modelled. | `gameData.js` (`DAMPER_KNEE_DEFAULT`). | Code (`0x144f907a0`). |
 | Brakes: PropValvePressure 2.75, maximum 5.0, step 0.5, minimum 0; CockpitBiasAdjustStep 0.01 (no car on 0.7 leaves it out). | `tools/build_setups_data.py` (`BRAKES_DEFAULTS`). | Code (`0x144f910c0`; the bias step at `0x144f91242`). The setup screen shows the same values for the valve. |
 | Fuel: density 0.74, no fuel. `Fuel` in the car's data is what the car starts with (46 l on the Stratos). | `gameData.js` (`fuel`). | Drive: `fit.mjs` line 2 (the weight). |
 
@@ -413,8 +541,8 @@ data would come out the same, with the old default filled in.
 
 | Assumption (ACR 0.7) | Code that leans on it | Check |
 |---|---|---|
-| Per compound: `Radius`, `Width`, `VerticalStiffnessDeflated`, `PressureStiffnessGain` (N/m per psi), `DamperRate0` (N·s/m), `PressureIdeal`. | `gameData.js` → `car.compounds` in `setups-data/<slug>.game.json`; `replay.js` (the tyre's squash); `derived.js` (loaded radius). | Rebuild for the values. **Drive** for what they mean: `fit.mjs` lines 6 and 7 (on 0.7 the recorded drive is fitted best by the data's own damping and stiffness). |
-| The tyre's vertical stiffness is `VerticalStiffnessDeflated + PressureStiffnessGain × psi`. | `replay.js`, `derived.js`. | Drive: `fit.mjs` line 7. |
+| Per compound: `Radius`, `Width`, `VerticalStiffnessDeflated`, `PressureStiffnessGain` (N/m per psi), `DamperRate0` (N·s/m), `PressureIdeal`. | `gameData.js` → `car.compounds` in `setups-data/<slug>.game.json`; `replay.js` (the tyre's squash); `tyreStiffness` and `compute` in `js/setups/page.js` (the stiffness and the loaded radius of the standing car). | Rebuild for the values. **Drive** for what they mean: `fit.mjs` lines 6 and 7 (on 0.7 the recorded drive is fitted best by the data's own damping and stiffness). |
+| The tyre's vertical stiffness is `VerticalStiffnessDeflated + PressureStiffnessGain × psi`. | `replay.js`, `page.js` (`tyreStiffness`). | Drive: `fit.mjs` line 7. |
 | `PressureIdeal`: 28 psi on the Stratos's tarmac tyres, 32 on gravel and snow. What the tyre code does with it was not read. | Shown on the page only. | Code. |
 
 ### The body, ride height and the crew (the car's Blueprint)
@@ -445,7 +573,7 @@ data would come out the same, with the old default filled in.
 | The game may write a saved setup with no surface (an empty list); the page then takes the first surface of the setup's stage, and the stages' surface lists come from the game's data (`setups-data/<slug>.game.json`). A surface the save names is used as it is. | `setupSurface` in `js/setups/savefile.js`, `useSave` in `js/setups/page.js`. | Save setups in the new game version, some on a stage with two surfaces, and open the file on the page (`?dev`): the setups without a surface show their stage's first surface. |
 | A drive file saved before that rule may hold a setup whose surface is the empty text (the page had no surface for it), with the tyres the page picked without one. The page finds the surface: the first same-named setup in its list that has one; else the first surface of the one stage whose name is in the drive's track text; else the surface of the car's first default setup. The tyres are then that surface's own. A file that names a surface is read as it is, its tyres included. | `driveSetupSurface` in `js/setups/drivesetup.js`, `loadedDriveChoice` in `js/setups/page.js`. | Open a drive file whose setup has the empty text as surface (hand-made, `?dev`): the setup is on screen with a surface. |
 | The save file is a GVAS save with the layout written at the top of `js/setups/savefile.js`; it holds no checksum; values are text (`-2.800000`). Reading and writing back gives the same bytes. | `savefile.js`. | `test/savefile.test.js` on a save from the new version (it runs on the local save where there is one). |
-| The game version in `setups-data/` (`gameVersion`, which the pages name and compare saved setups with) is **not read from the install**: it comes from a `GAME_VERSION` file in the second checkout. The gearing pages do read theirs from the install (`ProjectVersion`). | `build_setups_data.py` (`gameVersion`), `page.js`. | By hand: set that file before the rebuild. `test/setupsGame.test.js` checks that both data files of a car name the same version. |
+| The game version in `setups-data/` (`gameVersion`, which the pages name and compare saved setups with) is **not read from the install**: it comes from a `GAME_VERSION` file in the second checkout. The gearing pages do read theirs from the install (`ProjectVersion`). | `build_setups_data.py` (`gameVersion`), `page.js`. | The second checkout writes that file from the install (its `make extract-version`, or `python tools/car-catalog/write_game_version.py` there): do it before the rebuild ("The order", step 2). `test/setupsGame.test.js` checks that both data files of a car name the same version. |
 | The game's name box takes 15 characters at most (the longest names in a player's save are exactly 15); the page writes no longer name. A name of more than 15 characters already in the file is listed and shown as it is. | `SAVE_NAME_MAX` in `js/setups/page.js` (the dialog's name box, `fitSaveName`, `defaultSaveName`). | In the game, type a long name in the save box of a setup and see where it stops; after an update, change `SAVE_NAME_MAX` if it moved. |
 | Known oddities in the game's data, kept as they are (the README's "Known oddities" lists them). | The data. | Rebuild: see whether an update fixed them. |
 
@@ -482,7 +610,382 @@ Worth knowing when something above has to be checked the hard way:
   (a triangle mesh in world coordinates, metres, Y up). The surface materials add ripples of 2 to
   5 mm. The replay does not need either: the game records the ground under each tyre.
 
-## The save file (the companion app's other half)
+## The Gearing pages and the power and torque curves
+
+Each car's Gearing page (gear ratios, speed in each gear, final drive, the power and torque
+chart) is built from `data/<slug>.json`, written by `python tools/car-lab/export_car_data.py
+--all`. The README's "Updating after a game patch" has the commands and "How the numbers are
+made" the reasoning. This section lists what that export takes for true.
+
+### Where the numbers come from: three sources, not one
+
+1. **The game's files**, read at export time: gear sets, the drivetrain's ratios, the rev limit,
+   the steering lock, the tyres, the game version.
+2. **The car templates of the second checkout** (one `car-templates/<slug>.yaml` per car, kept in
+   that repository): the **torque curve**, the car's name, its drivetrain code and the steps of
+   every ratio the setup screen can change. They were read from the game's files earlier, by that
+   checkout's own extract step (`make extract` there: version, catalogs, default setups, power and
+   torque). **The export does not read the curve from the game** (one car excepted, below). An
+   export after a game update with the templates not refreshed publishes the old curves and the
+   old ratio steps, with no error. Refresh the templates first (Rebuild → "The order", step 2).
+3. **This repository's `setups-data/<slug>.json`**: the engine line under the car's name
+   (`engine.layout`, a copy of that file's `engine`).
+
+Also read: `calibration.json` in the second checkout (the speed runs, the fit, per car the rev
+limit of the files and the one measured from telemetry), and `tools/car-lab/drivetrain_notes.json`
+(the drivetrain pages' prose; those pages are built and not linked).
+
+### What each value is
+
+| Value | Where it is read | What the code assumes | Lands in `data/<slug>.json` |
+|---|---|---|---|
+| Gear ratios of each gear set | The assets `DA_<car>_GearSet_N` (numbered from 0), found by their name's start. | The asset holds no numbers, only names that spell tooth counts (`42//15`; `*` for two stages). The names with `//` come in the order: the forward gears, the primary, reverse. A set's number on the page is its place in the names' sort order. | `gear_sets[i].gears`, `gear_sets[i].primary` (a primary for each set) |
+| The ratios below the gearbox | The car asset `DA_<car>`: the five names after each `Gears` name, in the order centre differential, centre to front, centre to rear, front differential, rear differential. | Exactly five. On a car driven at one axle only that axle's branch counts. | `final_drive.rest`, `final_drive.stock_option`, or `fixed_final_drive` |
+| Which ratio the setup screen changes, and its steps | The template's adjustments (`Primary Gear`, `Center Differential Ratio`, `Differential Ratio`, `Center Ratio to Rear`). | A candidate counts only when one of its steps equals a ratio on the driven path; the largest wins. | `final_drive.options`, `final_drive.primaries`, `final_drive.adjustment` |
+| Cars driven through a centre differential (Delta Integrale, Peugeot 206 WRC, Impreza, Xsara WRC, Audi Quattro) | The same chain, the template's adjustments, the list `AVERAGED_AXLE_CARS` in `export_car_data.py`. | The speed follows the mean of the front and the rear branch. The files give no formula: it was measured with speed runs. The Audi has no centre differential and was not measured (`NO_CENTRE_DIFFERENTIAL`). | `final_drive.settings`, `.formula`, `.rows` |
+| Rev limit | The car asset: found by shape, not by name. A float 3000.0 marks the shift-light stages (three or more rising floats between 3000 and 20000); the limiter is a whole number just before them. | The shape stays. A limiter that cannot be read falls back to the telemetry reading or to the last stage + 100, with a `!!` line and exit code 0; the tests then fail because the source is not `game`. | `engine.redline`, `engine.redline_source` |
+| Torque curve | `FC_<Car>_Torque` in the car's vehicle folder, read by the second checkout into the template: found by shape (a count of 4 to 300, then that many keys of 27 bytes with rising rpm between 0 and 20000 and torque between −2000 and 5000 Nm; the longest such run wins; one curve per vehicle folder). | The curve is the engine's final output: boost and air density (`FC_<Car>_Density`) are left out on purpose, and an engine map (three cars have that setting) is not looked at. Torque in Nm, speed in rpm. | `engine.curve` as `[rpm, Nm, kW]`, `engine.curve_source` |
+| The Peugeot 206 WRC's curve | Its template has none: the export follows the curve path in `DA_Peugeot206WRC`, which points at the Xsara WRC's. | Only this car borrows a curve. The page says so (`engine.curve_from`). | the same, and `engine.curve_from` |
+| Power | Worked out: kW = Nm × rpm / 9549; hp = kW × 1.35962 in the browser. | Nothing from the game. | third number of each curve point |
+| Tyre radius | `DT_Wheels` (the row for the car, the surface and the driven axle names a tyre), then the tyre's asset: three floats in a row that look like width, radius and one more value. | The free radius in metres. A tyre that no longer resolves drops that surface from the car without an error; only a car with no tyre at all stops. | `tyres[surface].free_radius` |
+| Speed in each gear | Worked out in the browser: km/h = rpm × 2π × free radius × factor × 0.06 / (gear × primary × the ratios below). | The factor is **0.9812**, fitted to 15 speed runs on 8 cars. It is typed in three places that the tests hold together: the second checkout's `gearing.py`, `js/gearing.js` (`DEFAULT_FACTOR`) and `calibration.json`. | `defaults.loaded_radius_factor` |
+| Steering lock | The car asset: the float right after the one float 0.04, doubled. | Exactly one 0.04 in the asset, else the line leaves the page. | `steering_lock` |
+| Car name, drivetrain code | The template (`car:` typed by hand from the game's car screen, `drivetrain:` from `DT_Cars`). | The names in the second checkout's lists and the template agree. | `name`, `axle` |
+| Engine line (type, size, induction, place) | `DT_Cars` and the Blueprint, through `tools/build_setups_data.py` (the row on the engine in "The body, ride height and the crew"). | That build ran before `--engine-layout`. | `engine.layout` |
+| Game version | `ProjectVersion` in `acr/Config/DefaultGame.ini` inside the paks. | An unreadable version stops the export before anything is written. | `data/index.json` → `game_version` |
+
+### What can go wrong without an error
+
+- **Old templates** (above): the curve, the ratio steps and the car's name stay as they were.
+- **A field found by shape** (rev limit, steering lock, tyre radius, the curve's keys): a property
+  added to the asset can make the reader take another number that still passes its range check.
+- **A gear set with ten or more files**: the sets are sorted as text, so `_10` would come before
+  `_2` (the Peugeot 306 Maxi has ten today, `_0` to `_9`).
+- **One more `//` name in a gear set asset**: the primary and reverse are taken by position from
+  the end, so they would shift.
+- **A reordered drivetrain chain**: the five ratios are taken by position.
+- **Another car borrowing a curve**: the page names the lender only when the curve's folder name
+  is in the export's list by the same spelling, and several cars' folder and asset spellings
+  differ (the Audi, the i20, the Impreza, the Alfa). Today only the 206 borrows.
+- **A curve that changes with the engine map**: the page shows one curve per car.
+- **A changed tyre model**: the factor 0.9812 would be wrong and every speed with it.
+- Three of the reader's failures are not caught car by car and stop the whole export with a
+  traceback after earlier cars were written: a chain that is not five ratios, a gear set with
+  fewer than three ratios, a ratio name that is not `a//b`.
+
+### Checks after the export
+
+1. Read the export's output: every `!!` line. A rev limit that moved also fails the second
+   checkout's test until `game_rpm` in `calibration.json` is brought in line.
+2. `git diff --stat data/ car-changelogs.json`, then `git diff data/index.json` and each changed
+   car: `gear_sets`, `final_drive`, `tyres`, `engine.redline`, `engine.curve`, `steering_lock`.
+   `car-changelogs.json` gets one entry per car on the first export of a new game version, saying
+   the same in words; it is written once, so if that first export was wrong, restore `data/` and
+   that file from git before exporting again.
+3. No car lost a tyre surface: the README's script under "Updating after a game patch".
+4. **Each changed curve against the game's own car screen**: the peak power and torque the screen
+   shows against the page's (a test compares the page's peak power with the template's noted
+   figure when the second checkout is present).
+5. **One top speed in the game**: the Stratos, gear set 1, top gear, stock final drive, dry tarmac
+   reads 214 km/h at its 8500 rev limit. A drift with unchanged ratios is the tyre: fit the factor
+   again as the README says, and change it in all three places.
+6. A car whose ratios changed: the speed runs stored in `calibration.json` carry their own gear
+   spellings, so `tools/car-lab/tests/test_calibration_vs_site.py` fails until those runs are
+   driven again or taken out.
+7. The tests with fixed numbers must be read, not just made green: 214 km/h and the Fabia's five
+   gear speeds in `test/gearing.test.js`, "exactly 20 cars" there and in `test/sitemap.test.js`,
+   "exactly five cars with settings" in `test/ratios.test.js`. A failure there after a patch is
+   the patch; change the number only after seeing it in the game.
+
+## The cars, one by one
+
+What each car's page is built from, as the data of game 0.7 has it. All four tables are worked
+out from `setups-data/<slug>.json` and `setups-data/<slug>.game.json` (and, for the stops'
+travels, from the page's own geometry, `Axle.stopTravels()` in `js/setups/derived.js`), so after a
+rebuild `git diff setups-data/` shows which rows moved. A car whose row moved is a car to look at
+on the page and, for the first table, to record again.
+
+### Identity and weight
+
+The page takes a drive only when the game's `carModel` is the one in the second column
+(`REPLAY` in `tools/build_setups_game.mjs`, typed in by hand). "Extra kg measured" is the weight
+of the running car over its data mass and fuel (`RUNNING` there, typed in by hand from a
+standstill recording); the measured front shares are in "Cars measured in the running game".
+
+| Page | `carModel` the game sends | Car asset | Data mass kg | Fuel l | Front share in the data % | Extra kg measured | Default setups | Rules of its own |
+|---|---|---|---|---|---|---|---|---|
+| alfa-romeo-gta-1300-junior-1972 | Alfa_Romeo_GTA | DA_AlfaRomeoGiuliaGTAJunior1300 | 676.5 | 20 | 50.2 | 246.4 | Tarmac, Gravel |  |
+| alpine-a110-1-8-1973 | Alpine_A110 | DA_AlpineA110 | 604.2 | 20 | 37.5 | 243.4 | Tarmac, Gravel, Snow | `springExtraN` rear +367 N; `settleSeconds` 10; `contactTrack` 1.364 / 1.373 m |
+| audi-quattro-gr4-1981 | Audi Quattro Gr4 | DA_AudiQuattroGr4 | 1065.3 | 20 | 60.7 | 289.3 | Tarmac, Gravel |  |
+| citroen-xsara-wrc-2003 | Citroen Xsara WRC | DA_CitroenXsaraWRC | 1128.5 | 0 | 57.0 | 288.6 | Tarmac, Gravel |  |
+| fiat-124-abarth-rally-16v-1974 | FIAT Abarth 124 Rally | DA_Fiat124Abarth | 860.6 | 20 | 58.6 | 203 | Tarmac, Gravel |  |
+| fiat-131-abarth-1976 | FIAT 131 Abarth | DA_Fiat131Abarth | 875.1 | 46 | 53.7 | 268.4 | Tarmac, Gravel, Snow |  |
+| hyundai-i20-rally2-2021 | Hyundai i20N Rally2 | DA_Hyundaii20NRally2 | 1100.3 | 0 | 55.8 | 316.9 | Tarmac, Gravel |  |
+| lancia-037-evoluzione-2-1984 | Lancia 037 | DA_LanciaRally037Evo2 | 870.1 | 46 | 43.0 | 263.8 | Tarmac, Gravel |  |
+| lancia-delta-integrale-evoluzione-1992 | Lancia Delta Integrale Evo | DA_LanciaDeltaHFIntegraleEvo | 1054.7 | 0 | 62.3 | 316.1 | Tarmac, Tarmac Aggressive, Gravel |  |
+| lancia-delta-s4-1986 | Lancia Delta S4 | DA_LanciaDeltaS4GroupB | 870.1 | 46 | 43.0 | 273.8 | Tarmac, Gravel | shares its `carModel` with the other Delta S4 |
+| lancia-delta-s4-evo2-italtecnica-2021 | Lancia Delta S4 | DA_LanciaDeltaS4Evo2GroupS | 870.1 | 46 | 43.0 | 273.8 | Tarmac, Gravel | shares its `carModel` with the other Delta S4 |
+| lancia-fulvia-coupe-hf-1970 | Lancia Fulvia Coupé HF 1.6 | DA_LanciaFulviaCoupeHF | 771.6 | 20 | 65.4 | 220.5 | Tarmac, Gravel | `springExtraN` front -47 N, rear +90 N; `settleSeconds` 12 |
+| lancia-stratos | Lancia Stratos HF | DA_LanciaStratosHF | 822.1 | 46 | 41.2 | 230.7 | Tarmac, Gravel | no measured numbers: 230.7 kg and its data's split |
+| mini-cooper-s-1964 | Mini Cooper S 1275 | DA_MiniCooperS1275 | 588.0 | 20 | 62.6 | 193.8 | Tarmac, Gravel |  |
+| peugeot-206-wrc-1999 | Peugeot 206 WRC | DA_Peugeot206WRC | 1108.0 | 20 | 58.1 | 286.8 | Tarmac, Gravel |  |
+| peugeot-208-rally4 | Peugeot 208 Rally4 | DA_Peugeot208Rally4 | 984.6 | 20 | 54.7 | 254.7 | Tarmac, Tarmac Aggressive, Gravel |  |
+| peugeot-306-ii-maxi-1997 | Peugeot 306 II Maxi Kit | DA_Peugeot306IIMaxi | 833.9 | 20 | 63.6 | 290 | Tarmac, Gravel |  |
+| skoda-fabia-rs-rally2-2022 | Skoda Fabia RS Rally2 | DA_SkodaFabiaRSRally2 | 1097.4 | 0 | 56.7 | 322.8 | Tarmac, Gravel |  |
+| subaru-impreza-555-s3-1993 | Subaru Impreza S3 | DA_SubaruImprezaS3 | 1097.7 | 20 | 60.0 | 295.1 | Tarmac, Gravel |  |
+| volkswagen-polo-gti-r5-2018 | VW Polo GTI R5 | DA_VWPoloGTIR5 | 1080.7 | 20 | 57.7 | 314.1 | Tarmac, Gravel |  |
+
+When a row's mass, fuel or front share changes in a rebuild, the measured numbers of that car are
+no longer known to be right: record the car standing on its untouched Tarmac default (35 seconds
+for a car with `settleSeconds`) and run `fit.mjs`; lines 2 and 3 say whether the old numbers still
+fit, and the standstill gives the new ones.
+
+### Suspension: which assets and what kind
+
+The asset names are without `DA_` and `_Suspension`. The kind is read from the asset's bodies and
+joints, not stored in it. Three cars use another car's assets, so a change to the lender's
+suspension changes both.
+
+| Page | Front asset | Front kind | Rear asset | Rear kind | `ProgressiveK` |
+|---|---|---|---|---|---|
+| alfa-romeo-gta-1300-junior-1972 | `AlfaRomeoGiuliaGTAJunior1300_Front_Road` | two wishbones | `AlfaRomeoGiuliaGTAJunior1300_Rear_Road` | live axle |  |
+| alpine-a110-1-8-1973 | `AlpineA110_Front` | two wishbones | `AlpineA110_Rear` | one joint (swing axle) |  |
+| audi-quattro-gr4-1981 | `AudiQuattroGr4_Front` | strut | `AudiQuattroGr4_Rear` | strut |  |
+| citroen-xsara-wrc-2003 | `CitroenXsaraWRC_Front` (also peugeot-206-wrc-1999) | strut | `CitroenXsaraWRC_Rear` (also peugeot-206-wrc-1999) | strut |  |
+| fiat-124-abarth-rally-16v-1974 | `Fiat124Abarth_Front_Abarth` | lower arm, two upper rods | `Fiat124Abarth_Rear_Abarth` | strut, lower arm, reaction rod |  |
+| fiat-131-abarth-1976 | `Fiat131Abarth_Front` | strut | `Fiat131Abarth_Rear` | strut |  |
+| hyundai-i20-rally2-2021 | `Hyundaii20NRally2_Front` | strut | `Hyundaii20NRally2_Rear` | strut |  |
+| lancia-037-evoluzione-2-1984 | `LanciaRally037Evo2_Front` | lower arm, two upper rods | `LanciaRally037Evo2_Rear` | five rods |  |
+| lancia-delta-integrale-evoluzione-1992 | `LanciaDeltaHFIntegraleEvo_Front` | strut | `LanciaDeltaHFIntegraleEvo_Rear` | strut |  |
+| lancia-delta-s4-1986 | `LanciaDeltaS4GroupB_Front` (also lancia-delta-s4-evo2-italtecnica-2021) | lower arm, two upper rods | `LanciaDeltaS4GroupB_Rear` (also lancia-delta-s4-evo2-italtecnica-2021) | five rods |  |
+| lancia-delta-s4-evo2-italtecnica-2021 | `LanciaDeltaS4GroupB_Front` (also lancia-delta-s4-1986) | lower arm, two upper rods | `LanciaDeltaS4GroupB_Rear` (also lancia-delta-s4-1986) | five rods |  |
+| lancia-fulvia-coupe-hf-1970 | `LanciaFulviaCoupeHF_Front` | two wishbones | `LanciaFulviaCoupeHF_Rear` | live axle |  |
+| lancia-stratos | `LanciaStratosHF_Front` | lower arm, two upper rods | `LanciaStratosHF_Rear` | strut |  |
+| mini-cooper-s-1964 | `MiniCooperS1275_Front` | upper arm, two lower rods | `MiniCooperS1275_Rear` | one joint (trailing arm) | yes |
+| peugeot-206-wrc-1999 | `CitroenXsaraWRC_Front` (also citroen-xsara-wrc-2003) | strut | `CitroenXsaraWRC_Rear` (also citroen-xsara-wrc-2003) | strut |  |
+| peugeot-208-rally4 | `Peugeot208Rally4_Front` | strut | `Peugeot208Rally4_Rear` | one joint (trailing arm) |  |
+| peugeot-306-ii-maxi-1997 | `Peugeot306IIMaxi_Front` | strut | `Peugeot306IIMaxi_Rear` | one joint (trailing arm) |  |
+| skoda-fabia-rs-rally2-2022 | `SkodaFabiaRSRally2_Front_Tarmac` | strut | `SkodaFabiaRSRally2_Rear_Tarmac` | strut |  |
+| subaru-impreza-555-s3-1993 | `SubaruImprezaS3_Front` (also volkswagen-polo-gti-r5-2018) | strut | `SubaruImprezaS3_Rear` (also volkswagen-polo-gti-r5-2018) | strut, reaction rod |  |
+| volkswagen-polo-gti-r5-2018 | `SubaruImprezaS3_Front` (also subaru-impreza-555-s3-1993) | strut | `SubaruImprezaS3_Rear` (also subaru-impreza-555-s3-1993) | strut, reaction rod |  |
+
+Both live axles (a body flagged `IsAxle`) are rear axles: half the axle's mass rides on each tyre
+and each wheel's travel comes from both springs. Any new `IsAxle` body, a joint type outside 0 to
+5, or a front live axle is a case the page has never had: `test/setupsAllCars.test.js` must still
+solve every car's geometry after a rebuild.
+
+### Bump stops and droop stops
+
+How each stop is mounted, which rubber it uses (the `DA_Bumpstop_` number and its length), the gap
+for a stop on the damper or a strap, and the wheel travel in mm (bump positive, from the design
+position) at which it touches, is pressed in to 70 % (`bumpFull`: the pink marks and the alert-red
+bump light) and to 85 % (`bumpEnd`, `droopEnd`: the ends of the travel bar and of the replay's
+travel table). A stop with points of its own does not use a gap. No car has a stop on the spring.
+
+| Page | Axle | Bump stop | Touch mm | 70 % mm | 85 % mm | Droop stop | Touch mm | 85 % mm |
+|---|---|---|---|---|---|---|---|---|
+| alfa-romeo-gta-1300-junior-1972 | front | own points, no. 03, 50 mm | 86.1 | 130.6 | 140.1 | own points, no. 04, 25 mm | -35.7 | -63.1 |
+| alfa-romeo-gta-1300-junior-1972 | rear | own points, no. 05, 70 mm | 80.0 | 129.0 | 139.5 | a strap, no. 06, 10 mm, gap 150 mm | -49.7 | -58.1 |
+| alpine-a110-1-8-1973 | front | own points, no. 21, 75 mm | 54.0 | 138.3 | 157.0 | own points, no. 22, 35 mm | -7.3 | -46.1 |
+| alpine-a110-1-8-1973 | rear | on the damper, no. 23, 40 mm, gap 40 mm | 63.7 | 107.6 | 117.0 | a strap, no. 06, 10 mm, gap 110 mm | -23.8 | -44.0 |
+| audi-quattro-gr4-1981 | front | on the damper, no. 10, 60 mm, gap 65 mm | 66.0 | 106.2 | 114.5 | on the damper, no. 08, 10 mm, gap 120 mm | -131.9 | -141.7 |
+| audi-quattro-gr4-1981 | rear | on the damper, no. 09, 65 mm, gap 65 mm | 67.7 | 113.3 | 122.8 | on the damper, no. 08, 10 mm, gap 100 mm | -109.5 | -119.1 |
+| citroen-xsara-wrc-2003 | front | on the damper, no. 11, 50 mm, gap 40 mm | 42.8 | 79.1 | 86.7 | on the damper, no. 08, 10 mm, gap 120 mm | -135.4 | -145.4 |
+| citroen-xsara-wrc-2003 | rear | on the damper, no. 11, 50 mm, gap 50 mm | 53.6 | 89.5 | 97.1 | on the damper, no. 08, 10 mm, gap 110 mm | -126.3 | -136.5 |
+| fiat-124-abarth-rally-16v-1974 | front | own points, no. 19, 60 mm | 25.7 | 87.4 | 104.0 | on the damper, no. 08, 10 mm, gap 27 mm | -49.1 | -65.5 |
+| fiat-124-abarth-rally-16v-1974 | rear | on the damper, no. 20, 55 mm, gap 40 mm | 45.0 | 86.9 | 95.7 | on the damper, no. 08, 10 mm, gap 55 mm | -63.9 | -73.9 |
+| fiat-131-abarth-1976 | front | on the damper, no. 10, 60 mm, gap 70 mm | 74.0 | 114.2 | 122.4 | on the damper, no. 08, 10 mm, gap 55 mm | -63.8 | -74.1 |
+| fiat-131-abarth-1976 | rear | on the damper, no. 09, 65 mm, gap 80 mm | 88.2 | 135.3 | 145.0 | on the damper, no. 08, 10 mm, gap 65 mm | -75.7 | -85.8 |
+| hyundai-i20-rally2-2021 | front | on the damper, no. 12, 55 mm, gap 32 mm | 35.0 | 75.5 | 83.9 | on the damper, no. 08, 10 mm, gap 126 mm | -148.2 | -158.7 |
+| hyundai-i20-rally2-2021 | rear | on the damper, no. 13, 65 mm, gap 43 mm | 46.8 | 94.1 | 103.9 | on the damper, no. 08, 10 mm, gap 112 mm | -129.8 | -140.0 |
+| lancia-037-evoluzione-2-1984 | front | on the damper, no. 14, 30 mm, gap 80 mm | 124.8 | 157.4 | 164.4 | on the damper, no. 15, 15 mm, gap 60 mm | -93.6 | -113.5 |
+| lancia-037-evoluzione-2-1984 | rear | on the damper, no. 16, 50 mm, gap 90 mm | 101.9 | 141.7 | 150.3 | on the damper, no. 15, 15 mm, gap 100 mm | -114.1 | -128.9 |
+| lancia-delta-integrale-evoluzione-1992 | front | on the damper, no. 11, 50 mm, gap 60 mm | 61.1 | 94.9 | 102.0 | on the damper, no. 08, 10 mm, gap 120 mm | -131.9 | -141.7 |
+| lancia-delta-integrale-evoluzione-1992 | rear | on the damper, no. 11, 50 mm, gap 55 mm | 57.5 | 93.0 | 100.4 | on the damper, no. 08, 10 mm, gap 100 mm | -109.5 | -119.1 |
+| lancia-delta-s4-1986 | front | on the damper, no. 14, 30 mm, gap 60 mm | 93.7 | 126.4 | 133.4 | on the damper, no. 15, 15 mm, gap 60 mm | -93.6 | -113.5 |
+| lancia-delta-s4-1986 | rear | on the damper, no. 16, 50 mm, gap 90 mm | 101.9 | 141.7 | 150.3 | on the damper, no. 15, 15 mm, gap 100 mm | -114.1 | -128.9 |
+| lancia-delta-s4-evo2-italtecnica-2021 | front | on the damper, no. 14, 30 mm, gap 60 mm | 93.7 | 126.4 | 133.4 | on the damper, no. 15, 15 mm, gap 60 mm | -93.6 | -113.5 |
+| lancia-delta-s4-evo2-italtecnica-2021 | rear | on the damper, no. 16, 50 mm, gap 90 mm | 101.9 | 141.7 | 150.3 | on the damper, no. 15, 15 mm, gap 100 mm | -114.1 | -128.9 |
+| lancia-fulvia-coupe-hf-1970 | front | own points, no. 24, 85 mm | 36.7 | 102.4 | 117.2 | on the damper, no. 06, 10 mm, gap 56 mm | -89.1 | -101.8 |
+| lancia-fulvia-coupe-hf-1970 | rear | own points, no. 25, 95 mm | 60.3 | 127.7 | 142.2 | a strap, no. 06, 10 mm, gap 455 mm | -83.3 | -104.7 |
+| lancia-stratos | front | on the damper, no. 17, 30 mm, gap 15 mm | 25.6 | 60.0 | 67.2 | on the damper, no. 08, 10 mm, gap 50 mm | -93.3 | -110.9 |
+| lancia-stratos | rear | on the damper, no. 18, 70 mm, gap 55 mm | 55.8 | 102.6 | 112.3 | on the damper, no. 08, 10 mm, gap 80 mm | -86.3 | -95.7 |
+| mini-cooper-s-1964 | front | own points, no. 00, 44 mm | 22.2 | 64.7 | 73.8 | own points, no. 01, 10 mm | -51.2 | -94.3 |
+| mini-cooper-s-1964 | rear | own points, no. 00, 44 mm | 52.0 | 113.7 | 126.9 | on the damper, no. 02, 10 mm, gap 55 mm | -55.0 | -63.5 |
+| peugeot-206-wrc-1999 | front | on the damper, no. 11, 50 mm, gap 40 mm | 42.8 | 79.1 | 86.7 | on the damper, no. 08, 10 mm, gap 120 mm | -135.4 | -145.4 |
+| peugeot-206-wrc-1999 | rear | on the damper, no. 11, 50 mm, gap 50 mm | 53.6 | 89.5 | 97.1 | on the damper, no. 08, 10 mm, gap 110 mm | -126.3 | -136.5 |
+| peugeot-208-rally4 | front | on the damper, no. 12, 55 mm, gap 110 mm | 109.2 | 144.0 | 151.3 | on the damper, no. 08, 10 mm, gap 95 mm | -103.4 | -113.0 |
+| peugeot-208-rally4 | rear | on the damper, no. 13, 65 mm, gap 120 mm | 128.9 | 178.0 | 188.5 | on the damper, no. 08, 10 mm, gap 85 mm | -90.9 | -100.0 |
+| peugeot-306-ii-maxi-1997 | front | on the damper, no. 12, 55 mm, gap 110 mm | 109.2 | 144.0 | 151.3 | on the damper, no. 08, 10 mm, gap 95 mm | -103.4 | -113.0 |
+| peugeot-306-ii-maxi-1997 | rear | on the damper, no. 13, 65 mm, gap 120 mm | 128.9 | 178.0 | 188.5 | on the damper, no. 08, 10 mm, gap 85 mm | -90.9 | -100.0 |
+| skoda-fabia-rs-rally2-2022 | front | on the damper, no. 12, 55 mm, gap 35 mm | 36.0 | 74.2 | 82.1 | on the damper, no. 08, 10 mm, gap 156 mm | -174.2 | -184.2 |
+| skoda-fabia-rs-rally2-2022 | rear | on the damper, no. 13, 65 mm, gap 45 mm | 46.6 | 91.8 | 101.2 | on the damper, no. 08, 10 mm, gap 142 mm | -157.2 | -167.0 |
+| subaru-impreza-555-s3-1993 | front | on the damper, no. 11, 50 mm, gap 60 mm | 61.2 | 94.3 | 101.1 | on the damper, no. 08, 10 mm, gap 120 mm | -136.7 | -147.0 |
+| subaru-impreza-555-s3-1993 | rear | on the damper, no. 21, 75 mm, gap 70 mm | 70.5 | 119.2 | 129.1 | on the damper, no. 20, 55 mm, gap 90 mm | -97.7 | -150.7 |
+| volkswagen-polo-gti-r5-2018 | front | on the damper, no. 11, 50 mm, gap 60 mm | 61.2 | 94.3 | 101.1 | on the damper, no. 08, 10 mm, gap 120 mm | -136.7 | -147.0 |
+| volkswagen-polo-gti-r5-2018 | rear | on the damper, no. 21, 75 mm, gap 70 mm | 70.5 | 119.2 | 129.1 | on the damper, no. 20, 55 mm, gap 90 mm | -97.7 | -150.7 |
+
+### Body
+
+The Blueprint's pitch turn (`graphic_pitch_rotation`, 0 where the Blueprint has none), whether the
+Blueprint has ride pickup points (kept in the data, unused), whether the gearbox is drawn, the
+engine's place, and the body mesh's ends, half width and board half width (m, in the body's
+frame). The floor's five lanes are in each car's `body.underside.profile`; `git diff` on that
+block after a rebuild is the check that no body mesh or placement changed.
+
+| Page | Graphic pitch ° | Ride pickup points | Gearbox point | Engine place | Rear end / front end m | Half width m | Board half width m |
+|---|---|---|---|---|---|---|---|
+| alfa-romeo-gta-1300-junior-1972 | 0 | yes | yes | front | -2.111 / 1.9263 | 0.846 | 0.553 |
+| alpine-a110-1-8-1973 | -0.15 | yes | yes | rear | -1.6925 / 2.1523 | 0.7892 | 0.53 |
+| audi-quattro-gr4-1981 | 0.1 | no | yes | front | -2.488 / 2.0018 | 0.8608 | 0.626 |
+| citroen-xsara-wrc-2003 | 0 | yes | yes | front | -2.2346 / 1.9657 | 0.887 | 0.725 |
+| fiat-124-abarth-rally-16v-1974 | -0.35 | no | yes | front | -2.2584 / 1.7428 | 0.8628 | 0.6245 |
+| fiat-131-abarth-1976 | 0 | yes | yes | front | -2.3676 / 1.8169 | 0.9019 | 0.554 |
+| hyundai-i20-rally2-2021 | 0 | no | no | front | -2.0752 / 1.9653 | 0.9068 | 0.7175 |
+| lancia-037-evoluzione-2-1984 | 0 | no | yes | mid | -1.6684 / 2.4166 | 0.9298 | 0.612 |
+| lancia-delta-integrale-evoluzione-1992 | 0 | no | yes | front | -2.2058 / 1.8379 | 0.8768 | 0.682 |
+| lancia-delta-s4-1986 | 1 | no | yes | mid | -1.8415 / 2.2495 | 0.904 | 0.603 |
+| lancia-delta-s4-evo2-italtecnica-2021 | 1 | no | yes | mid | -1.8843 / 2.2495 | 0.904 | 0.603 |
+| lancia-fulvia-coupe-hf-1970 | -0.25 | no | yes | front | -2.3185 / 1.626 | 0.7903 | 0.5925 |
+| lancia-stratos | 0 | yes | yes | mid | -1.6528 / 2.202 | 0.9396 | 0.566 |
+| mini-cooper-s-1964 | 0 | no | yes | front | -1.8129 / 1.3494 | 0.7043 | 0.549 |
+| peugeot-206-wrc-1999 | 0.05 | yes | yes | front | -2.0999 / 1.9157 | 0.8906 | 0.6895 |
+| peugeot-208-rally4 | 0 | yes | yes | front | -2.121 / 2.0595 | 0.8624 | 0.68 |
+| peugeot-306-ii-maxi-1997 | 0 | yes | no | front | -2.3018 / 1.7258 | 0.8965 | 0.7255 |
+| skoda-fabia-rs-rally2-2022 | 0 | yes | yes | front | -2.1876 / 1.9207 | 0.9088 | 0.7125 |
+| subaru-impreza-555-s3-1993 | 0 | no | yes | front | -2.4722 / 1.9203 | 0.8586 | 0.6325 |
+| volkswagen-polo-gti-r5-2018 | 0.05 | yes | yes | front | -2.1649 / 1.9016 | 0.9162 | 0.7395 |
+
+## Typed in by hand
+
+Everything below was read or measured once and typed into the code. A rebuild does not refresh
+it, and the tests pass with the old value. Go through every row after a game update.
+
+### The site
+
+| What | Where | It is wrong when | How to check |
+|---|---|---|---|
+| The class defaults of the exe (bump stop, tyre, damper knee, brakes, fuel density) | `js/game/gameData.js` (`BUMPSTOP_DEFAULTS`, `TYRE_DEFAULTS`, `DAMPER_KNEE_DEFAULT`), `tools/build_setups_data.py` (`BRAKES_DEFAULTS`), `tools/body_mesh.py` (`TYRE_WIDTH_DEFAULT`, a second copy of the tyre's width) | a constructor in the exe changes | "Class defaults" above |
+| The bump stop's shares 0.7 and 0.85, the 2e7 N/m in place of the rigid contact, the packer's 500,000 N/m | `js/setups/derived.js` (`FULL_AT`, `HARD_AT`, `HARD_RATE`, `springForce`) | the suspension code changes | "The bump stop's 70 % point" |
+| The running weight: 230.7 kg, and for 19 cars the measured extra weight, front share, `springExtraN`, `settleSeconds`, `contactTrack` | `derived.js` (`CREW_KG`); `tools/build_setups_game.mjs` (`RUNNING`) | a car's mass, fuel, crew or weight split changes | "The cars, one by one" → "Identity and weight"; Drive, `fit.mjs` lines 2 and 3 on the car |
+| The `carModel` each page accepts | `tools/build_setups_game.mjs` (`REPLAY`) → `setups-data/replay-cars.json` | the game renames a car in its live data | `session.py` prints `carModel`; on the page a drive of that car is refused as another car's |
+| The offsets of the live data: 22 physics fields, 800 bytes, the names at bytes 68 and 134 of the static page, the clock at byte 12 of the graphics page | `js/setups/telemetry.js` (`FIELDS`, `PACKET_BYTES`, `staticNames`, `GRAPHICS_CLOCK_AT`) and the app's `internal/telemetry` | the game's memory layout changes | Drive: `session.py`, `fit.mjs` |
+| What the recorded numbers mean, as thresholds: air 0.03 s, a hit 0.25 of the weight, a cut at 5 m, a clock step within 0.25 s, a final time held 1 s, a standstill under 0.5 km/h read over its last 2 s, gear 0 = reverse | `telemetry.js` (`AIR_S`, `HIT_SHARE`, `JOIN_M`, `STAGE_HOLD_S`, `STAGE_DONE_S`, `gearText`), `js/setups/replay.js` (`STILL_KMH`, `SETTLED_S`) | the game changes a unit, a sign, a rate or what it sends in a pause | Drive; "The marks, the bump light and the body hits"; "What the dashboard shows" |
+| Twelve property tables by their address in the exe | `research/game-files/gen_schemas.py`, `decode_car.py`, `tools/build_setups_data.py` (`SKELETAL_COMPONENT`) | every new build of the exe | Rebuild step 2 (it fails first, by design) |
+| Two layouts corrected by hand | `gen_schemas.py` (`SYNTHETIC`: the tyre's `CombinedData`), `gameData.js` (`SCHEMA_FIXES`: the location's surfaces) | the game fixes or changes those structs | Rebuild step 3: every tyre and `DT_TracksLocations` decode to their last byte |
+| Property numbers of the engine's own classes | `tools/build_setups_data.py` (`RELATIVE` 235 to 237, checked against the schema by the build), `tools/body_mesh.py` (`SCS_NODE`, and `SKELETAL_MESH_PROPS` 69 and 70, **not** checked against `reflect.json`) | the engine version of the game changes | Rebuild step 3; if the body meshes stop decoding, compare these numbers with the new `reflect.json` first |
+| Seven components with an offset of their own, allowed by name | `tools/body_mesh.py` (`KNOWN_COMPONENT_OFFSETS`) | a car's Blueprint changes | Rebuild step 3 stops on any other, or on one of these changed |
+| The build's sanity ranges: a car 3.0 to 4.7 m long and 0.65 to 1.0 m wide each side, the floor's height, a track of 0.9 to 2.2 m, tyres 0.08 to 0.4 m wide, an engine of 500 to 5000 cm³, the driver's eyes, the collision boxes | `tools/body_mesh.py` (`check_underside`), `tools/build_setups_data.py` | a new car is outside them | The build stops and names the value. Look at the car before widening a range |
+| The tyre and setup lists: ten compounds and their labels, the default compound of each surface, the brake pads' three grades, camber's step 0.1, the order of the sections | `tools/build_setups_data.py` (`COMPOUND_LABELS`, `DEFAULT_COMPOUND`, `PADS`, `STEP_FALLBACK`, `SECTION_ORDER`) | the game adds a compound, a surface or a section | "When an update adds or removes something" |
+| The save file: its path and name, the name's 15 characters, the four settings the page does not edit and their values | `js/setups/page.js` (`SAVES_PATH`, `SAVE_FILE`, `SAVE_NAME_MAX`), `js/setups/savefile.js` (`UNEDITED`) | the save's layout or the setup screen changes | "Setup data and the save file's contents"; "In the game, by hand" |
+| The keys of the game's own texts | `tools/game-label-keys.json` | the game renames a text key or adds a label | Rebuild step 4 names it |
+| Fallbacks for data that is missing: tyre pressure 25 psi, tyre damping 450 N·s/m, the body's inertia 900 and 250 kg·m², a hub of 30 kg | `js/setups/page.js`, `js/setups/replay.js`, `js/setups/dynamics.js` | never wrong, but they hide a hole: with them a car with missing data still draws | After a rebuild every car's `.game.json` must have `inertia`, hub masses and, for each compound, stiffness, damping and an ideal pressure |
+| The share-link keys of the settings | `js/setups/sharelink.js` | a setting is added: it has no key | "When an update adds or removes something" |
+| The test fixtures: recordings of 0.7 | `test/fixtures/replay-*.bin` | the game's packets change; the tests still pass on the old packets | Drive first; cut new fixtures only then (`tools/make_replay_fixture.mjs`) |
+
+### The second checkout (read by the builds, kept in its own repository)
+
+| What | It feeds | It is wrong when |
+|---|---|---|
+| The lists of cars: the car's save id, its catalog entry, its gearing assets (gear set name, `DT_Wheels` row, car asset), its torque curve folder | Every build here: `tools/build_setups_data.py` takes its cars, asset names and Blueprint names from them (one Blueprint name is corrected here, the i20's: `CAR_BLUEPRINTS`) | a car is added, or an asset is renamed |
+| The car templates: torque curve, car name, drivetrain code, ratio steps | The gearing export | the templates were not refreshed after the update |
+| The `GAME_VERSION` file | `gameVersion` in `setups-data/` | it was not written again from the new install |
+| The setting's units (`N/m`, `Ns/m`, `m`, `°`, `psi`, `Nm`, `MPa`, `mm`, `m/s`), typed by hand | The unit beside each setting on the Setups tab; the page converts nothing | the game changes a setting's unit, or adds a setting |
+| `calibration.json`: the speed runs, the fit, each car's rev limit of the files | The rolling factor 0.9812; the tests that hold the page to the runs | a car's gearing or rev limit changes |
+| The averaged-axle cars, the order of the five drivetrain ratios, the five surfaces (typed in four files), the rolling factor (three files) | The gearing export and page | see "The Gearing pages and the power and torque curves" |
+
+### The companion app's own numbers
+
+| What | Where | It is wrong when |
+|---|---|---|
+| `acr.exe`; the three memory names; 800, 200 and 42 bytes; an empty packet is bytes 4 to 799 all zero; 334 records a second for the ring's size | `internal/game`, `internal/telemetry/recorder.go` | the game's live data changes |
+| The save's folder and name; a save starts with `GVAS` and holds the text `CarSetupsSaveGameData`; at most 16 MiB | `internal/game`, `internal/bridge/store.go` | the save file changes |
+| The stand-in game for the app's tests: pages of 4096 bytes, the names at bytes 68 and 134, the clock at byte 12, 3 ms a packet, and its two recordings of 0.7 | `tools/fakegame` | with any of the above: the app's tests keep passing on the old layout |
+
+## When an update adds or removes something
+
+### A new car
+
+1. **The second checkout first.** Add the car to its four lists (the save ids, the catalog's car
+   map, the gearing assets, the torque curves' car map), make its template (the car's name is
+   typed from the game's car screen), then `make extract` there. Without the lists no build here
+   sees the car, and none of them reports a car it does not know.
+2. **The gearing export** (`export_car_data.py --all`): the car must appear in `data/index.json`
+   and get its folder. It needs an entry in `tools/car-lab/drivetrain_notes.json` (a test holds
+   the notes to exactly the list of cars). A car driven through a centre differential needs speed
+   runs before its speeds can be trusted (`AVERAGED_AXLE_CARS`).
+3. **The Setups data** (`tools/build_setups_data.py`, then `tools/build_setups_game.mjs`). Expect
+   the build to stop: a Blueprint not named `BC_<car asset>` (`CAR_BLUEPRINTS`), a Blueprint laid
+   out another way, a body mesh or a component placed in a new way, a size outside the sanity
+   ranges. Each stop names what it found. Read `FINDINGS.md` on that part before changing a rule.
+4. **The suspension.** `test/setupsAllCars.test.js` must solve the new car's geometry. Look for
+   what no car had on 0.7: a new joint type, a front live axle, a stop on the spring, a helper
+   spring or a packer in use, a rod length.
+5. **Its texts**: Rebuild step 4 names every label without a key.
+6. **The replay stays off for the car** until one recording of it passes: the untouched Tarmac
+   default, 35 seconds standing at the start, then a drive; `fit.mjs` lines 2 to 5. Then type in
+   its `carModel` (`REPLAY`) and its measured weight and front share (`RUNNING`), run
+   `node tools/build_setups_game.mjs`, and cut its standstill fixture
+   (`tools/make_replay_fixture.mjs`).
+7. **The fixed counts in the tests** (20 cars in `test/gearing.test.js` and
+   `test/sitemap.test.js`) and a row in each table of "The cars, one by one" and of "Cars measured
+   in the running game".
+
+### A new stage, location or surface
+
+- The stages and their surfaces come from the game's tables with the Setups rebuild
+  (`setups-data/<slug>.game.json`, the same list in every car's file).
+- The stage's and the location's names need keys in `tools/game-label-keys.json` (Rebuild step 4
+  names them).
+- Drive the stage once and load the drive: the page finds the stage by its name in the `track`
+  text the game sends, which is the game's own name for the road and not always the menu's title.
+  A drive with no stage, or a setup with no surface, means that text no longer holds the name.
+- A new surface also needs: a default compound (`DEFAULT_COMPOUND`), the gearing pages' list of
+  surfaces (typed in four files) and a tyre for it in `DT_Wheels`.
+
+### A new tyre compound
+
+`COMPOUND_LABELS` in `tools/build_setups_data.py`, its `COMPOUND_*` text key, and its tyre data
+(`car.compounds` must have its radius, width, stiffness, pressure gain and damping). Then
+`fit.mjs` lines 6 and 7 on a drive with that tyre.
+
+### A new setting on the setup screen
+
+- It reaches `setups-data/<slug>.json` by itself when the car's setup asset gives it a range.
+- It needs by hand: its unit (the second checkout's mapping), its text key, a share-link key
+  (`js/setups/sharelink.js`), and a place among the sections.
+- Save a setup in the game and open the file on the page (`?dev`): every key must be known
+  (`js/setups/savefile.js`).
+- If it changes what the model works out (a spring, a stop, a damper, a weight), the model does
+  not use it until someone builds that in. On 0.7 one such setting exists and is not used: the
+  dampers' knee speed (`BumpTransition`, `ReboundTransition`) on the Fiat 131 Abarth, the Lancia
+  Delta Integrale and the Subaru Impreza.
+
+### Something removed
+
+- A car that fails in the gearing export is left out and its files are deleted, so a commit with
+  `git add -A` takes it off the site. Read the export's last lines before committing.
+- A text key the game no longer has: Rebuild step 4 reports it as an error.
+
+## In the game, by hand
+
+Ten minutes, with the new version, after the rebuild:
+
+1. On a car's setup screen press the brake bias arrow once: it moves by 0.5 %.
+2. Type a long name in the save box of a setup: it stops at 15 characters.
+3. Save a setup, on a stage with two surfaces if possible. Close the game. Open the save file on
+   the page (`node tools/devserver.mjs`, `?dev`): every key is known, the setup has a surface.
+4. Compare one default setup with its setup screen, value by value (the Stratos's Gravel default).
+5. With the game closed, save a setup from the page through the app, start the game: the setup is
+   in the game's list. With the game running, the app refuses to save.
+6. The Stratos on gear set 1, top gear, stock final drive, dry tarmac: 214 km/h.
+7. The car screen of every car whose curve changed: peak power and torque against the page.
+8. Only when the patch notes name the suspension: front Toe at +0.001 and at −0.001 on a
+   standstill each; the front wheels turn towards each other for the positive value.
+
+## The companion app
+
+### The save file
 
 Measured on 0.7; the app's saving leans on each line:
 
@@ -496,6 +999,67 @@ Measured on 0.7; the app's saving leans on each line:
 To check after an update: with the game closed, save a setup from the page through the app, start
 the game, and see the setup in the list; then, with the game running, confirm that the app refuses.
 
+### What else the app takes for true (app 0.3.0)
+
+- **Finding the game**: a process named `acr.exe` (any letter case), asked every 2 seconds. The
+  app reads neither the install folder nor the game's version.
+- **The memory**: the physics and the static page must both open, or nothing is recorded (it tries
+  again every 2 seconds). The graphics page may be missing: the records then carry no stage clock.
+  It maps 800, 200 and 42 bytes and never more.
+- **A record** is the time on the app's own clock (microseconds), then the 800 bytes; the 42
+  graphics bytes follow when the page asks for them.
+- **A new stretch** starts when the packet number does not go up, after an empty packet, after one
+  second without a packet, and when the memory was opened again.
+- **The static page** is copied at each record until the copy is not all zero, then kept. If an
+  update wrote some other byte of those 200 before the names, the names would be kept empty.
+- **The ring** is sized at 334 records a second: 25 minutes by default, 15 to 60 by the setting.
+  Its length in time holds only while the game sends about 333 packets a second.
+- **The save**: the file is accepted when it starts with `GVAS`, holds the text
+  `CarSetupsSaveGameData` and is at most 16 MiB. The app does not read it further: the page
+  builds it. Before each write the app keeps a copy in its own backups folder.
+
+### What to check, in order
+
+1. **The game is found.** Start the game; the app's tray menu says "Game: running" within a few
+   seconds. If not, the process has another name.
+2. **The memory opens.** Start a stage and drive 10 seconds, then read the app's log (the tray
+   menu opens it): `the game's data appeared`. `could not open the game's data` means a name
+   changed; `recording without it` about the graphics page means only the stage clock is lost.
+3. **The packets are counted.** On the Setups tab, connect and open the list of drives: a
+   20-second drive is one drive of about 6,600 records. Far from 333 a second means the rate
+   changed.
+4. **Pause, restart, menu.** Drive, pause 10 seconds, drive on; restart the stage; leave to the
+   menu; start another stage. The list has one drive for each start and the pause is inside one
+   drive. Many tiny drives mean an empty packet is no longer all zero. The result screen and the
+   game's own replay add no records.
+5. **The names.** Each drive in the list shows its stage and its car.
+6. **The stage clock.** Finish a short stage: the drive's stage time is the game's result time.
+7. **Saving**: step 5 of "In the game, by hand".
+
+If any of 1 to 6 fails, the app's own tests will not show it: they run against a stand-in for the
+game that was written from 0.7 (`tools/fakegame`). Change the stand-in together with the app.
+
+## Where the checks are thin
+
+Known holes in the tools, so that a clean run is not read as more than it is:
+
+- `fit.mjs` checks the springs, the weight, the heights, the angles, the steering and the tyre.
+  It prints nothing about `accG`, `gear`, `rpms`, the pedals, the marks, the body hits, the stage
+  clock or the cutting of drives. Those are looked at on the page.
+- `session.py` prints the stage clock only on a line where the car, the track or the graphics
+  status changes, so it does not show the clock running or holding.
+- The tests for the marks, the body hits, the stage clock and the cutting of drives run on
+  made-up records, and the fixtures hold no graphics bytes. They hold the page to its own rules,
+  not to the game.
+- The standstill recordings of 18 cars are of one surface (their Tarmac default); only the Stratos
+  and the Skoda were recorded on two.
+- No script checks that the torque curve, the rev limit, the steering lock or the tyre radius are
+  still read from the right place: they are found by shape. The checks are the game's car screen
+  and one top speed.
+- The research scripts in `game-files/` carry the folders of the PC they were written on. The
+  build tools look for the game in the default Steam folder and take `--paks` for another.
+- Nothing compares the templates' game version with the installed game before the gearing export.
+
 ## Version log
 
 | Game version | Date | Who checked what |
@@ -508,3 +1072,4 @@ the game, and see the setup in the list; then, with the game running, confirm th
 | 0.7 | 2026-12-08 | One recording of the Skoda Fabia RS Rally2: gravel default on Greece Loutraki, tarmac default on an Alsace stage. It checked `fit.mjs` lines 2 to 5 for that car (the setup check fits by 0.8 mm on gravel and 0.3 mm on tarmac once the anti-roll bars are counted), the anti-roll bar's static force, the car's running weight and front share, and its rest at the design position on the Tarmac default. |
 | 0.7 | 2026-12-08 | No new recording: the recordings of 2026-12-08 read again for the Alfa Romeo GTA, the Lancia Fulvia (second drive) and the Alpine A110. The setup check now reads the settled end of a standstill (`fit.mjs` line 3 on 15 of the 17 other cars, the ones recorded on that day, stays "fits" and gets worse on one car only, by 0.1 mm; line 4 does not move; the Stratos and the Skoda Fabia RS Rally2 are held by their test fixtures, whose numbers stay). A live axle's own body is counted; measured numbers for the three cars (running weight, `springExtraN`, `settleSeconds`, the Alpine's `contactTrack`). All three pass `fit.mjs` lines 2 to 5 and offer the replay: all 20 cars do. |
 | 0.7 | 2026-12-10 | The game's own texts, from the install of version 0.7.0.109370: the pak and the string tables read, every key of `tools/game-label-keys.json` found in English and in Spanish, `lang/es.game.json` written; the locations read from `DT_TracksLocations` give the same stages as before. |
+| 0.7 | 2026-12-13 | No new measurement. This file read against the code of the site and of the companion app 0.3.0. Added: the order of work, the Gearing pages and the power and torque curves, the cars one by one, everything typed in by hand, what to do when an update adds something, the checks done in the game by hand, the app's own rules and checks, where the checks are thin; the bump stop's 70 % point, the marks, the body hits and the dashboard's fields. Corrected: the app's ring, the cutting of drives, what `session.py` shows of the stage clock, the packer, the bump stop's row, where the tyre's code is, the game version file, the order of the rebuild. |
