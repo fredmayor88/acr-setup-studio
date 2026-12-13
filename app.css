@@ -555,7 +555,7 @@ a.act{text-decoration:none}
 /* drive round 164 (amendment 6): a head may stand on two lines inside its column (the cells stay on one line), on the bottom of the
    head row: a one-line head stays over its values, a two-line head rises over it; the 6 px under them are kept (the row is
    24 px high while every head has one line); two lines on 14 px lines */
-.simtable thead th{height:18px;padding-top:0;padding-bottom:6px;vertical-align:bottom;line-height:14px;white-space:normal}
+.simtable thead th{height:18px;padding-top:0;padding-bottom:6px;vertical-align:bottom;line-height:14px}
 .simtable tbody th{color:var(--muted-text);font-family:-apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif}
 .viewctl .weld[hidden]{display:none}
 .viewctl #roadwrap[hidden],.viewctl #arrowswrap[hidden],.viewctl #ridewrap[hidden]{display:none}

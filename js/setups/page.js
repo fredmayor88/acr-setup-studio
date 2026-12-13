@@ -1704,16 +1704,58 @@ function slipCell(v) {
 }
 
 /**
- * Drive round 164 (amendment 6): the width (ch units, charUnits) a column head needs on two lines at most. A head with
- * spaces: the best split at a space, the smaller of the longer parts over every split (one word: its length). A head without
- * spaces that has wide characters (Japanese): half its units, rounded up. Other single words: their length.
+ * Drive round 164 (fix round 1): where a head may be broken: at a space, or at a U+200B (zero width space, a mark for the page
+ * only in a translation: never written, counted 0 units). -> the head without its U+200B, and the break places in it as
+ * { at, skip } (the part before `at`, the part after `at + skip`); a space is dropped (skip 1), a U+200B is not in the text (skip 0).
  */
-function headUnits(head) {
-  const whole = charUnits(head), words = head.split(' ');
-  if (words.length === 1) return [...head].some(isWide) ? Math.ceil(whole / 2) : whole;
-  let best = whole;
-  for (let i = 1; i < words.length; i++) best = Math.min(best, Math.max(charUnits(words.slice(0, i).join(' ')), charUnits(words.slice(i).join(' '))));
+function headBreaks(head) {
+  let clean = '';
+  const places = [];
+  for (const ch of head) {
+    if (ch === '\u200b') places.push({ at: clean.length, skip: 0 });
+    else {
+      if (ch === ' ') places.push({ at: clean.length, skip: 1 });
+      clean += ch;
+    }
+  }
+  return { clean, places };
+}
+
+/** Drive round 164 (fix round 1): the best place to break a head: the one whose longer part is shortest (the first of two equal
+ *  ones). -> { at, skip, units } or null for a head with no place. */
+function bestBreak(head) {
+  const { clean, places } = headBreaks(head);
+  let best = null;
+  for (const p of places) {
+    const units = Math.max(charUnits(clean.slice(0, p.at)), charUnits(clean.slice(p.at + p.skip)));
+    if (best === null || units < best.units) best = { ...p, units };
+  }
   return best;
+}
+
+/** Drive round 164 (amendment 6, fix round 1): the width (charUnits) a head needs on two lines at most: the longer part of its
+ *  best split, or its whole width when it has no place to break. */
+function headUnits(head) {
+  const best = bestBreak(head);
+  return best ? best.units : charUnits(headBreaks(head).clean);
+}
+
+/** Drive round 164 (fix round 1): the lines a head is written in for a column of `units` (charUnits): one when the whole head
+ *  fits, else the two parts of its best split; no place to break: one line. -> an array of one or two texts. */
+function headLines(head, units) {
+  const { clean } = headBreaks(head), best = bestBreak(head);
+  if (charUnits(clean) <= units || best === null) return [clean];
+  return [clean.slice(0, best.at), clean.slice(best.at + best.skip)];
+}
+
+/** Drive round 164 (fix round 1): a head written in its lines (text, <br>, text), only when they changed: the element is kept,
+ *  `head` is the whole head as one text (a space between the parts of a break at a space, nothing at a U+200B). */
+function setHead(th, head, units) {
+  const lines = headLines(head, units), key = lines.join('\n');
+  if (th.shown === key) return;
+  th.shown = key;
+  th.head = headBreaks(head).clean;
+  th.replaceChildren(...lines.flatMap((t, i) => (i ? [h('br'), t] : [t])));
 }
 /** Drive round 149: the details' Spring cell: the word "slack" where the spring holds exactly nothing (force, N: 0, -0
  *  too; derived.js springForce gives 0 when the spring is not compressed), else `text`, the force as the column writes it. */
@@ -1753,15 +1795,17 @@ function panelWords() {
   // drive round 164 (amendment 6): a head wraps inside its column, so a column holds its longest value and each head on two lines
   // at most (headUnits)
   const need = (heads, values) => Math.max(widest(values), ...heads.map(headUnits));
+  // fix round 1: only the Spring and the rate heads may be broken; the others stand on one line and their columns count them whole
   const stiffness = tr('Wheel rate'), springRateHead = tr('Spring rate');
   // round 103: the Spin / lock column, last
   const slip = tr('Slip'), slipWidest = [`+${SLIP_MOST}%`, `\u2212${SLIP_MOST}%`, air]; // amendment 5: signed; the head counts by headUnits
   const gap = units => `${units + 1.5}ch`;
+  const springUnits = need([spring, springForceHead], [slack, ...forces]), rateUnits = need([stiffness, springRateHead], [slack, STIFFNESS_WIDEST]); // what columns 1 and 2 hold
   return panelLook = {
-    folded, air, names, heads: [spring, stiffness, tyre, stops, slip], springForceHead, springRateHead,
-    widths: [`${Math.ceil(widest(Object.values(names).flat()) * 0.8)}ch`, gap(need([spring, springForceHead], [slack, ...forces])),
-      gap(need([stiffness, springRateHead], [slack, STIFFNESS_WIDEST])),
-      gap(need([tyre], [air, ...forces.map(f => `${f}, ${'0'.repeat(SQUASH_CH)}`)])), gap(need([stops], forces)), gap(need([slip], slipWidest))],
+    folded, air, names, heads: [spring, stiffness, tyre, stops, slip], springForceHead, springRateHead, units: [springUnits, rateUnits],
+    widths: [`${Math.ceil(widest(Object.values(names).flat()) * 0.8)}ch`, gap(springUnits),
+      gap(rateUnits),
+      gap(widest([tyre, air, ...forces.map(f => `${f}, ${'0'.repeat(SQUASH_CH)}`)])), gap(widest([stops, ...forces])), gap(widest([slip, ...slipWidest]))],
     car: tr("Weight: the dot in the car shows where the car's weight is."),
     // round 100: the car's words while a drive is loaded, when a double-click on it clears the weight trail
     carDrive: sentences(tr("Weight: the dot in the car shows where the car's weight is."), tr('Double-click to clear.')),
@@ -2141,7 +2185,8 @@ function detailCells(parts, look) {
   if (parts.cells) return parts.cells;
   const rows = WHEELS.map(([w, side]) => ({ w, side, spring: h('td', {}), stiff: h('td', {}), tyre: h('td', {}), stop: h('td', {}), slip: h('td', {}) }));
   const arb = h('p', { class: 'arbline' });
-  const heads = look.heads.map(t => h('th', {}, t)); // drive round 163: kept for the help box
+  // drive round 163: kept for the help box; fix round 1 of round 164: written in lines by setHead (only the first two may break)
+  const heads = look.heads.map((t, i) => { const th = h('th', {}); setHead(th, t, i < 2 ? look.units[i] : Infinity); return th; });
   parts.details.replaceChildren(
     h('table', { class: 'simtable' },
       // each column at least as wide as its longest text can be (panelWords), so the panel keeps its size
@@ -2223,8 +2268,8 @@ function drawReadout(snap, arb, front, left) {
   const force = f => (inKN ? `${(f / 1000).toFixed(2)} kN` : `${Math.round(f / 9.81)} kg`);
   const kn = f => force(Math.abs(f));
   const cells = detailCells(parts, look);
-  putText(cells.heads[0], own ? look.springForceHead : look.heads[0]);
-  putText(cells.heads[1], own ? look.springRateHead : look.heads[1]); // the head's text only: the table is not built again
+  setHead(cells.heads[0], own ? look.springForceHead : look.heads[0], look.units[0]);
+  setHead(cells.heads[1], own ? look.springRateHead : look.heads[1], look.units[1]); // the head's lines only: the table is not built again
   for (const r of cells.rows) {
     const c = snap.find(k => k.w === r.w && k.side === r.side), rest = shape.bars[`${r.w} ${r.side}`].rest;
     const k = stiffnessAt(parts.profiles[r.w].p, rest + c.fromRest);
@@ -6548,7 +6593,7 @@ function measureRows() {
       if (d.compression > 0) return h('span', { class: 'bad' }, tr('topped out: pulls down {0} N', Math.round(d.force)));
       return freeText(w, d.freeAtWheel);
     }, stopNote('droop'), TIPS.droop),
-    both(tr('Wheel rate'), w => touching(w)
+    both(tr('Wheel rate').replaceAll('\u200b', ''), w => touching(w)
       ? h('span', {}, ...withNodes(tr('{0} with the bump stop {1}'), kn(M[w].m.wheelRate), h('span', { class: 'dim' }, tr('spring alone {0}', kn(M[w].m.springRate)))))
       : kn(M[w].m.springRate), tr('spring × motion ratio²'), TIPS.wheelRate),
     both(tr('Motion ratio'), w => M[w].m.motionRatio.toFixed(2), null, TIPS.motionRatio),

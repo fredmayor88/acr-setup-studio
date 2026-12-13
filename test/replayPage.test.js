@@ -61,7 +61,7 @@ const READOUT_HELP = () => ({ rest: readoutHelp('rest').slice(0, 1).map(helpText
 // round 102: the panel of values takes its words and its details' widths from panelWords (the old table's readoutWords is
 // gone); these are its declarations, and what it gives, run as the page runs it
 const PANEL_WORDS = () => `${['SQUASH_CH', 'STIFFNESS_WIDEST', 'SLIP_MOST'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))[0]).join('')}`
-  + `let panelLook = null;\n${body('headUnits')}\n${body('panelWords')}\n`;
+  + `let panelLook = null;\n${body('headBreaks')}\n${body('bestBreak')}\n${body('headUnits')}\n${body('panelWords')}\n`;
 const panelLook = () => pageFunction('charUnits', `${PANEL_WORDS()}return panelWords();`)(charUnits);
 
 test('every text of the replay is the approved wording, exactly', () => {
@@ -937,7 +937,7 @@ test('drive round 10: the README names the g arrow, the brake lights and the map
 
 test('drive round 11: the details\' spring column is named Spring (round 64; was Spring force), and Spring holds is nowhere', () => {
   // round 102: the heads are panelWords', and the details' head row is built from them after the names column's empty head
-  assert.ok(body('detailCells').includes("const heads = look.heads.map(t => h('th', {}, t));") && body('detailCells').includes("h('thead', {}, h('tr', {}, h('th', {}, ''), ...heads))")) // drive round 163: the heads kept, for the help box;
+  assert.ok(body('detailCells').includes("const heads = look.heads.map((t, i) => { const th = h('th', {}); setHead(th, t, i < 2 ? look.units[i] : Infinity); return th; });") && body('detailCells').includes("h('thead', {}, h('tr', {}, h('th', {}, ''), ...heads))")) // drive round 163: the heads kept, for the help box;
   assert.deepEqual(panelLook().heads, ['Spring at wheel', 'Wheel rate', 'Tyre: load, squash', 'Stops', 'Slip']);
   assert.equal(panelLook().folded, 'Suspension', 'the collapsed bar\'s word');
   assert.ok(!src.includes("tr('Spring')"), 'the plain Spring head is gone: the head is Spring at wheel, or Spring force with Spring only ticked');
@@ -1556,8 +1556,9 @@ test('drive round 35 (round 102: the details\' head row and the warning line, th
   assert.equal(decl('.simtable thead th', 'padding-top'), '0');
   assert.equal(decl('.simtable thead th', 'vertical-align'), 'bottom');
   assert.equal(Number.parseFloat(decl('.simtable thead th', 'line-height')), 14);
-  assert.equal(decl('.simtable thead th', 'white-space'), 'normal');
-  assert.equal(decl('.simtable th', 'white-space'), 'nowrap', 'the cells and the row names stay on one line');
+  // fix round 1 of round 164: the page breaks the heads itself (a <br>); the browser never does
+  assert.equal(decl('.simtable thead th', 'white-space'), undefined, 'the head rule no longer says normal');
+  assert.equal(decl('.simtable th', 'white-space'), 'nowrap', 'the heads, the cells and the row names stay on one line');
   assert.equal(decl('.simtable td', 'white-space'), 'nowrap');
   // the fold button as high as the ?, 18 px; folded, on the bar's first text line, 7..25 px
   const button = Number.parseFloat(decl('.minihelp', 'height'));
@@ -8199,7 +8200,7 @@ test('drive round 163: the details: each head its own text, the first head, a ro
   assert.equal(hoverHelp(p, rect.left - p.O.x - 30, 10), null, 'left of the first kept head');
   assert.equal(hoverHelp(p, rect.left - p.O.x + 30, 60), null, 'a row\'s cell');
   // the table's heads are what the page keeps: five, in the column order
-  assert.match(body('detailCells'), /const heads = look\.heads\.map\(t => h\('th', \{\}, t\)\);/);
+  assert.match(body('detailCells'), /const heads = look\.heads\.map\(\(t, i\) => \{ const th = h\('th', \{\}\); setHead\(th, t, i < 2 \? look\.units\[i\] : Infinity\); return th; \}\);/);
   assert.match(body('detailCells'), /return parts\.cells = \{ rows, arb, heads \};/);
   // folded: the details' texts go with the panel
   assert.deepEqual(hoverHelp(p, ...centre(k.heads[2])), { title: null, paras: [HEADS[2], TYRE_SUM] });
@@ -8532,7 +8533,7 @@ test('drive round 164: both language files hold the new texts, exactly, and not 
     ['Untick Spring only to see the force at the wheel.', 'Desmarca Solo el muelle para ver la fuerza en la rueda.', '「スプリングのみ」のチェックを外すと、ホイール位置での力を表示します。'],
     ['Untick Spring only to see the wheel rate.', 'Desmarca Solo el muelle para ver la rigidez en la rueda.', '「スプリングのみ」のチェックを外すと、ホイールレートを表示します。'],
     ['Spring only', 'Solo el muelle', 'スプリングのみ'],
-    ['Spring rate', 'Rigidez del muelle', 'スプリングレート'],
+    ['Spring rate', 'Rigidez del muelle', 'スプリング\u200bレート'],
     ['Wheel rate: how stiff the suspension is at the wheel at this moment.', 'Rigidez en la rueda: lo rígida que es la suspensión en la rueda en este momento.', 'ホイールレート：この瞬間のホイール位置でのサスペンションの硬さです。'],
     ['It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it.', 'Es la rigidez del muelle × la relación de movimiento², más el tope cuando la rueda está sobre él.', 'スプリングの硬さ × モーションレシオ² に、ホイールがストッパーに当たっているときはストッパーの分を加えた値です。'],
     ['Tick Spring only to see the stiffness of the spring itself.', 'Marca Solo el muelle para ver la rigidez del propio muelle.', '「スプリングのみ」にチェックを入れると、スプリング自体の硬さを表示します。'],
@@ -8573,7 +8574,7 @@ test('drive round 164 (amendment 7): the help box over the Tyre head: the ? pane
 });
 
 test('drive round 164 (amendment 5): slipCell: spin +35% green, lock with the real minus, 0%, in the air, the cap; headUnits on the heads of three languages', () => {
-  const { slipCell, headUnits } = pageFunction('charUnits', `${constSrc('SLIP_MOST')}${body('slipCell')}\n${body('headUnits')}\nreturn { slipCell, headUnits };`)(charUnits);
+  const { slipCell, headUnits, headLines } = pageFunction('charUnits', `${constSrc('SLIP_MOST')}${body('slipCell')}\n${body('headBreaks')}\n${body('bestBreak')}\n${body('headUnits')}\n${body('headLines')}\nreturn { slipCell, headUnits, headLines };`)(charUnits);
   assert.deepEqual(slipCell(0.35), { text: '+35%', look: 'spin' });
   assert.deepEqual(slipCell(-0.35), { text: '\u221235%', look: 'lock' });
   assert.deepEqual(slipCell(-1), { text: '\u2212100%', look: 'lock' });
@@ -8583,7 +8584,7 @@ test('drive round 164 (amendment 5): slipCell: spin +35% green, lock with the re
   assert.deepEqual(slipCell(Number.NaN), { text: 'in the air', look: '' });
   assert.deepEqual(slipCell(25), { text: '+999%', look: 'spin' });
   assert.deepEqual(slipCell(-25), { text: '\u2212999%', look: 'lock' });
-  // two lines at most: the best split at a space, a word whole, a head without spaces half its units rounded up
+  // two lines at most: the longer part of the best split, at a space or a U+200B; a head with neither place counts whole
   assert.equal(headUnits('Spring at wheel'), 8);
   assert.equal(headUnits('Spring force'), 6);
   assert.equal(headUnits('Tyre: load, squash'), 11);
@@ -8593,10 +8594,23 @@ test('drive round 164 (amendment 5): slipCell: spin +35% green, lock with the re
   assert.equal(headUnits('Muelle en la rueda'), 9);
   assert.equal(headUnits('Rigidez en la rueda'), 10);
   assert.equal(headUnits('Deslizamiento'), 13);
-  assert.equal(headUnits('ホイール位置のスプリング'), 12);
-  assert.equal(headUnits('スリップ'), 4);
-  assert.equal(headUnits('ストッパー'), 5);
-  assert.equal(headUnits('スプリングの力'), 7);
+  assert.equal(headUnits('ホイール位置のスプリング'), 24, 'no place to break: whole, wide characters two units each');
+  assert.equal(headUnits('ホイール位置の\u200bスプリング'), 14);
+  assert.equal(headUnits('ホイール\u200bレート'), 8);
+  assert.equal(headUnits('スリップ'), 8);
+  assert.equal(headUnits('スプリングの力'), 14);
+  // headLines: one line when the whole head fits; else the two parts of the best split, the space or the U+200B dropped
+  assert.deepEqual(headLines('Spring at wheel', 8), ['Spring', 'at wheel']);
+  assert.deepEqual(headLines('Spring at wheel', 20), ['Spring at wheel'], 'fits whole');
+  assert.deepEqual(headLines('Spring at wheel', 15), ['Spring at wheel'], 'just fits whole');
+  assert.deepEqual(headLines('Spring at wheel', 14), ['Spring', 'at wheel']);
+  assert.deepEqual(headLines('ホイール位置の\u200bスプリング', 14), ['ホイール位置の', 'スプリング']);
+  assert.deepEqual(headLines('ホイール位置の\u200bスプリング', 24), ['ホイール位置のスプリング'], 'whole, the U+200B is never written');
+  assert.deepEqual(headLines('スプリングの力', 3), ['スプリングの力'], 'no place to break: one line, however narrow');
+  assert.deepEqual(headLines('Deslizamiento', 5), ['Deslizamiento']);
+  assert.deepEqual(headLines('a b c d', 3), ['a b', 'c d'], 'two equal splits at the middle: the first of equal ones');
+  assert.deepEqual(headLines('ab cd ef', 4), ['ab', 'cd ef'], 'equal longer parts: the first place');
+  assert.deepEqual(headLines('Muelle en la rueda', 9), ['Muelle en', 'la rueda']);
 });
 
 test('drive round 164 (amendment 5): the slip colours: spin in the throttle\'s green, lock in the brake\'s red, greyed with the other cells; the help box and the keys', () => {

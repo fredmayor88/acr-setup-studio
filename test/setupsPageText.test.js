@@ -44,7 +44,7 @@ function run(names, values, code) {
 
 // the page's elements as plain objects: { tag, attrs, kids }
 const h = (tag, attrs = {}, ...kids) => ({ tag, attrs, kids: kids.flat().filter(k => k !== null && k !== undefined && k !== false) });
-const text = n => (n === null || n === undefined || n === false ? '' : typeof n === 'object' ? (n.kids ?? []).map(text).join('') : String(n));
+const text = n => (n === null || n === undefined || n === false ? '' : typeof n === 'object' ? (n.head ?? (n.kids ?? []).map(text).join('')) : String(n));
 /** An element as a short string: its text, each element inside it marked with its tag and class. */
 const ser = n => (typeof n !== 'object' || n === null ? String(n ?? '')
   : `<${n.tag}${n.attrs?.class ? `.${n.attrs.class.replace(/ /g, '.')}` : ''}>${(n.kids ?? []).map(ser).join('')}</${n.tag}>`);
@@ -747,13 +747,10 @@ const decls = (sel, prop) => cssRules().filter(([s]) => s.split(',').map(x => x.
   .map(([, b]) => b.match(new RegExp(`(?:^|;)\\s*${prop}:([^;]+)`))?.[1].trim()).filter(Boolean);
 
 /** How wide a cell's content is, in ch: its texts by charUnits, and the fixed places it holds at their widths. */
-/** Drive round 164 (amendment 6): the width a head needs on two lines at most, worked out here on its own: the best split at a
- *  space (the smaller of the longer parts), a word as long as it is, a head without spaces and with wide characters half. */
-function headNeed(head) {
-  const width = t => charUnits(t);
-  if (!head.includes(' ')) return /[\u2e80-\uffff]/.test(head) ? Math.ceil(width(head) / 2) : width(head);
-  const w = head.split(' ');
-  return Math.min(...w.slice(1).map((_, i) => Math.max(width(w.slice(0, i + 1).join(' ')), width(w.slice(i + 1).join(' ')))));
+/** Drive round 164 (fix round 1): the width a head needs where it stands: its longest line (the page writes the break itself:
+ *  text, <br>, text), counted with charUnits. */
+function headWidth(th) {
+  return Math.max(...th.kids.filter(k => typeof k !== 'object').map(k => charUnits(k)));
 }
 let cellFixed = null; // the fixed places' widths, read from the style sheet once
 async function cellUnits(cell) {
@@ -825,7 +822,7 @@ async function detailsFit(draws) {
   const least = draws[0].widths.map(w => Number(w.match(/^width:([\d.]+)ch$/)[1]));
   let cells = 0;
   for (const { heads, rows } of draws) {
-    for (const [i, head] of heads.entries()) if (i >= 1) assert.ok(headNeed(text(head)) + 1.5 <= least[i], `head ${text(head)}`);
+    for (const [i, head] of heads.entries()) if (i >= 1) assert.ok(headWidth(head) + 1.5 <= least[i], `head ${text(head)}`);
     for (const row of rows) {
       for (const i of [1, 2, 3, 4, 5]) {
         cells++;
@@ -1231,7 +1228,7 @@ test('drive round 151 (B): Ride height ticked, drawMoment hands the view the gro
 
 const TABLE_WORDS = {
   'Front left': 'フロント左', 'Front right': 'フロント右', 'Rear left': 'リア左', 'Rear right': 'リア右',
-  Suspension: 'サスペンション', 'Spring at wheel': 'ホイール位置のスプリング', 'Spring force': 'スプリングの力', 'Wheel rate': 'ホイールレート', 'Spring rate': 'スプリングレート', 'Tyre: load, squash': 'タイヤ：荷重、つぶれ量', Stops: 'ストッパー',
+  Suspension: 'サスペンション', 'Spring at wheel': 'ホイール位置の\u200bスプリング', 'Spring force': 'スプリングの力', 'Wheel rate': 'ホイール\u200bレート', 'Spring rate': 'スプリング\u200bレート', 'Tyre: load, squash': 'タイヤ：荷重、つぶれ量', Stops: 'ストッパー',
   'in the air': '浮いている',
   "Share of the car's weight on the rear tyres and on the front tyres.": '前後の割合。', 'The thin mark is the share at rest.': '印は静止時。',
   'Anti-roll bars: front {0}, rear {1}': 'ARB：前 {0}、後 {1}',
@@ -1250,7 +1247,7 @@ test('in another language: the details\' row names, heads, a wheel in the air an
   // the widths from the translated words, counted with charUnits (a wide character is two): the names 0.8 of フロント左
   // (10), rounded up; Spring's column スプリング (10), the stiffness column its longer head スプリングレート (16), the tyre's its
   // head (22), Stops' its head ストッパー (10: the forces alone are 8), Spin / lock its head (11); each with its 1.5ch of gap
-  assert.deepEqual(rest.widths, ['width:8ch', 'width:13.5ch', 'width:12.5ch', 'width:18.5ch', 'width:9.5ch', 'width:11.5ch']);
+  assert.deepEqual(rest.widths, ['width:8ch', 'width:15.5ch', 'width:12.5ch', 'width:23.5ch', 'width:11.5ch', 'width:11.5ch']);
   // a replay in kN: a wheel in the air, one on its droop stop
   page.set({ S: page.pageS({ replay: { check: { state: 'fits' }, cols: {} } }) });
   page.now.kN = true;
@@ -1940,10 +1937,10 @@ test('drive round 98: the details button opens the table\'s numbers beside the p
   const table = details.kids[0];
   assert.deepEqual(find(table, k => k.tag === 'thead')[0].kids[0].kids.map(text), ['', 'Spring at wheel', 'Wheel rate', 'Tyre: load, squash', 'Stops', 'Slip']);
   // Stiffness: as wide as its longer head, "Spring rate" (11; round 164); round 103: Spin / lock as wide as its head (11); round 106: each with 1.5ch
-  // of gap, and the names' column 0.8 of "Front right" (11) rounded up: 9ch; Stops the force alone, "00.00 kN" (8; round 164); the table is 70.5ch
+  // of gap, and the names' column 0.8 of "Front right" (11) rounded up: 9ch; Stops the force alone, "00.00 kN" (8; round 164); the table is 71.5ch
   const wide = find(table, k => k.tag === 'col').map(c => c.attrs.style);
-  assert.deepEqual(wide, ['width:9ch', 'width:9.5ch', 'width:12.5ch', 'width:18.5ch', 'width:9.5ch', 'width:11.5ch']);
-  assert.equal(wide.reduce((n, w) => n + Number(w.match(/[\d.]+/)[0]), 0), 70.5);
+  assert.deepEqual(wide, ['width:9ch', 'width:9.5ch', 'width:12.5ch', 'width:19.5ch', 'width:9.5ch', 'width:11.5ch']);
+  assert.equal(wide.reduce((n, w) => n + Number(w.match(/[\d.]+/)[0]), 0), 71.5);
   const rows = find(table, k => k.tag === 'tbody')[0].kids;
   assert.deepEqual(rows.map(r => text(r.kids[0])), ['Front left', 'Front right', 'Rear left', 'Rear right']);
   assert.equal(text(details.kids[1]), 'Anti-roll bars: front 12 kg, rear 4 kg');
@@ -2790,16 +2787,16 @@ test('drive round 106: the details table is tighter: 1.5ch of gap, the names as 
       assert.equal(sum(at), total);
       // every column at least as wide as its longest text and 1.5ch
       for (const [i, head] of find(table, k => k.tag === 'thead')[0].kids[0].kids.entries()) {
-        if (i) assert.ok(headNeed(text(head)) + 1.5 <= at[i], `head ${text(head)}`);
+        if (i) assert.ok(headWidth(head) + 1.5 <= at[i], `head ${text(head)}`);
       }
       for (const row of find(table, k => k.tag === 'tbody')[0].kids) {
         for (let i = 1; i < row.kids.length; i++) assert.ok(await cellUnits(row.kids[i]) + 1.5 <= at[i], `${text(row.kids[i])} in ${at[i]}ch`);
       }
     }
   };
-  await check([9, 9.5, 12.5, 18.5, 9.5, 11.5], 70.5);
+  await check([9, 9.5, 12.5, 19.5, 9.5, 11.5], 71.5);
   const ja = { ...TABLE_WORDS, 'Tyre: load, squash': '荷重、つぶれ量', 'spin {0}%': 'スピン {0}%', 'lock {0}%': 'ロック {0}%' };
-  await withTable(ja, async () => { await check([8, 13.5, 12.5, 18.5, 9.5, 11.5], 73.5); });
+  await withTable(ja, async () => { await check([8, 15.5, 12.5, 18.5, 11.5, 11.5], 77.5); });
   // round 91: the Spanish of the language file, as wide as the English (Tras. izq., Muelle, Rigidez en la rueda, Carga, deflexión,
   // Topes, Deslizamiento with patinaje 999%; round 164: the stiffness column holds the longer head, the stops' the force alone)
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8'));
@@ -4634,7 +4631,7 @@ test('drive round 149: the Spring cell says slack where the spring is slack, in 
 
 test('drive round 149: panelWords measures the word slack for the Spring column, so the column does not change width when it shows; the word in Spanish and Japanese', async () => {
   assert.ok(body('panelWords').includes("slack = tr('slack')"));
-  assert.ok(body('panelWords').includes('gap(need([spring, springForceHead], [slack, ...forces]))'));
+  assert.ok(body('panelWords').includes('need([spring, springForceHead], [slack, ...forces])'));
   await withTable({ ...TABLE_WORDS, slack: 'ばねがゆるんで遊んでいる' }, async () => {
     const page = await panelPage();
     page.details(true);
@@ -5061,7 +5058,7 @@ async function ownStiffness(S, snap, c) {
   const rod = ax.hasToe ? ax.rodSign * (a.toe || 0) : 0, rest = S.measures[c.w].m.travel;
   const travelOf = k => k.travel ?? rest + k.fromRest, other = snap.find(k => k.w === c.w && k.side !== c.side) ?? c;
   const F = wheelForces(ax, { ring: a.ring, k: a.k, rod }, travelOf(c), travelOf(other));
-  return { force: F.spring, k: a.k, hub: ax.hub, x: F.x, text: F.spring === 0 ? 'slack' : `${(springStiffness(ax.hub, a.k, F.x) / 1000).toFixed(1)} kN/m` };
+  return { force: F.spring, k: a.k, hub: ax.hub, x: F.x, ring: a.ring, rod, travel: travelOf(c), text: F.spring === 0 ? 'slack' : `${(springStiffness(ax.hub, a.k, F.x) / 1000).toFixed(1)} kN/m` };
 }
 
 test('drive round 164: the stiffness column: unticked the wheel rate (head Wheel rate, values as before); ticked the head Spring rate and the spring\'s own value, the head changed in place', async () => {
@@ -5133,11 +5130,62 @@ test('drive round 164: the spring\'s own stiffness: the derivative of the spring
   const { wheelForces } = await import('../js/setups/replay.js');
   page.now.forces = (...a) => ({ ...wheelForces(...a), x: Number.NaN });
   assert.deepEqual(stiffnessCells(page, panelSnap(0.02), true).map(c => c.stiff), ['—', '—', '—', '—']);
+  // the Spring cell with Spring only ticked has no value either (pushed === null): the same dash
+  assert.deepEqual(stiffnessCells(page, panelSnap(0.02), true).map(c => c.spring), ['—', '—', '—', '—']);
   page.now.forces = null;
   // the same compression as the Spring cell: one source of the spring's state, the cell's value from the state of the same call
   assert.match(body('springStiffShown'), /springTravels\(snap, c\)/);
   assert.match(body('springShown'), /springTravels\(snap, c\)/);
   assert.match(body('drawReadout'), /springText\(spring, /);
+});
+
+test('drive round 164 (fix round 1): the heads are broken by the page, at a space or a U+200B only: the lines of each head in both states, in English, Spanish and Japanese, none wider than its column; the elements stay; no U+200B on the page', async () => {
+  const lang = l => JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
+  const { charUnits } = await import('../js/svg.js');
+  const lines = th => { const out = []; let line = ''; for (const k of th.kids) { if (typeof k === 'object') { out.push(line); line = ''; } else line += k; } out.push(line); return out; };
+  // [language, its table, the lines of the first two heads unticked and ticked, the widths' sum]
+  const want = {
+    en: [{}, [['Spring', 'at wheel'], ['Wheel rate']], [['Spring', 'force'], ['Spring rate']], 71.5],
+    es: [lang('es'), [['Muelle en', 'la rueda'], ['Rigidez en', 'la rueda']], [['Fuerza', 'del muelle'], ['Rigidez', 'del muelle']], 74.5],
+    ja: [lang('ja'), [['ホイール位置の', 'スプリング'], ['ホイール', 'レート']], [['スプリングの力'], ['スプリング', 'レート']], 77.5],
+  };
+  const seen = [];
+  for (const [l, [table, unticked, ticked, total]] of Object.entries(want)) {
+    await withTable(table, async () => {
+      const page = await panelPage();
+      page.details(true);
+      page.draw(panelSnap(0.02), { front: 0, rear: 0 });
+      const cells = page.parts().cells, tableEl = page.parts().details.kids[0];
+      const at = find(tableEl, k => k.tag === 'col').map(c => Number(c.attrs.style.match(/^width:([\d.]+)ch$/)[1]));
+      assert.equal(at.reduce((n, x) => n + x, 0), total, `${l}: the table's width`);
+      const before = cells.heads.slice();
+      const rows = [];
+      for (const ticked_ of [false, true]) {
+        page.now.stiff = ticked_;
+        page.draw(panelSnap(0.02), { front: 0, rear: 0 });
+        const got = cells.heads.map(lines);
+        assert.deepEqual(got.slice(0, 2), ticked_ ? ticked : unticked, `${l} ${ticked_ ? 'ticked' : 'unticked'}`);
+        // the other heads: one line, whole
+        for (const i of [2, 3, 4]) assert.equal(got[i].length, 1, `${l}: head ${i} stands on one line`);
+        // no line wider than its column's units (its least width less 1.5)
+        for (const [i, ls] of got.entries()) for (const t of ls) assert.ok(charUnits(t) <= at[i + 1] - 1.5, `${l} head ${i}: ${t} (${charUnits(t)}) in ${at[i + 1] - 1.5}`);
+        // a break only where the whole head has a space or a U+200B; the joined text is the head as written, no U+200B
+        for (const th of cells.heads) { assert.ok(!th.head.includes('\u200b')); assert.ok(!lines(th).join('').includes('\u200b')); }
+        rows.push(Math.max(...got.map(g => g.length)));
+        assert.deepEqual(cells.heads, before, 'the same head elements');
+      }
+      assert.equal(rows[0], rows[1], `${l}: the head row has the same number of lines in both states`);
+      seen.push(l);
+      // the whole page's text holds no U+200B
+      assert.ok(!text(page.parts().details).includes('\u200b'), `${l}: no U+200B written`);
+    });
+  }
+  assert.deepEqual(seen, ['en', 'es', 'ja']);
+  // the language files: a U+200B only in Japanese, only in the three heads that need it
+  assert.ok(!readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8').includes('\u200b'));
+  const ja = lang('ja');
+  assert.deepEqual(Object.entries(ja).filter(([, v]) => v.includes('\u200b')).map(([k]) => k), ['Spring at wheel', 'Wheel rate', 'Spring rate']);
+  assert.ok(!src.includes('\u200b') && !/\\u200b/i.test(body('setHead')), 'the page never writes it');
 });
 
 test('drive round 164: the stiffness column holds the longer head and the longest value of either state; the stops column the head and the longest force of each unit; nothing changes size', async () => {
@@ -5146,7 +5194,7 @@ test('drive round 164: the stiffness column holds the longer head and the longes
   const heads = new Set(draws.map(d => text(d.heads[2])));
   assert.deepEqual([...heads].sort(), ['Spring rate', 'Wheel rate'], 'both heads were drawn');
   // the column's longest text is its value (11); the stops are a force alone: 00.00 kN (8), under their head's 5 and its force
-  assert.deepEqual(draws[0].widths, ['width:9ch', 'width:9.5ch', 'width:12.5ch', 'width:18.5ch', 'width:9.5ch', 'width:11.5ch']);
+  assert.deepEqual(draws[0].widths, ['width:9ch', 'width:9.5ch', 'width:12.5ch', 'width:19.5ch', 'width:9.5ch', 'width:11.5ch']);
   // the stops cells hold a force alone, or the dash
   for (const d of draws) for (const r of d.rows) assert.match(text(r.kids[4]), /^(\d+(\.\d\d)? (kg|kN)|—)$/);
 });
@@ -5165,7 +5213,7 @@ test('drive round 164: the stops: the bump stop\'s force in red (onstop), the dr
   assert.deepEqual(detailsView(page).rows.slice(0, 2).map(r => r[4]), ['0.80 kN [ondroopstop]', '0.80 kN [onstop]']);
 });
 
-test('drive round 164 (amendment 2): Spring only also switches the Spring cell: the force at the wheel unticked, the force in the spring itself (no motion ratio) ticked; slack the same in both; the head stays Spring', async () => {
+test('drive round 164 (amendment 2): Spring only also switches the Spring cell: the force at the wheel unticked, the force in the spring itself (no motion ratio) ticked; slack the same in both; the heads are Spring at wheel / Spring force', async () => {
   const { springForce } = await import('../js/setups/derived.js');
   for (const replay of [null, { check: { state: 'fits' }, cols: {} }]) {
     for (const [slug, built] of [['lancia-stratos', () => stratosS({ 'Suspensions.Rear.AdjusterRing': 0 })], ['mini-cooper-s-1964', () => carS('mini-cooper-s-1964')]]) {
@@ -5174,9 +5222,12 @@ test('drive round 164 (amendment 2): Spring only also switches the Spring cell: 
       page.set({ S });
       page.details(true);
       page.now.kN = true;
-      let differs = 0, slack = 0;
-      for (const f of [0.06, 0.02, 0, -0.03, -0.08, -0.12]) {
-        const snap = [corner('front', 1, { fromRest: f }), corner('front', -1), corner('rear', 1, { fromRest: f }), corner('rear', -1, { fromRest: f / 2 })];
+      let differs = 0, slack = 0, checked = 0;
+      // fromRest values that land on a whole millimetre of travel (the rest travel is not one), then the old spread
+      const wholeMm = w => Math.round(S.measures[w].m.travel * 1000) / 1000 - S.measures[w].m.travel;
+      for (const f of [0.06, 0.02, 0, -0.03, -0.08, -0.12, 'mm-20', 'mm0', 'mm15', 'mm30']) {
+        const at = w => (typeof f === 'string' ? wholeMm(w) + Number(f.slice(2)) / 1000 : f);
+        const snap = [corner('front', 1, { fromRest: at('front') }), corner('front', -1), corner('rear', 1, { fromRest: at('rear') }), corner('rear', -1, { fromRest: at('rear') / 2 })];
         const atWheel = stiffnessCells(page, snap, false).map(c => c.spring);
         assert.equal(text(page.parts().cells.heads[0]), 'Spring at wheel', 'unticked');
         const alone = stiffnessCells(page, snap, true).map(c => c.spring);
@@ -5191,10 +5242,16 @@ test('drive round 164 (amendment 2): Spring only also switches the Spring cell: 
           if (w.force > 0) {
             const ax = S.axles[c.w], ratio = w.force / springForce(w.hub, w.k, w.x);
             assert.ok(ratio > 0.05 && ratio < 3, `motion ratio ${ratio}`);
+            // not live, at a whole millimetre there is no interpolation: the ratio is exactly the axle's own spring ratio
+            if (!replay) {
+              const whole = Math.abs(w.travel * 1000 - Math.round(w.travel * 1000)) < 1e-9;
+              if (whole) { assert.ok(Math.abs(ratio / ax.forces(w.travel, w.rod, w.ring, w.k).mrS - 1) < 1e-6, `${slug} ${c.w}: ${ratio}`); checked++; }
+            }
           }
         }
       }
       assert.ok(differs > 6, `${slug}: the two forces differ (${differs})`);
+      if (!replay) assert.ok(checked >= 4, `${slug}: ${checked} corners checked against Axle.forces mrS`);
       if (slug === 'lancia-stratos') assert.ok(slack > 2);
     }
   }
