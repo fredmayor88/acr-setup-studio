@@ -6097,7 +6097,7 @@ test('drive round 142, round 148: the README says the side edges of the view are
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('double-click the bar for the default size. The left and right edges of the view are handles too: each moves its own edge, and the other edge stays. The right edge can go past the column, out to 12 px before the right edge of the window; the left edge never goes left of the column; the view is never narrower than 804 px. A view dragged wider than its column keeps its distance from the right edge of the window when the window\'s width changes. Double-click either one to put both edges back on the column. The handles are not shown when there is no room to drag, nor on a phone.'));
   assert.ok(!readme.includes('it stays centred'));
-  assert.ok(readme.includes("A small dot beside each stop's end of the bar lights up in that stop's colour while the wheel is on that stop."));
+  assert.ok(readme.includes("A small dot beside each stop's end of the bar lights up while the wheel is on that stop."));
   assert.ok(readme.includes("listed with a link to that car's page), and the stage time when the whole stage was driven in it (from a companion app that hands over the game's stage clock; never while the drive goes on)."));
 });
 

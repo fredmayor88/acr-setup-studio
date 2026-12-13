@@ -3034,7 +3034,7 @@ test('drive round 108: a replay\'s corners (no travel, the change from rest) sho
 test('drive round 108: only the shown value changes: the simulation\'s snapshot keeps its force, the panel uses springShown; round 102: a replay\'s corners no longer carry one', () => {
   assert.match(readFileSync(new URL('../js/setups/dynamics.js', import.meta.url), 'utf8'), /fromRest: this\.travel\(c\) - c\.rest, force: F\[i\], wheel: c\.u,/);
   // drive round 149: through springText, which writes the word where the spring is slack
-  assert.ok(body('drawReadout').includes('const spring = springShown(snap, c);\n    putText(r.spring, springText(spring, force(spring)));'));
+  assert.ok(body('drawReadout').includes('const spring = springs.get(c);\n    putText(r.spring, springText(spring, force(spring)));'));
   assert.ok(!/\bc\.force\b|\.force\)/.test(body('drawReadout')), 'the panel does not read the snapshot\'s force');
   assert.ok(!/\bforce: F\.spring\b/.test(body('drawMoment')), 'nothing read it: a replay\'s corner has no force');
   assert.match(body('drawMoment'), /snap\.push\(\{ w, side: wh\.side, fromRest: wh\.travel - M\.m\.travel, tyre: wh\.load,/);
@@ -4269,7 +4269,7 @@ const withStops = (axle, edit) => Object.assign(Object.create(axle), { stopTrave
 
 test('drive round 148 part B (fix 1): each bar has two small lights, one per stop, on its outer side, 5 px clear of it (drive round 150: was 3); the bump light 5 px under the bar\'s top edge, the droop light 5 px above its bottom edge; above and below the number\'s line; the drawing and the numbers as before', async () => {
   const P = panelConst();
-  assert.deepEqual([P.lightR, P.lightGap, P.lightEdge], [2, 5, 5]);
+  assert.deepEqual([P.lightR, P.lightGap, P.lightEdge], [3, 5, 5]); // drive round 161: lightR 3 (was 2)
   assert.deepEqual([P.left, P.W], [0, 336], 'the drawing not widened (fix 1)');
   assert.equal(P.numGap, undefined);
   const page = await panelPage();
@@ -4278,7 +4278,7 @@ test('drive round 148 part B (fix 1): each bar has two small lights, one per sto
   for (const [i, g] of groups.entries()) {
     const rear = i >= 2, track = withClass(g, 'rtrack')[0].attrs, x = Number(track.x), top = Number(track.y), bottom = top + Number(track.height);
     const lights = withClass(g, 'rlight');
-    assert.deepEqual(lights.map(k => [k.tag, k.attrs.class, k.attrs.r]), [['circle', 'rlight droop', '2'], ['circle', 'rlight bump', '2']]);
+    assert.deepEqual(lights.map(k => [k.tag, k.attrs.class, k.attrs.r]), [['circle', 'rlight droop', '3'], ['circle', 'rlight bump', '3']]);
     assert.deepEqual(g.kids.slice(-2), lights, 'last in the bar\'s group, over its other parts');
     const num = nums[i];
     // the number at its old place, 4 px from the bar, on its line at the bar's middle height
@@ -4286,16 +4286,16 @@ test('drive round 148 part B (fix 1): each bar has two small lights, one per sto
     assert.equal(Number(num.attrs.y), top + P.barH / 2);
     for (const l of lights) {
       const cx = Number(l.attrs.cx), cy = Number(l.attrs.cy);
-      // the outer side: left of the rear (left) bars, right of the front (right) bars; 4 px across, 5 px clear of the bar
-      if (rear) assert.equal(cx + 2, x - 5, 'left of the bar');
-      else assert.equal(cx - 2, x + P.barW + 5, 'right of the bar');
+      // the outer side: left of the rear (left) bars, right of the front (right) bars; 6 px across (round 161), 5 px clear of the bar
+      if (rear) assert.equal(cx + 3, x - 5, 'left of the bar');
+      else assert.equal(cx - 3, x + P.barW + 5, 'right of the bar');
       // the fixed heights
       assert.equal(cy, l.attrs.class.endsWith('bump') ? top + 5 : bottom - 5, l.attrs.class);
       // inside the drawing
-      assert.ok(cx - 2 >= 0 && cx + 2 <= P.W && cy - 2 >= 0 && cy + 2 <= P.H, `${cx},${cy} inside`);
+      assert.ok(cx - 3 >= 0 && cx + 3 <= P.W && cy - 3 >= 0 && cy + 3 <= P.H, `${cx},${cy} inside`);
       // above or below the number's line (a line of 11 px text, 5.5 px each way of its middle): 10 px clear or more
       const numY = Number(num.attrs.y);
-      assert.ok(Math.abs(cy - numY) - 2 - 5.5 >= 10, `${l.attrs.class}: ${Math.abs(cy - numY) - 7.5} px from the number's line`);
+      assert.ok(Math.abs(cy - numY) - 3 - 5.5 >= 10, `${l.attrs.class}: ${Math.abs(cy - numY) - 8.5} px from the number's line`);
     }
   }
   // the middle of the panel (between the bars and the car) stays free: no light there
@@ -4328,7 +4328,7 @@ test('drive round 148 part B (fix 1): a bar without one of the stops has no ligh
   assert.match(body('drawPanel'), /light\('droop'\), light\('bump'\)/);
 });
 
-test('drive round 148 part B: the lights are driven by the bar\'s onbump / ondroop class (stopOn, written only when it changes); off in --line, on in its own stop\'s colour (fix 1: bump --warn-text, droop --accent-text, the zones\' colours, at full opacity), no glow, no animation; round 141\'s stronger zones gone', async () => {
+test('drive round 148 part B: the lights are driven by the bar\'s onbump / ondroop class (stopOn, written only when it changes); off in --line, on in its own stop\'s colour (fix 1: bump --warn-text, the zone\'s colour; droop: round 161 --droopfull), no glow, no animation; round 141\'s stronger zones gone', async () => {
   const page = await panelPage();
   page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
   const group = () => page.svg().kids.filter(k => k.tag === 'g')[0];
@@ -4343,9 +4343,8 @@ test('drive round 148 part B: the lights are driven by the bar\'s onbump / ondro
   assert.equal(rule('.readsvg .rlight'), 'fill:var(--line)');
   // (fix 1) each lit light in its own stop's colour, the colour of that stop's zone and layer in the bar, at full opacity
   assert.equal(rule('.readsvg .rbar.onbump .rlight.bump'), 'fill:var(--warn-text)');
-  assert.equal(rule('.readsvg .rbar.ondroop .rlight.droop'), 'fill:var(--accent-text)');
+  assert.equal(rule('.readsvg .rbar.ondroop .rlight.droop'), 'fill:var(--droopfull)'); // drive round 161: was --accent-text
   assert.equal(rule('.readsvg .rbar.onbump .rlight.bump').split(';')[0], rule('.readsvg .bumpzone').split(';')[0], 'the bump zone\'s colour');
-  assert.equal(rule('.readsvg .rbar.ondroop .rlight.droop').split(';')[0], rule('.readsvg .droopzone').split(';')[0], 'the droop zone\'s colour');
   assert.ok(!cssRules().some(([s, b]) => s.includes('rlight') && /var\(--accent\)/.test(b)), 'not the accent: round 148\'s first rule is gone');
   // no glow, no animation, no transition, no brake colour on the lights
   for (const [sel, b] of cssRules().filter(([s]) => s.includes('rlight'))) {
@@ -4409,6 +4408,129 @@ test('drive round 158: the panel group gets onfull (after onbump) from bumpFull,
   for (const [sel, b] of cssRules().filter(([s]) => s.includes('rlight'))) {
     assert.ok(!/filter|shadow|animation|transition|--brake|opacity/.test(b), sel);
   }
+});
+
+// ------------------------------------------------------------------ drive round 161: the droop light's two lit states, the lights a little bigger
+
+/** Drive round 161: the rear ring at 0 so the rear springs go slack on the way down; the rear left bar's group, and the rear
+ *  pair's snapshot with both rear wheels `rear` from rest (the front as at rest). */
+async function slackPanel() {
+  const page = await panelPage(stratosS({ 'Suspensions.Rear.AdjusterRing': 0 }));
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const group = () => page.svg().kids.filter(k => k.tag === 'g')[2];
+  const snap = rear => [corner('front', 1), corner('front', -1), corner('rear', 1, { fromRest: rear }), corner('rear', -1, { fromRest: rear })];
+  const draw = rear => page.draw(snap(rear), { front: 0, rear: 0 }, 0.5, 0.5);
+  return { page, group, snap, draw, ...page.bar('rear') };
+}
+
+test('drive round 161: the group\'s class has a slack state: onslack while the spring is slack and the wheel is off the droop stop; ondroop on the droop stop, slack or not; the round 158 classes as they were; the lights\' attributes never change; an unchanged class is not written again', async () => {
+  const { page, group, draw, stops, rest } = await slackPanel();
+  const lights = () => withClass(group(), 'rlight').map(l => ({ ...l.attrs }));
+  const base = lights();
+  draw(0);
+  assert.equal(page.svg().kids.filter(k => k.tag === 'g')[0].attrs.class, 'rbar', 'a front wheel at rest, its spring loaded');
+  // the first travel (down, from rest, in steps of a millimetre) at which the rear spring holds nothing
+  let slackAt = null;
+  for (let f = 0; f > -0.2 && slackAt === null; f -= 0.001) {
+    draw(f);
+    if (group().attrs.class === 'rbar onslack') slackAt = f;
+  }
+  assert.ok(slackAt !== null && rest + slackAt > stops.droop, 'the spring goes slack before the droop stop');
+  assert.equal(group().attrs.class, 'rbar onslack');
+  assert.deepEqual(lights(), base);
+  const w = group().writes;
+  draw(slackAt - 0.0005);
+  assert.equal(group().writes, w, 'unchanged: not written again');
+  draw(stops.droop - rest - 0.01);
+  assert.equal(group().attrs.class, 'rbar ondroop', 'on the droop stop, slack as well: ondroop alone');
+  assert.deepEqual(lights(), base);
+  draw(slackAt + 0.004);
+  assert.ok(!group().attrs.class.includes('onslack'), 'a loaded spring again: no onslack');
+  // the bump classes as in round 158, never with onslack
+  draw(stops.bump - rest + 0.001);
+  assert.ok(['rbar onbump', 'rbar onbump onfull'].includes(group().attrs.class), group().attrs.class);
+  draw(stops.bumpFull - rest + 0.001);
+  assert.equal(group().attrs.class, 'rbar onbump onfull');
+  // a loaded spring on the droop stop is the same class
+  const loaded = await panelPage();
+  loaded.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const fs = loaded.bar('front');
+  loaded.draw(panelSnap(fs.stops.droop - fs.rest - 0.01), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.equal(loaded.svg().kids.filter(k => k.tag === 'g')[0].attrs.class, 'rbar ondroop');
+  assert.ok(page);
+});
+
+test('drive round 161: the bump classes win over onslack (a bump stop below the slack point: the force 0 and stopOn bump), and a bar whose axle has no droop stop still gets onslack', async () => {
+  const page = await panelPage(stratosS({ 'Suspensions.Rear.AdjusterRing': 0 }));
+  const rear = page.axles.rear;
+  // the rear bump stop a hand\'s width under the rest: where the spring is slack the wheel is on the bump stop
+  const high = withStops(rear, s => ({ ...s, bump: s.droop + 0.01, bumpFull: s.droop + 0.02 }));
+  page.set({ S: page.pageS({ same: { front: page.axles.front, rear: high } }) });
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const group = () => page.svg().kids.filter(k => k.tag === 'g')[2];
+  const { stops, rest } = page.bar('rear');
+  const snap = f => [corner('front', 1), corner('front', -1), corner('rear', 1, { fromRest: f }), corner('rear', -1, { fromRest: f })];
+  for (const t of [stops.droop + 0.012, stops.droop + 0.025]) {
+    page.draw(snap(t - rest), { front: 0, rear: 0 }, 0.5, 0.5);
+    assert.ok(/^rbar onbump( onfull)?$/.test(group().attrs.class), `${t}: ${group().attrs.class}`);
+  }
+  // no droop stop on the axle: no droop light, the class still says the spring is slack
+  const nodroop = withStops(rear, s => ({ ...s, droop: null, droopEnd: null }));
+  page.set({ S: page.pageS({ same: { front: page.axles.front, rear: nodroop } }) });
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.deepEqual(withClass(group(), 'rlight').map(l => l.attrs.class), ['rlight bump']);
+  page.draw(snap(-0.06), { front: 0, rear: 0 }, 0.5, 0.5);
+  assert.equal(group().attrs.class, 'rbar onslack');
+});
+
+test('drive round 161: the light and the word agree: for the same snapshots the bar has onslack, or ondroop with a slack spring, exactly when the Spring cell reads slack; the slack is worked out once per corner, by springShown', async () => {
+  const page = await slackPanel();
+  page.page.details(true);
+  const cells = () => find(page.page.parts().details.kids[0], k => k.tag === 'tbody')[0].kids.map(r => text(r.kids[1]));
+  const rearGroups = () => page.page.svg().kids.filter(k => k.tag === 'g').slice(0, 4);
+  let slackSeen = 0, loadedSeen = 0, droopSlack = 0;
+  for (const replay of [null, { check: { state: 'fits' }, cols: {} }]) {
+    page.page.set({ S: page.page.pageS({ replay }) });
+    const steps = Array.from({ length: 40 }, (_, i) => 0.01 - i * 0.003), onDroop = page.stops.droop - page.rest;
+    for (const f of [...steps, onDroop - 0.002, onDroop - 0.02]) {
+      page.draw(f);
+      const word = cells().map(c => c === 'slack');
+      const classes = rearGroups().map(g => g.attrs.class);
+      classes.forEach((c, i) => {
+        const lit = c.includes('onslack') || (c.includes('ondroop') && word[i]);
+        assert.equal(lit, word[i], `rear travel ${f.toFixed(3)}, ${c}, word ${word[i]}`);
+        assert.ok(!(c.includes('onslack') && (c.includes('ondroop') || c.includes('onbump'))), c);
+        if (word[i]) { slackSeen++; if (c.includes('ondroop')) droopSlack++; } else loadedSeen++;
+      });
+    }
+  }
+  assert.ok(slackSeen > 10 && loadedSeen > 10 && droopSlack > 0, `${slackSeen} slack, ${loadedSeen} loaded, ${droopSlack} on the droop stop`);
+  // one call of springShown per corner and update, shared with the details cell
+  assert.equal([...body('updatePanel').matchAll(/= springShown\(snap, c\)/g)].length, 1);
+  assert.match(body('drawReadout'), /const spring = springs\.get\(c\);/);
+  assert.doesNotMatch(body('drawReadout'), /springShown\(/);
+});
+
+test('drive round 161: the droop light\'s two colours, the two new variables in the three blocks, no glow, no accent-text; the lights are 3 px in radius', () => {
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  assert.equal(rule('.readsvg .rbar.onslack .rlight.droop'), 'fill:var(--slack)');
+  assert.equal(rule('.readsvg .rbar.ondroop .rlight.droop'), 'fill:var(--droopfull)');
+  const at = sel => css.indexOf(`\n${sel}{`);
+  assert.ok(at('.readsvg .rbar.onslack .rlight.droop') > at('.readsvg .rbar.onfull .rlight.bump'), 'after the bump rules');
+  assert.ok(at('.readsvg .rbar.ondroop .rlight.droop') > at('.readsvg .rbar.onslack .rlight.droop'), 'ondroop after onslack');
+  const vals = name => [...css.matchAll(new RegExp(`--${name}:(#[0-9A-Fa-f]{6})`, 'g'))].map(m => m[1].toUpperCase());
+  assert.deepEqual(vals('slack'), ['#5E9FAF', '#97C5CE', '#97C5CE']);
+  assert.deepEqual(vals('droopfull'), ['#0089C2', '#00D8FF', '#00D8FF']);
+  for (const [sel, b] of cssRules().filter(([s]) => s.includes('rlight'))) {
+    assert.ok(!/filter|shadow|animation|transition|--brake|opacity|accent-text/.test(b), sel);
+  }
+  assert.ok(!cssRules().some(([s, b]) => s.includes('rlight') && /accent-text/.test(b)));
+  assert.equal(panelConst().lightR, 3);
+});
+
+test('drive round 161: the README says the lights\' states in plain words', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(readme.includes("A small dot beside each stop's end of the bar lights up while the wheel is on that stop. The bump stop's dot is dim red while the wheel is on that stop and intense red once that stop is pressed in to 70 % of its length; the droop stop's dot is light cyan while the spring is slack and intense cyan while the wheel is on the droop stop."));
 });
 
 // ------------------------------------------------------------------ drive round 149: the ring in the scene, the word slack

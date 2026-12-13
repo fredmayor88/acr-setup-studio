@@ -1727,13 +1727,13 @@ function panelWords() {
  * where it was, so the bigger wheels leave it the same room. Round 103 (A9): the buttons' column goes (left 0): the
  * fold button stays in the box's top left corner, the ? stands in its bottom left corner (app.css), and the rear bars'
  * numbers lie in the rows between the two; the drawing 24 px narrower and everything in it 24 px further left.
- * Drive round 148 part B: each bar has a small light per stop on its outer side, lightR px in radius (4 px across), lightGap px
+ * Drive round 148 part B: each bar has a small light per stop on its outer side, lightR px in radius (6 px across; round 161: was 4), lightGap px
  * clear of the bar; fix 1: at fixed heights, the bump light's centre lightEdge px under the bar's top edge and the droop light's
  * lightEdge px above its bottom edge, on every car and setup: above and below the travel number's line, beside it in x. Nothing else
  * moves (fix 1: the drawing keeps its 336 px; a light that reaches past its edge shows, as .readsvg has overflow visible).
  * Drive round 150: lightGap is 5 px (was 3).
  */
-const PANEL = { W: 336, H: 122, top: 2, left: 0, num: 47, lightR: 2, lightGap: 5, lightEdge: 5, barW: 18, barH: 48, gap: 8, rearX: 51, frontX: 267,
+const PANEL = { W: 336, H: 122, top: 2, left: 0, num: 47, lightR: 3, lightGap: 5, lightEdge: 5, barW: 18, barH: 48, gap: 8, rearX: 51, frontX: 267,
   carX: 81, carY: 22, carW: 150, carH: 64, carR: 12, latX: 243, latW: 8, longY: 112, longH: 8, dotR: 4, wheelX: 30, wheelW: 32, wheelH: 10,
   pedalX: 267, pedalW: 64, pedalH: 4, brakeY: 110, gasY: 116 };
 /** Round 100 (drawPanel's, round 98): where the weight's shares put the dot in the drawing, before dotInCar holds it inside
@@ -1892,7 +1892,7 @@ function drawPanel(parts, look, restTyre) {
     // drive round 148 part B: a small light per stop, on the bar's outer side (left of the rear bars, right of the front ones); fix 1: at
     // fixed heights, the same on every car and setup, the bump light lightEdge px under the bar's top edge and the droop light lightEdge
     // px above its bottom edge. app.css lights it from the group's class (onbump, ondroop, and onfull on top of onbump from 70 % of the bump stop: updatePanel's
-    // stopOn, bumpFullOn): the bump light has three states, off, dim red, alert red. None for a stop the axle has not
+    // stopOn, bumpFullOn; round 161: onslack while the spring is slack): each light has three states, off, dim, alert. None for a stop the axle has not
     const lightX = w === 'rear' ? x - P.lightGap - P.lightR : x + P.barW + P.lightGap + P.lightR;
     const light = kind => (stops[kind] == null ? null
       : sv('circle', { class: `rlight ${kind}`, cx: lightX, cy: kind === 'bump' ? y0 + P.lightEdge : y0 + P.barH - P.lightEdge, r: P.lightR }));
@@ -1981,8 +1981,10 @@ function dotInCar(x, y) {
  * down and right to the weight bars, each on its bar's line of now (fix 2: beside the dot where it is held). No share: no line in its bar and dashes for its numbers, and no dot and no
  * dashed lines (the cross stays). Round 103: each corner's spin or lock (its slip, wheelSlip's value; none without a
  * drive) as its wheel's fill (slipFill), kept in shape.slip for the wheel's tooltip.
+ * Round 161: `springs` (a Map) gets each corner's spring force (springShown), the one slack test of the bar's class (onslack) and of
+ * the details' Spring cell.
  */
-function updatePanel(shape, snap, front, left) {
+function updatePanel(shape, snap, front, left, springs = new Map()) {
   const P = PANEL, hold = (v, a, b) => Math.max(a + 1, Math.min(b - 1, v));
   for (const c of snap) {
     const bar = shape.bars[`${c.w} ${c.side}`];
@@ -1990,9 +1992,14 @@ function updatePanel(shape, snap, front, left) {
     put(bar.now, 'y', fix1(yNow - 1));
     // drive round 141: the wheel on a stop (the same travel as the line of now); round 148 part B: the class lights that stop's light
     // (app.css), the zones look the same on a stop as off it; round 158: onfull too, after onbump, once the bump stop is pressed in
-    // to 70 % (bumpFullOn): the bump light's third state
-    const travel = bar.rest + c.fromRest, on = stopOn(bar.stops, travel);
-    put(bar.group, 'class', on ? ['rbar', 'on' + on, ...(on === 'bump' && bumpFullOn(bar.stops, travel) ? ['onfull'] : [])].join(' ') : 'rbar');
+    // to 70 % (bumpFullOn): the bump light's third state. Round 161: the droop light's two lit states: onslack while the wheel's spring is
+    // slack (the details' word "slack": springShown(snap, c) === 0, worked out here once per corner and kept in `springs`, the Map
+    // the caller gives, for the details' Spring cell) and the
+    // wheel is on no stop; ondroop on the droop stop, slack or not; the bump classes win over onslack
+    const travel = bar.rest + c.fromRest, on = stopOn(bar.stops, travel), spring = springShown(snap, c);
+    springs.set(c, spring);
+    put(bar.group, 'class', on ? ['rbar', 'on' + on, ...(on === 'bump' && bumpFullOn(bar.stops, travel) ? ['onfull'] : [])].join(' ')
+      : spring === 0 ? ['rbar', 'onslack'].join(' ') : 'rbar');
     putText(bar.num, travelText(c.fromRest * 1000));
     // round 103: the wheel's spin or lock, kept for its tooltip (carTipAt) and drawn as its fill
     const k = WHEELS.findIndex(([w, side]) => w === c.w && side === c.side);
@@ -2130,7 +2137,8 @@ function drawReadout(snap, arb, front, left) {
     box.replaceChildren(...(warn ? [h('p', { class: 'readwarn bad' }, warn)] : []), parts.row);
   }
   const shape = drawPanel(parts, look, restTyre);
-  updatePanel(shape, snap, front, left);
+  const springs = new Map(); // each corner's spring force (N): updatePanel's slack test, and the details' Spring cell, one work
+  updatePanel(shape, snap, front, left, springs);
   updatePedals(parts, pedals); // round 107
   // round 100: while a drive is loaded the two checkboxes show over the car, and while Trail is ticked too the car's words
   // tell its double-click (fix 1: with nothing to clear it is the 3D view's); the weight trail on the car (drawTrail)
@@ -2151,7 +2159,7 @@ function drawReadout(snap, arb, front, left) {
     // what the rubber stops carry (under 5 N: not touching, as far as anyone can tell)
     const stop = c.stops?.bump > 5 ? tr('bump {0}', kn(c.stops.bump)) : c.stops?.droop > 5 ? tr('droop {0}', kn(c.stops.droop)) : '';
     const load = force(c.tyre), squash = `${(c.squash * 1000).toFixed(1)} mm`;
-    const spring = springShown(snap, c);
+    const spring = springs.get(c);
     putText(r.spring, springText(spring, force(spring)));
     putText(r.stiff, k === null ? '—' : `${(k / 1000).toFixed(1)} kN/m`);
     fill(r.tyre, c.airborne ? 'air' : `${load}|${squash}`,

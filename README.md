@@ -64,7 +64,7 @@ checked against the running game; what differs on the other cars is listed under
   bar for each wheel, the rear wheels on the left and the front wheels on the right, with the wheel's travel from rest
   in mm beside it. A bar is the wheel's whole travel, droop stop at the bottom and bump stop at the top, the rubber
   zones shaded, with a thin mark where the wheel rests and a bright line where it is now. A small dot beside each
-  stop's end of the bar lights up in that stop's colour while the wheel is on that stop. The bump stop's dot turns an intense red once that stop is pressed in to 70 % of its length. The inner part of the bar is
+  stop's end of the bar lights up while the wheel is on that stop. The bump stop's dot is dim red while the wheel is on that stop and intense red once that stop is pressed in to 70 % of its length; the droop stop's dot is light cyan while the spring is slack and intense cyan while the wheel is on the droop stop. The inner part of the bar is
   as wide as the spring is stiff at the wheel at that height, levers included; the outer part, in the colour of the
   stops, is the stiffness a bump stop or a droop stop adds, on a scale of its own. Between the two pairs is the car seen
   from above, with a dot where the car's weight is. The bar under the car is the share of the weight on the rear tyres
