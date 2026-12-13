@@ -385,3 +385,19 @@ test('the README describes the demo drives: the folder, the commands, the rename
     'node tools/demo_drives.mjs move', 'node tools/demo_drives.mjs list', 'node tools/demo_drives.mjs check', '--setup-name', '12:00:00 UTC',
     'about 70 KB once gzipped', 'GitHub refuses files over 100 MB']) assert.ok(readme.includes(text), text);
 });
+
+test('fetchDemo: a signal aborted while the body arrives rejects, and the bytes are not gunzipped', async () => {
+  const raw = new Uint8Array(4000).map((_, k) => k % 13), gz = gzipSync(raw);
+  const ctl = new AbortController();
+  const chunks = [gz.subarray(0, 10), gz.subarray(10, 25), gz.subarray(25)];
+  let k = 0;
+  const res = { ok: true, status: 200, body: { getReader: () => ({ read: async () => {
+    if (k === 1) ctl.abort(); // the player started something else while the body was coming
+    return k < chunks.length ? { done: false, value: chunks[k++] } : { done: true, value: undefined };
+  } }) } };
+  await assert.rejects(fetchDemo({ file: 'x.acrdrive.gz', bytes: gz.length }, { fetch: async () => res, base: 'https://example.test/', signal: ctl.signal }), e => e.name === 'AbortError');
+  // aborted before the fallback body is read: the same
+  const ctl2 = new AbortController();
+  await assert.rejects(fetchDemo({ file: 'x.acrdrive.gz', bytes: gz.length }, { fetch: async () => ({ ok: true, arrayBuffer: async () => { ctl2.abort(); return gz.buffer.slice(gz.byteOffset, gz.byteOffset + gz.length); } }),
+    base: 'https://example.test/', signal: ctl2.signal }), e => e.name === 'AbortError');
+});

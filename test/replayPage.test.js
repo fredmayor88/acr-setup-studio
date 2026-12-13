@@ -25,6 +25,9 @@ function body(name) {
   return src.slice(m.index, src.indexOf('\n}\n', m.index) + 2);
 }
 
+// drive round 160 fix 1: what a harness of a function that ends a demo's fetch needs: the page's own abortDemo and the variable it reads
+const DEMO_PRELUDE = () => `let demoAbort = null;\n${body('abortDemo')}\n`;
+
 /**
  * Round 88: page.js's code as it reads in English, for the rules below that look for an approved text in the code. A
  * `tr` of one literal (no value) is that literal, and `sentences` of such `tr`s the one text they make, written as a
@@ -5458,7 +5461,7 @@ test('drive round 137: a kept drive carries the version through keepReplay and r
   const restored = async kept => {
     let got;
     const run = pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'readDriveSetup', 'appVersionText', 'useReplay', 'replayRun', 'console', 'renderAll',
-      'tabDriveKey', `${body('restoreReplay')}\nreturn restoreReplay;`);
+      'tabDriveKey', `${DEMO_PRELUDE()}${body('restoreReplay')}\nreturn restoreReplay;`);
     await run(S, { get: async () => kept, remove: async () => {} }, 1, () => null, appVersionText, a => { got = a.drive; }, 0, console, () => {},
       Promise.resolve('replay:t'))();
     return got;
@@ -5487,7 +5490,7 @@ test('drive round 137 fix 1: loadDrive asks the app\'s status at the load and st
       'keepReplay', 'trackEvent', 'openReplayList', 'loseCompanion', 'renderAll', 'console', 'listRun'];
     const args = [true, S, RL, companion, 808, { getElementById: () => null }, () => '', () => {}, b => ({ n: b.length }), ps => ps[0],
       x => seen.used.push(x), () => { seen.kept++; }, e => seen.events.push(e), () => { seen.list = true; }, async () => {}, () => {}, console, 0];
-    const make = pageFunction(...names, `let replayRun = 0;\n${body('loadDrive')}\nreturn { loadDrive, bump: () => { replayRun++; } };`);
+    const make = pageFunction(...names, `${DEMO_PRELUDE()}let replayRun = 0;\n${body('loadDrive')}\nreturn { loadDrive, bump: () => { replayRun++; } };`);
     const api = make(...args);
     await api.loadDrive(d);
     return { seen, RL };
@@ -5522,7 +5525,7 @@ test('drive round 139: the list keeps the index\'s graphicsBytes (42 or more, el
     const RL = { state: 'closed', drives: [], stretches: [], graphicsBytes: 0 };
     const index = { recordBytes: 808, stretches: [], recording: false, now: 0, keepSeconds: 1200, ...(graphicsBytes === undefined ? {} : { graphicsBytes }) };
     const run = pageFunction('COMPANION', 'S', 'listRun', 'DF', 'RL', 'renderReplayBar', 'companion', 'RECORD_BYTES', 'columns', 'drives', 'loseCompanion', 'renderAll', 'console',
-      `${body('openReplayList')}\nreturn openReplayList;`);
+      `${DEMO_PRELUDE()}${body('openReplayList')}\nreturn openReplayList;`);
     await run(true, { comp: { state: 'connected' }, game: { replay: {} } }, 0, { error: '' }, RL, () => {}, { telemetryIndex: async () => index }, 808, () => ({}), () => [], async () => {}, () => {}, console)();
     return RL.graphicsBytes;
   };
@@ -5553,7 +5556,7 @@ test('drive round 139: loadDrive asks with graphics when the list holds graphics
       'keepReplay', 'trackEvent', 'openReplayList', 'loseCompanion', 'renderAll', 'console', 'listRun'];
     const args = [true, S, RL, companion, 808, { getElementById: () => null }, () => '', () => {}, (b, g) => { read.push([b.length, g]); return { n: b.length }; }, ps => ps[0],
       () => {}, () => {}, () => {}, () => {}, async () => {}, () => {}, console, 0];
-    const make = pageFunction(...names, `let replayRun = 0;\n${body('loadDrive')}\nreturn { loadDrive, bump: () => { replayRun++; } };`);
+    const make = pageFunction(...names, `${DEMO_PRELUDE()}let replayRun = 0;\n${body('loadDrive')}\nreturn { loadDrive, bump: () => { replayRun++; } };`);
     const api = make(...args);
     // the progress callback is given the bytes expected: the wider record counts
     companion.telemetryRecords = async q => { asked.push(q); q.onProgress?.(0, 0); total = RL.progress; return new Uint8Array(850); };
@@ -6275,7 +6278,7 @@ test('drive round 148 part D: the overviews are asked with graphics when the ind
       ...(graphicsBytes === undefined ? {} : { graphicsBytes }) };
     const companion = { telemetryIndex: async () => index, telemetryRecords: async q => { asked.push(q); return new Uint8Array(0); } };
     const f = pageFunction('COMPANION', 'S', 'listRun', 'DF', 'RL', 'renderReplayBar', 'companion', 'RECORD_BYTES', 'columns', 'drives', 'loseCompanion', 'renderAll', 'console',
-      `${body('openReplayList')}\nreturn openReplayList;`);
+      `${DEMO_PRELUDE()}${body('openReplayList')}\nreturn openReplayList;`);
     await f(true, { comp: { state: 'connected' }, game: { replay: {} } }, 0, { error: '' }, RL, () => {}, companion, 808,
       (b, g) => { read.push(g); return { g }; }, s => { given.push(...s.map(x => x.overview)); return []; }, async () => {}, () => {}, console)();
     return { asked, read, given, RL };
@@ -6340,7 +6343,7 @@ const fixList = async (answers, graphicsBytes = 42) => {
   const companion = { telemetryIndex: async () => index,
     telemetryRecords: async q => { asked.push(q); return answers[q.stretch - 3](n); } };
   const f = pageFunction('COMPANION', 'S', 'listRun', 'DF', 'RL', 'renderReplayBar', 'companion', 'RECORD_BYTES', 'columns', 'drives', 'loseCompanion', 'renderAll', 'console',
-    `${body('openReplayList')}\nreturn openReplayList;`);
+    `${DEMO_PRELUDE()}${body('openReplayList')}\nreturn openReplayList;`);
   await f(true, { comp: { state: 'connected' }, game: { replay: {} } }, 0, { error: '' }, RL, () => {}, companion, 808, T.columns, T.drives,
     async () => {}, () => {}, { warn: (...a) => warned.push(a) })();
   return { RL, asked, warned };
@@ -6451,7 +6454,7 @@ const makeTab = ({ store, session, navigator, carModel = 'c', wait = 20, abortSi
   const shown = [];
   const S = { game: { replay: { carModel } }, replay: null };
   const noop = () => {};
-  const code = `${pageConst('TAB_ID_KEY')}${pageConst('TAB_LOCK')}let tabDriveKey = Promise.resolve(store.REPLAY_KEY);
+  const code = `${DEMO_PRELUDE()}${pageConst('TAB_ID_KEY')}${pageConst('TAB_LOCK')}let tabDriveKey = Promise.resolve(store.REPLAY_KEY);
 ${body('holdLock')}\n${body('waitLock')}\n${body('removeLeft')}\n${body('copyKept')}\n${body('claimTab')}\n${body('keepReplay')}\n${body('restoreReplay')}
 ${body('forgetKeptReplay')}\n${body('closeReplay')}
 return { start: () => { tabDriveKey = claimTab(S.game.replay.carModel); return tabDriveKey; }, keep: keepReplay, restore: restoreReplay, close: closeReplay };`;
@@ -7527,7 +7530,7 @@ test('drive round 159: opening a file with a drive open: refusals leave the driv
     const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
     const document = { getElementById: id => (id === 'replaylines' ? { replaceChildren: (...k) => shownLines.push(k) } : null) };
     const lineText = () => shownLines.at(-1).map(p => `${p.attrs.class}|${p.attrs.role ?? ''}|${p.kids.join('')}`);
-    const code = `let replayRun = 0, listRun = 0;\n${body('checkText')}\n${body('shownName')}\n${body('replayLines')}\n${body('showSaveError')}\n${body('showFileLine')}\n`
+    const code = `${DEMO_PRELUDE()}let replayRun = 0, listRun = 0;\n${body('checkText')}\n${body('shownName')}\n${body('replayLines')}\n${body('showSaveError')}\n${body('showFileLine')}\n`
       + `${body('openDriveFile')}\nreturn { openDriveFile, run: () => replayRun };`;
     const page = pageFunction('S', 'DF', 'RL', 'h', 'document', 'P', 'changed', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive', 'DriveFileError', 'useReplay',
       'keepReplay', 'forgetKeptReplay', 'renderAll', 'renderReplayBar', 'trackEvent', 'console', code)(S, DF, RL, h, document, () => [], () => new Set(),
@@ -7745,7 +7748,7 @@ test('drive round 160: openDemoDrive: the good path, each failure with the one s
     const RL = { state: 'closed', progress: null, ...list };
     const line = { set textContent(v) { texts.push(v); } };
     const document = { getElementById: id => (id === 'replayfileline' ? line : null) };
-    const code = `let replayRun = 0, listRun = 0, demoAbort = null;\n${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('openDemoDrive')}\nreturn { openDemoDrive, run: () => replayRun, bump: () => ++replayRun };`;
+    const code = `let replayRun = 0, listRun = 0;\n${DEMO_PRELUDE()}${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('openDemoDrive')}\nreturn { openDemoDrive, run: () => replayRun, bump: () => ++replayRun };`;
     const page = pageFunction('S', 'DF', 'RL', 'document', 'fetch', 'SITE', 'fetchDemo', 'decodeDrive', 'DriveFileError', 'useReplay', 'keepReplay', 'forgetKeptReplay', 'renderAll',
       'renderReplayBar', 'trackEvent', 'console', code)(S, DF, RL, document, 'FETCH', 'SITE', async (d, o) => {
       calls.push(['fetchDemo', d.id, o.fetch, o.base, o.signal instanceof AbortSignal]);
@@ -7856,4 +7859,97 @@ test('drive round 160: the three new texts are in both language files, in the so
     assert.deepEqual(order.map(k => text.indexOf(`"${k}"`)), order.map(k => text.indexOf(`"${k}"`)).sort((a, b) => a - b), `${lang} order`);
   }
   for (const s of ["tr('Demo drives:')", "tr('Replay this demo drive')", "tr('The demo drive could not be loaded.')"]) assert.equal(src.split(s).length, 2, s);
+});
+
+// ------------------------------------------------------------------ drive round 160, fix 1: every new load ends a demo's fetch
+
+test('drive round 160 fix 1: abortDemo ends the fetch of the demo being loaded, silently: nothing applied, no error line, no warning', async () => {
+  const { DriveFileError } = await import('../js/setups/drivefile.js');
+  assert.match(body('abortDemo'), /demoAbort\?\.abort\(\);\s*demoAbort = null;/);
+  const warnings = [], calls = [];
+  const S = { game: { replay: { carModel: 'Car A' } }, replay: null };
+  const DF = { loading: 0, error: '', saveError: '', progress: null };
+  const RL = { state: 'closed', progress: null };
+  const code = `let replayRun = 0, listRun = 0, demoAbort = null;\n${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('abortDemo')}\n${body('openDemoDrive')}\nreturn { openDemoDrive, abortDemo, bump: () => ++replayRun };`;
+  let signal;
+  const page = pageFunction('S', 'DF', 'RL', 'document', 'fetch', 'SITE', 'fetchDemo', 'decodeDrive', 'DriveFileError', 'useReplay', 'keepReplay', 'forgetKeptReplay',
+    'renderAll', 'renderReplayBar', 'console', code)(S, DF, RL, { getElementById: () => null }, 'F', 'SITE',
+    (d, o) => new Promise((_, rej) => { signal = o.signal; o.signal.addEventListener('abort', () => rej(new DOMException('Aborted', 'AbortError'))); }),
+    () => { calls.push('decode'); return {}; }, DriveFileError, () => calls.push('useReplay'), () => calls.push('keepReplay'), () => calls.push('forget'),
+    () => calls.push('renderAll'), () => calls.push('bar'), { warn: (...a) => warnings.push(a) });
+  const running = page.openDemoDrive({ id: 'a', file: 'a.acrdrive.gz', bytes: 5 });
+  await new Promise(r => setImmediate(r));
+  page.bump(); // a newer load took the run
+  page.abortDemo();
+  await running;
+  assert.equal(signal.aborted, true);
+  assert.deepEqual(calls, ['bar'], 'nothing applied, no second draw');
+  assert.equal(DF.error, '');
+  assert.deepEqual(warnings, []);
+});
+
+test('drive round 160 fix 1: each place that bumps replayRun for a new load or a restore ends the demo fetch; a cancelled picker does not', async () => {
+  // every place that bumps the run (a new load, a restore, Close, the list opening over a demo): none is left out of the pins below
+  assert.equal([...src.matchAll(/\+\+replayRun|replayRun\+\+/g)].length, 6, 'restoreReplay, closeReplay, loadDrive, openDriveFile, openDemoDrive, openReplayList');
+  assert.match(body('openDemoDrive'), /\+\+replayRun;\s*listRun\+\+;[^]*?abortDemo\(\);\s*const abort = demoAbort = new AbortController\(\);/);
+  for (const name of ['restoreReplay', 'closeReplay', 'loadDrive', 'openDriveFile']) assert.match(body(name), /(?:\+\+replayRun|replayRun\+\+);\s*(?:\/\/[^\n]*\n\s*)?abortDemo\(\);/, name);
+  // the picked file ends it only once a file is chosen
+  const open = body('openDriveFile');
+  assert.ok(open.indexOf('if (!file) return;') < open.indexOf('abortDemo()'), 'a cancelled picker leaves the demo loading');
+  // opening the app's list ends a demo that is loading, and the line goes with it
+  assert.match(body('openReplayList'), /if \(demoAbort\) \{[^\n]*\n\s*abortDemo\(\);\s*replayRun\+\+;\s*DF\.loading = 0;\s*DF\.progress = null;\s*\}/);
+  // an aborted load is silent: the stale run returns before the error line and the warning
+  const demo = body('openDemoDrive');
+  const caught = demo.slice(demo.indexOf('} catch (e) {'));
+  assert.ok(caught.indexOf('if (run !== replayRun) return;') < caught.indexOf('console.warn'));
+  assert.ok(caught.indexOf('if (run !== replayRun) return;') < caught.indexOf('DF.error ='));
+  assert.match(demo, /if \(demoAbort === abort\) demoAbort = null;/, 'a finished load leaves nothing to abort');
+});
+
+test('drive round 160 fix 1: a picked file ends the demo fetch; opening the list does too; a cancelled picker does not', async () => {
+  const { DriveFileError } = await import('../js/setups/drivefile.js');
+  const make = picked => {
+    const S = { game: { replay: { carModel: 'Car A' } }, replay: null };
+    const DF = { loading: 0, error: '', saveError: '', progress: null };
+    const RL = { state: 'closed', progress: null };
+    const code = `let replayRun = 0, listRun = 0, demoAbort = null;\n${body('abortDemo')}\n${body('showFileLine')}\n${body('openDriveFile')}\nreturn { openDriveFile, set: s => { demoAbort = s; }, abort: () => demoAbort };`;
+    const bars = [];
+    const page = pageFunction('S', 'DF', 'RL', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive', 'DriveFileError', 'useReplay', 'keepReplay', 'forgetKeptReplay', 'renderAll',
+      'renderReplayBar', 'trackEvent', 'showSaveError', 'console', code)(S, DF, RL, async () => picked, '.acrdrive', () => { throw new DriveFileError('bad'); }, DriveFileError,
+      () => {}, () => {}, () => {}, () => {}, () => bars.push(1), () => {}, () => {}, { warn() {} });
+    const controller = new AbortController();
+    page.set(controller);
+    return { page, controller };
+  };
+  let t = make([{ arrayBuffer: async () => 1 }]);
+  await t.page.openDriveFile();
+  assert.equal(t.controller.signal.aborted, true);
+  assert.equal(t.page.abort(), null);
+  t = make([]);
+  await t.page.openDriveFile();
+  assert.equal(t.controller.signal.aborted, false, 'nothing picked: the demo goes on');
+  assert.equal(t.page.abort(), t.controller);
+});
+
+test('drive round 160 fix 1: opening the app\'s list ends a demo that is loading: its fetch is aborted and its line goes; with no demo loading nothing changes', () => {
+  const make = loading => {
+    const S = { comp: { state: 'connected' }, game: { replay: { carModel: 'Car A' } } };
+    const DF = { loading: loading ? 1 : 0, error: 'x', saveError: '', progress: loading ? 0.5 : null };
+    const RL = { state: 'closed', progress: null };
+    const state = { replayRun: 1 };
+    const code = `${DEMO_PRELUDE()}let replayRun = 1;\n${body('openReplayList')}\nreturn { openReplayList, set: c => { demoAbort = c; }, run: () => replayRun };`;
+    const page = pageFunction('COMPANION', 'S', 'listRun', 'DF', 'RL', 'renderReplayBar', 'companion', 'RECORD_BYTES', 'columns', 'drives', 'loseCompanion', 'renderAll', 'console', code)(
+      true, S, 0, DF, RL, () => {}, { telemetryIndex: () => new Promise(() => {}) }, 1, null, null, async () => {}, () => {}, console);
+    const controller = new AbortController();
+    if (loading) page.set(controller);
+    return { page, controller, DF, state };
+  };
+  let t = make(true);
+  t.page.openReplayList();
+  assert.equal(t.controller.signal.aborted, true);
+  assert.equal(t.page.run(), 2, 'the demo\'s run is over');
+  assert.deepEqual([t.DF.loading, t.DF.progress, t.DF.error], [0, null, '']);
+  t = make(false);
+  t.page.openReplayList();
+  assert.equal(t.page.run(), 1, 'no demo: the run is not touched');
 });

@@ -53,8 +53,11 @@ export async function fetchDemo(entry, { fetch, base, onProgress, signal }) {
   const res = await fetch(new URL(DEMO_DIR + entry.file, base), { signal });
   if (!res.ok) throw new Error(`${entry.file}: ${res.status}`);
   const done = () => onProgress?.(1);
+  // a load that was ended meanwhile: its bytes are not gunzipped
+  const ended = () => { if (signal?.aborted) throw signal.reason ?? new DOMException('', 'AbortError'); };
   if (!res.body || typeof res.body.getReader !== 'function') {
     const all = new Uint8Array(await res.arrayBuffer());
+    ended();
     done();
     return gunzipIfNeeded(all);
   }
@@ -63,6 +66,7 @@ export async function fetchDemo(entry, { fetch, base, onProgress, signal }) {
   let received = 0, last = -1;
   for (;;) {
     const { done: end, value } = await reader.read();
+    ended();
     if (end) break;
     chunks.push(value);
     received += value.length;

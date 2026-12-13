@@ -3284,6 +3284,7 @@ function forgetKeptReplay() {
 async function restoreReplay() {
   if (!S.game?.replay) return;
   const run = ++replayRun;
+  abortDemo(); // a demo still being fetched is not wanted now
   const key = await tabDriveKey; // drive round 146: this tab's
   const kept = await store.get(key).catch(() => null);
   if (run !== replayRun || !kept) return;
@@ -3307,6 +3308,7 @@ async function restoreReplay() {
 /** Close: the run is forgotten, here and in the browser, and press and lift is back. */
 function closeReplay() {
   replayRun++;
+  abortDemo();
   DF.error = '';
   DF.saveError = '';
   DF.loading = 0;
@@ -3355,6 +3357,12 @@ function closeReplay() {
 async function openReplayList() {
   if (!(COMPANION && S.comp.state === 'connected') || !S.game?.replay) return;
   const run = ++listRun;
+  if (demoAbort) { // a demo still being fetched is not wanted now: its line goes with it
+    abortDemo();
+    replayRun++;
+    DF.loading = 0;
+    DF.progress = null;
+  }
   DF.error = '';
   RL.state = 'loading';
   renderReplayBar();
@@ -3432,6 +3440,7 @@ async function loadDrive(d) {
   if (!(COMPANION && S.comp.state === 'connected') || !S.game?.replay) return;
   if (d.carModel !== S.game.replay.carModel) return;
   const run = ++replayRun;
+  abortDemo(); // a demo still being fetched is not wanted now
   listRun++; // a list still being made is not wanted now
   const graphicsBytes = RL.graphicsBytes || 0; // the app's extra bytes per record (0: it has none, the records are as before)
   // the bytes expected, part by part: its share of its stretch's records, until the app says
@@ -3505,6 +3514,7 @@ async function openDriveFile() {
   const [file] = await pickFiles(DRIVE_FILE_EXT, false);
   if (!file) return;
   const run = ++replayRun;
+  abortDemo(); // a demo still being fetched is not wanted now (a cancelled picker leaves it)
   listRun++; // a list still being made is not wanted now
   // what the pick drops from the bar (a drive being loaded from the app, with its line, or a list still being made) is
   // drawn by the whole bar; a list that is open stays as it is, so it needs nothing
@@ -3552,7 +3562,7 @@ async function openDemoDrive(d) {
   listRun++; // a list still being made is not wanted now
   RL.progress = null;
   if (RL.state === 'loading') RL.state = 'closed';
-  demoAbort?.abort();
+  abortDemo();
   const abort = demoAbort = new AbortController();
   DF.error = '';
   DF.loading = run;
@@ -3587,6 +3597,8 @@ async function openDemoDrive(d) {
       forgetKeptReplay();
       renderAll();
     } else renderReplayBar();
+  } finally {
+    if (demoAbort === abort) demoAbort = null;
   }
 }
 
@@ -3726,6 +3738,11 @@ function askReplayCars() {
 // that row, with or without the app. If the index cannot be fetched, or is not well formed: no demos, no error text, no retry.
 const DEMOS = { list: [], asked: false };
 let demoAbort = null; // the fetch of the demo being loaded: a newer demo ends it
+/** End the fetch of the demo being loaded, if there is one. The caller makes the load stale (replayRun), which keeps the end silent. */
+function abortDemo() {
+  demoAbort?.abort();
+  demoAbort = null;
+}
 function askDemos() {
   if (DEMOS.asked || !S.game?.replay) return;
   DEMOS.asked = true;
