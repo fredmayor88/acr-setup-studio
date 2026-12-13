@@ -1,5 +1,5 @@
-import sys, json
-sys.path.insert(0, 'C:/Users/fred/w/acr-setup-engineer/tools/car-catalog')
+import sys, json, os
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'acr-setup-engineer', 'tools', 'car-catalog')))
 from acrpkg import Package
 from udecode import Dec
 f, cls = sys.argv[1], sys.argv[2]

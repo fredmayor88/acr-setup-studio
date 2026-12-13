@@ -1,6 +1,6 @@
 """Decode UE5 unversioned property data using schemas dumped from acr.exe (reflect.json)."""
 import json, struct, os, sys
-sys.path.insert(0, 'C:/Users/fred/w/acr-setup-engineer/tools/car-catalog')
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'acr-setup-engineer', 'tools', 'car-catalog')))
 from unversioned import read_header
 HERE = os.path.dirname(os.path.abspath(__file__))
 R = json.load(open(os.path.join(HERE, 'reflect.json')))

@@ -1,5 +1,5 @@
 import sys, glob, os, re, json
-sys.path.insert(0, 'C:/Users/fred/w/acr-setup-engineer/tools/torque-curves')
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'acr-setup-engineer', 'tools', 'torque-curves')))
 from iostore import Toc
 PAKS = "C:/Program Files (x86)/Steam/steamapps/common/Assetto Corsa Rally/acr/Content/Paks"
 index = {}
