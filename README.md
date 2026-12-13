@@ -182,7 +182,9 @@ checked against the running game; what differs on the other cars is listed under
   (below 20 km/h, a spin is in percent of 20 km/h). The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
   makes the weight's dot leave a dot at each place it has been while the drive plays, and **Whole drive** beside it
   shows the dot's places over the whole drive, faint (both off at first, the choices kept); double-click the car to
-  clear the trail. The **+** in the bar of the G chart and of the sideways chart makes it big (300 px, the choice kept); both can be big at once when the view is tall enough for both, and if it is not, the other one goes small.
+  clear the trail. With the mouse over a part of the panel of values (a bar, its number, one of its two small lights, the car, a
+  weight bar, the pedal bars, a column head of the details, the anti-roll bars' line) and held there for half a second, a small box at the
+  mouse explains it, with the same sentences as the panel's **?**. The **+** in the bar of the G chart and of the sideways chart makes it big (300 px, the choice kept); both can be big at once when the view is tall enough for both, and if it is not, the other one goes small.
   Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g, from 0.5 to 4 g; **Auto** in its top
   left corner goes back to the scale that fits the drive. The scale set by hand is not kept: each drive loaded starts
   with its own. The **Suspension chart**, opened from its tab under the map, shows how much of its travel each
@@ -323,7 +325,7 @@ How the numbers are made:
 ### What the page counts
 
 Like every page it is counted once per load (GoatCounter, under its own path
-`/<slug>/setups/`). It also sends twenty-two events through `js/tracking.js`, each at most once per page
+`/<slug>/setups/`). It also sends twenty-six events through `js/tracking.js`, each at most once per page
 view: `setups-open-save` (a save file opened), `setups-open-save-error` (the file picked was not
 the setups file, or could not be read), `setups-pick-default` and `setups-pick-own` (a setup
 picked from the list), `setups-edit-value` (a value changed), `setups-click-wireframe` (a click
@@ -340,8 +342,11 @@ from the companion app), `setups-replay-play` (**Play** pressed on a loaded driv
 `setups-sideways-chart-on` (the sideways chart opened),
 `setups-suspension-chart-on` (the suspension chart opened),
 `setups-map-slides-on` (**Slides** ticked on the map), `setups-share` (a click on **Share setup**) and
-`setups-open-link` (a link's setup put on screen). No value, name or
-file content is sent, only the event's name.
+`setups-open-link` (a link's setup put on screen),
+`setups-demo-click` (a demo drive's link clicked), `setups-demo-open` (a demo drive put on the page),
+`setups-demo-error` (a demo drive that could not be loaded) and `setups-demo-open-<id>` (which demo drive was put on the page:
+the name ends with the demo's id from the site's own list, `demo-drives/index.json`). Nothing of the
+player's, no value, name or file content, is sent, only the event's name.
 
 ### Demo drives
 

@@ -1506,7 +1506,7 @@ let readoutOpen = true; // the panel, or the short bar: set by setReadoutOpen, f
  */
 function setReadoutOpen(open, keep = true) {
   readoutOpen = open;
-  if (!open) hideChartTip('car'); // round 101: the car folded away takes its tooltip with it
+  if (!open) hideChartTip('car'); // round 101: the car folded away takes its tooltip with it (round 163: and the help box)
   const btn = document.getElementById('readout-fold');
   if (btn) {
     const label = open ? tr('Hide the table') : tr('Show the table');
@@ -1539,6 +1539,20 @@ function readoutHelpLines(mode) {
     ? [tr('In a replay the game recorded two of these values: how far each spring is compressed, and the load on each tyre.'),
       [isWide(right.slice(-1)) ? right : `${right} `, { strong: tr('That is why it is very important to select the correct setup.') }]]
     : [tr("These values are worked out from the car's data and the setup selected here, for the car at rest or as you drag its suspension.")];
+  const T = readoutTexts();
+  return [...first,
+    { head: T.mainHead },
+    T.suspension, T.travelBar, T.stiffBar, T.weight, T.trail, T.wheels, T.pedals,
+    { head: T.detailsHead },
+    T.spring, T.stiffness, T.slip, T.tyre, T.stops, T.arbs, T.units, T.dampers,
+  ];
+}
+/**
+ * Drive round 163: the sentences of the panel's help, each defined once: the help panel (readoutHelpLines) puts them in
+ * its lines, and the help box at the mouse (helpAt) shows the same strings. The order of the tr calls is the order the
+ * help panel's lines had before, so the language files keep theirs. The two lights' texts are only for the help box.
+ */
+function readoutTexts() {
   const suspension = sentences(tr('Suspension: how far the wheel has moved from where it rests.'), tr('+ means compressed, − means extended.'));
   const spring = sentences(tr('Spring: the force of the spring at the wheel.'),
     tr("The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio."));
@@ -1547,37 +1561,39 @@ function readoutHelpLines(mode) {
   const arbs = sentences(tr('Anti-roll bars: what each bar pushes with.'), tr('It comes from the difference between the left and the right wheel.'));
   const units = sentences(tr('kg is the weight of that many kilograms.'), tr('Tick kN for kilonewtons.'));
   const dampers = tr("The dampers' forces are not shown.");
-  return [...first,
-    { head: tr('Main panel') },
-    suspension,
-    sentences(tr('The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top.'),
-      tr('The bright line is the wheel now, the thin mark is where it rests.')),
-    sentences(tr('The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included.'),
-      tr('Where it gets wider, the spring gets stiffer.'),
-      tr('The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds.'),
-      tr('The two parts have different scales: a stop is many times stiffer than a spring.')),
-    sentences(tr("Weight: the dot in the car shows where the car's weight is."), tr('The bar under the car is the share on the rear tyres and on the front tyres.'),
-      tr('The bar beside the car is the share on the left tyres and on the right tyres.'), tr('The thin marks are the shares at rest.'),
-      tr('Braking moves it to the front, accelerating to the rear.'), tr('A left turn moves it to the right, a right turn to the left.'),
-      tr('In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump.'),
-      tr("The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.")),
-    // round 100: the two checkboxes over the car and the double-click on it
-    sentences(tr('Trail: while the drive plays, the weight dot leaves a dot at each place it has been.'),
-      tr("Whole drive: the dot's places over the whole drive, faint."), tr('Double-click the car to clear the trail.')),
-    // round 103: each wheel's spin and lock on the car
-    sentences(tr('Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks.'),
-      tr('A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.')),
-    // round 107: the replay's pedal bars
-    sentences(tr('Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green).'),
-      tr('A full bar is a pedal pressed all the way.')),
-    { head: tr('Details panel') },
-    spring,
-    tr('Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.'),
-    // round 103: the Spin / lock column
-    sentences(tr("Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed."),
-      tr('Below 20 km/h, spin is in percent of 20 km/h.')),
-    tyre, stops, arbs, units, dampers,
-  ];
+  const mainHead = tr('Main panel');
+  const travelBar = sentences(tr('The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top.'),
+    tr('The bright line is the wheel now, the thin mark is where it rests.'));
+  const stiffBar = sentences(tr('The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included.'),
+    tr('Where it gets wider, the spring gets stiffer.'),
+    tr('The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds.'),
+    tr('The two parts have different scales: a stop is many times stiffer than a spring.'));
+  const dot = tr("Weight: the dot in the car shows where the car's weight is."), under = tr('The bar under the car is the share on the rear tyres and on the front tyres.');
+  const beside = tr('The bar beside the car is the share on the left tyres and on the right tyres.'), thin = tr('The thin marks are the shares at rest.');
+  const braking = tr('Braking moves it to the front, accelerating to the rear.'), leftTurn = tr('A left turn moves it to the right, a right turn to the left.');
+  const smoothed = tr('In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump.');
+  const exact = tr("The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.");
+  const weight = sentences(dot, under, beside, thin, braking, leftTurn, smoothed, exact);
+  // round 100: the two checkboxes over the car and the double-click on it
+  const trailOnly = tr('Trail: while the drive plays, the weight dot leaves a dot at each place it has been.'), whole = tr("Whole drive: the dot's places over the whole drive, faint.");
+  const clear = tr('Double-click the car to clear the trail.');
+  const trail = sentences(trailOnly, whole, clear);
+  // round 103: each wheel's spin and lock on the car
+  const wheels = sentences(tr('Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks.'),
+    tr('A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.'));
+  // round 107: the replay's pedal bars
+  const pedals = sentences(tr('Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green).'),
+    tr('A full bar is a pedal pressed all the way.'));
+  const detailsHead = tr('Details panel');
+  const stiffness = tr('Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.');
+  // round 103: the Spin / lock column
+  const slip = sentences(tr("Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed."),
+    tr('Below 20 km/h, spin is in percent of 20 km/h.'));
+  return { suspension, spring, tyre, stops, arbs, units, dampers, mainHead, travelBar, stiffBar, weight, trail, wheels, pedals, detailsHead, stiffness, slip,
+    // the help box only: the weight's two paragraphs, the double-click's sentence, and the two lights
+    weightDot: sentences(dot, braking, leftTurn), smoothed, clear,
+    lights: { bump: tr('Light of the bump stop: dim red when the wheel is on its bump stop, bright red when the stop is fully pressed in.'),
+      droop: tr('Light of the droop stop: pale cyan while the spring is slack, bright cyan when the wheel is on its droop stop.') } };
 }
 /** Fix 1 of round 98: one of readoutHelpLines' items as the help panel shows it: a heading, its own element with a line
  *  over it (app.css .helphead), or a line, its { strong } parts in bold. */
@@ -1636,6 +1652,7 @@ function setReadoutDetails(open, keep = true) {
   more.setAttribute('aria-label', label);
   more.setAttribute('aria-expanded', String(open));
   details.hidden = !open;
+  if (!open) hideChartHelp('details'); // drive round 163: a text of the details goes with them
   if (keep) localStorage.setItem(READOUT_DETAILS_KEY, open ? 'open' : 'closed');
   drawReadout(...lastReadout);
 }
@@ -1818,7 +1835,7 @@ function readoutParts() {
   // 5 px stays over the bigger wheels
   const checks = sv('foreignObject', { x: P.carX, y: -TRAIL_LIFT, width: P.carW, height: P.carY - P.top - 4, display: 'none' },
     h('div', { class: 'readchecks' }, check('weighttrail', 'trail', look.trail, look.trailTip), check('weightwhole', 'whole', look.whole, look.wholeTip)));
-  return readoutKept = { row, main, svg, trail, top, pedals: { layer: pedalsTop, group: pedalGroup, brake: pedalBars.brake.fill, gas: pedalBars.gas.fill }, more, details, checks, shape: null, profiles: {}, layout: null, cells: null };
+  return readoutKept = { row, main, svg, trail, top, pedals: { layer: pedalsTop, group: pedalGroup, brake: pedalBars.brake.fill, gas: pedalBars.gas.fill, tracks: [pedalBars.brake.track, pedalBars.gas.track] }, more, details, checks, shape: null, profiles: {}, layout: null, cells: null };
 }
 
 /**
@@ -1895,11 +1912,13 @@ function drawPanel(parts, look, restTyre) {
     // px above its bottom edge. app.css lights it from the group's class (onbump, ondroop, and onfull on top of onbump from 70 % of the bump stop: updatePanel's
     // stopOn, bumpFullOn; round 161: onslack while the spring is slack): each light has three states, off, dim, alert. None for a stop the axle has not
     const lightX = w === 'rear' ? x - P.lightGap - P.lightR : x + P.barW + P.lightGap + P.lightR;
-    const light = kind => (stops[kind] == null ? null
+    const lights = { bump: null, droop: null }; // drive round 163: kept for the help box
+    const light = kind => (lights[kind] = stops[kind] == null ? null
       : sv('circle', { class: `rlight ${kind}`, cx: lightX, cy: kind === 'bump' ? y0 + P.lightEdge : y0 + P.barH - P.lightEdge, r: P.lightR }));
+    const track = sv('rect', { class: 'rtrack', x, y: y0, width: P.barW, height: P.barH, rx: 2 });
     const name = look.names[w][side > 0 ? 0 : 1];
     const group = sv('g', { class: 'rbar', role: 'img', 'aria-label': name }, sv('title', {}, name),
-      sv('rect', { class: 'rtrack', x, y: y0, width: P.barW, height: P.barH, rx: 2 }),
+      track,
       band('droopzone', marks.droopZone), band('bumpzone', marks.bumpZone),
       layer('rdroopadd', 0, droopSteps, i => inner[i] + outer[i]), layer('rbumpadd', bumpFrom, zones.length, i => inner[i] + outer[i]),
       layer('rspring', 0, zones.length, i => inner[i]),
@@ -1909,12 +1928,14 @@ function drawPanel(parts, look, restTyre) {
     const num = sv('text', { class: 'rnum', x: w === 'rear' ? x - 4 : x + P.barW + 4, y: y0 + P.barH / 2,
       'text-anchor': w === 'rear' ? 'end' : 'start', 'dominant-baseline': 'central' });
     nums.push(num);
-    bars[`${w} ${side}`] = { w, stops, rest, y, now, num, group };
+    bars[`${w} ${side}`] = { w, stops, rest, y, now, num, group, track, lights }; // drive round 163: the track and the lights, for the help box
   }
   // the weight: the shares at rest (the tyres' loads standing on the setup), the cross and the marks there
   const restCorners = WHEELS.map(([w, side]) => ({ w, side, tyre: restTyre(w) }));
   const at = carAt;
   const fx = at.x(frontShare(restCorners)), ly = at.y(leftShare(restCorners));
+  const longTrack = sv('rect', { class: 'rtrack', x: P.carX, y: P.longY, width: P.carW, height: P.longH, rx: 2 });
+  const latTrack = sv('rect', { class: 'rtrack', x: P.latX, y: P.carY, width: P.latW, height: P.carH, rx: 2 });
   const longNow = sv('rect', { class: 'rnow', y: P.longY, width: 2, height: P.longH });
   const latNow = sv('rect', { class: 'rnow', x: P.latX, width: P.latW, height: 2 });
   // fix 1 of round 101: the dot in the accent, as every chart's dot of now (drawGG), so it reads over the weight trail's
@@ -1946,16 +1967,16 @@ function drawPanel(parts, look, restTyre) {
     sv('path', { class: 'rglow', d: crossD }), sv('path', { class: 'rcross', d: crossD }), down, across, dot);
   parts.svg.replaceChildren(...groups, ...nums,
     sv('g', { role: 'img', 'aria-label': look.longTip }, sv('title', {}, look.longTip),
-      sv('rect', { class: 'rtrack', x: P.carX, y: P.longY, width: P.carW, height: P.longH, rx: 2 }),
+      longTrack,
       sv('rect', { class: 'wrest', x: fix1(fx - 0.5), y: P.longY, width: 1, height: P.longH }), longNow),
     sv('g', { role: 'img', 'aria-label': look.latTip }, sv('title', {}, look.latTip),
-      sv('rect', { class: 'rtrack', x: P.latX, y: P.carY, width: P.latW, height: P.carH, rx: 2 }),
+      latTrack,
       sv('rect', { class: 'wrest', x: P.latX, y: fix1(ly - 0.5), width: P.latW, height: 1 }), latNow),
     num.rear, num.front, num.left, num.right,
     // the car last: wheels, body, windscreen (round 100: its cross at rest, dashed lines and dot in the layer over the
     // drawing and the trail, so over the weight bars too); then the two checkboxes, in the room over it
     car, parts.checks);
-  return parts.shape = { key, axles: S.axles, bars, at, dot, down, across, longNow, latNow, num, car, carTitle, body,
+  return parts.shape = { key, axles: S.axles, bars, at, dot, down, across, longNow, latNow, longTrack, latTrack, num, car, carTitle, body,
     fills: slips.map(s => s.fill), slip: [] };
 }
 
@@ -2074,14 +2095,15 @@ function detailCells(parts, look) {
   if (parts.cells) return parts.cells;
   const rows = WHEELS.map(([w, side]) => ({ w, side, spring: h('td', {}), stiff: h('td', {}), tyre: h('td', {}), stop: h('td', {}), slip: h('td', {}) }));
   const arb = h('p', { class: 'arbline' });
+  const heads = look.heads.map(t => h('th', {}, t)); // drive round 163: kept for the help box
   parts.details.replaceChildren(
     h('table', { class: 'simtable' },
       // each column at least as wide as its longest text can be (panelWords), so the panel keeps its size
       h('colgroup', {}, ...look.widths.map(w => h('col', { style: `width:${w}` }))),
-      h('thead', {}, h('tr', {}, h('th', {}, ''), ...look.heads.map(t => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, h('th', {}, ''), ...heads)),
       h('tbody', {}, ...rows.map(r => h('tr', {}, h('th', {}, look.names[r.w][r.side > 0 ? 0 : 1]), r.spring, r.stiff, r.tyre, r.stop, r.slip)))),
     arb);
-  return parts.cells = { rows, arb };
+  return parts.cells = { rows, arb, heads };
 }
 
 /** Fix 1 of round 98: a cell's content set again only when what it shows changed (`shown`, a text that tells it). */
@@ -3132,6 +3154,7 @@ function closeBoxHelps() {
 /** A run onto the page: { cols, drive: { track, started }, setup: a drive file's setup or null }. Starts paused, at its
  *  start. `choose`: a drive file just opened, whose setup is put on screen (selectDriveSetup) before the run is built. */
 function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
+  hideChartTip(); // drive round 163: the tooltips and the help box of the panel do not outlive the drive they were shown for
   DF.error = '';
   DF.saveError = '';
   DF.loading = 0;
@@ -3558,6 +3581,7 @@ async function openDriveFile() {
  *  drive open (the links are not shown with one). A newer load, of a file, a list or another demo, wins: this one applies nothing. */
 async function openDemoDrive(d) {
   if (!S.game?.replay || S.replay) return;
+  trackEvent('setups-demo-click');
   const run = ++replayRun;
   listRun++; // a list still being made is not wanted now
   RL.progress = null;
@@ -3586,10 +3610,13 @@ async function openDemoDrive(d) {
     taken = true;
     useReplay({ cols: drive.cols, drive: { track: drive.track, started: drive.started, app: drive.app }, setup: drive.setup }, { choose: true });
     keepReplay();
+    trackEvent('setups-demo-open');
+    trackEvent('setups-demo-open-' + d.id);
   } catch (e) {
     if (run !== replayRun) return;
     DF.loading = 0;
     DF.progress = null;
+    trackEvent('setups-demo-error');
     console.warn('The demo drive could not be loaded:', e);
     DF.error = tr('The demo drive could not be loaded.');
     if (taken) { // a drive that cannot be shown: nothing of it stays
@@ -5381,6 +5408,8 @@ function setSuspSize(big, keep = true) {
 const TIP_GAP = 10; // px between the mouse and the tooltip's nearer corner
 // the chart whose value the tooltip shows now ('gg', 'slide', 'susp', 'car'), null while it is hidden
 let tipOwner = null;
+// drive round 163: where #charttip stands in the stage now: [left, top, width, height] in px; null while it is hidden
+let tipBox = null;
 // the three charts' canvases, by id: the chart each one is
 const TIP_CHARTS = { replaygg: 'gg', replayslide: 'slide', replaysusp: 'susp' };
 // round 101: each suspension bar's wheel as the tooltip names it, in WHEELS' order: the same letters in every language
@@ -5405,14 +5434,17 @@ function showChartTip(owner, text, clientX, clientY) {
   const s = stage.getBoundingClientRect();
   const [left, top] = tipPlace(clientX - s.left, clientY - s.top, tip.offsetWidth, tip.offsetHeight, s.width, s.height);
   tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  tipBox = [Math.round(left), Math.round(top), tip.offsetWidth, tip.offsetHeight]; // drive round 163: where the help box stands under it
 }
 
 /** Round 101: the tooltip hidden: whoever shows it (no owner given), or only while the chart `owner` shows it. */
-function hideChartTip(owner = null) {
+function hideChartTip(owner = null, keepHelp = false) {
+  if (!keepHelp && (owner === null || owner === 'car')) hideChartHelp(); // drive round 163: the car's hover is the tooltip and the help box
   if (tipOwner === null || (owner !== null && owner !== tipOwner)) return;
   tipOwner = null;
   carTipPlace = null; // round 105
-  carCursor(false);
+  tipBox = null;
+  carCursor(keepHelp && helpKey !== null); // drive round 163: the arrow stays while the help box shows
   const tip = document.getElementById('charttip');
   if (tip) tip.hidden = true;
 }
@@ -5496,7 +5528,10 @@ function carTipAgain() {
   if (tipOwner !== 'car' || !carTipPlace) return; // round 105: no place kept unless over a wheel: no layout read
   const text = carTipAt(...carTipPlace);
   if (text === null) hideChartTip('car');
-  else if (text !== document.getElementById('charttip')?.textContent) showChartTip('car', text, ...carTipPlace);
+  else if (text !== document.getElementById('charttip')?.textContent) {
+    showChartTip('car', text, ...carTipPlace);
+    placeChartHelp(); // its size changed: the help box stands under it again
+  }
 }
 
 /** Round 101: the mouse moved on a chart's canvas (its pointermove): its value there shown, or the tooltip hidden. Fix 1:
@@ -5522,12 +5557,149 @@ function chartTipLeave(e) {
  *  the mouse and the view, and no button held (a drag of the view passing over the car shows nothing). */
 function carTipMove(e) {
   if (e.pointerType !== 'mouse') return;
-  const text = e.target?.id === 'view' && !e.buttons ? carTipAt(e.clientX, e.clientY) : null;
-  if (text === null) hideChartTip('car');
+  const over = e.target?.id === 'view' && !e.buttons;
+  const text = over ? carTipAt(e.clientX, e.clientY) : null;
+  const help = over ? helpAt(e.clientX, e.clientY) : null; // drive round 163: the help box's element under the mouse
+  if (text === null) hideChartTip('car', help !== null);
   else {
     showChartTip('car', text, e.clientX, e.clientY);
     carTipPlace = carTipOnWheel ? [e.clientX, e.clientY] : null;
   }
+  helpMove(help, e.clientX, e.clientY);
+}
+
+// ------------------------------------------------------------------ drive round 163: the help box on the panel of values
+//
+// A second small box in the stage (#charthelp, beside #charttip): over a part of the panel of values (a bar, its number or
+// its light, the car, a weight bar, the pedal bars, a column head of the details, the anti-roll bars' line) the mouse
+// waits HELP_TIP_DELAY_MS on the same element, and the box shows what the help panel's ? says of it, from the same
+// sentences (readoutTexts). Moves inside the element neither restart nor cancel the wait. While the box shows, another
+// element changes its text at once. Everything that hides it also ends a running wait (hideChartHelp). It lets the
+// pointer through (app.css .charthelp). Its place: helpPlace.
+
+const HELP_TIP_DELAY_MS = 500;
+// the element whose help shows now (its key), and the part of the panel it is in ('main' or 'details'); null: none
+let helpKey = null, helpPart = null;
+// the wait running: { key, part, help, at: [clientX, clientY], timer }; null: none
+let helpWait = null;
+const HELP_GAP = 2; // px between #charttip and the help box under it
+
+/** The element of the panel of values under the mouse (clientX, clientY), first match of the table of the help box:
+ *  { key, part, title, paras }, title a function of nothing and paras a function of the panel's sentences (worked out
+ *  only when the text is shown), or null. The mouse is tested against the box of the whole panel first (one rectangle);
+ *  an element that has no size on screen is never hit. Needs the panel in the box and shown, as carTipAt. */
+function helpAt(x, y) {
+  const parts = readoutKept, box = document.getElementById('readout');
+  if (!parts?.shape || parts.layout === null || box?.hidden) return null;
+  const all = box.getBoundingClientRect();
+  if (x < all.left || x > all.right || y < all.top || y > all.bottom) return null;
+  const shape = parts.shape, look = panelWords();
+  const inside = (el, grow = 0) => {
+    const r = el?.getBoundingClientRect();
+    return Boolean(r && r.width && r.height && x >= r.left - grow && x <= r.right + grow && y >= r.top - grow && y <= r.bottom + grow);
+  };
+  const name = (w, side) => look.names[w][side > 0 ? 0 : 1];
+  const bar = k => shape.bars[k.join(' ')];
+  // 1 a bar's light, its circle grown 2 px; 2 a bar's number; 3 a bar's track
+  for (const [w, side] of WHEELS) for (const kind of ['bump', 'droop']) {
+    if (inside(bar([w, side]).lights?.[kind], 2)) return { key: `light ${w} ${side} ${kind}`, part: 'main', title: name(w, side), paras: T => [T.lights[kind]] };
+  }
+  for (const [w, side] of WHEELS) if (inside(bar([w, side]).num)) return { key: `num ${w} ${side}`, part: 'main', title: name(w, side), paras: T => [T.suspension] };
+  for (const [w, side] of WHEELS) if (inside(bar([w, side]).track)) return { key: `bar ${w} ${side}`, part: 'main', title: name(w, side), paras: T => [T.travelBar, T.stiffBar] };
+  // 4 a wheel block of the car, where #charttip shows its spin or lock, or off the car's body
+  const r = shape.body.getBoundingClientRect(), sized = Boolean(r.width && r.height);
+  const onBody = sized && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  if (sized) {
+    const k = wheelAt(PANEL.carX + (x - r.left) * PANEL.carW / r.width, PANEL.carY + (y - r.top) * PANEL.carH / r.height);
+    if (k >= 0 && ((S.replay && shape.slip[k] !== undefined) || !onBody)) return { key: 'wheels', part: 'main', title: null, paras: T => [T.wheels] };
+  }
+  // 5 the pedal bars, only while they have a size (shown), the rectangle round both
+  const [a, b] = (parts.pedals?.tracks ?? []).map(t => t.getBoundingClientRect());
+  if (a?.width && b?.width && x >= Math.min(a.left, b.left) && x <= Math.max(a.right, b.right) && y >= Math.min(a.top, b.top) && y <= Math.max(a.bottom, b.bottom)) {
+    return { key: 'pedals', part: 'main', title: null, paras: T => [T.pedals] };
+  }
+  // 6 the weight bar under the car and its two numbers, 7 the one beside it
+  if ([shape.longTrack, shape.num.rear, shape.num.front].some(el => inside(el))) return { key: 'long', part: 'main', title: null, paras: () => [look.longTip] };
+  if ([shape.latTrack, shape.num.left, shape.num.right].some(el => inside(el))) return { key: 'lat', part: 'main', title: null, paras: () => [look.latTip] };
+  // 8 the car's body: the weight, and with a drive the smoothing, and with Trail ticked the double-click
+  if (onBody) {
+    const drive = Boolean(S.replay), trail = drive && TRAIL_SHOW.trail;
+    return { key: `car ${drive ? 'drive' : 'rest'} ${trail ? 'trail' : 'bare'}`, part: 'main', title: null,
+      paras: T => [T.weightDot, ...(drive ? [sentences(T.smoothed, ...(trail ? [T.clear] : []))] : [])] };
+  }
+  // 9 a column head of the details' table, 10 the anti-roll bars' line
+  const heads = parts.cells?.heads ?? [];
+  const column = heads.findIndex(th => inside(th));
+  if (column >= 0) return { key: `head ${column}`, part: 'details', title: null, paras: T => [[T.spring, T.stiffness, T.tyre, T.stops, T.slip][column]] };
+  if (inside(parts.cells?.arb)) return { key: 'arbs', part: 'details', title: null, paras: T => [T.arbs] };
+  return null;
+}
+
+/** The help box's text for `help` (helpAt's), written as a title line when it has one and one paragraph each. */
+function helpNodes(help) {
+  const T = readoutTexts();
+  return [...(help.title ? [h('p', { class: 'helptitle' }, help.title)] : []), ...help.paras(T).map(text => h('p', {}, text))];
+}
+
+/** The help box shows `help` (helpAt's) with the mouse at (clientX, clientY): its text written only when the element
+ *  changed, then its place. */
+function showChartHelp(help, clientX, clientY) {
+  const box = document.getElementById('charthelp');
+  if (!box?.parentElement) return;
+  if (help.key !== helpKey) box.replaceChildren(...helpNodes(help));
+  helpKey = help.key;
+  helpPart = help.part;
+  if (box.hidden) box.hidden = false;
+  carCursor(true);
+  placeChartHelp([clientX, clientY]);
+}
+
+/** Where the help box stands. Alone: tipPlace with its own size. With #charttip showing (the car, a wheel in a replay):
+ *  its left edge level with the tooltip's, HELP_GAP px under it, or the same over it where it would leave the stage's
+ *  bottom; held inside the stage. `at`: the mouse's place; none: the last one. */
+let helpMouse = null;
+function placeChartHelp(at = helpMouse) {
+  const box = document.getElementById('charthelp'), stage = box?.parentElement;
+  if (helpKey === null || !stage || !at) return;
+  helpMouse = at;
+  const s = stage.getBoundingClientRect(), w = box.offsetWidth, hh = box.offsetHeight;
+  let left, top;
+  if (tipOwner === 'car' && tipBox) {
+    const [tl, tt, , th] = tipBox;
+    left = tl;
+    top = tt + th + HELP_GAP + hh <= s.height ? tt + th + HELP_GAP : tt - HELP_GAP - hh;
+    left = Math.max(0, Math.min(s.width - w, left));
+    top = Math.max(0, Math.min(s.height - hh, top));
+  } else [left, top] = tipPlace(at[0] - s.left, at[1] - s.top, w, hh, s.width, s.height);
+  box.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+}
+
+/** The help box hidden and any wait ended; with `part` ('details'), only when the box shows or waits for a text of that part. */
+function hideChartHelp(part = null) {
+  if (helpWait && (part === null || helpWait.part === part)) { clearTimeout(helpWait.timer); helpWait = null; }
+  if (helpKey === null || (part !== null && part !== helpPart)) return;
+  helpKey = null;
+  helpPart = null;
+  helpMouse = null;
+  const box = document.getElementById('charthelp');
+  if (box) box.hidden = true;
+  carCursor(tipOwner === 'car');
+}
+
+/** The mouse moved on the stage: `help` is what helpAt found under it (null: nothing). Shown at once while the box shows
+ *  (a new element changes its text with no wait); else a wait of HELP_TIP_DELAY_MS starts when the mouse comes onto an
+ *  element and ends when it leaves it; the box then shows at the mouse's last place. */
+function helpMove(help, clientX, clientY) {
+  if (help === null) { hideChartHelp(); return; }
+  if (helpKey !== null) { showChartHelp(help, clientX, clientY); return; }
+  if (helpWait?.key === help.key) { helpWait.help = help; helpWait.at = [clientX, clientY]; return; }
+  if (helpWait) clearTimeout(helpWait.timer);
+  const wait = helpWait = { key: help.key, part: help.part, help, at: [clientX, clientY], timer: null };
+  wait.timer = setTimeout(() => {
+    if (helpWait !== wait) return;
+    helpWait = null;
+    showChartHelp(wait.help, ...wait.at);
+  }, HELP_TIP_DELAY_MS);
 }
 
 /**
@@ -5884,7 +6056,9 @@ function layout() {
                   'aria-controls': 'readout-help', 'aria-label': tr('What the table shows'), onclick: () => toggleBoxHelp('readout-helpbtn', 'readout-help') }, '?'),
                 h('div', { class: 'boxhelp', id: 'readout-help', hidden: true })),
               // round 101: the value under the mouse on a chart, over everything in the stage (showChartTip)
-              h('div', { class: 'charttip', id: 'charttip', hidden: true, 'aria-hidden': 'true' })),
+              h('div', { class: 'charttip', id: 'charttip', hidden: true, 'aria-hidden': 'true' }),
+              // drive round 163: the help of a part of the panel of values, at the mouse after a short wait (helpAt)
+              h('div', { class: 'charthelp', id: 'charthelp', hidden: true, 'aria-hidden': 'true' })),
             h('div', { class: 'replaybar', id: 'replaybar' }),
             // round 142: the handles along its two side edges, then the bar under it
             sideHandle('left'), sideHandle('right'),

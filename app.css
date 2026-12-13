@@ -1015,6 +1015,14 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
   font:11.5px "SF Mono",Menlo,Consolas,"Hiragino Sans","Yu Gothic UI","Meiryo",monospace;color:var(--fg-strong);
   background:var(--surface);border:1px solid var(--line);border-radius:2px}
 .charttip[hidden]{display:none}
+/* drive round 163: the help of a part of the panel of values (page.js showChartHelp), after a short wait: the help panels'
+   text in a box at the mouse, placed by its transform; it lets the pointer through */
+.charthelp{position:absolute;left:0;top:0;z-index:7;pointer-events:none;box-sizing:border-box;max-width:300px;white-space:normal;padding:6px 9px;
+  font-size:12px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:2px}
+.charthelp[hidden]{display:none}
+.charthelp p{margin:0 0 5px}
+.charthelp p:last-child{margin:0}
+.charthelp .helptitle{font-weight:600;color:var(--fg-strong)}
 /* round 96 fix 1: a help panel never runs out of the view: page.js (fitHelps) gives one over the 3D view a max-height
    and a max-width when its text needs more room than it has there, and its text scrolls in it; the wheel over it scrolls
    it and nothing under it, and stops at its ends (contain). The timeline's, in the flow under it, at most half the

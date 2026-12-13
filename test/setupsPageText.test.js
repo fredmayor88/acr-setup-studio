@@ -1266,7 +1266,7 @@ test('in another language: the panel\'s and the 3D view\'s help panels, their se
   'Blue arrow: the direction the car moves in.': '青の矢印：進む方向。',
 }, () => {
   const p = keepers();
-  scoped(`let readoutHelpMode = null;\n${body('readoutHelpLines')}\n${body('helpNode')}\n${body('syncReadoutHelp')}`, { S: { replay: {} }, $: sel => p.get(sel.slice(1)) }, 'syncReadoutHelp()');
+  scoped(`let readoutHelpMode = null;\n${body('readoutHelpLines')}\n${body('readoutTexts')}\n${body('helpNode')}\n${body('syncReadoutHelp')}`, { S: { replay: {} }, $: sel => p.get(sel.slice(1)) }, 'syncReadoutHelp()');
   const lines = p.els['readout-help'].kids.map(text);
   // fix 1 of round 98: the bold sentence after a wide character, with no space
   assert.deepEqual(lines.slice(0, 4), ['記録値。', '残りは計算。走ったセットアップでのみ正しい。大事。', 'Main panel', 'サスペンション：動き。+ は縮み。']);
@@ -1559,7 +1559,7 @@ async function panelPage(given = stratosS(), stored = {}) {
     src.indexOf('/**\n * Called by a ResizeObserver'));
   const names = ['$', 'h', 'document', 'localStorage', 'WHEELS', 'charUnits', 'signed', 'checkText', 'fitHelps', 'stiffnessProfile',
     ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn'],
-    'RP', 'window', 'getComputedStyle', 'weightPoints', 'ggSpan', 'WEIGHT_WINDOW_S', 'GG_DOT', 'wheelForces'];
+    'RP', 'window', 'getComputedStyle', 'weightPoints', 'ggSpan', 'WEIGHT_WINDOW_S', 'GG_DOT', 'wheelForces', 'hideChartHelp'];
   // round 100: the weight trail's canvas a recording one
   // fix 1: in the page while the box holds it
   const el = (tag, ...rest) => {
@@ -1571,12 +1571,12 @@ async function panelPage(given = stratosS(), stored = {}) {
   const style = e => ({ getPropertyValue: k => ((e.isConnected === false && !now.outReads) || now.theme === null ? '' : `${now.theme}${k}`) });
   const values = [$, el, document, localStorage, WHEELS, charUnits, signed, () => now.warn, () => {}, stiffnessProfile,
     ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn'].map(n => derived[n]),
-    RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, replayJs.wheelForces];
+    RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, replayJs.wheelForces, () => {}];
   const api = run(names, values,
     `let lastReadout = [];\nlet S, readoutOpen = true;\n${constant('cap')}${body('axleValues')}\n${body('rodOf')}\n`
     + `${constant('SPRING')}${body('springForce')}\n${body('springShown')}\n`
     + `${body('travelText')}\n${body('shareTexts')}\n`
-    + `${body('readoutHelpLines')}\n${body('helpNode')}\nlet readoutHelpMode = null;\n${body('syncReadoutHelp')}\n${section}\n`
+    + `${body('readoutHelpLines')}\n${body('readoutTexts')}\n${body('helpNode')}\nlet readoutHelpMode = null;\n${body('syncReadoutHelp')}\n${section}\n`
     + 'return { draw: (...a) => drawReadout(...a), details: open => setReadoutDetails(open), parts: () => readoutKept, bar: w => standingBar(w),'
     + ' set: o => { if ("S" in o) S = o.S; if ("open" in o) readoutOpen = o.open; },'
     + ' moment: R => trailMoment(R), clear: () => clearTrail(), dblclick: e => trailDoubleClick(e), state: () => RP.weight,'

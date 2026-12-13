@@ -50,7 +50,7 @@ function shown(code) {
 /** The whole page as it reads in English (shown). */
 const srcShown = shown(src);
 /** Round 88: the lines of the table's help panel, a drive loaded ('drive') or not ('rest'), as the page makes them. */
-const readoutHelp = mode => pageFunction(`${body('readoutHelpLines')}\nreturn readoutHelpLines;`)()(mode);
+const readoutHelp = mode => pageFunction(`${body('readoutHelpLines')}\n${body('readoutTexts')}\nreturn readoutHelpLines;`)()(mode);
 /** The same, as round 87's constants held them: the first lines of each mode, and the lines both modes share. */
 // fix 1 of round 98: a line can be a list of texts and { strong } parts: here as the text it shows
 const helpText = item => [item].flat().map(k => (typeof k === 'string' ? k : k.strong)).join('');
@@ -511,7 +511,7 @@ test('drive round 2: Space and Shift+Space act through playKey with the set dire
   assert.match(k, /togglePlay\(key\.dir\)/);
   assert.match(src, /import \{[^}]*playKey[^}]*\} from '\.\/telemetry\.js'/);
   assert.equal([...src.matchAll(/trackEvent\('setups-replay-play'\)/g)].length, 1);
-  assert.equal([...src.matchAll(/trackEvent\(/g)].length, 21, "round 99: and the suspension chart's tab");
+  assert.equal([...src.matchAll(/trackEvent\(/g)].length, 25, "round 99: and the suspension chart's tab");
 });
 
 test('drive round 7: the five titles of the two play buttons, and the direction set is pressed', () => {
@@ -937,7 +937,7 @@ test('drive round 10: the README names the g arrow, the brake lights and the map
 
 test('drive round 11: the details\' spring column is named Spring (round 64; was Spring force), and Spring holds is nowhere', () => {
   // round 102: the heads are panelWords', and the details' head row is built from them after the names column's empty head
-  assert.ok(body('detailCells').includes("h('thead', {}, h('tr', {}, h('th', {}, ''), ...look.heads.map(t => h('th', {}, t))))"));
+  assert.ok(body('detailCells').includes("const heads = look.heads.map(t => h('th', {}, t));") && body('detailCells').includes("h('thead', {}, h('tr', {}, h('th', {}, ''), ...heads))")) // drive round 163: the heads kept, for the help box;
   assert.deepEqual(panelLook().heads, ['Spring', 'Stiffness', 'Tyre: load, squash', 'Stops', 'Spin / lock']);
   assert.equal(panelLook().folded, 'Suspension', 'the collapsed bar\'s word');
   assert.ok(!src.includes("'Spring force'"), 'the old head is gone');
@@ -2782,6 +2782,25 @@ test('drive round 58: a drive put on the page from a file sends setups-replay-op
   assert.ok(ev < f.indexOf('} catch (e) {'), 'not in the catch');
 });
 
+test('drive round 163: openDemoDrive sends setups-demo-click, setups-demo-open, setups-demo-open-<id> and setups-demo-error, each at its place', () => {
+  const f = body('openDemoDrive');
+  for (const name of ["'setups-demo-click'", "'setups-demo-open'", "'setups-demo-open-'", "'setups-demo-error'"]) {
+    assert.equal([...src.matchAll(new RegExp(name, 'g'))].length, 1, `${name} once in the source`);
+  }
+  assert.equal([...f.matchAll(/trackEvent\(/g)].length, 4, 'no other event in the function');
+  // the click: right after the first guard
+  assert.match(f, /if \(!S\.game\?\.replay \|\| S\.replay\) return;\n\s*trackEvent\('setups-demo-click'\);\n/);
+  // the drive is on the page: right after keepReplay(), then the demo's own event, the line after
+  assert.match(f, /keepReplay\(\);\n\s*trackEvent\('setups-demo-open'\);\n\s*trackEvent\('setups-demo-open-' \+ d\.id\);\n\s*\} catch \(e\) \{/);
+  // the failure: in the catch, after the newer-load return, on the path of the error text
+  const c = f.slice(f.indexOf('} catch (e) {'), f.indexOf('} finally {'));
+  const newer = c.indexOf('if (run !== replayRun) return;'), ev = c.indexOf("trackEvent('setups-demo-error');"), text = c.indexOf("tr('The demo drive could not be loaded.')");
+  assert.ok(newer >= 0 && ev > newer, 'never for a load that a newer action ended');
+  assert.ok(text > 0 && Math.abs(ev - text) < 120, 'on the path that shows the error text');
+  // openDriveFile still sends exactly one event
+  assert.equal([...body('openDriveFile').matchAll(/trackEvent\(/g)].length, 1);
+});
+
 test('drive round 58: the click that opens the slide list sends setups-slide-list-open, a click that closes it does not, the page itself does not', () => {
   assert.equal([...src.matchAll(/'setups-slide-list-open'/g)].length, 1);
   const l = shown(body('layout'));
@@ -2820,7 +2839,7 @@ test('drive round 59, round 60: opening the G chart or the sideways chart from i
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('`setups-gchart-on` (the G chart opened)'));
   assert.ok(readme.includes('`setups-sideways-chart-on` (the sideways chart opened)'));
-  assert.ok(readme.includes('It also sends twenty-two events'));
+  assert.ok(readme.includes('It also sends twenty-six events'));
   // round 60: the strips collapse without an event; setChartOpen and showCharts send none
   for (const name of ['setChartOpen', 'showCharts', 'renderAll']) assert.ok(!body(name).includes('trackEvent'), name);
   for (const strip of ['ggstrip', 'slidestrip']) {
@@ -4464,6 +4483,20 @@ const TIP_SECTION = () => src.slice(src.indexOf('// ----------------------------
  * (100, 50), 800 x 400 px; the tip 80 x 18 px, counting the writes of its text. `car`: the page's slug.
  */
 async function tipPage(car = 'lancia-stratos') {
+  // drive round 163: a clock the harness owns (setTimeout and clearTimeout of the page), moved by clock.tick(ms)
+  const clock = { now: 0, timers: new Map(), id: 0, tick(ms) {
+    const end = clock.now + ms;
+    for (;;) {
+      const due = [...clock.timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      clock.timers.delete(due[0]);
+      clock.now = due[1].at;
+      due[1].fn();
+    }
+    clock.now = end;
+  } };
+  const fakeSetTimeout = (fn, ms) => { clock.timers.set(++clock.id, { at: clock.now + ms, fn }); return clock.id; };
+  const fakeClearTimeout = id => { clock.timers.delete(id); };
   const { ggPlace, slidePlace } = await import('../js/setups/telemetry.js');
   const { travelAtShare } = await import('../js/setups/derived.js');
   const { WHEELS } = await import('../js/setups/replay.js');
@@ -4472,7 +4505,11 @@ async function tipPage(car = 'lancia-stratos') {
   const tip = { hidden: true, style: {}, offsetWidth: 80, offsetHeight: 18, parentElement: stage, writes: 0,
     get textContent() { return textNow; }, set textContent(v) { textNow = v; tip.writes++; } };
   const box = id => ({ id, hidden: false });
-  const els = { charttip: tip, readout: { hidden: false }, ...Object.fromEntries(['replayggbox', 'ggtab', 'replayslidebox', 'slidetab',
+  // drive round 163: the help box: its children as the page makes them (the stand-in h), its size, its writes
+  let helpNodes = [];
+  const help = { hidden: true, style: {}, offsetWidth: 120, offsetHeight: 50, parentElement: stage, writes: 0,
+    replaceChildren(...n) { helpNodes = n; help.writes++; } };
+  const els = { charttip: tip, charthelp: help, readout: { hidden: false, getBoundingClientRect: () => ({ left: 200, top: 150, width: 800, height: 200, right: 1000, bottom: 350 }) }, ...Object.fromEntries(['replayggbox', 'ggtab', 'replayslidebox', 'slidetab',
     'replaysuspbox', 'susptab'].map(id => [id, box(id)])) };
   // fix 1 (amendment): the 3D view's canvas, its classes, and each change of them
   const viewClasses = new Set(), viewEl = { id: 'view', toggles: 0, classList: { contains: c => viewClasses.has(c),
@@ -4486,23 +4523,49 @@ async function tipPage(car = 'lancia-stratos') {
   // round 103: and the wheels' spin or lock the panel last drew (shape.slip, WHEELS' order)
   const readoutKept = { shape: { body: body100, slip: [] }, layout: '' };
   const TRAIL_SHOW = { trail: true, whole: false };
+  const hNode = (tag, attrs, ...kids) => ({ tag, cls: attrs?.class ?? '', text: kids.join('') });
   const names = ['document', '$', 'RP', 'S', 'slug', 'CHART_OPEN', 'readoutKept', 'TRAIL_SHOW', 'WHEELS', 'ggPlace', 'slidePlace',
-    'travelAtShare', 'signed', 'drawGG', 'drawSlide', 'drawSusp', 'clearTrail'];
+    'travelAtShare', 'signed', 'drawGG', 'drawSlide', 'drawSusp', 'clearTrail', 'h', 'setTimeout', 'clearTimeout', 'charUnits'];
   const values = [document, sel => els[sel.slice(1)] ?? null, RP, S, car, CHART_OPEN, readoutKept, TRAIL_SHOW, WHEELS, ggPlace, slidePlace,
-    travelAtShare, new Function(`${constSrc('signed')}return signed;`)(), () => {}, () => {}, () => {}, () => cleared.push('car')];
-  const code = `${constSrc('PANEL')}${constSrc('carAt')}${constSrc('wheelBox')}${constSrc('SLIP_MOST')}${body('slipText')}\n`
+    travelAtShare, new Function(`${constSrc('signed')}return signed;`)(), () => {}, () => {}, () => {}, () => cleared.push('car'),
+    hNode, fakeSetTimeout, fakeClearTimeout, charUnits];
+  const code = `${constSrc('PANEL')}${constSrc('carAt')}${constSrc('wheelBox')}${PANEL_WORDS()}${body('slipText')}\n${body('readoutTexts')}\n`
     + `${constSrc('suspLayout')}${constSrc('suspAt')}${constSrc('latLast')}`
     + `${body('latText')}\n${body('longText')}\n${body('travelText')}\n${body('showCharts')}\n`
     + `${body('ggEdge')}\n${body('clearGG')}\n${body('clearSlide')}\n${body('clearSusp')}\n${body('trailDoubleClick')}\n${TIP_SECTION()}\n`
     + 'return { chartTipMove, chartTipLeave, carTipMove, chartTipText, carTipText, carTipAt, hideChartTip, showCharts, tipPlace, suspLayout,'
-    + ' clearGG, clearSlide, clearSusp, trailDoubleClick, owner: () => tipOwner, TIP_GAP, carTipAgain, wheelAt, wheelBox, slipText, PANEL };';
+    + ' clearGG, clearSlide, clearSusp, trailDoubleClick, owner: () => tipOwner, TIP_GAP, carTipAgain, wheelAt, wheelBox, slipText, PANEL,'
+    + ' hideChartHelp, helpAt, helpKey: () => helpKey, HELP_TIP_DELAY_MS, readoutTexts, panelWords };';
   const api = pageFunction(...names, code)(...values);
+  // drive round 163: the panel's parts on screen, as drawPanel and detailCells keep them, the drawing 1:1 with its top left at
+  // (219, 178) so that the car's body stands at (300, 200); each a stand-in with the one method the page reads
+  const O = { x: 219, y: 178 }, P = api.PANEL, gone = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }) };
+  const flags = { pedals: false, details: false };
+  const part = (x, y, w, h, on = () => true) => ({ getBoundingClientRect: () => (on()
+    ? { left: O.x + x, top: O.y + y, width: w, height: h, right: O.x + x + w, bottom: O.y + y + h } : gone.getBoundingClientRect()) });
+  const bars = {};
+  for (const [w, side] of WHEELS) {
+    const x = w === 'rear' ? P.rearX : P.frontX, y0 = P.top + (side > 0 ? 0 : P.barH + P.gap);
+    const lx = w === 'rear' ? x - P.lightGap - P.lightR : x + P.barW + P.lightGap + P.lightR;
+    const light = cy => part(lx - P.lightR, cy - P.lightR, 2 * P.lightR, 2 * P.lightR);
+    bars[`${w} ${side}`] = { track: part(x, y0, P.barW, P.barH), lights: { bump: light(y0 + P.lightEdge), droop: light(y0 + P.barH - P.lightEdge) },
+      num: part(w === 'rear' ? x - 4 - 40 : x + P.barW + 4, y0 + P.barH / 2 - 6, 40, 12) };
+  }
+  Object.assign(readoutKept.shape, { bars, longTrack: part(P.carX, P.longY, P.carW, P.longH), latTrack: part(P.latX, P.carY, P.latW, P.carH),
+    num: { rear: part(P.carX - 6 - 24, P.longY + 4 - 6, 24, 12), front: part(P.carX + P.carW + 6, P.longY + 4 - 6, 24, 12),
+      left: part(P.latX + 4 - 12, P.carY - 8 - 6, 24, 12), right: part(P.latX + 4 - 12, P.carY + P.carH + 8 - 6, 24, 12) } });
+  readoutKept.pedals = { tracks: [part(P.pedalX, P.brakeY, P.pedalW, P.pedalH, () => flags.pedals), part(P.pedalX, P.gasY, P.pedalW, P.pedalH, () => flags.pedals)] };
+  // the details beside the main panel: five heads in a row (the first, empty, is not kept), the anti-roll bars' line under them
+  readoutKept.cells = { heads: [0, 1, 2, 3, 4].map(i => part(370 + 70 * i, 0, 60, 24, () => flags.details)), arb: part(370, 110, 330, 14, () => flags.details) };
   // a canvas of a chart at (x, y) on screen, w x h px
   const canvas = (id, x, y, w, h) => ({ id, getBoundingClientRect: () => ({ left: x, top: y, width: w, height: h }) });
   // a mouse event: nothing may stop it or keep its default
   const ev = (target, clientX, clientY, more = {}) => ({ pointerType: 'mouse', currentTarget: target, target, clientX, clientY, buttons: 0,
     preventDefault() { throw new Error('preventDefault'); }, stopPropagation() { throw new Error('stopPropagation'); }, ...more });
-  return { ...api, tip, els, RP, S, CHART_OPEN, readoutKept, TRAIL_SHOW, cleared, canvas, ev, view: viewEl, arrow: () => viewClasses.has('overcar') };
+  // what the help box shows now: null while hidden, else { title, paras } as its children say
+  const helpShown = () => (help.hidden ? null : { title: helpNodes.find(n => n.cls === 'helptitle')?.text ?? null,
+    paras: helpNodes.filter(n => n.cls !== 'helptitle').map(n => n.text) });
+  return { ...api, tip, help, helpShown, clock, flags, O, els, RP, S, CHART_OPEN, readoutKept, TRAIL_SHOW, cleared, canvas, ev, view: viewEl, arrow: () => viewClasses.has('overcar') };
 }
 
 test('drive round 101: each inverse mapping undoes the chart\'s own mapping on a grid of places, the edges included', async () => {
@@ -4696,7 +4759,7 @@ test('drive round 101: the tooltip shows on a move over a chart, follows the mou
   assert.match(l, /\$\('\.viewstage'\)\.addEventListener\('pointermove', carTipMove, \{ passive: true \}\);\n {2}\$\('\.viewstage'\)\.addEventListener\('pointerleave', \(\) => hideChartTip\('car'\), \{ passive: true \}\);/);
   assert.ok(src.includes("const TIP_CHARTS = { replaygg: 'gg', replayslide: 'slide', replaysusp: 'susp' };"), 'not the map');
   // one element for the page, the last in the stage, hidden at first
-  assert.match(l, /h\('div', \{ class: 'boxhelp', id: 'readout-help', hidden: true \}\)\),\n {14}\/\/ round 101[^\n]*\n {14}h\('div', \{ class: 'charttip', id: 'charttip', hidden: true, 'aria-hidden': 'true' \}\)\),\n {12}h\('div', \{ class: 'replaybar'/);
+  assert.match(l, /h\('div', \{ class: 'boxhelp', id: 'readout-help', hidden: true \}\)\),\n {14}\/\/ round 101[^\n]*\n {14}h\('div', \{ class: 'charttip', id: 'charttip', hidden: true, 'aria-hidden': 'true' \}\),\n {14}\/\/ drive round 163[^\n]*\n {14}h\('div', \{ class: 'charthelp', id: 'charthelp', hidden: true, 'aria-hidden': 'true' \}\)\),\n {12}h\('div', \{ class: 'replaybar'/);
   assert.equal([...src.matchAll(/class: 'charttip'/g)].length, 1, 'made once');
 });
 
@@ -7735,14 +7798,14 @@ test('drive round 160: the css puts the demo links at the row\'s right end, quie
 test('drive round 160: openDemoDrive: the good path, each failure with the one sentence, a stale run applies nothing, no tracking event', async () => {
   const { DriveFileError } = await import('../js/setups/drivefile.js');
   const open = body('openDemoDrive');
-  assert.doesNotMatch(open, /trackEvent/, 'no tracking event');
+  assert.equal([...open.matchAll(/trackEvent\(/g)].length, 4, 'drive round 163: the four events of the demo drives, and no other');
   assert.doesNotMatch(src.slice(src.indexOf('function demoLinks'), src.indexOf('function openDemoDrive')), /trackEvent/);
   assert.match(open, /if \(!S\.game\?\.replay \|\| S\.replay\) return;/);
   assert.match(open, /useReplay\(\{ cols: drive\.cols, drive: \{ track: drive\.track, started: drive\.started, app: drive\.app \}, setup: drive\.setup \}, \{ choose: true \}\);\s*keepReplay\(\);/);
   assert.ok(open.indexOf('taken = true;') < open.indexOf('useReplay('));
   assert.ok(open.indexOf('S.game.replay.carModel') < open.indexOf('taken = true;'), 'the car is compared before the drive is taken');
   const make = ({ fetched, decode, useFails = false, drive = false, list = {} }) => {
-    const calls = [], bars = [], texts = [];
+    const calls = [], bars = [], texts = [], events = [];
     const S = { game: { replay: { carModel: 'Car A' } }, replay: drive ? { open: true } : null };
     const DF = { loading: 0, error: '', saveError: '', progress: null };
     const RL = { state: 'closed', progress: null, ...list };
@@ -7755,8 +7818,8 @@ test('drive round 160: openDemoDrive: the good path, each failure with the one s
       return fetched(d, o, page);
     }, decode, DriveFileError, (d, o) => { calls.push(['useReplay', d, o]); S.replay = { replaced: true }; if (useFails) throw new Error('cannot be shown'); },
       () => calls.push('keepReplay'), () => calls.push('forgetKeptReplay'), () => calls.push('renderAll'),
-      () => { calls.push('renderReplayBar'); bars.push({ loading: DF.loading, error: DF.error, progress: DF.progress }); }, name => calls.push(['trackEvent', name]), { warn() {} });
-    return { page, S, DF, RL, calls, bars, texts };
+      () => { calls.push('renderReplayBar'); bars.push({ loading: DF.loading, error: DF.error, progress: DF.progress }); }, name => events.push(name), { warn() {} });
+    return { page, S, DF, RL, calls, bars, texts, events };
   };
   const entry = { id: 'a', file: 'a.acrdrive.gz', carModel: 'Car A', track: 'Stage A', lengthM: 1000, seconds: 60, bytes: 10 };
   const SENTENCE = 'The demo drive could not be loaded.';
@@ -7775,6 +7838,7 @@ test('drive round 160: openDemoDrive: the good path, each failure with the one s
   assert.deepEqual(t.bars, [{ loading: t.page.run(), error: '', progress: 0 }], 'the first draw shows 0 %');
   assert.equal(t.DF.loading, 0);
   assert.equal(t.DF.error, '');
+  assert.deepEqual(t.events, ['setups-demo-click', 'setups-demo-open', 'setups-demo-open-a'], 'drive round 163: the click, the drive on the page, which demo');
   // the failures: the fetch, gunzip (the fetch rejects), decode, another car's drive
   for (const [what, opts] of [['fetch', { fetched: async () => { throw new Error('404'); }, decode: () => goodDrive }],
     ['decode', { fetched: async () => new Uint8Array(1), decode: () => { throw new DriveFileError('bad'); } }],
@@ -7786,19 +7850,21 @@ test('drive round 160: openDemoDrive: the good path, each failure with the one s
     assert.equal(t.S.replay, null, what);
     assert.deepEqual(t.bars.at(-1), { loading: 0, error: SENTENCE, progress: null }, what);
     assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'useReplay') && !t.calls.includes('keepReplay'), what);
-    assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'trackEvent'), what);
+    assert.deepEqual(t.events, ['setups-demo-click', 'setups-demo-error'], what); // drive round 163
   }
   // a failure after the drive was taken: nothing of it stays
   t = make({ fetched: async () => new Uint8Array(1), decode: () => goodDrive, useFails: true });
   await t.page.openDemoDrive(entry);
   assert.equal(t.S.replay, null);
   assert.deepEqual(t.calls.slice(-2), ['forgetKeptReplay', 'renderAll']);
+  assert.deepEqual(t.events, ['setups-demo-click', 'setups-demo-error'], 'a drive that cannot be shown: the error, never the open events');
   assert.equal(t.DF.error, SENTENCE);
   assert.ok(!t.calls.includes('keepReplay'));
   // a drive open, or a car without replay: nothing at all
   t = make({ fetched: async () => { throw new Error('not reached'); }, decode: () => goodDrive, drive: true });
   await t.page.openDemoDrive(entry);
   assert.deepEqual(t.calls, []);
+  assert.deepEqual(t.events, [], 'drive round 163: not even the click event');
   assert.equal(t.page.run(), 0);
   // a list load or a drive from the app being loaded is dropped, as a picked file drops it
   t = make({ fetched: async () => new Uint8Array(1), decode: () => goodDrive, list: { state: 'loading', progress: 0.4 } });
@@ -7815,6 +7881,7 @@ test('drive round 160: openDemoDrive: the good path, each failure with the one s
   await running;
   assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'useReplay') && !t.calls.includes('keepReplay'));
   assert.deepEqual(t.texts, [], 'no text after it was replaced');
+  assert.deepEqual(t.events, ['setups-demo-click'], 'drive round 163: a load that a newer action ended sends no open event');
   assert.equal(t.DF.error, '');
   t = make({ fetched: (d, o) => new Promise((_, rej) => { release = () => rej(new Error('late')); }), decode: () => goodDrive });
   const failing = t.page.openDemoDrive(entry);
@@ -7823,6 +7890,7 @@ test('drive round 160: openDemoDrive: the good path, each failure with the one s
   release();
   await failing;
   assert.equal(t.DF.error, '', 'a stale failure says nothing');
+  assert.deepEqual(t.events, ['setups-demo-click'], 'drive round 163: and no error event');
   // a second demo while one loads: the newer wins, the older fetch is aborted
   const signals = [];
   t = make({ fetched: (d, o) => { signals.push(o.signal); return new Promise(() => {}); }, decode: () => goodDrive });
@@ -7842,9 +7910,9 @@ test('drive round 160: the file\'s line shows the share of a demo and a picked f
   assert.match(src, /const fileProgressText = \(\) => tr\('Loading… \{0\}%', Math\.floor\(100 \* DF\.progress\)\);/);
   assert.match(body('openDriveFile'), /DF\.loading = run;\s*DF\.progress = null;/, 'a file has no share');
   assert.match(src, /const DF = \{ loading: 0, error: '', saveError: '', progress: null \};/);
-  // the events of the page are the ones there were: none in the demo's code
+  // drive round 163: the demo's code sends three fixed names (and the one with the id), the rest of the page's events are as they were
   const names = [...src.matchAll(/trackEvent\('([^']*)'\)/g)].map(m => m[1]);
-  assert.ok(!names.some(n => /demo/.test(n)));
+  assert.deepEqual(names.filter(n => /demo/.test(n)), ['setups-demo-click', 'setups-demo-open', 'setups-demo-error']);
 });
 
 test('drive round 160: the three new texts are in both language files, in the source order of the page', () => {
@@ -7873,10 +7941,10 @@ test('drive round 160 fix 1: abortDemo ends the fetch of the demo being loaded, 
   const code = `let replayRun = 0, listRun = 0, demoAbort = null;\n${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('abortDemo')}\n${body('openDemoDrive')}\nreturn { openDemoDrive, abortDemo, bump: () => ++replayRun };`;
   let signal;
   const page = pageFunction('S', 'DF', 'RL', 'document', 'fetch', 'SITE', 'fetchDemo', 'decodeDrive', 'DriveFileError', 'useReplay', 'keepReplay', 'forgetKeptReplay',
-    'renderAll', 'renderReplayBar', 'console', code)(S, DF, RL, { getElementById: () => null }, 'F', 'SITE',
+    'renderAll', 'renderReplayBar', 'trackEvent', 'console', code)(S, DF, RL, { getElementById: () => null }, 'F', 'SITE',
     (d, o) => new Promise((_, rej) => { signal = o.signal; o.signal.addEventListener('abort', () => rej(new DOMException('Aborted', 'AbortError'))); }),
     () => { calls.push('decode'); return {}; }, DriveFileError, () => calls.push('useReplay'), () => calls.push('keepReplay'), () => calls.push('forget'),
-    () => calls.push('renderAll'), () => calls.push('bar'), { warn: (...a) => warnings.push(a) });
+    () => calls.push('renderAll'), () => calls.push('bar'), () => {}, { warn: (...a) => warnings.push(a) });
   const running = page.openDemoDrive({ id: 'a', file: 'a.acrdrive.gz', bytes: 5 });
   await new Promise(r => setImmediate(r));
   page.bump(); // a newer load took the run
@@ -7952,4 +8020,402 @@ test('drive round 160 fix 1: opening the app\'s list ends a demo that is loading
   t = make(false);
   t.page.openReplayList();
   assert.equal(t.page.run(), 1, 'no demo: the run is not touched');
+});
+
+// ------------------------------------------------------------------ drive round 163: the help box on the panel of values
+
+/** Drive round 163: the mouse moved to the place (x, y) of the drawing (the panel's px), then HELP_TIP_DELAY_MS waited. -> what the box shows. */
+function hoverHelp(p, x, y, wait = true) {
+  p.carTipMove(p.ev(p.view, p.O.x + x, p.O.y + y));
+  if (wait) p.clock.tick(p.HELP_TIP_DELAY_MS);
+  return p.helpShown();
+}
+const SUSP = ['Suspension: how far the wheel has moved from where it rests.', '+ means compressed, − means extended.'].join(' ');
+const BAR1 = 'The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.';
+const BAR2 = 'The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.';
+const WHEELS_HELP = "Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.";
+const PEDALS_HELP = 'Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.';
+const AT_REST = 'The thin mark is the share at rest.';
+const WEIGHT1 = "Weight: the dot in the car shows where the car's weight is. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left.";
+const SMOOTH = 'In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump.';
+const CLEAR = 'Double-click the car to clear the trail.';
+const HEADS = ["Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio.",
+  'Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.',
+  'Tyre: the load on the tyre, and how far that load squashes it.',
+  'Stops: the force of a rubber bump stop or droop stop at the wheel. The levers are taken into account as for the spring force.',
+  "Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed. Below 20 km/h, spin is in percent of 20 km/h."];
+const ARBS = 'Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.';
+const BUMP_LIGHT = 'Light of the bump stop: dim red when the wheel is on its bump stop, bright red when the stop is fully pressed in.';
+const DROOP_LIGHT = 'Light of the droop stop: pale cyan while the spring is slack, bright cyan when the wheel is on its droop stop.';
+
+test('drive round 163: the help box is made once beside #charttip, hidden at first, letting the pointer through; its rule', () => {
+  const l = body('layout');
+  assert.match(l, /h\('div', \{ class: 'charttip', id: 'charttip', hidden: true, 'aria-hidden': 'true' \}\),\n {14}\/\/ drive round 163[^\n]*\n {14}h\('div', \{ class: 'charthelp', id: 'charthelp', hidden: true, 'aria-hidden': 'true' \}\)\),/);
+  assert.equal([...src.matchAll(/class: 'charthelp'/g)].length, 1, 'made once');
+  const rule = /\n\.charthelp\{([^}]*)\}/.exec(css)[1].replace(/\s+/g, ' ');
+  for (const d of ['position:absolute', 'left:0', 'top:0', 'z-index:7', 'pointer-events:none', 'box-sizing:border-box', 'max-width:300px', 'white-space:normal',
+    'padding:6px 9px', 'font-size:12px', 'color:var(--fg)', 'background:var(--surface)', 'border:1px solid var(--line)', 'border-radius:2px']) assert.ok(rule.includes(d), d);
+  assert.match(css, /\n\.charthelp\[hidden\]\{display:none\}/);
+  assert.match(css, /\n\.charthelp p\{margin:0 0 5px\}/);
+  assert.match(css, /\n\.charthelp p:last-child\{margin:0\}/);
+  assert.match(css, /\n\.charthelp \.helptitle\{font-weight:600;color:var\(--fg-strong\)\}/);
+  assert.equal(HELP_DELAY(), 500);
+  // #charttip's rule is as it was
+  assert.match(css, /\.charttip\{position:absolute;left:0;top:0;z-index:7;pointer-events:none;white-space:nowrap;padding:2px 6px;/);
+});
+const HELP_DELAY = () => Number(/\nconst HELP_TIP_DELAY_MS = (\d+);/.exec(src)[1]);
+
+test('drive round 163: a bar, its number and its light: the wheel\'s name as the title, each its own text', async () => {
+  const p = await tipPage(), P = p.PANEL;
+  // front left: x 267, y 2 .. 50 (the track), the light 3 px in radius at x 293, y 7 (bump) and 45 (droop), the number right of the bar
+  const names = { 'front 1': 'Front left', 'front -1': 'Front right', 'rear 1': 'Rear left', 'rear -1': 'Rear right' };
+  for (const [key, name] of Object.entries(names)) {
+    const bar = p.readoutKept.shape.bars[key], at = el => { const r = el.getBoundingClientRect(); return [r.left - p.O.x + r.width / 2, r.top - p.O.y + r.height / 2]; };
+    assert.deepEqual(hoverHelp(p, ...at(bar.lights.bump)), { title: name, paras: [BUMP_LIGHT] }, `${key}: bump light`);
+    p.hideChartTip();
+    assert.deepEqual(hoverHelp(p, ...at(bar.lights.droop)), { title: name, paras: [DROOP_LIGHT] }, `${key}: droop light`);
+    p.hideChartTip();
+    assert.deepEqual(hoverHelp(p, ...at(bar.num)), { title: name, paras: [SUSP] }, `${key}: number`);
+    p.hideChartTip();
+    assert.deepEqual(hoverHelp(p, ...at(bar.track)), { title: name, paras: [BAR1, BAR2] }, `${key}: bar`);
+    p.hideChartTip();
+  }
+  // the edges: the light grown 2 px (a circle of 3 px: its box 6 px, 8 px grown), the number's box, the track's rectangle
+  const b = p.readoutKept.shape.bars['front 1'], r = b.lights.bump.getBoundingClientRect(), L = r.left - p.O.x, T = r.top - p.O.y;
+  assert.deepEqual(hoverHelp(p, L - 2, T + 3), { title: 'Front left', paras: [BUMP_LIGHT] }, 'light: 2 px left of its box');
+  p.hideChartTip();
+  assert.equal(hoverHelp(p, L - 2.5, T + 3), null, 'light: beyond the 2 px, on nothing');
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, L + 8, T + 3), { title: 'Front left', paras: [BUMP_LIGHT] }, 'light: 2 px right of its box');
+  p.hideChartTip();
+  assert.equal(hoverHelp(p, P.frontX - 0.5, 20), null, 'left of the track');
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, P.frontX, 20), { title: 'Front left', paras: [BAR1, BAR2] }, 'the track\'s edge');
+  p.hideChartTip();
+  assert.equal(hoverHelp(p, P.frontX + P.barW + 0.5, 20), null, 'right of the track, between it and its number');
+  // the order: a light over the number's box gives the light's text, a number over the track's gives the number's
+  p.hideChartTip();
+  const bar = p.readoutKept.shape.bars['front -1'], same = bar.lights.bump.getBoundingClientRect(), cx = same.left - p.O.x + 3, cy = same.top - p.O.y + 3;
+  bar.num = bar.track = bar.lights.bump;
+  assert.deepEqual(hoverHelp(p, cx, cy), { title: 'Front right', paras: [BUMP_LIGHT] }, 'light before number and bar');
+  p.hideChartTip();
+  bar.lights.bump = null;
+  assert.deepEqual(hoverHelp(p, cx, cy), { title: 'Front right', paras: [SUSP] }, 'number before bar');
+  p.hideChartTip();
+  // an axle without a stop has no light and no hit there
+  assert.equal(hoverHelp(p, cx + 40, cy), null);
+  p.readoutKept.shape.bars['rear 1'].lights.droop = null;
+  const dr = p.readoutKept.shape.bars['rear 1'].lights.bump.getBoundingClientRect();
+  assert.equal(hoverHelp(p, dr.left - p.O.x + 3, dr.top - p.O.y + 38), null, 'no droop light on the rear: nothing where it would be');
+});
+
+test('drive round 163: the car: its tooltip as before, and under it the weight\'s paragraphs; a wheel; the pedals; the weight bars', async () => {
+  const p = await tipPage(), P = p.PANEL;
+  const body0 = [P.carX + 40, P.carY + 30];
+  // the car with a drive and Trail ticked (the harness's): the two boxes, the double-click sentence last
+  assert.deepEqual(hoverHelp(p, ...body0), { title: null, paras: [WEIGHT1, `${SMOOTH} ${CLEAR}`] });
+  assert.equal(p.tip.hidden, false);
+  assert.match(p.tip.textContent, /^(Front|Rear) \d+% \/ (Left|Right) \d+%$/, '#charttip as before');
+  p.hideChartTip();
+  p.TRAIL_SHOW.trail = false;
+  assert.deepEqual(hoverHelp(p, ...body0), { title: null, paras: [WEIGHT1, SMOOTH] }, 'Trail not ticked: no double-click sentence');
+  p.hideChartTip();
+  p.S.replay = null;
+  assert.deepEqual(hoverHelp(p, ...body0), { title: null, paras: [WEIGHT1] }, 'no drive: the first paragraph only');
+  p.TRAIL_SHOW.trail = true;
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, ...body0), { title: null, paras: [WEIGHT1] }, 'Trail ticked without a drive: no double-click sentence');
+  // the wheels: in a replay with a slip, over the block (inside the body too): the value under #charttip, the wheels' text in the box
+  p.hideChartTip();
+  p.S.replay = {};
+  p.readoutKept.shape.slip = [0.35, -1, 0.004, Number.NaN];
+  const w0 = p.wheelBox(0), inBody = [w0.x + w0.w / 2, w0.y + w0.h - 1];
+  assert.deepEqual(hoverHelp(p, ...inBody), { title: null, paras: [WHEELS_HELP] });
+  assert.equal(p.tip.textContent, 'FL spin 35%');
+  p.hideChartTip();
+  // the part of a wheel outside the body, with a drive and with none: the wheels' text alone (#charttip's own rule: none off the body)
+  const outBody = [w0.x + w0.w / 2, w0.y + 2];
+  assert.deepEqual(hoverHelp(p, ...outBody), { title: null, paras: [WHEELS_HELP] });
+  assert.equal(p.tip.textContent, 'FL spin 35%', 'a drive with a slip: its wheel value at the block\'s whole');
+  p.hideChartTip();
+  p.S.replay = null;
+  assert.deepEqual(hoverHelp(p, ...outBody), { title: null, paras: [WHEELS_HELP] });
+  assert.equal(p.tip.hidden, true, 'no drive, off the body: no #charttip');
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, ...inBody), { title: null, paras: [WEIGHT1] }, 'no drive, the part inside the body: the car\'s two boxes');
+  assert.equal(p.tip.hidden, false);
+  p.hideChartTip();
+  // a drive but no slip for the wheel yet: the car inside the body, the wheels off it
+  p.S.replay = {};
+  p.readoutKept.shape.slip = [];
+  assert.deepEqual(hoverHelp(p, ...inBody), { title: null, paras: [WEIGHT1, `${SMOOTH} ${CLEAR}`] });
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, ...outBody), { title: null, paras: [WHEELS_HELP] });
+  p.hideChartTip();
+  // the pedal bars, only while shown: the rectangle round both bars, the 2 px between them in it
+  assert.equal(hoverHelp(p, P.pedalX + 5, P.brakeY + 1), null, 'hidden: nothing');
+  p.flags.pedals = true;
+  assert.deepEqual(hoverHelp(p, P.pedalX + 5, P.brakeY + 1), { title: null, paras: [PEDALS_HELP] });
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, P.pedalX + P.pedalW - 1, P.gasY + 3), { title: null, paras: [PEDALS_HELP] });
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, P.pedalX + 5, P.brakeY + P.pedalH + 1), { title: null, paras: [PEDALS_HELP] }, 'between the bars');
+  p.hideChartTip();
+  assert.equal(hoverHelp(p, P.pedalX + 5, P.gasY + P.pedalH + 1), null, 'under the lower bar');
+  assert.equal(hoverHelp(p, P.pedalX - 1, P.brakeY + 1), null, 'left of the bars');
+  p.hideChartTip();
+  // the weight bars and their numbers
+  const longTip = `Share of the car's weight on the rear tyres and on the front tyres. ${AT_REST}`;
+  const latTip = `Share of the car's weight on the left tyres and on the right tyres. ${AT_REST}`;
+  const centre = el => { const r = el.getBoundingClientRect(); return [r.left - p.O.x + r.width / 2, r.top - p.O.y + r.height / 2]; };
+  const sh = p.readoutKept.shape;
+  for (const el of [sh.longTrack, sh.num.rear, sh.num.front]) { assert.deepEqual(hoverHelp(p, ...centre(el)), { title: null, paras: [longTip] }); p.hideChartTip(); }
+  for (const el of [sh.latTrack, sh.num.left, sh.num.right]) { assert.deepEqual(hoverHelp(p, ...centre(el)), { title: null, paras: [latTip] }); p.hideChartTip(); }
+  assert.equal(hoverHelp(p, P.carX + 20, P.longY - 3), null, 'over the bar under the car, off it');
+});
+
+test('drive round 163: the details: each head its own text, the first head, a row name and a value cell nothing, the anti-roll bars\' line; closed: nothing', async () => {
+  const p = await tipPage();
+  const centre = el => { const r = el.getBoundingClientRect(); return [r.left - p.O.x + r.width / 2, r.top - p.O.y + r.height / 2]; };
+  const k = p.readoutKept.cells;
+  // closed: no element has a size
+  assert.equal(hoverHelp(p, ...centre(k.heads[0])), null);
+  p.flags.details = true;
+  const rect = k.heads[0].getBoundingClientRect();
+  for (let i = 0; i < 5; i++) { assert.deepEqual(hoverHelp(p, ...centre(k.heads[i])), { title: null, paras: [HEADS[i]] }, `head ${i}`); p.hideChartTip(); }
+  assert.deepEqual(hoverHelp(p, ...centre(k.arb)), { title: null, paras: [ARBS] });
+  p.hideChartTip();
+  // the empty first head, a row's name and a value cell are not elements of the table: nothing (the page keeps no stand-in for them)
+  assert.equal(hoverHelp(p, rect.left - p.O.x - 30, 10), null, 'left of the first kept head');
+  assert.equal(hoverHelp(p, rect.left - p.O.x + 30, 60), null, 'a row\'s cell');
+  // the table's heads are what the page keeps: five, in the column order
+  assert.match(body('detailCells'), /const heads = look\.heads\.map\(t => h\('th', \{\}, t\)\);/);
+  assert.match(body('detailCells'), /return parts\.cells = \{ rows, arb, heads \};/);
+  // folded: the details' texts go with the panel
+  assert.deepEqual(hoverHelp(p, ...centre(k.heads[2])), { title: null, paras: [HEADS[2]] });
+  p.flags.details = false;
+  p.hideChartHelp('details');
+  assert.equal(p.helpShown(), null, 'the details closed while it shows one of their texts');
+  p.flags.details = true;
+  // closing the details leaves a text of the main panel alone
+  const car = hoverHelp(p, p.PANEL.carX + 40, p.PANEL.carY + 30);
+  assert.ok(car);
+  p.hideChartHelp('details');
+  assert.deepEqual(p.helpShown(), car, 'a main panel text stays');
+  assert.match(body('setReadoutDetails'), /if \(!open\) hideChartHelp\('details'\);/);
+});
+
+test('drive round 163: the conditions: a mouse only, no button, the target the view, the panel in the box and shown; the hiding', async () => {
+  const p = await tipPage(), P = p.PANEL, view = p.view;
+  const car = [p.O.x + P.carX + 40, p.O.y + P.carY + 30];
+  const shown = () => { p.clock.tick(p.HELP_TIP_DELAY_MS); return p.helpShown(); };
+  for (const e of [p.ev(view, ...car, { pointerType: 'touch' }), p.ev(view, ...car, { pointerType: 'pen' }), p.ev(view, ...car, { buttons: 1 }),
+    p.ev({ id: 'replaygg' }, ...car), p.ev({ id: 'readout-fold' }, ...car)]) {
+    p.carTipMove(e);
+    assert.equal(shown(), null);
+  }
+  // a button goes down: the box goes
+  p.carTipMove(p.ev(view, ...car));
+  assert.ok(shown());
+  p.carTipMove(p.ev(view, ...car, { buttons: 1 }));
+  assert.equal(p.helpShown(), null);
+  // folded, or #readout hidden: nothing
+  p.readoutKept.layout = null;
+  p.carTipMove(p.ev(view, ...car));
+  assert.equal(shown(), null, 'folded');
+  p.readoutKept.layout = '';
+  p.els.readout.hidden = true;
+  p.carTipMove(p.ev(view, ...car));
+  assert.equal(shown(), null, '#readout hidden');
+  p.els.readout.hidden = false;
+  // leaving the stage and folding the panel (hideChartTip('car')), the drive closed (hideChartTip())
+  for (const hide of [() => p.hideChartTip('car'), () => p.hideChartTip(), () => p.hideChartHelp()]) {
+    p.carTipMove(p.ev(view, ...car));
+    assert.ok(shown());
+    hide();
+    assert.equal(p.helpShown(), null);
+  }
+  // a chart's own hide does not take it
+  p.carTipMove(p.ev(view, ...car));
+  shown();
+  p.hideChartTip('gg');
+  assert.ok(p.helpShown());
+  // the listeners and hides in the page
+  assert.match(body('layout'), /\$\('\.viewstage'\)\.addEventListener\('pointerleave', \(\) => hideChartTip\('car'\), \{ passive: true \}\);/);
+  assert.match(body('setReadoutOpen'), /if \(!open\) hideChartTip\('car'\);/);
+  assert.match(body('useReplay'), /\n {2}hideChartTip\(\); \/\/ drive round 163[^\n]*\n/);
+  assert.match(body('closeReplay'), /\n {2}hideChartTip\(\); \/\/ round 101\n/);
+  // the mouse outside the panel's own box: no element's rectangle is read, one rectangle only
+  p.hideChartTip();
+  let reads = 0;
+  const count = el => { const f = el.getBoundingClientRect; el.getBoundingClientRect = () => { reads++; return f(); }; };
+  const sh = p.readoutKept.shape;
+  for (const b of Object.values(sh.bars)) { count(b.track); count(b.num); count(b.lights.bump); }
+  count(sh.longTrack); // the car's body is read by #charttip's own test already, as before
+  p.carTipMove(p.ev(view, 10, 10));
+  assert.equal(reads, 0, 'off the panel: no element read');
+  assert.equal(p.helpAt(10, 10), null);
+});
+
+test('drive round 163: the place: alone by tipPlace, with #charttip directly under it 2 px, over it at the stage\'s bottom, inside the stage, never overlapping; the arrow', async () => {
+  const p = await tipPage(), P = p.PANEL;
+  // the stage at (100, 50), 800 x 400; the help box 120 x 50; #charttip 80 x 18
+  const bar = p.readoutKept.shape.bars['front 1'], r = bar.track.getBoundingClientRect(), x = r.left + 3, y = r.top + 20;
+  p.carTipMove(p.ev(p.view, x, y));
+  p.clock.tick(500);
+  assert.deepEqual(p.help.style.transform, `translate(${p.tipPlace(x - 100, y - 50, 120, 50, 800, 400).map(Math.round).map(v => `${v}px`).join(', ')})`);
+  assert.equal(p.arrow(), true, 'the arrow while the help box shows');
+  assert.equal(p.tip.hidden, true, 'alone');
+  // it follows the mouse while it stays on the element
+  p.carTipMove(p.ev(p.view, x + 5, y + 5));
+  assert.deepEqual(p.help.style.transform, `translate(${p.tipPlace(x + 5 - 100, y + 5 - 50, 120, 50, 800, 400).map(Math.round).map(v => `${v}px`).join(', ')})`);
+  p.hideChartTip();
+  assert.equal(p.arrow(), false, 'the hand after');
+  // with #charttip: the car; the tooltip's place is its own (tipPlace), the help under it
+  const cx = p.O.x + P.carX + 40, cy = p.O.y + P.carY + 30;
+  p.carTipMove(p.ev(p.view, cx, cy));
+  p.clock.tick(500);
+  const t = /translate\((-?\d+)px, (-?\d+)px\)/.exec(p.tip.style.transform).slice(1).map(Number), h = /translate\((-?\d+)px, (-?\d+)px\)/.exec(p.help.style.transform).slice(1).map(Number);
+  assert.deepEqual(h, [t[0], t[1] + 18 + 2], 'left edges level, 2 px under');
+  assert.ok(h[1] >= t[1] + 18, 'no overlap');
+  // near the stage's bottom: over it
+  const low = 50 + 400 - 8;
+  p.hideChartTip();
+  p.els.readout.getBoundingClientRect = () => ({ left: 0, top: 0, width: 2000, height: 2000, right: 2000, bottom: 2000 });
+  const body0 = p.readoutKept.shape.body, rr = body0.getBoundingClientRect;
+  body0.getBoundingClientRect = () => ({ left: 300, top: low - 30, width: 150, height: 64, right: 450, bottom: low + 34 });
+  p.carTipMove(p.ev(p.view, 375, low));
+  p.clock.tick(500);
+  const t2 = /translate\((-?\d+)px, (-?\d+)px\)/.exec(p.tip.style.transform).slice(1).map(Number), h2 = /translate\((-?\d+)px, (-?\d+)px\)/.exec(p.help.style.transform).slice(1).map(Number);
+  assert.deepEqual(h2, [t2[0], t2[1] - 2 - 50], 'directly over it, 2 px');
+  assert.ok(h2[1] >= 0 && h2[1] + 50 <= 400 && h2[0] >= 0 && h2[0] + 120 <= 800, 'inside the stage');
+  assert.ok(h2[1] + 50 <= t2[1], 'never overlapping');
+  body0.getBoundingClientRect = rr;
+  // the right edge: held inside
+  p.hideChartTip();
+  p.help.offsetWidth = 300;
+  body0.getBoundingClientRect = () => ({ left: 790, top: 100, width: 150, height: 64, right: 940, bottom: 164 });
+  p.carTipMove(p.ev(p.view, 800, 110));
+  p.clock.tick(500);
+  const h3 = /translate\((-?\d+)px, (-?\d+)px\)/.exec(p.help.style.transform).slice(1).map(Number);
+  assert.ok(h3[0] + 300 <= 800 && h3[0] >= 0, 'held inside the stage at its right edge');
+});
+
+test('drive round 163: the wait: 500 ms on the same element, a move inside it neither restarts nor cancels, leaving cancels, a new element while it shows is at once', async () => {
+  const p = await tipPage(), P = p.PANEL;
+  const bar = k => p.readoutKept.shape.bars[k].track.getBoundingClientRect();
+  const a = bar('front 1'), b = bar('rear 1');
+  const move = (r, dx = 3, dy = 20) => p.carTipMove(p.ev(p.view, r.left + dx, r.top + dy));
+  // nothing before 500 ms; at 500 ms the box shows at the mouse's last place
+  move(a);
+  p.clock.tick(499);
+  assert.equal(p.helpShown(), null);
+  move(a, 5, 25); // inside the same element: no restart
+  p.clock.tick(1);
+  assert.deepEqual(p.helpShown(), { title: 'Front left', paras: [BAR1, BAR2] });
+  assert.equal(p.help.style.transform, `translate(${p.tipPlace(a.left + 5 - 100, a.top + 25 - 50, 120, 50, 800, 400).map(Math.round).map(v => `${v}px`).join(', ')})`, 'at the last place');
+  // it follows the mouse on the element
+  move(a, 7, 30);
+  assert.equal(p.help.style.transform, `translate(${p.tipPlace(a.left + 7 - 100, a.top + 30 - 50, 120, 50, 800, 400).map(Math.round).map(v => `${v}px`).join(', ')})`);
+  // another element while it shows: at once
+  move(b);
+  assert.deepEqual(p.helpShown(), { title: 'Rear left', paras: [BAR1, BAR2] }, 'no new wait');
+  assert.equal(p.clock.timers.size, 0, 'no timer running');
+  // off every element: hidden; then an element waits the full delay again
+  p.carTipMove(p.ev(p.view, 10, 10));
+  assert.equal(p.helpShown(), null);
+  move(a);
+  p.clock.tick(499);
+  assert.equal(p.helpShown(), null, 'a full 500 ms again');
+  p.clock.tick(1);
+  assert.ok(p.helpShown());
+  p.hideChartTip();
+  // leaving before 500 ms: nothing shows, also later
+  move(a);
+  p.clock.tick(300);
+  p.carTipMove(p.ev(p.view, 10, 10));
+  p.clock.tick(1000);
+  assert.equal(p.helpShown(), null);
+  assert.equal(p.clock.timers.size, 0);
+  // another element before the box showed: a full 500 ms from the second one
+  move(a);
+  p.clock.tick(400);
+  move(b);
+  p.clock.tick(499);
+  assert.equal(p.helpShown(), null);
+  p.clock.tick(1);
+  assert.deepEqual(p.helpShown(), { title: 'Rear left', paras: [BAR1, BAR2] });
+  p.hideChartTip();
+  // each ender ends a running timer
+  const enders = { 'a button down': () => p.carTipMove(p.ev(p.view, a.left + 3, a.top + 20, { buttons: 1 })), 'a fold': () => p.hideChartTip('car'),
+    'a drive loaded or closed': () => p.hideChartTip(), 'the stage left': () => p.hideChartTip('car'), 'the help hidden': () => p.hideChartHelp() };
+  for (const [what, end] of Object.entries(enders)) {
+    move(a);
+    p.clock.tick(200);
+    assert.equal(p.clock.timers.size, 1, `${what}: waiting`);
+    end();
+    assert.equal(p.clock.timers.size, 0, `${what}: the timer ended`);
+    p.clock.tick(1000);
+    assert.equal(p.helpShown(), null, what);
+  }
+  // the details closed while the wait is for one of their texts
+  p.flags.details = true;
+  const head = p.readoutKept.cells.heads[1].getBoundingClientRect();
+  move(head, 5, 5);
+  p.clock.tick(100);
+  p.hideChartHelp('details');
+  assert.equal(p.clock.timers.size, 0);
+  p.clock.tick(1000);
+  assert.equal(p.helpShown(), null);
+  // #charttip over the car shows at once while the help box is still waiting
+  p.carTipMove(p.ev(p.view, p.O.x + P.carX + 40, p.O.y + P.carY + 30));
+  assert.equal(p.tip.hidden, false);
+  assert.equal(p.helpShown(), null);
+  p.clock.tick(499);
+  assert.equal(p.helpShown(), null);
+  p.clock.tick(1);
+  assert.ok(p.helpShown());
+  assert.equal(p.help.hidden, false);
+  // the arrow is the car's from the first move, the box's when it shows
+  p.hideChartTip();
+  move(a);
+  assert.equal(p.arrow(), false, 'waiting: still the hand');
+  p.clock.tick(500);
+  assert.equal(p.arrow(), true);
+  assert.equal(HELP_DELAY(), p.HELP_TIP_DELAY_MS);
+});
+
+test('drive round 163: one source of the sentences: the help panel\'s lines are as they were, and the tooltips take the same strings', async () => {
+  const before = JSON.parse(String.raw`{"rest":["These values are worked out from the car's data and the setup selected here, for the car at rest or as you drag its suspension.",{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the drive plays, the weight dot leaves a dot at each place it has been. Whole drive: the dot's places over the whole drive, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio.","Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.","Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed. Below 20 km/h, spin is in percent of 20 km/h.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."],"drive":["In a replay the game recorded two of these values: how far each spring is compressed, and the load on each tyre.",["The rest is worked out from them with the setup selected here: the travel from rest, the spring force, the stops and the anti-roll bars. They are right only with the setup you drove. ",{"strong":"That is why it is very important to select the correct setup."}],{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the drive plays, the weight dot leaves a dot at each place it has been. Whole drive: the dot's places over the whole drive, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio.","Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.","Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed. Below 20 km/h, spin is in percent of 20 km/h.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."]}`);
+  for (const mode of ['rest', 'drive']) assert.deepEqual(JSON.parse(JSON.stringify(readoutHelp(mode))), before[mode], mode);
+  const p = await tipPage(), T = p.readoutTexts(), lines = readoutHelp('drive').map(helpText);
+  for (const t of [T.suspension, T.travelBar, T.stiffBar, T.weight, T.trail, T.wheels, T.pedals, T.spring, T.stiffness, T.slip, T.tyre, T.stops, T.arbs]) {
+    assert.ok(lines.includes(t), t);
+  }
+  assert.equal(T.weightDot, WEIGHT1);
+  assert.ok(T.weight.startsWith(`${T.weightDot.split(' Braking')[0]}`));
+  // the tooltips' texts are those strings
+  const centre = el => { const r = el.getBoundingClientRect(); return [r.left - p.O.x + r.width / 2, r.top - p.O.y + r.height / 2]; };
+  assert.deepEqual(hoverHelp(p, ...centre(p.readoutKept.shape.bars['rear -1'].track)).paras, [T.travelBar, T.stiffBar]);
+  p.hideChartTip();
+  assert.deepEqual(hoverHelp(p, ...centre(p.readoutKept.shape.bars['rear -1'].num)).paras, [T.suspension]);
+  p.hideChartTip();
+  p.flags.details = true;
+  assert.deepEqual(hoverHelp(p, ...centre(p.readoutKept.cells.arb)).paras, [T.arbs]);
+  // the page defines each sentence once: the tooltips' code has no text of its own but the lights'
+  const code = shown(body('helpAt'));
+  assert.ok(!/tr\(|'[A-Z][a-z]+[^']* [^']*'/.test(code.replace(/key: `[^`]*`|'wheels'|'pedals'|'long'|'lat'|'arbs'|'main'|'details'|'(?:bump|droop|trail|bare|drive|rest)'/g, '')), 'no text of its own in helpAt');
+  assert.ok(!/average/i.test(shown(body('readoutTexts'))));
+});
+
+test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
+  const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
+  assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');
+  assert.equal(es[DROOP_LIGHT], 'Luz del tope de extensión: cian pálido mientras el muelle está suelto, cian vivo cuando la rueda está sobre su tope de extensión.');
+  assert.equal(ja[BUMP_LIGHT], 'バンプストップのランプ：ホイールがバンプストップに当たっていると暗い赤、バンプストップが限界まで縮むと明るい赤になります。');
+  assert.equal(ja[DROOP_LIGHT], 'ドループストップのランプ：スプリングに遊びがある間は淡いシアン、ホイールがドループストップに当たると明るいシアンになります。');
+  assert.equal(Object.keys(es).length, 707);
+  assert.equal(Object.keys(ja).length, 707);
+  // no event is sent by the help box
+  assert.ok(!/trackEvent/.test(src.slice(src.indexOf('drive round 163: the help box on the panel of values'), src.indexOf('The map: the line driven'))));
 });

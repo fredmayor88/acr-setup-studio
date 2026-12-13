@@ -287,6 +287,8 @@
   "Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.": "Rigidez: lo rígida que es la suspensión en la rueda en este momento, con el muelle, el efecto palanca y el tope cuando la rueda está sobre él.",
   "Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed.": "Deslizamiento: cuánto más rápido (patinaje) o más lento (bloqueo) gira la rueda de lo que se mueve el suelo bajo ella, en porcentaje de la velocidad del suelo.",
   "Below 20 km/h, spin is in percent of 20 km/h.": "Por debajo de 20 km/h, el patinaje se da en porcentaje de 20 km/h.",
+  "Light of the bump stop: dim red when the wheel is on its bump stop, bright red when the stop is fully pressed in.": "Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.",
+  "Light of the droop stop: pale cyan while the spring is slack, bright cyan when the wheel is on its droop stop.": "Luz del tope de extensión: cian pálido mientras el muelle está suelto, cian vivo cuando la rueda está sobre su tope de extensión.",
   "Hide the details": "Ocultar los detalles",
   "Show the details": "Mostrar los detalles",
   "in the air": "en el aire",

@@ -287,6 +287,8 @@
   "Stiffness: how stiff the suspension is at the wheel at this moment, with the spring, the levers and a stop when the wheel is on it.": "硬さ：この瞬間のホイール位置でのサスペンションの硬さです。スプリング、てこ比、そしてホイールがストッパーに当たっているときはそのストッパーを含みます。",
   "Spin / lock: how much faster (spin) or slower (lock) the wheel turns than the ground under it moves, in percent of the ground's speed.": "スリップ：ホイールが下の路面より速く回る（スピン）、または遅く回る（ロック）度合いで、路面の速さに対する割合（%）です。",
   "Below 20 km/h, spin is in percent of 20 km/h.": "20 km/h 未満では、スピンは 20 km/h に対する割合です。",
+  "Light of the bump stop: dim red when the wheel is on its bump stop, bright red when the stop is fully pressed in.": "バンプストップのランプ：ホイールがバンプストップに当たっていると暗い赤、バンプストップが限界まで縮むと明るい赤になります。",
+  "Light of the droop stop: pale cyan while the spring is slack, bright cyan when the wheel is on its droop stop.": "ドループストップのランプ：スプリングに遊びがある間は淡いシアン、ホイールがドループストップに当たると明るいシアンになります。",
   "Hide the details": "詳細を隠す",
   "Show the details": "詳細を表示",
   "in the air": "浮いている",
