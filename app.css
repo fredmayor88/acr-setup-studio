@@ -922,6 +922,12 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
    23 px over the bar's bottom edge, as the ?'s is (bottom 10 px, 26 px high). The labels look as the 3D view's options do */
 .replaychecks{display:flex;justify-content:flex-end;align-items:center;height:20px;white-space:nowrap}
 .replaychecks .exag{font-size:11.5px;color:var(--muted-text);margin-left:8px;display:flex;align-items:center;gap:4px}
+/* drive round 165: a small bar in the colour of each kind of mark (the timeline's, the help's swatches), not strong */
+.markbar{flex:none;width:3px;height:10px;border-radius:1px;opacity:.7}
+.markbar.bump{background:var(--warn)}
+.markbar.air{background:var(--accent)}
+.markbar.end{background:var(--travelend)}
+.markbar.hit{background:var(--gforce)}
 /* gear, speed and revs: bottom right, directly above the row of options, in their column; digits of equal width, so it keeps its width */
 .replaydash{min-width:132px;box-sizing:border-box;padding:6px 9px;font-size:11.5px;color:var(--muted-text);
   background:var(--surface);border:1px solid var(--line);border-radius:2px;pointer-events:none}

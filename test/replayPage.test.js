@@ -7549,7 +7549,7 @@ test('drive round 157 (C): the translations of Stops, Air and the timeline\'s he
   const b = body('renderReplayBar');
   assert.ok(b.includes("h('p', {}, tr('The Stops and Air checkboxes turn these two on.')),"));
   // the two boxes, Air right after Stops, each with its own colour's sentence and the shared second one
-  assert.match(b, /markBox\('stopsbox', STOPS_KEY, localStorage\.getItem\(STOPS_KEY\) === 'shown', tr\('Stops'\),\s*sentences\(tr\('Red: a wheel is on its bump stop\.'\), tr\('Shown on the timeline and on the tracks of the wheels\.'\)\)\),\s*markBox\('airbox', AIR_KEY, localStorage\.getItem\(AIR_KEY\) === 'shown', tr\('Air'\),\s*sentences\(tr\('Blue: a wheel is in the air\.'\), tr\('Shown on the timeline and on the tracks of the wheels\.'\)\)\),\s*markBox\('bottombox'/);
+  assert.match(b, /markBox\('stopsbox', STOPS_KEY, localStorage\.getItem\(STOPS_KEY\) === 'shown', tr\('Stops'\),\s*sentences\(tr\('Red: a wheel is on its bump stop\.'\), tr\('Shown on the timeline and on the tracks of the wheels\.'\)\), 'bump'\),\s*markBox\('airbox', AIR_KEY, localStorage\.getItem\(AIR_KEY\) === 'shown', tr\('Air'\),\s*sentences\(tr\('Blue: a wheel is in the air\.'\), tr\('Shown on the timeline and on the tracks of the wheels\.'\)\), 'air'\),\s*markBox\('bottombox'/);
 });
 
 test('drive round 157 (C): the README says four checkboxes, Stops (on the bump stop) and Air (in the air), both off at first', () => {

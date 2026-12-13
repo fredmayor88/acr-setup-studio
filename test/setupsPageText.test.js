@@ -4707,6 +4707,31 @@ test('drive round 154 (B): a row of three checkboxes, the last thing in the repl
   assert.equal(find({ kids: empty.kids }, n => n.attrs?.id === 'replaychecks').length, 0);
 });
 
+test('drive round 165: each mark checkbox holds the checkbox, a small bar in its marks\' colour, and the text; the colours are the timeline\'s and the swatches\'; not strong', () => {
+  const { row } = markBar({});
+  const kinds = { stopsbox: 'bump', airbox: 'air', bottombox: 'end', hitsbox: 'hit' };
+  for (const label of row.kids) {
+    const [box, bar, word] = label.kids, id = box.attrs.id;
+    assert.deepEqual([label.kids.length, box.tag, bar.tag, bar.attrs, typeof word], [3, 'input', 'span', { class: `markbar ${kinds[id]}`, 'aria-hidden': 'true' }, 'string'], id);
+    assert.equal(label.attrs.title, MARK_TITLES[id]);
+  }
+  assert.deepEqual(row.kids.map(l => l.kids[2]), ['Stops', 'Air', 'Bottoming out', 'Body hits']);
+  // the colour: the bar's variable is the swatch's and the one the timeline draws that kind of mark with
+  const bg = sel => decls(sel, 'background');
+  const timeline = { bump: "col(m.kind === 'air' ? '--accent' : '--warn')", air: "col(m.kind === 'air' ? '--accent' : '--warn')", end: "col('--travelend')", hit: "col('--gforce')" };
+  const draw = body('drawTimeline');
+  for (const [kind, call] of Object.entries(timeline)) {
+    const variable = bg(`.markbar.${kind}`)[0].match(/^var\((--[\w-]+)\)$/)[1];
+    assert.deepEqual(bg(`.swatch.${kind}`), bg(`.markbar.${kind}`), `${kind}: the swatch's colour`);
+    assert.ok(draw.includes(call), `${kind}: ${call}`);
+    assert.ok(call.includes(`'${variable}'`), `${kind}: the timeline's variable ${variable}`);
+  }
+  // not strong: 3 px by 10 px, a little transparent, never greyed; the row keeps its height
+  assert.deepEqual(['flex', 'width', 'height', 'border-radius', 'opacity'].map(p => decls('.markbar', p)[0]), ['none', '3px', '10px', '1px', '.7']);
+  assert.deepEqual(decls('.replaychecks', 'height'), ['20px']);
+  assert.ok(!/offsetup[^{]*markbar|markbar[^{]*(checked|disabled)/.test(css));
+});
+
 test('drive round 154 (B): a change of a checkbox keeps it, makes the states again from the marks with the kinds now shown, and draws; no tracking event', () => {
   const kept = {}, { R, RP, calls, boxes } = markBar(kept);
   const [stops, air, bottom, hits] = boxes; // drive round 157 (C): Air after Stops

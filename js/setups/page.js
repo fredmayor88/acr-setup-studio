@@ -3996,8 +3996,10 @@ function renderReplayBar() {
     // not passive: the wheel zooms the timeline, it never scrolls the page
     timeline.addEventListener('wheel', timelineWheel, { passive: false });
     // drive round 154: a checkbox of the marks, as the 3D view's (label.exag), kept under its key (setMarksShown)
-    const markBox = (id, key, on, label, title) => h('label', { class: 'exag', title },
-      h('input', { type: 'checkbox', id, checked: on, onchange: e => setMarksShown(key, e.target.checked) }), label);
+    // drive round 165: a small bar in the colour of the kind's marks (app.css .markbar) between the checkbox and its text
+    const markBox = (id, key, on, label, title, kind) => h('label', { class: 'exag', title },
+      h('input', { type: 'checkbox', id, checked: on, onchange: e => setMarksShown(key, e.target.checked) }),
+      h('span', { class: `markbar ${kind}`, 'aria-hidden': 'true' }), label);
     bar.replaceChildren(
       h('div', { class: 'replayctl' },
         h('div', { class: 'replayrow' },
@@ -4045,16 +4047,16 @@ function renderReplayBar() {
       h('div', { class: 'replaychecks', id: 'replaychecks' },
         // drive round 157: Stops the red marks (bump), Air the blue ones (air), each on its own
         markBox('stopsbox', STOPS_KEY, localStorage.getItem(STOPS_KEY) === 'shown', tr('Stops'),
-          sentences(tr('Red: a wheel is on its bump stop.'), tr('Shown on the timeline and on the tracks of the wheels.'))),
+          sentences(tr('Red: a wheel is on its bump stop.'), tr('Shown on the timeline and on the tracks of the wheels.')), 'bump'),
         markBox('airbox', AIR_KEY, localStorage.getItem(AIR_KEY) === 'shown', tr('Air'),
-          sentences(tr('Blue: a wheel is in the air.'), tr('Shown on the timeline and on the tracks of the wheels.'))),
+          sentences(tr('Blue: a wheel is in the air.'), tr('Shown on the timeline and on the tracks of the wheels.')), 'air'),
         markBox('bottombox', BOTTOM_KEY, localStorage.getItem(BOTTOM_KEY) !== 'hidden', tr('Bottoming out'),
           sentences(tr('Pink: the bump stop of a wheel is fully pressed in.'), tr('It cannot push back any harder.'),
-            tr('Shown on the timeline and on the tracks of the wheels.'))),
+            tr('Shown on the timeline and on the tracks of the wheels.')), 'end'),
         markBox('hitsbox', HITS_KEY, localStorage.getItem(HITS_KEY) !== 'hidden', tr('Body hits'),
           sentences(tr('Yellow: the body of the car hits something, the ground or an obstacle.'),
             tr('The page finds it from a push up on the car that does not come through the tyres.'),
-            tr('Shown on the timeline and on the tracks of the wheels.')))));
+            tr('Shown on the timeline and on the tracks of the wheels.')), 'hit')));
 
     updateReplayControls();
   }
