@@ -5704,7 +5704,7 @@ function sideHandles({ left = 304, right = 1384, client = 1900, inner = 1915 } =
   const room = { left, right, client, inner, floating: false };
   const live = { get innerWidth() { return room.inner; }, innerHeight: 900, S: { replay: null }, pinSoon: () => {},
     getComputedStyle: () => ({ paddingLeft: '10px', paddingRight: '10px' }), dragViewEdges: T.dragViewEdges, viewHandlesShown: T.viewHandlesShown,
-    VIEW_MIN_WIDTH: T.VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN: T.VIEW_WINDOW_MARGIN };
+    keepViewEdges: T.keepViewEdges, keptViewEdges: T.keptViewEdges, VIEW_MIN_WIDTH: T.VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN: T.VIEW_WINDOW_MARGIN };
   const make = pageFunction('live', '$', 'h', 'document', 'window', `with (live) {
 ${['viewHeight', 'viewEdges', 'PHONE_MAX_WIDTH', 'PHONE_DEFAULT_FLOOR', 'defaultViewHeight', 'VIEW_MIN_HEIGHT', 'VIEW_MIN_HEIGHT_REPLAY'].map(pageDecl).join('\n')}
 ${body('viewMinHeight')}${body('draggedViewHeight')}${body('sizeView')}${body('resizeBar')}${body('viewColumn')}${body('sideHandle')}
@@ -5817,6 +5817,44 @@ test('drive round 148 part A: limits, not demands: a smaller window holds the ri
   // not kept in the browser
   for (const f of ['sideHandle', 'sizeView', 'viewColumn']) assert.ok(!/localStorage/.test(body(f)), f);
   assert.equal(pageDecl('viewEdges'), 'let viewEdges = null;');
+});
+
+test('drive round 155 part A: the drag keeps keepViewEdges(...), sizeView hands keptViewEdges(...) to dragViewEdges; imported', () => {
+  assert.match(body('sideHandle'), /viewEdges = keepViewEdges\(edges, column, limit\);/);
+  assert.match(body('sizeView'), /const kept = viewEdges && keptViewEdges\(viewEdges, column, limit\);/);
+  assert.match(body('sizeView'), /dragViewEdges\(\{ left: kept\.left, right: kept\.right, column, limit, least: VIEW_MIN_WIDTH \}\)/);
+  for (const name of ['keepViewEdges', 'keptViewEdges']) {
+    assert.match(src, new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '\\./telemetry\\.js'`), name);
+  }
+});
+
+test('drive round 155 part A: a right edge dragged out to the window\'s limit stays at the limit when the window changes width; a short gap is kept; left and inside edges follow the column', () => {
+  // the column is centred: a wider window moves it right by half the growth
+  const v = sideHandles({ left: 527, right: 1635, client: 1885, inner: 1900 });
+  assert.deepEqual(v.drag('right', 3000), { left: 527, right: 1873, during: true }, 'out to the limit (1885 - 12)');
+  assert.deepEqual(v.size({ client: 2385, inner: 2400, left: 777, right: 1885 }), { left: 777, right: 2373 }, 'the limit of the wider window');
+  assert.deepEqual(v.size({ client: 1485, inner: 1500, left: 327, right: 1435 }), { left: 327, right: 1473 });
+  // a gap of 100 px
+  v.dbl('right');
+  v.size({ client: 1885, inner: 1900, left: 527, right: 1635 });
+  assert.deepEqual(v.drag('right', 138), { left: 527, right: 1773, during: true });
+  assert.deepEqual(v.size({ client: 2385, inner: 2400, left: 777, right: 1885 }), { left: 777, right: 2273 });
+  assert.deepEqual(v.size({ client: 1485, inner: 1500, left: 327, right: 1435 }), { left: 327, right: 1435 }, 'never left of the column\'s right edge');
+  // the left edge only: the right stays on the column's right edge
+  v.dbl('right');
+  v.size({ client: 1885, inner: 1900, left: 527, right: 1635 });
+  assert.deepEqual(v.drag('left', 150), { left: 677, right: 1635, during: true });
+  assert.deepEqual(v.size({ client: 2385, inner: 2400, left: 777, right: 1885 }), { left: 927, right: 1885 });
+  // the right edge inside the column: 135 px inside its right edge
+  v.dbl('left');
+  v.size({ client: 1885, inner: 1900, left: 527, right: 1635 });
+  assert.deepEqual(v.drag('right', -135), { left: 527, right: 1500, during: true });
+  assert.deepEqual(v.size({ client: 2385, inner: 2400, left: 777, right: 1885 }), { left: 777, right: 1750 });
+});
+
+test('drive round 155 part B: the replay timeline is 42 px high (a little taller than 34); drawTimeline reads the canvas\'s height, no number of its own', () => {
+  assert.equal(cssDecl('#replaytl', 'height'), '42px');
+  assert.ok(!/\b34\b/.test(body('drawTimeline')), 'no old height in the drawing');
 });
 
 test('drive round 148 part A: nothing to drag (the column\'s left edge to the window\'s limit not more than 804 px): both handles hidden; under the phone width the dragged place is not applied', () => {
@@ -6048,7 +6086,7 @@ test('drive round 142 part C: the three new keys are in both language files, in 
 
 test('drive round 142, round 148: the README says the side edges of the view are handles, each moving its own edge; the stops\' lights; the stage time in the list of drives', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('double-click the bar for the default size. The left and right edges of the view are handles too: each moves its own edge, and the other edge stays. The right edge can go past the column, out to 12 px before the right edge of the window; the left edge never goes left of the column; the view is never narrower than 804 px. Double-click either one to put both edges back on the column. The handles are not shown when there is no room to drag, nor on a phone.'));
+  assert.ok(readme.includes('double-click the bar for the default size. The left and right edges of the view are handles too: each moves its own edge, and the other edge stays. The right edge can go past the column, out to 12 px before the right edge of the window; the left edge never goes left of the column; the view is never narrower than 804 px. A view dragged wider than its column keeps its distance from the right edge of the window when the window\'s width changes. Double-click either one to put both edges back on the column. The handles are not shown when there is no room to drag, nor on a phone.'));
   assert.ok(!readme.includes('it stays centred'));
   assert.ok(readme.includes("A small dot beside each stop's end of the bar lights up in that stop's colour while the wheel is on that stop."));
   assert.ok(readme.includes("listed with a link to that car's page), and the stage time when the whole stage was driven in it (from a companion app that hands over the game's stage clock; never while the drive goes on)."));

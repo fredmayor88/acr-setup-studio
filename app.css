@@ -1075,7 +1075,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
   .replayggbox.big .replaygg{width:min(300px, max(150px, calc(100cqw - 340px)))}
   .replayslidebox.big{--sw:min(300px, max(150px, calc(100cqw - 340px)))}
 }
-#replaytl{display:block;width:100%;height:34px;margin:8px 0 2px;cursor:pointer;touch-action:none}
+#replaytl{display:block;width:100%;height:42px;margin:8px 0 2px;cursor:pointer;touch-action:none}
 .replayline{margin:6px 0 0;color:var(--fg);line-height:1.45}
 .replayline.hint{margin:0}
 .replayrow + .replayline.hint{margin:6px 0 0} /* under the row's buttons: beats .replayline.hint (0,2,0) */

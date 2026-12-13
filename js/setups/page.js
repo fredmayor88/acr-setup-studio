@@ -27,7 +27,7 @@ import * as store from './store.js';
 import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
-  VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText,
+  VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText,
   bodyPush, hitMarks } from './telemetry.js';
 import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
 import { acceptedValues, driveSetupChoice, driveSetupOwn } from './drivesetup.js';
@@ -2456,7 +2456,8 @@ function setFloat(on) {
 // present state (viewMinHeight) is applied when the view is sized, so it comes back when a drive is closed
 let viewHeight = null;
 // round 142 part A, round 148 part A: the edges dragged with the side handles of the view's panel, each from its column's edge of
-// the same side: { left, right } (px, right positive); null: the default (the panel on its column's edges). Limits, never demands:
+// the same side: { left, right, gap } (px, right positive; round 155: gap, the right edge's distance from the window's limit when
+// it was dragged past the column, else null: keepViewEdges); null: the default (the panel on its column's edges). Limits, never demands:
 // sizeView holds them to what is possible each time (dragViewEdges), so the dragged place comes back with the room. Not kept.
 let viewEdges = null;
 // drive round 119: a phone, a window at most this wide (px): the site's phone breakpoint, @media (max-width:720px) in app.css
@@ -2508,8 +2509,10 @@ function sizeView() {
   const panel = $('.viewpanel');
   if (panel) {
     const column = viewColumn(), limit = document.documentElement.clientWidth - VIEW_WINDOW_MARGIN;
-    const edges = viewEdges && innerWidth > PHONE_MAX_WIDTH
-      ? dragViewEdges({ left: column.left + viewEdges.left, right: column.right + viewEdges.right, column, limit, least: VIEW_MIN_WIDTH }) : null;
+    // round 155 part A: kept as keepViewEdges made them (a right edge dragged past the column keeps its gap to the limit)
+    const kept = viewEdges && keptViewEdges(viewEdges, column, limit);
+    const edges = kept && innerWidth > PHONE_MAX_WIDTH
+      ? dragViewEdges({ left: kept.left, right: kept.right, column, limit, least: VIEW_MIN_WIDTH }) : null;
     const left = edges ? `${Math.round(edges.left - column.left)}px` : '', right = edges ? `${Math.round(column.right - edges.right)}px` : '';
     if (panel.style.marginLeft !== left) panel.style.marginLeft = left;
     if (panel.style.marginRight !== right) panel.style.marginRight = right;
@@ -2585,7 +2588,7 @@ function sideHandle(side) {
     document.body.classList.add('hresizing');
     const move = ev => {
       const edges = dragViewEdges({ left: start.left, right: start.right, dx: ev.clientX - x0, side, column, limit, least: VIEW_MIN_WIDTH });
-      viewEdges = edges && { left: edges.left - column.left, right: edges.right - column.right };
+      viewEdges = keepViewEdges(edges, column, limit);
       sizeView();
     };
     const end = () => {

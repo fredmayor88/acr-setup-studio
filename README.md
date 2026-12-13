@@ -96,8 +96,10 @@ checked against the running game; what differs on the other cars is listed under
   to the default); double-click the bar for the default size. The left and right edges of the view
   are handles too: each moves its own edge, and the other edge stays. The right edge can go past
   the column, out to 12 px before the right edge of the window; the left edge never goes left of
-  the column; the view is never narrower than 804 px. Double-click either one to put both edges back
-  on the column. The handles are not shown when there is no room to drag, nor on a phone.
+  the column; the view is never narrower than 804 px. A view dragged wider than its column keeps
+  its distance from the right edge of the window when the window's width changes. Double-click
+  either one to put both edges back on the column. The handles are not shown when there is no room
+  to drag, nor on a phone.
   Warnings sit in the bottom right: an axle resting on its bump or droop stop, and values that are
   not legal. The **×** in the box's top right corner closes it. It stays closed while only the same
   kinds of warning remain (a changed percentage is not a new one), shows again when a warning of

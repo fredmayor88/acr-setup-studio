@@ -1625,6 +1625,27 @@ export function dragViewEdges({ left, right, dx, side, column, limit, least = VI
   return l === column.left && r === column.right ? null : { left: l, right: r };
 }
 
+/**
+ * Drive round 155 part A: what is kept of a drag's edges (dragViewEdges' result, in the window's px, or null), so the panel follows
+ * the window's width. The left edge keeps its distance from the column's left edge. A right edge dragged out past the column's right
+ * edge keeps its distance from the window's limit (`gap`, 0 at the limit), not from the column, which moves when the window is wider;
+ * a right edge at or inside the column's right edge keeps its distance from the column's right edge (`gap` null). -> { left, right,
+ * gap }: `left`, `right` the distances from the column's edges of the same side (right positive), or null for null.
+ */
+export function keepViewEdges(edges, column, limit) {
+  if (!edges) return null;
+  const far = Math.max(limit, column.right);
+  return { left: edges.left - column.left, right: edges.right - column.right,
+    gap: edges.right > column.right + 0.5 ? Math.max(0, far - edges.right) : null };
+}
+
+/** Drive round 155 part A: the edges keepViewEdges kept, for the column and the limit now -> { left, right } in the window's px.
+ *  A right edge kept by its gap sits `gap` before the limit, never left of the column's right edge. */
+export function keptViewEdges(kept, column, limit) {
+  return { left: column.left + kept.left,
+    right: kept.gap == null ? column.right + kept.right : Math.max(column.right, Math.max(limit, column.right) - kept.gap) };
+}
+
 /** Drive round 148 part A: whether the side handles are offered: the widest the panel can be, from the column's left edge to the
  *  window's limit (or the column's right edge, if that is further), is more than the least width. Arguments as dragViewEdges'. */
 export function viewHandlesShown({ column, limit, least = VIEW_MIN_WIDTH }) {

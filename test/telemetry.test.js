@@ -7,7 +7,7 @@ import { columns, slice, join, staticNames, drives, driveLine, noDriveText, mark
 import { levelFrame } from '../js/setups/replay.js';
 import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP, MAP_SMALL_PX, MAP_BIG_PX } from '../js/setups/telemetry.js';
 import { pinRoom, keptDrivesText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
-import { dragViewEdges, viewHandlesShown, VIEW_WINDOW_MARGIN, mapPush, MAP_PUSH_GAP, clockText } from '../js/setups/telemetry.js';
+import { dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, VIEW_WINDOW_MARGIN, mapPush, MAP_PUSH_GAP, clockText } from '../js/setups/telemetry.js';
 import { ggWheel, ggHandScale, GG_SCALE_MIN, GG_SCALE_MAX, GG_SCALE_STEP } from '../js/setups/telemetry.js';
 import { bodyPush, hitMarks, PUSH_SPAN, PUSH_MEAN, PUSH_MIN_KMH, PUSH_MIN_RECORDS, HIT_SHARE, HIT_JOIN_S, HIT_PAD_S } from '../js/setups/telemetry.js';
 
@@ -3134,6 +3134,41 @@ test('viewHandlesShown (drive round 148 part A): the handles only when the wides
   // with nothing to drag, dragViewEdges gives the default
   assert.equal(dragViewEdges({ left: 304, right: 1000, dx: 50, side: 'right', column: { left: 304, right: 1000 }, limit: 1100, least: VIEW_MIN_WIDTH }), null);
   assert.equal(dragViewEdges({ left: 404, right: 1100, column: { left: 304, right: 1000 }, limit: 1100, least: VIEW_MIN_WIDTH }), null);
+});
+
+test('keepViewEdges / keptViewEdges (drive round 155 part A): a right edge dragged past the column keeps its distance from the window\'s limit, the others from their column edge', () => {
+  const win1 = { column: { left: 527, right: 1635 }, limit: 1873 };
+  const win2 = { column: { left: 777, right: 1885 }, limit: 2373 };
+  const win3 = { column: { left: 327, right: 1435 }, limit: 1473 };
+  const keep = (edges, w = win1) => keepViewEdges(edges, w.column, w.limit);
+  const back = (kept, w) => keptViewEdges(kept, w.column, w.limit);
+  assert.equal(keepViewEdges(null, win1.column, win1.limit), null);
+  // dragged out to the limit: gap 0, at the limit at every window width
+  const out = keep({ left: 527, right: 1873 });
+  assert.deepEqual(out, { left: 0, right: 238, gap: 0 });
+  assert.deepEqual(back(out, win1), { left: 527, right: 1873 });
+  assert.deepEqual(back(out, win2), { left: 777, right: 2373 });
+  assert.deepEqual(back(out, win3), { left: 327, right: 1473 });
+  // 100 px short of the limit
+  const short = keep({ left: 527, right: 1773 });
+  assert.equal(short.gap, 100);
+  assert.deepEqual(back(short, win2), { left: 777, right: 2273 });
+  assert.deepEqual(back(short, win3), { left: 327, right: 1435 }, 'limit - gap left of the column\'s right edge: the column\'s right edge');
+  // only the left dragged: the right edge stays on the column's, at every window
+  const left = keep({ left: 677, right: 1635 });
+  assert.deepEqual(left, { left: 150, right: 0, gap: null });
+  assert.deepEqual(back(left, win2), { left: 927, right: 1885 });
+  assert.deepEqual(back(left, win3), { left: 477, right: 1435 });
+  // the right edge dragged inside the column: 135 px inside its right edge at every window
+  const inside = keep({ left: 527, right: 1500 });
+  assert.deepEqual(inside, { left: 0, right: -135, gap: null });
+  assert.deepEqual(back(inside, win2), { left: 777, right: 1750 });
+  assert.deepEqual(back(inside, win3), { left: 327, right: 1300 });
+  // half a px past the column's right edge still counts as on it
+  assert.equal(keep({ left: 527, right: 1635.5 }).gap, null);
+  assert.ok(Math.abs(keep({ left: 527, right: 1635.6 }).gap - 237.4) < 1e-9);
+  // a limit inside the column (never in practice): the column's right edge is the far end
+  assert.equal(keep({ left: 527, right: 1700 }, { column: win1.column, limit: 1600 }).gap, 0);
 });
 
 test('mapPush (drive round 148 part E): when the readout\'s box reaches over the map\'s, the map starts 8 px under the readout\'s bottom; else at its own place', () => {
