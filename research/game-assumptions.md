@@ -54,7 +54,7 @@ changed, the whole list takes about two hours.
    replay can be trusted.
 9. **In the game, by hand** (10 minutes; "In the game, by hand").
 10. **What the update added or removed** ("When an update adds or removes something"): a car, a
-    stage, a surface, a tyre, a setting.
+    stage, a surface, a tyre, a setting; and the demo drives the site ships.
 11. **Tests** on the PC with the game: `npm test` and `npm run test:build` (the tests that compare
     the shipped data with the install run only there), and the second checkout's own tests.
 12. **Write it down**: a row in the version log at the end of this file with the game version, the
@@ -160,8 +160,9 @@ page with the recording of the Drive check.
 | Assumption (ACR 0.7) | Measured | Code that leans on it | How to check |
 |---|---|---|---|
 | **A wheel in the air** has `wheelLoad` 0 or less. | The fixture `replay-air.bin` is a real jump of the Stratos: the loads go to 0 and come back. | `marks` in `js/setups/telemetry.js` (kind `air`, when it lasts 0.03 s or longer, `AIR_S`); `buildReplay` in `js/setups/replay.js` (a wheel without load has no squash and does not count for the body's height). | Drive over a crest with the Air box ticked: blue marks where the wheels leave the ground, none on a flat road. Blue marks everywhere, or none on a jump, means the load's zero changed. |
-| **A wheel on its bump stop**: the wheel's travel is at or past the travel where the stop first touches (`stopTravels().bump`). The travel is not recorded: it comes from `suspensionTravel` through the car's geometry and the setup selected. On a live axle the stop is read where it sits on the axle, between the two wheels' travels. | The fixture `replay-bump.bin` (Stratos, a landing). The Alfa's and the Fulvia's recordings are standstills, so the live-axle rule was never seen on a real contact. | `marks` (kind `bump`); `bumpStopTravel` in `replay.js`; `stopOn` in `js/setups/derived.js` (the panel's dim red and blue lights). | Rebuild: the "Touch" columns of the stops table in "The cars, one by one". Drive: red marks at landings with the Stops box ticked. |
+| **A wheel on its bump stop**: the wheel's travel is at or past the travel where the stop first touches (`stopTravels().bump`). The travel is not recorded: it comes from `suspensionTravel` through the car's geometry and the setup selected. On a live axle the stop is read where it sits on the axle, between the two wheels' travels. | The fixture `replay-bump.bin` (Stratos, a landing). The Alfa's and the Fulvia's recordings are standstills, so the live-axle rule was never seen on a real contact. | `marks` (kind `bump`); `bumpStopTravel` in `replay.js`; `stopOn` in `js/setups/derived.js` (the panel's dim red light, and its bright cyan one for the droop stop: next rows). | Rebuild: the "Touch" columns of the stops table in "The cars, one by one". Drive: red marks at landings with the Stops box ticked. |
 | **A bump stop fully pressed in**: the travel is at or past `stopTravels().bumpFull`, 70 % of the rubber's length. | See "The bump stop's 70 % point" below. | `marks` (kind `end`, the pink "Bottoming out" marks, which the timeline snaps to); `bumpFullOn` in `derived.js` (the panel's bump light turns alert red, class `onfull`, colour `--stopfull`). | The same section. The pink mark and the alert-red light use the same travel and the same number, so they must agree at every moment. |
+| **A slack spring, and a wheel on its droop stop.** The spring is slack where the model's spring force is exactly 0 (`springForce` in `derived.js` gives 0 when the spring is not compressed; it never pulls). The wheel is on its droop stop where the travel is at or past `stopTravels().droop`. Neither is recorded: both come from `suspensionTravel` through the car's geometry and the setup selected, so a wrong setup selected moves both. | A Sweden drive of the Stratos (2026-12-13): the droop stop reached in 164 samples, the spring slack before the stop in none (with that setup the wheel reaches the droop stop first). The pale state was never seen in a real drive. | `updatePanel` in `js/setups/page.js`: the panel's droop light is pale cyan while the spring is slack (class `onslack`, colour `--slack`) and bright cyan on the droop stop (class `ondroop`, colour `--droopfull`; the stop wins when both hold); the details' Spring cell writes "slack" from the same test. | Drive over a crest with the setup driven selected: the bright cyan light where a wheel hangs, the word "slack" in the details whenever the light is pale. A light that is cyan on a flat road means the travel's zero or the springs' data changed (Rebuild: `git diff setups-data/` for the springs and the droop stops). |
 | **A hit on the body.** While only the tyres hold the car, the sum of the four `wheelLoad` follows the vertical g (`accG`, its second value) and the springs' acceleration (the second difference of `suspensionTravel`, front and rear). The page fits that over the drive (records with all four wheels loaded, above 5 km/h); the fit's constant is the car's weight. A moment where the fit says more than the loads hold, by 0.25 of the weight or more (`HIT_SHARE`), is a push on the body from outside. | Two drives of the Stratos (2026-12-12): on a Sweden stage five marks, each a snowbank the driver remembers hitting; on a Greece stage one mark at a hit. The marks of other drives were not judged. | `bodyPush`, `hitMarks` in `telemetry.js` (`PUSH_SPAN` 3, `PUSH_MEAN` 2, `PUSH_MIN_KMH` 5, `PUSH_MIN_RECORDS` 100, `HIT_JOIN_S` 0.1, `HIT_PAD_S` 0.02); kind `hit`, the yellow marks. | Drive: touch a bank once on purpose: one yellow mark there. A clean drive of a few minutes has none. Yellow marks all over a clean drive, or none at a hard hit, means the middle value of `accG` or the meaning of `wheelLoad` changed; the tests would not see it (they run on made-up drives). |
 
 ### What the dashboard shows
@@ -960,6 +961,21 @@ it, and the tests pass with the old value. Go through every row after a game upd
   not use it until someone builds that in. On 0.7 one such setting exists and is not used: the
   dampers' knee speed (`BumpTransition`, `ReboundTransition`) on the Fiat 131 Abarth, the Lancia
   Delta Integrale and the Subaru Impreza.
+
+### The demo drives after an update
+
+The site can ship demo drives (`demo-drives/`, kept with `tools/demo_drives.mjs`; the README's
+"Demo drives" section has the commands). A demo is a drive recorded on the game version of its
+day, and it is replayed with the car data of today. After an update:
+
+- `node tools/demo_drives.mjs check` (also run by `npm test`): every file still opens and its car
+  model is still one the site replays. A car model the update renamed fails here.
+- Open each demo on the page. The stage's name must show (the `track` text of the file must still
+  be a stage the game data knows), and the marks must still sit where they sat: a changed spring,
+  stop or geometry of that car moves the marks of an old drive, and the drive then shows a car
+  the game no longer has.
+- When the car's data changed, record the demo again on the new version and replace it
+  (`add` with the same id keeps its place in the list).
 
 ### Something removed
 
