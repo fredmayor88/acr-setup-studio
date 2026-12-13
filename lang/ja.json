@@ -281,6 +281,7 @@
   "Trail: while the drive plays, the weight dot leaves a dot at each place it has been.": "軌跡：リプレイの再生中、荷重の点が通った場所に点を残します。",
   "Whole drive: the dot's places over the whole drive, faint.": "走行全体：走行全体での点の位置を、薄く表示します。",
   "Double-click the car to clear the trail.": "車をダブルクリックすると、軌跡を消去します。",
+  "The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.": "スリップはならしています：表示中の瞬間を中心とした0.5秒間の値を示すので、凹凸で数値が跳ねません。",
   "Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks.": "ホイール：リプレイでは、ホイールが空転すると車の前へ、ロックすると後ろへ塗りが伸びます。",
   "A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.": "端まで塗られると100%です。ロックしたホイールは止まっていて、空転するホイールは下の路面の2倍の速さで回っています。",
   "Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green).": "ペダル：リプレイでは、右下の2本のバーがブレーキ（赤）とアクセル（緑）を示します。",

@@ -185,7 +185,7 @@ checked against the running game; what differs on the other cars is listed under
   when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as
   fast as the ground under it moves. The details show it as a number in their last column, Slip: how much
   faster (spin, written +35% in green) or slower (lock, written −35% in red) the wheel turns than the ground under it moves, in percent of the ground's speed
-  (below 20 km/h, a spin is in percent of 20 km/h). The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
+  (below 20 km/h, a spin is in percent of 20 km/h). The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump, and a wheel in the air shows a dash. The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
   makes the weight's dot leave a dot at each place it has been while the drive plays, and **Whole drive** beside it
   shows the dot's places over the whole drive, faint (both off at first, the choices kept); double-click the car to
   clear the trail. With the mouse over a part of the panel of values (a bar, its number, one of its two small lights, the car, a

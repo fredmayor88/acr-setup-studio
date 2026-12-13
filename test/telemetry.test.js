@@ -2734,6 +2734,53 @@ test('round 103: wheelSlip: the ground\'s speed along the wheel from the contact
   near(radii[80], 0, 'r 0.3'); near(radii[81], -0.5, 'r 0.15'); near(radii[82], 1, 'r 0.6');
 });
 
+test('drive round 164 (fix round 3): wheelSlipAround: the mean of wheelSlip over the records within window / 2 of the moment, NaN when under half of them have a value, nothing kept', async () => {
+  const { wheelSlip, wheelSlipAround, SLIP_WINDOW_S } = await import('../js/setups/telemetry.js');
+  assert.equal(SLIP_WINDOW_S, 0.5);
+  const spin = a => 20 * (1 + a) / 0.3; // the wheel's speed (rad/s) for a slip of a on ground moving at 20 m/s
+  const close = (x, y, why) => assert.ok(Math.abs(x - y) < 1e-4, `${why}: ${x} against ${y}`);
+  // a steady slip is that slip, in the middle and at both ends of the drive (what exists of the span)
+  const steady = slipCols(300, { omega: () => spin(0.3) });
+  for (const i of [0, 3, 150, 296, 299]) for (const v of wheelSlipAround(steady, R03, i)) close(v, 0.3, `steady at ${i}`);
+  // a slip that alternates +0.2 / -0.2 record by record is about nothing: it does not blink
+  const blink = slipCols(300, { omega: i => spin(i % 2 ? 0.2 : -0.2) });
+  assert.ok(Math.abs(wheelSlip(blink, R03)[150 * 4]) > 0.1, 'the record itself blinks');
+  for (const v of wheelSlipAround(blink, R03, 150)) assert.ok(Math.abs(v) < 0.01, `${v}`);
+  // a window of 0 is the record's own value; the default is the half second
+  const ramp = slipCols(300, { omega: i => spin(i / 300) });
+  const own = wheelSlip(ramp, R03);
+  wheelSlipAround(ramp, R03, 120, 0).forEach((v, k) => close(v, own[120 * 4 + k], `window 0, wheel ${k}`));
+  assert.deepEqual(wheelSlipAround(ramp, R03, 120), wheelSlipAround(ramp, R03, 120, 0.5));
+  // the records counted are those within window / 2, both ends included: 24 either side, then 25 (0.125 s, with the slack)
+  const mean = (from, to, k) => { let sum = 0; for (let j = from; j <= to; j++) sum += own[j * 4 + k]; return sum / (to - from + 1); };
+  const inside = wheelSlipAround(ramp, R03, 150, 0.2475), edge = wheelSlipAround(ramp, R03, 150, 0.25);
+  close(inside[0], mean(126, 174, 0), 'one just outside is left out');
+  close(edge[0], mean(125, 175, 0), 'one exactly at the edge is counted');
+  assert.notEqual(inside[0], edge[0]);
+  // in the air: the mean of the records that have a value; NaN when under half of the span has one; exactly half is enough
+  const air = (from, to) => slipCols(300, { omega: () => spin(0.3), load: (i, k) => (k === 0 && i >= from && i <= to ? 0 : 3000) });
+  const light = air(100, 120), S1 = wheelSlip(light, R03);
+  assert.ok(Number.isNaN(S1[110 * 4]), 'the record itself is in the air');
+  close(wheelSlipAround(light, R03, 150)[0], 0.3, 'a few records in the air: the mean of the rest');
+  assert.ok(Number.isNaN(wheelSlipAround(air(100, 250), R03, 150)[0]), 'most of the span in the air');
+  close(wheelSlipAround(air(100, 250), R03, 150)[1], 0.3, 'the other wheels are their own');
+  let half = false, under = false;
+  for (let from = 0; from < 60; from++) {
+    const cols = air(from, 299), S = wheelSlip(cols, R03); // at record 1 the span is records 0 to 51: 52 of them
+    let have = 0;
+    for (let j = 0; j <= 51; j++) if (Number.isFinite(S[j * 4])) have++;
+    const v = wheelSlipAround(cols, R03, 1)[0];
+    if (have * 2 === 52) { half = true; close(v, 0.3, 'exactly half is enough'); }
+    if (have * 2 === 50) { under = true; assert.ok(Number.isNaN(v), 'just under half'); }
+  }
+  assert.ok(half && under, 'both cases were met');
+  // nothing is kept from one call to the next: the same call, the same numbers; the drive's own array is not touched
+  const before = Float32Array.from(own);
+  wheelSlipAround(ramp, R03, 7); wheelSlipAround(ramp, R03, 200);
+  assert.deepEqual(wheelSlip(ramp, R03), before);
+  assert.deepEqual(wheelSlipAround(ramp, R03, 150), wheelSlipAround(ramp, R03, 150));
+});
+
 test('round 103: wheelSlip is worked out once per drive and radii', async () => {
   const { wheelSlip } = await import('../js/setups/telemetry.js');
   const cols = slipCols(40), first = wheelSlip(cols, R03);

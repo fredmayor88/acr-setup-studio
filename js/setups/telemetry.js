@@ -1872,6 +1872,32 @@ export function wheelSlip(cols, radii) {
   return out;
 }
 
+export const SLIP_WINDOW_S = 0.5; // wheelSlipAround: the slip shown is the slip over this long around the moment (s), as the weight's window
+
+/**
+ * Drive round 164 (fix round 3): the slip of the four wheels at record i, smoothed: per wheel the mean of wheelSlip's numbers
+ * over the records within window / 2 s of record i's time, before and after, both ends included (1e-9 s slack, as wheelSlip's
+ * span; at the drive's ends what exists of it). NaN when fewer than half of those records have a number (the wheel was in the
+ * air for most of the span); exactly half is enough. A window of 0 gives record i's own value. Nothing is kept between calls.
+ * -> [front left, front right, rear left, rear right]
+ */
+export function wheelSlipAround(cols, radii, i, window = SLIP_WINDOW_S) {
+  const S = wheelSlip(cols, radii), T = cols.t, n = cols.n, half = window / 2;
+  let a = i, b = i;
+  while (a > 0 && T[a - 1] >= T[i] - half - 1e-9) a--;
+  while (b < n - 1 && T[b + 1] <= T[i] + half + 1e-9) b++;
+  const out = [0, 0, 0, 0];
+  for (let k = 0; k < 4; k++) {
+    let sum = 0, count = 0;
+    for (let j = a; j <= b; j++) {
+      const v = S[j * 4 + k];
+      if (Number.isFinite(v)) { sum += v; count++; }
+    }
+    out[k] = count > 0 && count * 2 >= b - a + 1 ? sum / count : Number.NaN;
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ the timeline's zoom
 
 /** The timeline's visible span zoomed by `factor` (< 1: in) around the time `at`, which keeps its

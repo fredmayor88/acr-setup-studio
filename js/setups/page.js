@@ -26,7 +26,7 @@ import { connectFailure, createCompanion, permissionState, refusalText, saveChan
 import * as store from './store.js';
 import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
-  ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
+  ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlipAround,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText,
   bodyPush, hitMarks, END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark } from './telemetry.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demodrives.js';
@@ -1581,8 +1581,9 @@ function readoutTexts() {
   const clear = tr('Double-click the car to clear the trail.');
   const trail = sentences(trailOnly, whole, clear);
   // round 103: each wheel's spin and lock on the car
+  const slipWindow = tr('The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.'); // fix round 3 of round 164: the last sentence of the Slip line and of the wheels' line
   const wheels = sentences(tr('Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks.'),
-    tr('A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.'));
+    tr('A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.'), slipWindow);
   // round 107: the replay's pedal bars
   const pedals = sentences(tr('Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green).'),
     tr('A full bar is a pedal pressed all the way.'));
@@ -1595,7 +1596,7 @@ function readoutTexts() {
   // round 103: the Spin / lock column
   // drive round 164 (amendment 5): the column is Slip, signed and in colours
   const slip = sentences(tr("Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed."),
-    tr('+ in green is spin: the wheel turns faster.'), tr('− in red is lock: the wheel turns slower.'), tr('Below 20 km/h, spin is in percent of 20 km/h.'));
+    tr('+ in green is spin: the wheel turns faster.'), tr('− in red is lock: the wheel turns slower.'), tr('Below 20 km/h, spin is in percent of 20 km/h.'), slipWindow);
   // amendment 3 of round 164: the help box's own texts over the two heads while Spring only is ticked (the ? panel lists the lines above)
   const tyreRest = tr('With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.');
   const tyreReplay = tr('In a replay the load is the one the game recorded.');
@@ -1694,10 +1695,10 @@ function slipText(v) {
 /**
  * Drive round 164 (amendment 5): a wheel's slip as the details' last column writes it: -> { text, look }. Spin (rounds to more
  * than 0): "+35%", look 'spin'; lock: "−35%" with the real minus sign, look 'lock'; one that rounds to 0: "0%"; not a number
- * (in the air): the words. The size is capped at SLIP_MOST as slipText's. look '' is no class (the cell keeps its look).
+ * (in the air): the dash, as with no drive. The size is capped at SLIP_MOST as slipText's. look '' is no class (the cell keeps its look).
  */
 function slipCell(v) {
-  if (!Number.isFinite(v)) return { text: tr('in the air'), look: '' };
+  if (!Number.isFinite(v)) return { text: '\u2014', look: '' };
   const p = Math.min(SLIP_MOST, Math.round(100 * Math.abs(v)));
   if (p === 0) return { text: '0%', look: '' };
   return v > 0 ? { text: `+${p}%`, look: 'spin' } : { text: `−${p}%`, look: 'lock' };
@@ -1798,7 +1799,7 @@ function panelWords() {
   // fix round 1: only the Spring and the rate heads may be broken; the others stand on one line and their columns count them whole
   const stiffness = tr('Wheel rate'), springRateHead = tr('Spring rate');
   // round 103: the Spin / lock column, last
-  const slip = tr('Slip'), slipWidest = [`+${SLIP_MOST}%`, `\u2212${SLIP_MOST}%`, air]; // amendment 5: signed; the head counts by headUnits
+  const slip = tr('Slip'), slipWidest = [`+${SLIP_MOST}%`, `\u2212${SLIP_MOST}%`]; // amendment 5: signed; fix round 3: a wheel in the air is a dash, not words
   const gap = units => `${units + 1.5}ch`;
   const springUnits = need([spring, springForceHead], [slack, ...forces]), rateUnits = need([stiffness, springRateHead], [slack, STIFFNESS_WIDEST]); // what columns 1 and 2 hold
   return panelLook = {
@@ -4771,9 +4772,9 @@ function drawMoment() {
   // drawn, from the recorded loads (the Tyre column keeps the moment's own)
   const weight = [R.cols.t, R.cols.wheelLoad, mo.index, WEIGHT_WINDOW_S];
   // round 103: each wheel's spin or lock at the record drawn, from the tyres' free radii of the setup on screen, for the
-  // graphical panel's wheels, its details and the wheels' tooltip (worked out once per drive and radii: wheelSlip)
-  const slips = wheelSlip(R.cols, slipRadii());
-  for (const c of snap) c.slip = slips[mo.index * 4 + WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)];
+  // graphical panel's wheels, its details and the wheels' tooltip (fix round 3 of round 164: smoothed over SLIP_WINDOW_S around the record)
+  const slips = wheelSlipAround(R.cols, slipRadii(), mo.index);
+  for (const c of snap) c.slip = slips[WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)];
   // round 100: the weight trail's pieces the time passed, marked as the G chart's are, before the panel draws them
   trailMoment(R);
   drawReadout(snap, arb, frontShareAround(...weight), leftShareAround(...weight));

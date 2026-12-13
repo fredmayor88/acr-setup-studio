@@ -281,6 +281,7 @@
   "Trail: while the drive plays, the weight dot leaves a dot at each place it has been.": "Rastro: mientras se reproduce la pasada, el punto del peso deja un punto en cada sitio por el que pasa.",
   "Whole drive: the dot's places over the whole drive, faint.": "Completa: las posiciones del punto en toda la pasada, atenuadas.",
   "Double-click the car to clear the trail.": "Haz doble clic en el coche para borrar el rastro.",
+  "The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.": "El deslizamiento está suavizado durante el medio segundo alrededor del momento mostrado, para que los baches no lo hagan saltar.",
   "Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks.": "Ruedas: en una repetición, una rueda se rellena hacia la parte delantera del coche cuando patina y hacia la trasera cuando se bloquea.",
   "A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.": "Una rueda rellena hasta el final es el 100%: una rueda bloqueada está quieta, y una rueda que patina gira el doble de rápido de lo que se mueve el suelo bajo ella.",
   "Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green).": "Pedales: en una repetición, las dos barras de la esquina inferior derecha muestran el freno (rojo) y el acelerador (verde).",

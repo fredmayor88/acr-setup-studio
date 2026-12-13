@@ -733,7 +733,7 @@ test('drive round 102 (the old table\'s cases on the details): a wheel on its bu
     corner('rear', 1, { airborne: false, slip: -1 }), corner('rear', -1, { airborne: false, slip: 0 })];
   page.draw(air, { front: 0, rear: 0 }, 0.25, 0.5);
   const played = detailsView(page);
-  assert.deepEqual(played.rows.map(r => [r[3], r[4], r[5]]), [['in the air', '— [dim]', 'in the air'], ['12.00 kN, 50.0 mm', '11.66 kN [onstop]', '+35% [spin]'],
+  assert.deepEqual(played.rows.map(r => [r[3], r[4], r[5]]), [['in the air', '— [dim]', '—'], ['12.00 kN, 50.0 mm', '11.66 kN [onstop]', '+35% [spin]'],
     ['1.80 kN, 9.4 mm', '— [dim]', '−100% [lock]'], ['1.80 kN, 9.4 mm', '— [dim]', '0%']]);
   for (const r of played.rows) assert.match(r[1], /^\d+\.\d\d kN$/);
   assert.equal(played.arb, 'Anti-roll bars: front 0.00 kN, rear 0.00 kN');
@@ -1247,7 +1247,7 @@ test('in another language: the details\' row names, heads, a wheel in the air an
   // the widths from the translated words, counted with charUnits (a wide character is two): the names 0.8 of フロント左
   // (10), rounded up; Spring's column スプリング (10), the stiffness column its longer head スプリングレート (16), the tyre's its
   // head (22), Stops' its head ストッパー (10: the forces alone are 8), Spin / lock its head (11); each with its 1.5ch of gap
-  assert.deepEqual(rest.widths, ['width:8ch', 'width:15.5ch', 'width:12.5ch', 'width:23.5ch', 'width:11.5ch', 'width:11.5ch']);
+  assert.deepEqual(rest.widths, ['width:8ch', 'width:15.5ch', 'width:12.5ch', 'width:23.5ch', 'width:11.5ch', 'width:6.5ch']);
   // a replay in kN: a wheel in the air, one on its droop stop
   page.set({ S: page.pageS({ replay: { check: { state: 'fits' }, cols: {} } }) });
   page.now.kN = true;
@@ -1937,10 +1937,10 @@ test('drive round 98: the details button opens the table\'s numbers beside the p
   const table = details.kids[0];
   assert.deepEqual(find(table, k => k.tag === 'thead')[0].kids[0].kids.map(text), ['', 'Spring at wheel', 'Wheel rate', 'Tyre: load, squash', 'Stops', 'Slip']);
   // Stiffness: as wide as its longer head, "Spring rate" (11; round 164); round 103: Spin / lock as wide as its head (11); round 106: each with 1.5ch
-  // of gap, and the names' column 0.8 of "Front right" (11) rounded up: 9ch; Stops the force alone, "00.00 kN" (8; round 164); the table is 71.5ch
+  // of gap, and the names' column 0.8 of "Front right" (11) rounded up: 9ch; Stops the force alone, "00.00 kN" (8; round 164); the table is 66.5ch
   const wide = find(table, k => k.tag === 'col').map(c => c.attrs.style);
-  assert.deepEqual(wide, ['width:9ch', 'width:9.5ch', 'width:12.5ch', 'width:19.5ch', 'width:9.5ch', 'width:11.5ch']);
-  assert.equal(wide.reduce((n, w) => n + Number(w.match(/[\d.]+/)[0]), 0), 71.5);
+  assert.deepEqual(wide, ['width:9ch', 'width:9.5ch', 'width:12.5ch', 'width:19.5ch', 'width:9.5ch', 'width:6.5ch']);
+  assert.equal(wide.reduce((n, w) => n + Number(w.match(/[\d.]+/)[0]), 0), 66.5);
   const rows = find(table, k => k.tag === 'tbody')[0].kids;
   assert.deepEqual(rows.map(r => text(r.kids[0])), ['Front left', 'Front right', 'Rear left', 'Rear right']);
   assert.equal(text(details.kids[1]), 'Anti-roll bars: front 12 kg, rear 4 kg');
@@ -2586,19 +2586,19 @@ test('drive round 103: the details\' Spin / lock column, last: the wheel\'s valu
   assert.deepEqual(rows.map(r => text(r.kids.at(-1))), ['—', '—', '—', '—'], 'no drive: the dash');
   page.set({ S: page.pageS({ replay: { check: null } }) });
   page.draw(slipSnap([0.35, -1, 0.004, Number.NaN]), { front: 0, rear: 0 });
-  assert.deepEqual(rows.map(r => text(r.kids.at(-1))), ['+35%', '−100%', '0%', 'in the air']);
-  assert.deepEqual(rows.map(r => r.kids.at(-1).attrs.class), ['spin', 'lock', '', ''], 'the colour classes: none for 0% and in the air');
+  assert.deepEqual(rows.map(r => text(r.kids.at(-1))), ['+35%', '−100%', '0%', '—']);
+  assert.deepEqual(rows.map(r => r.kids.at(-1).attrs.class), ['spin', 'lock', '', ''], 'the colour classes: none for 0% and the dash');
   page.draw(slipSnap([12, -0.004, -0.006, 9.994]), { front: 0, rear: 0 });
   assert.deepEqual(rows.map(r => text(r.kids.at(-1))), ['+999%', '0%', '−1%', '+999%'], 'never above 999');
-  // 'in the air' (10) and 1.5ch of gap: wider than '+999%' (5) and Slip (4)
-  assert.equal(find(table, k => k.tag === 'col').at(-1).attrs.style, 'width:11.5ch', 'round 106: and 1.5ch of gap');
+  // fix round 3 of round 164: a wheel in the air is a dash, so the column holds '+999%' (5) and 1.5ch of gap (the Tyre cell keeps the words)
+  assert.equal(find(table, k => k.tag === 'col').at(-1).attrs.style, 'width:6.5ch', 'round 106: and 1.5ch of gap');
   // in Japanese: the widest of the head, 'スピン 999%', 'ロック 999%' and '浮いている', counted with wide characters as two
   await withTable({ Slip: 'スリップ', 'in the air': '浮いている' }, async () => {
     const ja = await panelPage();
     ja.details(true);
     ja.draw(slipSnap([0, 0, 0, 0]), { front: 0, rear: 0 });
     const t = ja.parts().details.kids[0];
-    assert.equal(find(t, k => k.tag === 'col').at(-1).attrs.style, 'width:11.5ch', '浮いている is 10, and 1.5ch of gap');
+    assert.equal(find(t, k => k.tag === 'col').at(-1).attrs.style, 'width:9.5ch', 'スリップ is 8, and 1.5ch of gap');
     assert.equal(text(find(t, k => k.tag === 'thead')[0].kids[0].kids.at(-1)), 'スリップ');
   });
 });
@@ -2609,9 +2609,11 @@ test('drive round 103: the help: the wheels\' paragraph after the Trail one, the
   const lines = helpLines(page.help);
   const trail = lines.findIndex(l => l.startsWith('Trail: ')), stiff = lines.findIndex(l => l.startsWith('Spring rate: '));
   assert.equal(lines[trail + 1], 'Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. '
-    + 'A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.');
+    + 'A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves. '
+    + 'The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.');
   assert.equal(lines[stiff + 1], "Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. "
-    + '+ in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h.');
+    + '+ in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h. '
+    + 'The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.');
   assert.ok(!/average|two thin marks|largest spin/i.test(lines.join(' ')), 'no average; no marks of the whole drive (A4)');
   const ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   for (const [k, v] of [['Slip', 'スリップ'], ['Tyre: load, squash', '荷重、つぶれ量'], ['spin {0}%', 'スピン {0}%'], ['lock {0}%', 'ロック {0}%'], ['in the air', '浮いている'],
@@ -2794,9 +2796,9 @@ test('drive round 106: the details table is tighter: 1.5ch of gap, the names as 
       }
     }
   };
-  await check([9, 9.5, 12.5, 19.5, 9.5, 11.5], 71.5);
+  await check([9, 9.5, 12.5, 19.5, 9.5, 6.5], 66.5);
   const ja = { ...TABLE_WORDS, 'Tyre: load, squash': '荷重、つぶれ量', 'spin {0}%': 'スピン {0}%', 'lock {0}%': 'ロック {0}%' };
-  await withTable(ja, async () => { await check([8, 15.5, 12.5, 18.5, 11.5, 11.5], 77.5); });
+  await withTable(ja, async () => { await check([8, 15.5, 12.5, 18.5, 11.5, 6.5], 72.5); });
   // round 91: the Spanish of the language file, as wide as the English (Tras. izq., Muelle, Rigidez en la rueda, Carga, deflexión,
   // Topes, Deslizamiento with patinaje 999%; round 164: the stiffness column holds the longer head, the stops' the force alone)
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8'));
@@ -3316,7 +3318,7 @@ test('drive round 102: every car draws right: the main panel, the details and th
         snap.forEach((c, k) => {
           const cell = text(shown.at(-1).rows[k].kids[5]);
           // (a slip under 0.5% is written 0%)
-          assert.match(cell, c.airborne ? /^in the air$/ : Math.abs(c.slip) < 0.005 ? /^0%$/ : c.slip > 0 ? /^\+\d+%$/ : /^\u2212\d+%$/, `${slug} ${name} ${WHEELS[k]}`);
+          assert.match(cell, c.airborne ? /^\u2014$/ : Math.abs(c.slip) < 0.005 ? /^0%$/ : c.slip > 0 ? /^\+\d+%$/ : /^\u2212\d+%$/, `${slug} ${name} ${WHEELS[k]}`);
           const f = fills[k];
           if (c.airborne || Math.abs(c.slip) * P.wheelW / 2 < 0.5) assert.equal(f.attrs.display, 'none', `${slug} ${name} ${WHEELS[k]}: no fill`);
           else assert.equal(Number(f.attrs.x) >= wheelBoxMid(P, k), c.slip > 0, `${slug} ${name} ${WHEELS[k]}: its side`);
@@ -5145,9 +5147,9 @@ test('drive round 164 (fix round 1): the heads are broken by the page, at a spac
   const lines = th => { const out = []; let line = ''; for (const k of th.kids) { if (typeof k === 'object') { out.push(line); line = ''; } else line += k; } out.push(line); return out; };
   // [language, its table, the lines of the first two heads unticked and ticked, the widths' sum]
   const want = {
-    en: [{}, [['Spring', 'at wheel'], ['Wheel rate']], [['Spring', 'force'], ['Spring rate']], 71.5],
+    en: [{}, [['Spring', 'at wheel'], ['Wheel rate']], [['Spring', 'force'], ['Spring rate']], 66.5],
     es: [lang('es'), [['Muelle en', 'la rueda'], ['Rigidez en', 'la rueda']], [['Fuerza', 'del muelle'], ['Rigidez', 'del muelle']], 74.5],
-    ja: [lang('ja'), [['ホイール位置の', 'スプリング'], ['ホイール', 'レート']], [['スプリングの力'], ['スプリング', 'レート']], 77.5],
+    ja: [lang('ja'), [['ホイール位置の', 'スプリング'], ['ホイール', 'レート']], [['スプリングの力'], ['スプリング', 'レート']], 75.5],
   };
   const seen = [];
   for (const [l, [table, unticked, ticked, total]] of Object.entries(want)) {
@@ -5196,7 +5198,7 @@ test('drive round 164: the stiffness column holds the longer head and the longes
   const heads = new Set(draws.map(d => text(d.heads[2])));
   assert.deepEqual([...heads].sort(), ['Spring rate', 'Wheel rate'], 'both heads were drawn');
   // the column's longest text is its value (11); the stops are a force alone: 00.00 kN (8), under their head's 5 and its force
-  assert.deepEqual(draws[0].widths, ['width:9ch', 'width:9.5ch', 'width:12.5ch', 'width:19.5ch', 'width:9.5ch', 'width:11.5ch']);
+  assert.deepEqual(draws[0].widths, ['width:9ch', 'width:9.5ch', 'width:12.5ch', 'width:19.5ch', 'width:9.5ch', 'width:6.5ch']);
   // the stops cells hold a force alone, or the dash
   for (const d of draws) for (const r of d.rows) assert.match(text(r.kids[4]), /^(\d+(\.\d\d)? (kg|kN)|—)$/);
 });
