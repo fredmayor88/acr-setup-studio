@@ -51,7 +51,7 @@ checked against the running game; what differs on the other cars is listed under
   and anti-roll bars, with the game's sprung mass and pitch and roll inertia. **Wheels welded**
   (off at first) keeps the wheels on the ground; unticked, each wheel is its hub's mass on its tyre (the game's
   vertical stiffness, deflated carcass plus a gain per psi of the setup's pressure, and its
-  damping), so the car can be lifted clear and dropped. The tyres squash in both modes (drawn
+  damping), so the car can be lifted clear and dropped. The **Speed** list slows the simulation down, from 100% to 0.5%, also with the - and + keys; it is not kept between visits. The tyres squash in both modes (drawn
   flat where they meet the ground); the anti-roll bars are the bold white U across each axle,
   drawn schematically (the game gives their stiffness, not their shape). Each spring is drawn from
   its seat at the adjuster ring, at its real length: the adjuster ring is drawn as a collar under
@@ -155,7 +155,7 @@ checked against the running game; what differs on the other cars is listed under
   listed with a link to that car's page), and the stage time when the whole stage was driven in it
   (from a companion app that hands over the game's stage clock; never while the drive goes on). A
   loaded drive plays, forward or backwards, in the 3D view in
-  slow motion (1% to 100%, 10% at first): each wheel's travel, the front wheels' steering, the
+  slow motion (0.5% to 100%, 10% at first): each wheel's travel, the front wheels' steering, the
   body's pitch and roll, the ground each wheel ran on (coloured where a wheel was in the air or on
   its bump stop, pink where the bump stop of the wheel was fully pressed in, and both tracks yellow where the body of
   the car hit something) with a line along the middle between the two tracks, lines across the road that

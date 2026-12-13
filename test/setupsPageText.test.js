@@ -11,6 +11,7 @@ import { CompanionError, refusalText, saveThrough } from '../js/setups/companion
 import * as sfile from '../js/setups/savefile.js';
 import { bumpFullOn, rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
 import { warningBox, keptDrivesText, noDriveText } from '../js/setups/telemetry.js';
+import * as T from '../js/setups/telemetry.js';
 import { charUnits } from '../js/svg.js';
 
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
@@ -1031,7 +1032,7 @@ test('drive round 94: a Road checkbox first in the row (round 102: the Pedals ch
   scoped(body('layout'), { root, h: hListening, localStorage: { getItem: () => null, setItem() {} }, RP: {} }, 'layout()');
   const [row] = find({ kids: root.kids }, n => n.attrs?.class === 'viewrow' && find(n, k => k.attrs?.id === 'roadwrap').length);
   const ids = row.kids.filter(k => k.tag === 'label').map(k => k.attrs.id ?? text(k));
-  assert.deepEqual(ids.slice(0, 4), ['roadwrap', 'arrowswrap', 'ridewrap', 'weldbox']);
+  assert.deepEqual(ids.slice(0, 5), ['roadwrap', 'arrowswrap', 'ridewrap', 'simspeedbox', 'weldbox']);
   // unticked: stored under its own key, and the moment marked to be drawn again (also while paused)
   box.attrs.onchange({ target: { checked: false } });
   assert.deepEqual(kept, { 'acr-car-lab-road': 'hidden' });
@@ -4815,3 +4816,194 @@ test('in another language: the new marks\' lines of both help panels and the che
   scoped(body('showHelp'), { S: { replay: {} }, $: sel => p.get(sel.slice(1)) }, 'showHelp(true)');
   assert.ok(p.els.simhelp.kids.map(text).includes('青と赤。ピンク。黄色。同じ場所。チェックボックス。'));
 }));
+
+// ------------------------------------------------------------------ drive round 162: a speed for press and lift
+
+const SIM_SPEED_TITLE = 'Speed of the simulation (- slower, + faster)';
+const SIM_SPEEDS = [0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1];
+
+/** layout() run on stand-ins: the strip's row of the 3D view's options, with the page's REPLAY_SPEEDS and its setSimSpeed. */
+function simSpeedLayout(setSimSpeed = () => {}) {
+  const root = keeper();
+  scoped(body('layout'), { root, h: hListening, localStorage: { getItem: () => null, setItem() {} }, RP: {}, REPLAY_SPEEDS: SIM_SPEEDS, speedText: scoped(body('speedText'), {}, 'speedText'), setSimSpeed }, 'layout()');
+  const [label] = find({ kids: root.kids }, n => n.attrs?.id === 'simspeedbox');
+  const [row] = find({ kids: root.kids }, n => n.attrs?.class === 'viewrow' && find(n, k => k.attrs?.id === 'roadwrap').length);
+  return { label, row };
+}
+
+test('drive round 162: the Speed list of press and lift sits directly before Wheels welded, hidden at first, with the eight speeds of the replay and 100% selected', () => {
+  const taken = [];
+  const { label, row } = simSpeedLayout(v => taken.push(v));
+  assert.ok(label, 'the label is built');
+  assert.equal(label.tag, 'label');
+  assert.deepEqual(label.attrs, { class: 'exag simspeed', id: 'simspeedbox', hidden: true, title: SIM_SPEED_TITLE });
+  const ids = row.kids.filter(k => k.tag === 'label').map(k => k.attrs.id ?? text(k));
+  assert.deepEqual(ids.slice(0, 5), ['roadwrap', 'arrowswrap', 'ridewrap', 'simspeedbox', 'weldbox']);
+  assert.equal(label.kids[0], 'Speed', 'the word comes before the select');
+  const sel = label.kids[1];
+  assert.equal(sel.tag, 'select');
+  assert.equal(sel.attrs.id, 'sim-speed');
+  assert.deepEqual(sel.kids.map(o => o.attrs.value), SIM_SPEEDS);
+  assert.deepEqual(sel.kids.map(text), ['0.5%', '1%', '2%', '5%', '10%', '25%', '50%', '100%']);
+  assert.deepEqual(sel.kids.filter(o => o.attrs.selected).map(text), ['100%']);
+  sel.attrs.onchange({ target: { value: '0.25' } });
+  assert.deepEqual(taken, [0.25], 'the choice goes to setSimSpeed as a number');
+  // the options are written as the replay's select writes them
+  assert.ok(src.includes("...REPLAY_SPEEDS.map(s => h('option', { value: s, selected: s === 1 }, speedText(s)))"));
+  // shown and hidden with the Wheels welded box, in the one list
+  assert.match(body('renderAll'), /for \(const id of \['#simspeedbox', '#weldbox', '#dampbox'\]\) \$\(id\)\.hidden = !!S\.replay;/);
+});
+
+test('drive round 162: simFrame advances the simulation by dt times its speed, which is 1 at first and is never kept', () => {
+  const frame = body('simFrame');
+  assert.match(frame, /const dt = SIM\.last \? Math\.min\(1 \/ 30, \(ts - SIM\.last\) \/ 1000\) : 1 \/ 60;/, 'dt as before');
+  assert.match(frame, /SIM\.sim\.advance\(dt \* SIM\.speed\);/);
+  assert.equal(frame.match(/advance\(/g).length, 1);
+  assert.match(constant('SIM'), /speed: 1[,\s}]/, '100% at first');
+  assert.equal(src.match(/SIM\.speed|speed: 1\b/g).length >= 2, true);
+  // nothing in the page keeps it: no storage key, no storage call in the two functions that deal with it
+  assert.ok(!/SIM_SPEED_KEY|simspeed['"-]/i.test(src.replace(/id: 'simspeedbox'|class: 'exag simspeed'|#simspeedbox/g, '')), 'no key for it');
+  for (const fn of ['simFrame', 'setSimSpeed']) assert.ok(!/localStorage/.test(body(fn)), fn);
+  // run: the car advances by dt * speed, the hand (the pointer) is not part of it
+  const advanced = [];
+  const sim = { atRest: () => false, advance: s => advanced.push(s), snapshot: () => [], floorTouch: () => [], grabForce: () => 0, s: { y: 0, p: 0, r: 0 } };
+  const SIM = { on: true, sim, dirty: true, corners: {}, last: 0, speed: 0.1 };
+  scoped(frame, {
+    S: { measures: { front: { m: {} }, rear: { m: {} } }, axles: {}, game: 'game', current: { values: {} } }, SIM,
+    simCurrent: () => true, requestAnimationFrame: () => 1, performance: { now: () => 0 }, floorContact: () => ({ grounded: {}, give: {}, touching: [] }),
+    view: { set() {} }, drawReadout: () => {},
+  }, 'simFrame(1000), simFrame(1016), simFrame(1500)');
+  const near = (a, b) => Math.abs(a - b) < 1e-12;
+  assert.equal(advanced.length, 3);
+  assert.ok(near(advanced[0], 0.1 / 60), 'the first frame: 1/60 s at a tenth');
+  assert.ok(near(advanced[1], 0.016 * 0.1), 'the real time between frames at a tenth');
+  assert.ok(near(advanced[2], 0.1 / 30), 'the 1/30 s cap is on the real time, then the speed');
+});
+
+/** setSimSpeed run on stand-ins: the SIM, and the select as the document gives it. */
+function simSpeedPage(select = { value: '1' }) {
+  const SIM = { speed: 1 };
+  const document = { getElementById: id => (id === 'sim-speed' ? select : null) };
+  const { setSimSpeed } = scoped(body('setSimSpeed'), { SIM, REPLAY_SPEEDS: SIM_SPEEDS, document }, '{ setSimSpeed }');
+  return { SIM, select, setSimSpeed };
+}
+
+test('drive round 162: setSimSpeed takes a speed of the list and shows it in the select; anything else changes nothing', () => {
+  const p = simSpeedPage();
+  for (const v of SIM_SPEEDS) {
+    p.setSimSpeed(v);
+    assert.equal(p.SIM.speed, v);
+    assert.equal(p.select.value, String(v));
+  }
+  p.setSimSpeed(0.25);
+  for (const bad of [0, 2, -1, NaN, Infinity, 'x', '0.5', null, undefined, 0.3]) {
+    p.setSimSpeed(bad);
+    assert.equal(p.SIM.speed, 0.25, `${String(bad)}: untouched`);
+    assert.equal(p.select.value, '0.25', `${String(bad)}: select untouched`);
+  }
+  assert.doesNotThrow(() => scoped(body('setSimSpeed'), { SIM: { speed: 1 }, REPLAY_SPEEDS: SIM_SPEEDS, document: { getElementById: () => null } }, 'setSimSpeed(0.5)'), 'no select yet');
+});
+
+/** replayKeys run on the page's own source, with the real keyForReplay and speedStep. */
+function simKeysPage({ replay = null } = {}) {
+  const SIM = { speed: 1 }, S = { replay };
+  const log = [];
+  const document = { getElementById: () => ({ value: '' }) };
+  const localStorage = { getItem: () => null, setItem() {} };
+  const names = { SIM, S, REPLAY_SPEEDS: SIM_SPEEDS, keyForReplay: T.keyForReplay, speedStep: T.speedStep, focusByKeyboard: false, document, localStorage,
+    SPEED_KEY: 'k', togglePlay: () => log.push('play'), skipBy: () => log.push('skip'), jumpBy: () => log.push('jump'), stepRecord: () => log.push('step'),
+    playKey: () => ({ dir: 1 }), REPLAY_SKIP_S: 1, spaceTaken: false };
+  const { replayKeys } = scoped(`${body('setReplaySpeed')}${body('setSimSpeed')}${body('replayKeys')}`, names, '{ replayKeys }');
+  const press = (key, target = { tagName: 'BODY', type: '', closest: () => null }) => {
+    const e = { key, target, defaultPrevented: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, prevented: false, preventDefault() { this.prevented = true; } };
+    replayKeys(e);
+    return e;
+  };
+  return { SIM, S, log, press };
+}
+
+test('drive round 162: with no drive, - and + step the simulation\'s speed one place and stop at the ends; the replay\'s keys are not touched', () => {
+  const p = simKeysPage();
+  const down = [];
+  for (let i = 0; i < 9; i++) { assert.equal(p.press('-').prevented, true); down.push(p.SIM.speed); }
+  assert.deepEqual(down, [0.5, 0.25, 0.1, 0.05, 0.02, 0.01, 0.005, 0.005, 0.005], 'stops at 0.5%');
+  const up = [];
+  for (let i = 0; i < 9; i++) { p.press('+'); up.push(p.SIM.speed); }
+  assert.deepEqual(up, [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 1, 1], 'stops at 100%');
+  p.press('_'); assert.equal(p.SIM.speed, 0.5, '_ is -');
+  p.press('='); assert.equal(p.SIM.speed, 1, '= is +');
+  for (const key of [' ', 'ArrowLeft', 'ArrowRight', 'a']) assert.equal(p.press(key).prevented, false, `${key}: nothing new`);
+  assert.deepEqual(p.log, []);
+  assert.equal(p.SIM.speed, 1);
+});
+
+test('drive round 162: the same rules as the replay\'s keys: in a field, a dialog, with a browser shortcut or a prevented key, nothing happens', () => {
+  const p = simKeysPage();
+  const target = o => ({ tagName: 'BODY', type: '', closest: () => null, ...o });
+  p.press('-', target({ tagName: 'INPUT', type: 'text' }));
+  p.press('-', target({ tagName: 'TEXTAREA' }));
+  p.press('-', target({ tagName: 'SELECT' }));
+  p.press('-', target({ isContentEditable: true }));
+  p.press('-', target({ closest: sel => (sel.includes('dialog') ? {} : null) }));
+  assert.equal(p.SIM.speed, 1, 'not in a field or a dialog');
+  const ctrl = p.press('-'); // a plain one works
+  assert.equal(p.SIM.speed, 0.5);
+  assert.equal(ctrl.prevented, true);
+  const mod = k => { const e = { key: '-', target: target({}), defaultPrevented: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, preventDefault() { this.prevented = true; }, ...k }; return e; };
+  const { replayKeys } = scoped(`${body('setReplaySpeed')}${body('setSimSpeed')}${body('replayKeys')}`, { SIM: p.SIM, S: p.S, REPLAY_SPEEDS: SIM_SPEEDS, keyForReplay: T.keyForReplay, speedStep: T.speedStep, focusByKeyboard: false, document: { getElementById: () => null }, localStorage: { getItem: () => null, setItem() {} } }, '{ replayKeys }');
+  for (const k of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }, { defaultPrevented: true }]) { const e = mod(k); replayKeys(e); assert.ok(!e.prevented); }
+  assert.equal(p.SIM.speed, 0.5, 'a browser shortcut or a taken key: untouched');
+});
+
+test('drive round 162: with a drive loaded the keys are the replay\'s: its speed changes, the simulation\'s does not', () => {
+  const R = { speed: 0.5 };
+  const p = simKeysPage({ replay: R });
+  p.press('-'); assert.equal(R.speed, 0.25); assert.equal(p.SIM.speed, 1);
+  p.press('+'); p.press('+'); assert.equal(R.speed, 1); assert.equal(p.SIM.speed, 1);
+  p.press(' '); assert.deepEqual(p.log, ['play'], 'Space is still the replay\'s');
+});
+
+test('drive round 162: the new text is in both language files, where tools/langKeys.mjs puts it', () => {
+  const read = code => JSON.parse(readFileSync(new URL(`../lang/${code}.json`, import.meta.url), 'utf8'));
+  const es = read('es'), ja = read('ja');
+  assert.equal(es[SIM_SPEED_TITLE], 'Velocidad de la simulación (- más lenta, + más rápida)');
+  assert.equal(ja[SIM_SPEED_TITLE], 'シミュレーションの速度（- で遅く、+ で速く）');
+  assert.ok(src.includes(`tr('${SIM_SPEED_TITLE}')`));
+  assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ').includes('The **Speed** list slows the simulation down'));
+});
+
+test('drive round 162: the Speed list takes the strip\'s look, clicks and hidden state', () => {
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.viewctl #simspeedbox\[hidden\]\{display:none\}|\.viewctl #simspeedbox\[hidden\],/);
+  assert.match(css, /\.viewctl \.simspeed select\{font-size:12px;padding:4px 6px;min-width:0\}/);
+});
+
+test('round 162 (0.5%): the lists hold eight speeds, speedText writes each, the replay\'s select holds them too, and 0.005 survives its round trips', () => {
+  assert.match(src, /const REPLAY_SPEEDS = \[0\.005, 0\.01, 0\.02, 0\.05, 0\.1, 0\.25, 0\.5, 1\];/);
+  const speedText = scoped(body('speedText'), {}, 'speedText');
+  assert.deepEqual(SIM_SPEEDS.map(speedText), ['0.5%', '1%', '2%', '5%', '10%', '25%', '50%', '100%']);
+  assert.ok(!/Math\.round\(s \* 100\)/.test(src), 'no second way of writing it');
+  assert.equal(src.match(/, speedText\(s\)\)/g).length, 2, 'both selects use it');
+  // the replay's select: eight options, 0.5% first, the stored speed selected
+  const R = { dir: 1, playing: false, time: 0, speed: 0.005, cols: { t: [0] }, replay: { duration: 1 }, drive: { track: 'Stage' } };
+  const bar = Object.assign(keeper(), { contains: () => false });
+  scoped(body('renderReplayBar'), {
+    $: sel => (sel === '#replaybar' ? bar : null), h: hListening, COMPANION: false, REPLAY_SPEEDS: SIM_SPEEDS, speedText, RP: { help: true }, RL: {},
+    S: { data: {}, game: { replay: {} }, comp: {}, replay: R }, replayLines: () => [], distanceText: () => '', document: { activeElement: null },
+    localStorage: { getItem: () => null },
+  }, 'renderReplayBar()');
+  const [sel] = find({ kids: bar.kids }, n => n.attrs?.id === 'replay-speed');
+  assert.deepEqual(sel.kids.map(text), ['0.5%', '1%', '2%', '5%', '10%', '25%', '50%', '100%']);
+  assert.deepEqual(sel.kids.filter(o => o.attrs.selected).map(text), ['0.5%']);
+  // the value as the select hands it back, and the stored speed read back
+  assert.equal(Number(String(0.005)), 0.005);
+  assert.ok(SIM_SPEEDS.includes(Number(sel.kids[0].attrs.value)));
+  const kept = { 'acr-car-lab-replayspeed': String(0.005) };
+  const read = scoped(`const REPLAY_FIRST_SPEED = 0.1;\nconst SPEED_KEY = 'acr-car-lab-replayspeed';\n${body('replaySpeed')}`, { REPLAY_SPEEDS: SIM_SPEEDS, localStorage: { getItem: k => kept[k] } }, 'replaySpeed()');
+  assert.equal(read, 0.005);
+  // the replay's keys reach 0.5% and stop there
+  const R2 = { speed: 0.01 };
+  const p = simKeysPage({ replay: R2 });
+  p.press('-'); p.press('-'); assert.equal(R2.speed, 0.005);
+  assert.equal(p.SIM.speed, 1);
+});

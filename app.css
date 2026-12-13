@@ -557,6 +557,8 @@ a.act{text-decoration:none}
 .viewctl .weld[hidden]{display:none}
 .viewctl #roadwrap[hidden],.viewctl #arrowswrap[hidden],.viewctl #ridewrap[hidden]{display:none}
 .viewctl #dampbox[hidden]{display:none}
+.viewctl #simspeedbox[hidden]{display:none}
+.viewctl .simspeed select{font-size:12px;padding:4px 6px;min-width:0}
 .simtable .air{color:var(--accent-text)}
 /* the tyre's squash: a fixed place 7ch wide ("50.0 mm"), right-aligned, so the loads before it line up */
 .simtable .sq{display:inline-block;width:7ch;text-align:right}

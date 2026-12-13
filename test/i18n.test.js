@@ -1556,6 +1556,7 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['viewctl viewopts', 'CSS class names'],
   ['exag weld', 'CSS class names'],
   ['exag pinbox', 'CSS class names'],
+  ['exag simspeed', 'CSS class names'],
   ['savemsg bad', 'CSS class names'],
   ['cap axlewarn', 'CSS class names'],
   ['cap lockline', 'CSS class names'],

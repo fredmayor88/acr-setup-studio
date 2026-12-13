@@ -506,6 +506,7 @@
   "Arrows": "矢印",
   "The ride height at each axle at the moment shown, measured square to the ground under the car.": "表示中の瞬間の各アクスルの車高を、車の下の路面に対して垂直に測って表示します。",
   "Ride height": "車高",
+  "Speed of the simulation (- slower, + faster)": "シミュレーションの速度（- で遅く、+ で速く）",
   "Keeps the wheels on the ground.": "ホイールを地面に付けたままにします。",
   "Unticked, the car can be lifted off the ground and dropped.": "チェックを外すと、車を地面から持ち上げて落とせます。",
   "Wheels welded": "ホイール固定",

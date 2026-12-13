@@ -1304,7 +1304,7 @@ function anchored(id, fn) {
 
 // The body on its springs, dampers, bump stops and anti-roll bars, the wheels welded to the
 // ground (dynamics.js). Built for the setup on screen; rebuilt when it changes.
-const SIM = { on: false, sim: null, corners: null, frame: 0, last: 0, values: null, pending: null, weld: false, changedAt: 0, dirty: false };
+const SIM = { on: false, sim: null, corners: null, frame: 0, last: 0, values: null, pending: null, weld: false, changedAt: 0, dirty: false, speed: 1 }; // speed: press and lift's slow motion, 1 = real time, not kept
 
 function setupFor(w) {
   const A = cap(w), v = S.current.values;
@@ -1457,7 +1457,7 @@ function simFrame(ts) {
   SIM.last = ts;
   if (SIM.sim.atRest() && !SIM.dirty) return; // nothing moves: nothing to draw
   SIM.dirty = false;
-  SIM.sim.advance(dt);
+  SIM.sim.advance(dt * SIM.speed);
   const snap = SIM.sim.snapshot();
   const contact = floorContact(SIM.sim.floorTouch(), SIM.axleZ);
   const deg = r => r * 180 / Math.PI;
@@ -2711,7 +2711,11 @@ function stopSim() {
 // the skip buttons and Ctrl+Left / Ctrl+Right: seconds of the drive's own time. The buttons' labels are made from it;
 // their titles are whole keys that name it, and test/replayPage.test.js holds the titles to it
 const REPLAY_SKIP_S = 1;
-const REPLAY_SPEEDS = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1];
+const REPLAY_SPEEDS = [0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1];
+/** An option's text in the two speed lists: the percent, 0.5% for 0.005, else a whole number (1%, 10%, 100%). */
+function speedText(s) {
+  return `${Math.round(s * 1000) / 10}%`;
+}
 const REPLAY_FIRST_SPEED = 0.1;
 const SPEED_KEY = 'acr-car-lab-replayspeed'; // localStorage: the speed chosen last
 const REPEAT_MS = [400, 60]; // a step button held: the first repeat after, then one every
@@ -3729,7 +3733,7 @@ function renderReplayBar() {
   } else {
     const speed = h('select', { id: 'replay-speed', 'aria-label': tr('Speed'), title: tr('Speed (- slower, + faster)'),
       onchange: e => setReplaySpeed(Number(e.target.value)) },
-      ...REPLAY_SPEEDS.map(s => h('option', { value: s, selected: s === R.speed }, `${Math.round(s * 100)}%`)));
+      ...REPLAY_SPEEDS.map(s => h('option', { value: s, selected: s === R.speed }, speedText(s))));
     const timeline = h('canvas', { id: 'replaytl', tabindex: 0,
       'aria-label': sentences(tr('Timeline.'), tr('Click or drag to set the time.'), tr('Scroll to zoom.')),
       title: sentences(tr('Click or drag to set the time.'), tr('Scroll to zoom.')) });
@@ -4093,6 +4097,14 @@ function setReplaySpeed(speed) {
   if (sel) sel.value = String(speed);
 }
 
+/** A new speed of the simulation (press and lift), from its select or the keys: a speed of the list only; not kept. */
+function setSimSpeed(speed) {
+  if (!REPLAY_SPEEDS.includes(speed)) return;
+  SIM.speed = speed;
+  const sel = document.getElementById('sim-speed');
+  if (sel) sel.value = String(speed);
+}
+
 /**
  * The replay's keys, from anywhere on the page while a drive is loaded: Space pauses while playing,
  * else plays in the direction set; Shift+Space turns the direction around and plays; Left/Right one
@@ -4101,10 +4113,11 @@ function setReplaySpeed(speed) {
  */
 function replayKeys(e) {
   const R = S.replay;
-  if (!R || e.defaultPrevented) return;
+  if (e.defaultPrevented) return;
   const space = e.key === ' ', arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
   const slower = e.key === '-' || e.key === '_', faster = e.key === '+' || e.key === '=';
   if (!space && !arrow && !slower && !faster) return;
+  if (!R && !slower && !faster) return; // with no drive loaded only - and + are ours: the simulation's speed
   const t = e.target;
   const skip = arrow && e.ctrlKey && !e.shiftKey;
   if (!keyForReplay({ tag: t.tagName ?? '', type: t.type ?? '', editable: Boolean(t.isContentEditable),
@@ -4112,7 +4125,8 @@ function replayKeys(e) {
     byKeyboard: focusByKeyboard, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, skip })) return;
   e.preventDefault(); // not also a click on a focused button, a toggled box or a scroll of the page
   if (slower || faster) {
-    setReplaySpeed(speedStep(REPLAY_SPEEDS, R.speed, faster ? 1 : -1));
+    if (R) setReplaySpeed(speedStep(REPLAY_SPEEDS, R.speed, faster ? 1 : -1));
+    else setSimSpeed(speedStep(REPLAY_SPEEDS, SIM.speed, faster ? 1 : -1));
   } else if (space) {
     spaceTaken = true; // its release is ours too
     if (e.repeat) return;
@@ -5724,6 +5738,10 @@ function layout() {
                         localStorage.setItem(RIDE_KEY, e.target.checked ? 'shown' : 'hidden');
                         RP.dirty = true; // the next frame draws the moment again, also while paused
                       } }), tr('Ride height')),
+                  // drive round 162: the speed of the simulation (slow motion), press and lift's own; 100% at first, not kept
+                  h('label', { class: 'exag simspeed', id: 'simspeedbox', hidden: true, title: tr('Speed of the simulation (- slower, + faster)') },
+                    tr('Speed'), h('select', { id: 'sim-speed', onchange: e => setSimSpeed(Number(e.target.value)) },
+                      ...REPLAY_SPEEDS.map(s => h('option', { value: s, selected: s === 1 }, speedText(s))))),
                   h('label', { class: 'exag weld', id: 'weldbox', hidden: true,
                     title: sentences(tr('Keeps the wheels on the ground.'), tr('Unticked, the car can be lifted off the ground and dropped.')) },
                     h('input', { type: 'checkbox', id: 'weld' }), tr('Wheels welded')),
@@ -5872,7 +5890,7 @@ function renderAll() {
   if (!simCurrent() && !S.replay) drawReadout();
   if (S.measures) {
     // the welding and the dampers are press and lift's: off while a run is loaded; the 3D view's help is there in both
-    for (const id of ['#weldbox', '#dampbox']) $(id).hidden = !!S.replay;
+    for (const id of ['#simspeedbox', '#weldbox', '#dampbox']) $(id).hidden = !!S.replay;
     $('#helpbtn').hidden = false;
     $('#replaydash').hidden = !S.replay;
     $('#replaymapbox').hidden = !S.replay;

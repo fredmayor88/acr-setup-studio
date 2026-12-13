@@ -131,7 +131,7 @@ test('a rebuild sets the replay, its marks and its check together, or none of th
 });
 
 test('the speeds, and the one a run starts at', () => {
-  assert.match(src, /const REPLAY_SPEEDS = \[0\.01, 0\.02, 0\.05, 0\.1, 0\.25, 0\.5, 1\];/);
+  assert.match(src, /const REPLAY_SPEEDS = \[0\.005, 0\.01, 0\.02, 0\.05, 0\.1, 0\.25, 0\.5, 1\];/);
   assert.match(src, /const REPLAY_FIRST_SPEED = 0\.1;/);
   // remembered once chosen; the first speed while nothing is
   const speed = body('replaySpeed');
@@ -1937,7 +1937,7 @@ test('drive round 36: the tyre\'s load and squash each line up, inside the one c
 
 test('drive round 37: the 3D view\'s help is there in a replay too, without the line about grabbing a dot', () => {
   const r = body('renderAll');
-  assert.match(r, /for \(const id of \['#weldbox', '#dampbox'\]\) \$\(id\)\.hidden = !!S\.replay;/);
+  assert.match(r, /for \(const id of \['#simspeedbox', '#weldbox', '#dampbox'\]\) \$\(id\)\.hidden = !!S\.replay;/);
   assert.match(r, /\$\('#helpbtn'\)\.hidden = false;/);
   assert.ok(!/'#helpbtn'\]\)/.test(r), 'a loaded drive does not hide the button');
   // the lines: today's four, or the three without the grab line, each sentence once
@@ -2342,11 +2342,12 @@ test('drive round 48, round 52, round 60, round 84b, round 94, round 102, round 
   const seen = [...row.matchAll(/\}\), '([^']+)'\)/g)].map(m => m[1]);
   assert.deepEqual(seen, names, 'round 60: the two chart checkboxes are gone, nothing else in between');
   const labels = [...row.matchAll(/h\('label', \{ class: 'exag[^']*'[^}]*\}/g)].map(m => m[0]);
-  assert.equal(labels.length, 8);
+  assert.equal(labels.length, 9, 'drive round 162: the Speed list is one more');
   assert.match(labels[0], /id: 'roadwrap'/, 'round 102: the first label of the row');
   assert.match(labels[1], /id: 'arrowswrap'/, 'round 117');
   assert.match(labels[2], /id: 'ridewrap'/, 'drive round 151');
-  assert.match(labels[3], /id: 'weldbox'/);
+  assert.match(labels[3], /id: 'simspeedbox'/, 'drive round 162: the Speed list of press and lift, directly before Wheels welded');
+  assert.match(labels[4], /id: 'weldbox'/);
   // round 88 fix 1: read as it shows in English, so a label wrapped in tr is seen too
   assert.ok(!srcShown.includes("'Sideways chart'),") && !srcShown.includes("'G chart'),"), 'no label G chart or Sideways chart anywhere');
   for (const id of ['slidewrap', 'ggwrap', 'slidebox', 'ggbox']) assert.ok(!src.includes(`'${id}'`) && !src.includes(`#${id}`) && !css.includes(`#${id}`), id);
@@ -2552,7 +2553,7 @@ test('drive round 84b and its follow-up 1 (round 89: in two rows; round 97: Angl
   // what reads, shows and hides them finds them by their ids, as before
   assert.match(src, /SIM\.sim\.dampers = !\$\('#nodamp'\)\.checked;/);
   assert.match(src, /const inKN = \$\('#units'\)\?\.checked;/);
-  assert.match(body('renderAll'), /for \(const id of \['#weldbox', '#dampbox'\]\) \$\(id\)\.hidden = !!S\.replay;/);
+  assert.match(body('renderAll'), /for \(const id of \['#simspeedbox', '#weldbox', '#dampbox'\]\) \$\(id\)\.hidden = !!S\.replay;/);
   // drive round 113 (the owner's ask): Float unticked at first and the view not floating at start, on every car
   assert.match(l, /\n {2}setFloat\(false\);\n/, 'not floating at start');
   assert.ok(!/setFloat\(true\)/.test(src), 'nothing makes it float but the checkbox');
@@ -2636,7 +2637,7 @@ test('drive round 84b follow-up 2: every label of the 3D view\'s rows hidden thr
   const ctl = l.slice(l.indexOf("h('div', { class: 'viewctl' }"), l.indexOf("id: 'viewempty'"));
   // the labels of both rows that start hidden, with their classes (taken from the page, not listed by hand)
   const hidden = [...ctl.matchAll(/h\('label', \{ class: '([^']*)', id: '([^']+)', hidden: true/g)].map(m => ({ id: m[2], classes: m[1].split(' ') }));
-  assert.deepEqual(hidden.map(h => h.id).sort(), ['arrowswrap', 'dampbox', 'ridewrap', 'roadwrap', 'weldbox']); // round 102: no pedalwrap; round 117: arrowswrap; drive round 151: ridewrap
+  assert.deepEqual(hidden.map(h => h.id).sort(), ['arrowswrap', 'dampbox', 'ridewrap', 'roadwrap', 'simspeedbox', 'weldbox']); // round 102: no pedalwrap; round 117: arrowswrap; drive round 151: ridewrap
   const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m, at) => ({ sels: m[1].split(',').map(s => s.trim()), decl: m[2], at }));
   // specificity [ids, classes + attributes]; no element selectors in these rules
   const spec = sel => [(sel.match(/#[\w-]+/g) || []).length, (sel.match(/\.[\w-]+/g) || []).length + (sel.match(/\[[^\]]*\]/g) || []).length];

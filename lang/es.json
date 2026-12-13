@@ -506,6 +506,7 @@
   "Arrows": "Flechas",
   "The ride height at each axle at the moment shown, measured square to the ground under the car.": "La altura de la suspensión en cada eje en el momento mostrado, medida en perpendicular al suelo bajo el coche.",
   "Ride height": "Altura de la suspensión",
+  "Speed of the simulation (- slower, + faster)": "Velocidad de la simulación (- más lenta, + más rápida)",
   "Keeps the wheels on the ground.": "Mantiene las ruedas en el suelo.",
   "Unticked, the car can be lifted off the ground and dropped.": "Sin marcar, el coche se puede levantar del suelo y soltar.",
   "Wheels welded": "Ruedas pegadas",
