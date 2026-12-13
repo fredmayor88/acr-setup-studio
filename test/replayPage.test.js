@@ -4535,7 +4535,7 @@ async function tipPage(car = 'lancia-stratos') {
     + `${body('ggEdge')}\n${body('clearGG')}\n${body('clearSlide')}\n${body('clearSusp')}\n${body('trailDoubleClick')}\n${TIP_SECTION()}\n`
     + 'return { chartTipMove, chartTipLeave, carTipMove, chartTipText, carTipText, carTipAt, hideChartTip, showCharts, tipPlace, suspLayout,'
     + ' clearGG, clearSlide, clearSusp, trailDoubleClick, owner: () => tipOwner, TIP_GAP, carTipAgain, wheelAt, wheelBox, slipText, PANEL,'
-    + ' hideChartHelp, helpAt, helpKey: () => helpKey, HELP_TIP_DELAY_MS, readoutTexts, panelWords };';
+    + ' hideChartHelp, helpAt, helpKey: () => helpKey, HELP_TIP_DELAY_MS, readoutTexts, panelWords, chartHelpPress };';
   const api = pageFunction(...names, code)(...values);
   // drive round 163: the panel's parts on screen, as drawPanel and detailCells keep them, the drawing 1:1 with its top left at
   // (219, 178) so that the car's body stands at (300, 200); each a stand-in with the one method the page reads
@@ -7795,7 +7795,7 @@ test('drive round 160: the css puts the demo links at the row\'s right end, quie
   assert.ok(!/\.demodrives[^{]*\{[^}]*(#[0-9a-fA-F]{3,6}|rgb)/.test(css), 'no new colour');
 });
 
-test('drive round 160: openDemoDrive: the good path, each failure with the one sentence, a stale run applies nothing, no tracking event', async () => {
+test('drive round 160: openDemoDrive: the good path, each failure with the one sentence, a stale run applies nothing, and its four events', async () => {
   const { DriveFileError } = await import('../js/setups/drivefile.js');
   const open = body('openDemoDrive');
   assert.equal([...open.matchAll(/trackEvent\(/g)].length, 4, 'drive round 163: the four events of the demo drives, and no other');
@@ -7903,7 +7903,7 @@ test('drive round 160: openDemoDrive: the good path, each failure with the one s
   assert.equal(signals[1].aborted, false);
 });
 
-test('drive round 160: the file\'s line shows the share of a demo and a picked file clears it; no tracking event is added anywhere', () => {
+test('drive round 160: the file\'s line shows the share of a demo and a picked file clears it; the page\'s other events are as they were', () => {
   const bar = shown(body('renderReplayBar'));
   const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
   assert.match(noDrive, /DF\.loading && DF\.loading === replayRun\s*\? h\('p', \{ class: 'replayline hint', id: 'replayfileline', role: 'status' \}, typeof DF\.progress === 'number' \? fileProgressText\(\) : 'Loading…'\)/);
@@ -8418,4 +8418,30 @@ test('drive round 163: the two new texts of the lights are in both language file
   assert.equal(Object.keys(ja).length, 707);
   // no event is sent by the help box
   assert.ok(!/trackEvent/.test(src.slice(src.indexOf('drive round 163: the help box on the panel of values'), src.indexOf('The map: the line driven'))));
+});
+
+test('drive round 163 fix 1: a press on the stage, through the listener the layout adds, ends a running wait and hides the box', async () => {
+  const p = await tipPage();
+  const line = /\$\('\.viewstage'\)\.addEventListener\('pointerdown', (\w+), \{ passive: true \}\);/.exec(body('layout'));
+  assert.ok(line, 'a passive pointerdown listener on the stage');
+  assert.equal(line[1], 'chartHelpPress');
+  const press = p.chartHelpPress, r = p.readoutKept.shape.bars['front 1'].track.getBoundingClientRect();
+  const move = () => p.carTipMove(p.ev(p.view, r.left + 3, r.top + 20));
+  move();
+  p.clock.tick(200);
+  press(p.ev(p.view, r.left + 3, r.top + 20, { buttons: 1 }));
+  assert.equal(p.clock.timers.size, 0);
+  p.clock.tick(1000);
+  assert.equal(p.helpShown(), null);
+  move();
+  p.clock.tick(499);
+  assert.equal(p.helpShown(), null);
+  p.clock.tick(1);
+  assert.ok(p.helpShown());
+  press(p.ev(p.view, r.left + 3, r.top + 20, { buttons: 1 }));
+  assert.equal(p.helpShown(), null);
+  assert.equal(p.arrow(), false);
+  p.carTipMove(p.ev(p.view, p.O.x + p.PANEL.carX + 40, p.O.y + p.PANEL.carY + 30));
+  press(p.ev(p.view, p.O.x + p.PANEL.carX + 40, p.O.y + p.PANEL.carY + 30, { buttons: 1 }));
+  assert.equal(p.tip.hidden, false, '#charttip is left as it was by a press');
 });

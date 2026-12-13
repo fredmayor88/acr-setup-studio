@@ -353,8 +353,8 @@ player's, no value, name or file content, is sent, only the event's name.
 The site can ship a few drives to try the replay with. They are in `demo-drives/`: `index.json` (the list, in the order
 shown: id, car model, stage, length, seconds and size of each) and one `<id>.acrdrive.gz` per entry, a drive file
 gzipped. With no drive open, the row under the 3D view shows the demos of the page's car at its right end, with or without
-the app. A demo is fetched only when its link is clicked, never before, and it opens as a picked file does. No event is
-sent for it. The list is empty until a demo is added.
+the app. A demo is fetched only when its link is clicked, never before, and it opens as a picked file does. It sends the
+demo events named under "What the page counts" above. The list is empty until a demo is added.
 
 `node tools/demo_drives.mjs` keeps the folder (no dependencies; `--dir <folder>` uses another folder):
 

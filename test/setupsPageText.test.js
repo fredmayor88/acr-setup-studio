@@ -1543,7 +1543,7 @@ async function panelPage(given = stratosS(), stored = {}) {
   const replayJs = await import('../js/setups/replay.js');
   const { WHEELS } = replayJs;
   const { charUnits } = await import('../js/svg.js');
-  const profiles = [], worked = [];
+  const profiles = [], worked = [], helpHides = [];
   const stiffnessProfile = (axle, s, ends) => { profiles.push(axle.which ?? axle); return derived.stiffnessProfile(axle, s, ends); };
   // round 100: the weight trail's points, each time they are worked out
   const weightPoints = (cols, window) => { worked.push(window); return tele.weightPoints(cols, window); };
@@ -1571,7 +1571,7 @@ async function panelPage(given = stratosS(), stored = {}) {
   const style = e => ({ getPropertyValue: k => ((e.isConnected === false && !now.outReads) || now.theme === null ? '' : `${now.theme}${k}`) });
   const values = [$, el, document, localStorage, WHEELS, charUnits, signed, () => now.warn, () => {}, stiffnessProfile,
     ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn'].map(n => derived[n]),
-    RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, replayJs.wheelForces, () => {}];
+    RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, replayJs.wheelForces, () => { helpHides.push(1); }];
   const api = run(names, values,
     `let lastReadout = [];\nlet S, readoutOpen = true;\n${constant('cap')}${body('axleValues')}\n${body('rodOf')}\n`
     + `${constant('SPRING')}${body('springForce')}\n${body('springShown')}\n`
@@ -1593,7 +1593,7 @@ async function panelPage(given = stratosS(), stored = {}) {
     return S;
   };
   api.set({ S: pageS() });
-  return { ...api, box, help, kept, profiles, now, pageS, axles, RP, worked, made,
+  return { ...api, box, help, kept, profiles, now, pageS, axles, RP, worked, made, helpHides,
     draw: (...a) => { api.draw(...a); return box; }, svg: () => api.parts()?.svg, top: () => api.parts()?.top };
 }
 
@@ -5006,4 +5006,21 @@ test('round 162 (0.5%): the lists hold eight speeds, speedText writes each, the 
   const p = simKeysPage({ replay: R2 });
   p.press('-'); p.press('-'); assert.equal(R2.speed, 0.005);
   assert.equal(p.SIM.speed, 1);
+});
+
+test('drive round 163 fix 1: a new drawing and a hidden box take the help box and its wait with them', async () => {
+  const p = await panelPage();
+  p.draw(null, { front: 0, rear: 0 });
+  const n = p.helpHides.length;
+  p.draw(null, { front: 0, rear: 0 });
+  assert.equal(p.helpHides.length, n, 'the same drawing kept: the box is left alone');
+  p.api_setupChanged?.();
+  const S = p.pageS({ values: { ...p.pageS().current.values, 'Suspensions.Front.SpringStiffness': 99999 } });
+  p.set({ S });
+  p.draw(null, { front: 0, rear: 0 });
+  assert.ok(p.helpHides.length > n, 'drawPanel built the drawing again: the help box hidden');
+  const m = p.helpHides.length;
+  p.set({ S: { ...S, measures: null } });
+  p.draw(null, { front: 0, rear: 0 });
+  assert.ok(p.helpHides.length > m, 'the panel\'s box hidden: the help box hidden');
 });

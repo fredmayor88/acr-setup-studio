@@ -1874,6 +1874,7 @@ function axleKey(w) {
 function drawPanel(parts, look, restTyre) {
   const key = `${axleKey('front')} ${axleKey('rear')}`;
   if (parts.shape?.key === key && parts.shape.axles === S.axles) return parts.shape;
+  hideChartHelp(); // drive round 163: a new drawing: the help box and its wait were for elements of the old one
   const P = PANEL, axle = {};
   for (const w of ['front', 'rear']) {
     const { rest, stops, ends, marks } = standingBar(w);
@@ -2128,7 +2129,7 @@ function drawReadout(snap, arb, front, left) {
   if (!box) return;
   lastReadout = [snap, arb, front, left];
   const pedals = snap?.pedals ?? null; // round 107: drawMoment's, with a drive
-  if (!S.measures) { box.hidden = true; return; }
+  if (!S.measures) { box.hidden = true; hideChartHelp(); return; } // drive round 163: and the help box with it
   box.hidden = false;
   syncReadoutHelp();
   const look = panelWords();
@@ -5575,7 +5576,7 @@ function carTipMove(e) {
 // waits HELP_TIP_DELAY_MS on the same element, and the box shows what the help panel's ? says of it, from the same
 // sentences (readoutTexts). Moves inside the element neither restart nor cancel the wait. While the box shows, another
 // element changes its text at once. Everything that hides it also ends a running wait (hideChartHelp). It lets the
-// pointer through (app.css .charthelp). Its place: helpPlace.
+// pointer through (app.css .charthelp). Its place: placeChartHelp. A press on the stage (chartHelpPress), a fold, a new drawing and a drive loaded or closed hide it too.
 
 const HELP_TIP_DELAY_MS = 500;
 // the element whose help shows now (its key), and the part of the panel it is in ('main' or 'details'); null: none
@@ -5585,7 +5586,7 @@ let helpWait = null;
 const HELP_GAP = 2; // px between #charttip and the help box under it
 
 /** The element of the panel of values under the mouse (clientX, clientY), first match of the table of the help box:
- *  { key, part, title, paras }, title a function of nothing and paras a function of the panel's sentences (worked out
+ *  { key, part, title, paras }: title the wheel's name (a text) or null, paras a function of the panel's sentences (worked out
  *  only when the text is shown), or null. The mouse is tested against the box of the whole panel first (one rectangle);
  *  an element that has no size on screen is never hit. Needs the panel in the box and shown, as carTipAt. */
 function helpAt(x, y) {
@@ -5672,6 +5673,11 @@ function placeChartHelp(at = helpMouse) {
     top = Math.max(0, Math.min(s.height - hh, top));
   } else [left, top] = tipPlace(at[0] - s.left, at[1] - s.top, w, hh, s.width, s.height);
   box.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+}
+
+/** Drive round 163: a button went down on the stage: the help box hidden and its wait ended (#charttip is left as it is). */
+function chartHelpPress() {
+  hideChartHelp();
 }
 
 /** The help box hidden and any wait ended; with `part` ('details'), only when the box shows or waits for a text of that part. */
@@ -6123,6 +6129,7 @@ function layout() {
   }
   $('.viewstage').addEventListener('pointermove', carTipMove, { passive: true });
   $('.viewstage').addEventListener('pointerleave', () => hideChartTip('car'), { passive: true });
+  $('.viewstage').addEventListener('pointerdown', chartHelpPress, { passive: true }); // drive round 163: a press ends the help box's wait
   // any click or touch on the 3D view: turning it, moving it, or lifting the car by a handle
   $('#view').addEventListener('pointerdown', () => trackEvent('setups-click-wireframe'));
   view.onGrab = (x, z) => SIM.sim?.grab(x, z);
