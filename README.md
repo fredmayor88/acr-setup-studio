@@ -220,7 +220,7 @@ checked against the running game; what differs on the other cars is listed under
   new tab shows the newest drive of its car that a closed tab left behind. A drive left by a tab that is gone stays for a
   later visit, and is removed once it is more than 14 days old. **Save to a file…** writes the drive to a file
   you choose (`.acrdrive`; the browser's Save as dialog where it has one, else a download), and **Open a drive file…**
-  reads it again, with the app connected or not; the page keeps no list of those files. The file also holds the setup
+  reads it again, with the app connected or not. With a drive open, **Open a file…** opens another drive file in its place. The page keeps no list of those files. The file also holds the setup
   selected on the page when it was saved (its name, surface, values with any unsaved changes, and the tyres), and the
   file's name holds the setup's name after the stage; when the line under the drive says it is most likely not the
   setup that was driven, the file holds no setup. A file saved from a drive that came from the app, or from a file

@@ -2030,8 +2030,8 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   assert.match(open, /DF\.error = '';\s*DF\.loading = run;/);
   assert.match(save, /DF\.saveError = '';\s*showSaveError\(\);/, 'gone at the next save');
   assert.match(body('replayLines'), /DF\.saveError && h\('p', \{ class: 'replayline bad' \}, DF\.saveError\)/);
-  // css: Save sits right with Close after it; the old rule that pushed only Close is gone
-  assert.match(css, /#replay-save\{margin-left:auto\}/);
+  // css: the row's right end (drive round 159: Open a file…, Save, Close) is pushed by its first button; the old rule that pushed only Close is gone
+  assert.match(css, /#replay-openother\{margin-left:auto\}/);
   assert.ok(!css.includes('#replay-close{margin-left:auto}'));
   // the section's comment says what is new
   assert.match(src, /A loaded drive can also be saved to a file the player chooses/);
@@ -2050,10 +2050,10 @@ test('drive round 38 fix 1: a chosen file takes over cleanly, a drive that canno
   assert.ok(open.indexOf('pickFiles(') < open.indexOf('RL.progress = null'), 'nothing is cancelled before a file is chosen');
   assert.match(take, /listRun\+\+;[\s\S]*RL\.progress = null;/);
   assert.match(take, /if \(RL\.state === 'loading'\) RL\.state = 'closed';/);
-  assert.ok(take.indexOf('RL.progress = null') < take.indexOf('renderReplayBar()'), 'before the first draw');
+  assert.ok(take.indexOf('RL.progress = null') < take.indexOf('showFileLine()'), 'before the first draw');
   // C: useReplay throwing ends as a refused file
   const caught = open.slice(open.indexOf('} catch (e) {'));
-  assert.match(caught, /if \(S\.replay\) \{[\s\S]*?S\.replay = null;[\s\S]*?forgetKeptReplay\(\);[\s\S]*?renderAll\(\);[\s\S]*?\} else renderReplayBar\(\);/);
+  assert.match(caught, /if \(taken\) \{[\s\S]*?S\.replay = null;[\s\S]*?forgetKeptReplay\(\);[\s\S]*?renderAll\(\);[\s\S]*?\} else showFileLine\(\);/);
   assert.ok(caught.indexOf('DF.error =') < caught.indexOf('renderAll()'), 'the line is set before the page is drawn again');
   assert.ok(open.indexOf('useReplay(') < open.indexOf('keepReplay()'), 'kept only after it was shown');
   // E and F
@@ -7478,4 +7478,141 @@ test('drive round 157 (C): the README says four checkboxes, Stops (on the bump s
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('Four checkboxes in the bar\'s bottom right corner, left of the ?, show or hide the marks and the same colours on the tracks: **Stops** (on the bump stop) and **Air** (in the air), both off at first, and **Bottoming out** and **Body hits**, both on at first; the choices are kept.'));
   assert.ok(!readme.includes('Stops, air') && !readme.includes('Three checkboxes'));
+});
+
+// ------------------------------------------------------------------ drive round 159: open another drive file while a drive is open
+
+test('drive round 159: the open drive\'s row has Open a file… directly before Save to a file…, the three together at the right end', () => {
+  const bar = shown(body('renderReplayBar'));
+  const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
+  const ctl = bar.slice(bar.indexOf('} else {'));
+  assert.match(ctl, /h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-openother', title: 'Open another drive from a file', onclick: openDriveFile \}, 'Open a file…'\),\s*h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-save'/);
+  assert.equal(srcShown.split("'Open a file…'").length, 2, 'the label once');
+  assert.equal(srcShown.split("'Open another drive from a file'").length, 2, 'the title once');
+  assert.ok(!noDrive.includes('replay-openother'), 'only with a drive');
+  assert.ok(!ctl.includes('replay-openfile'), 'the no-drive button stays in the no-drive branch');
+  assert.match(noDrive, /id: 'replay-openfile', onclick: openDriveFile \}, 'Open a drive file…'\)/);
+  // css: the first of the three takes the free space, the other two follow it
+  assert.match(css, /#replay-openother\{margin-left:auto\}/);
+  assert.ok(!css.includes('#replay-save{margin-left:auto}'), 'Save no longer pushes alone');
+});
+
+test('drive round 159: openDriveFile no longer stops on an open drive; the file\'s line is drawn under the timeline, without a new bar', () => {
+  const open = body('openDriveFile');
+  assert.match(open, /if \(!S\.game\?\.replay\) return;/);
+  assert.doesNotMatch(open, /S\.replay\) return/);
+  assert.doesNotMatch(open, /renderReplayBar\(\)/, 'the line is drawn by showFileLine');
+  assert.match(open, /let taken = false;/);
+  assert.ok(open.indexOf('taken = true;') < open.indexOf('useReplay('), 'the flag is set right before useReplay');
+  assert.match(open, /if \(taken\) \{/);
+  assert.match(body('showFileLine'), /if \(S\.replay\) showSaveError\(\);\s*else renderReplayBar\(\);/);
+  const lines = body('replayLines');
+  assert.match(lines, /DF\.loading && DF\.loading === replayRun && h\('p', \{ class: 'replayline hint', role: 'status' \}, tr\('Loading…'\)\),/);
+  assert.match(lines, /DF\.error && h\('p', \{ class: 'replayline bad' \}, DF\.error\),/);
+});
+
+test('drive round 159: opening a file with a drive open: refusals leave the drive as it was, a good file replaces it', async () => {
+  const { DriveFileError } = await import('../js/setups/drivefile.js');
+  const make = ({ picked, decode, useFails = false }) => {
+    const calls = [];
+    const S = { game: { replay: { carModel: 'Car A' } }, data: { compounds: [{ id: 'G', label: 'Gravel Hard' }] }, compound: 'G',
+      current: { name: 'N', values: {}, base: {} }, replay: { check: { state: 'fits' }, playing: true, time: 12.5 } };
+    const open = S.replay;
+    const DF = { loading: 0, error: '', saveError: '' };
+    const RL = { state: 'closed', progress: null };
+    const shownLines = [];
+    const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
+    const document = { getElementById: id => (id === 'replaylines' ? { replaceChildren: (...k) => shownLines.push(k) } : null) };
+    const lineText = () => shownLines.at(-1).map(p => `${p.attrs.class}|${p.attrs.role ?? ''}|${p.kids.join('')}`);
+    const code = `let replayRun = 0, listRun = 0;\n${body('checkText')}\n${body('shownName')}\n${body('replayLines')}\n${body('showSaveError')}\n${body('showFileLine')}\n`
+      + `${body('openDriveFile')}\nreturn { openDriveFile, run: () => replayRun };`;
+    const page = pageFunction('S', 'DF', 'RL', 'h', 'document', 'P', 'changed', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive', 'DriveFileError', 'useReplay',
+      'keepReplay', 'forgetKeptReplay', 'renderAll', 'renderReplayBar', 'trackEvent', 'console', code)(S, DF, RL, h, document, () => [], () => new Set(),
+      async () => { calls.push('pick'); return picked; }, '.acrdrive', decode, DriveFileError,
+      (d, o) => { calls.push(['useReplay', d, o]); S.replay = { replaced: true }; if (useFails) throw new Error('cannot be shown'); }, () => calls.push('keepReplay'), () => calls.push('forgetKeptReplay'),
+      () => calls.push('renderAll'), () => calls.push('renderReplayBar'), name => calls.push(['trackEvent', name]), { warn() {} });
+    return { page, S, DF, open, calls, lineText, shownLines };
+  };
+  const file = bytes => [{ arrayBuffer: async () => bytes }];
+  // the picker cancelled: nothing at all
+  let t = make({ picked: [], decode: () => { throw new Error('not reached'); } });
+  await t.page.openDriveFile();
+  assert.deepEqual(t.calls, ['pick']);
+  assert.equal(t.S.replay, t.open);
+  assert.equal(t.DF.loading, 0);
+  assert.equal(t.shownLines.length, 0);
+  // not a drive
+  t = make({ picked: file(1), decode: () => { throw new DriveFileError('bad'); } });
+  await t.page.openDriveFile();
+  assert.equal(t.S.replay, t.open, 'the same drive');
+  assert.deepEqual([t.open.playing, t.open.time], [true, 12.5]);
+  assert.ok(!t.calls.includes('forgetKeptReplay') && !t.calls.includes('renderAll') && !t.calls.includes('renderReplayBar'));
+  assert.ok(t.lineText().includes('replayline bad||This file is not a saved drive.'), t.lineText().join('\n'));
+  // saved by a newer page
+  t = make({ picked: file(1), decode: () => { throw new DriveFileError('newer'); } });
+  await t.page.openDriveFile();
+  assert.equal(t.S.replay, t.open);
+  assert.ok(t.lineText().includes('replayline bad||This file was saved by a newer version of this page. Reload the page, then open the file again.'));
+  // a drive of another car
+  t = make({ picked: file(1), decode: () => ({ carModel: 'Car B', cols: {}, track: 'T', started: new Date(), app: null, setup: null }) });
+  await t.page.openDriveFile();
+  assert.equal(t.S.replay, t.open);
+  assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'useReplay') && !t.calls.includes('forgetKeptReplay') && !t.calls.includes('keepReplay'));
+  assert.ok(t.lineText().includes('replayline bad||This drive was recorded with another car: Car B.'));
+  // loading: the line is among the lines while the file is read, and the drive is untouched
+  let release;
+  const held = make({ picked: [{ arrayBuffer: () => new Promise(r => { release = () => r(1); }) }],
+    decode: () => ({ carModel: 'Car A', cols: { n: 1 }, track: 'T', started: new Date(), app: 'x', setup: null }) });
+  const running = held.page.openDriveFile();
+  await new Promise(r => setImmediate(r));
+  assert.ok(held.lineText().includes('replayline hint|status|Loading…'), held.lineText().join('\n'));
+  assert.equal(held.S.replay, held.open, 'the open drive stays while the file is read');
+  assert.ok(!held.calls.includes('renderReplayBar'), 'the bar is not rebuilt');
+  release();
+  await running;
+  // a good file: useReplay with choose, keepReplay, the one event; the new drive replaces the old
+  const good = { carModel: 'Car A', cols: { n: 3 }, track: 'T', started: new Date(0), app: 'v', setup: { name: 's' } };
+  t = make({ picked: file(1), decode: () => good });
+  await t.page.openDriveFile();
+  const use = t.calls.find(c => Array.isArray(c) && c[0] === 'useReplay');
+  assert.deepEqual(use[1], { cols: good.cols, drive: { track: 'T', started: good.started, app: 'v' }, setup: good.setup });
+  assert.deepEqual(use[2], { choose: true });
+  assert.deepEqual(t.calls.filter(c => c !== 'pick').map(c => (Array.isArray(c) ? c[0] : c)).slice(-3), ['useReplay', 'keepReplay', 'trackEvent']);
+  assert.equal(t.calls.filter(c => Array.isArray(c) && c[0] === 'trackEvent').length, 1);
+  assert.notEqual(t.S.replay, t.open);
+  // a failure after the new drive was taken: nothing of it stays, the error shows in the no-drive bar
+  t = make({ picked: file(1), decode: () => good, useFails: true });
+  await t.page.openDriveFile();
+  assert.equal(t.S.replay, null);
+  assert.deepEqual(t.calls.slice(-2), ['forgetKeptReplay', 'renderAll']);
+  assert.equal(t.DF.error, 'This file is not a saved drive.');
+  assert.ok(!t.calls.includes('keepReplay'));
+});
+
+test('drive round 159: the loading and error lines are the last of the lines under the timeline; none with no file', () => {
+  const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
+  const lines = DF => pageFunction('S', 'DF', 'h', 'P', 'changed', 'replayRun',
+    `${body('checkText')}\n${body('shownName')}\n${body('replayLines')}\nreturn replayLines();`)(
+    { replay: { check: { state: 'fits' } }, data: { compounds: [] }, compound: 'G', current: { name: 'N', values: {}, base: {} } }, DF, h, () => [], () => new Set(), 7)
+    .filter(Boolean).map(p => `${p.attrs.class}|${p.attrs.role ?? ''}|${p.kids.join('')}`);
+  assert.equal(lines({ loading: 0, error: '', saveError: '' }).length, 1);
+  assert.equal(lines({ loading: 7, error: '', saveError: '' }).at(-1), 'replayline hint|status|Loading…');
+  assert.equal(lines({ loading: 6, error: '', saveError: '' }).length, 1, 'a read that was ended is not shown');
+  assert.equal(lines({ loading: 0, error: 'Nope.', saveError: '' }).at(-1), 'replayline bad||Nope.');
+});
+
+test('drive round 159: the two new texts are in both language files, in the source order of the page', () => {
+  for (const [lang, a, b] of [['es', 'Abrir un archivo…', 'Abrir otra pasada desde un archivo'], ['ja', 'ファイルを開く…', '別の走行をファイルから開く']]) {
+    const text = readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8');
+    const json = JSON.parse(text);
+    assert.equal(json['Open a file…'], a, lang);
+    assert.equal(json['Open another drive from a file'], b, lang);
+    // in the order the page's source first uses them (the key check wants source order): the title, then the label
+    assert.ok(text.indexOf('"Open another drive from a file"') < text.indexOf('"Open a file…"'), lang);
+  }
+});
+
+test('drive round 159: the README says what Open a file… does with a drive open', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(readme.includes('With a drive open, **Open a file…** opens another drive file in its place.'));
 });

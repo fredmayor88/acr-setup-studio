@@ -876,7 +876,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .replayclock-now{display:inline-block;min-width:8ch}
 .replaystage{color:var(--fg)}
 .replaylen{color:var(--fg);white-space:nowrap}
-#replay-save{margin-left:auto} /* Save and Close sit together at the right end of the row */
+#replay-openother{margin-left:auto} /* Open a file, Save and Close sit together at the right end of the row */
 #replay-rev,#replay-play{min-width:34px}
 /* the help of the timeline: the round ? in the panel's bottom right corner, the box in the flow under the lines;
    the panel keeps its right side free for the button, so it covers nothing */

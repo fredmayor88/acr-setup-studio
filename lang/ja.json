@@ -374,6 +374,8 @@
   "Stage time (the game's clock)": "ステージタイム（ゲーム内の時計）",
   "Replay another drive": "別の走行をリプレイ",
   "Length of this drive": "この走行の距離",
+  "Open another drive from a file": "別の走行をファイルから開く",
+  "Open a file…": "ファイルを開く…",
   "Save this drive to a file": "この走行をファイルに保存",
   "Save to a file…": "ファイルに保存…",
   "Close this drive": "この走行を閉じる",

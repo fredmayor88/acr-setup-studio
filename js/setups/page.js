@@ -3488,7 +3488,7 @@ const DF = { loading: 0, error: '', saveError: '' };
 
 /** Open a drive file: the ordinary file picker, then the same as a drive from the app. */
 async function openDriveFile() {
-  if (!S.game?.replay || S.replay) return;
+  if (!S.game?.replay) return;
   const [file] = await pickFiles(DRIVE_FILE_EXT, false);
   if (!file) return;
   const run = ++replayRun;
@@ -3497,16 +3497,18 @@ async function openDriveFile() {
   if (RL.state === 'loading') RL.state = 'closed';
   DF.error = '';
   DF.loading = run;
-  renderReplayBar();
+  showFileLine();
+  let taken = false; // set right before the drive is put on the page: after it, a failure drops the new drive
   try {
     const drive = decodeDrive(await file.arrayBuffer());
     if (run !== replayRun) return;
     DF.loading = 0;
     if (drive.carModel !== S.game.replay.carModel) {
       DF.error = tr('This drive was recorded with another car: {0}.', drive.carModel);
-      renderReplayBar();
+      showFileLine();
       return;
     }
+    taken = true;
     useReplay({ cols: drive.cols, drive: { track: drive.track, started: drive.started, app: drive.app }, setup: drive.setup }, { choose: true });
     keepReplay();
     trackEvent('setups-replay-open-file');
@@ -3517,12 +3519,19 @@ async function openDriveFile() {
     DF.error = e instanceof DriveFileError && e.code === 'newer'
       ? sentences(tr('This file was saved by a newer version of this page.'), tr('Reload the page, then open the file again.'))
       : tr('This file is not a saved drive.');
-    if (S.replay) { // a drive that cannot be shown: nothing of it stays
+    if (taken) { // a drive that cannot be shown: nothing of it stays
       S.replay = null;
       forgetKeptReplay();
       renderAll();
-    } else renderReplayBar();
+    } else showFileLine(); // a file that was refused: a drive that is open stays as it was
   }
+}
+
+/** The line about a drive file being read or refused: with a drive open, only the lines under its timeline are drawn
+ *  again (the drive goes on playing, the zoom and the focus stay); with none, the whole bar. */
+function showFileLine() {
+  if (S.replay) showSaveError();
+  else renderReplayBar();
 }
 
 /** Save the loaded drive to a file the player chooses: the "Save as" dialog first (inside the click), where the
@@ -3562,7 +3571,7 @@ async function saveDrive() {
   }
 }
 
-/** The lines under the timeline, again (they hold the line about a save that failed). */
+/** The lines under the timeline, again (they hold the line about a save that failed, and about a file being read or refused). */
 function showSaveError() {
   const lines = document.getElementById('replaylines');
   if (lines && S.replay) lines.replaceChildren(...replayLines().filter(Boolean));
@@ -3631,6 +3640,9 @@ function replayLines() {
     edited && h('p', { class: 'replayline need' },
       tr('This is the recorded motion drawn with your edited setup, not a prediction of how the car would drive.')),
     DF.saveError && h('p', { class: 'replayline bad' }, DF.saveError),
+    // a drive file being read, or why it was not opened, while a drive is open
+    DF.loading && DF.loading === replayRun && h('p', { class: 'replayline hint', role: 'status' }, tr('Loading…')),
+    DF.error && h('p', { class: 'replayline bad' }, DF.error),
   ];
 }
 
@@ -3756,6 +3768,7 @@ function renderReplayBar() {
               title: tr('Replay another drive'), onclick: toggleReplayList }, `${gameText('stage', R.drive.track)} ▾`)
             : h('span', { class: 'replaystage' }, gameText('stage', R.drive.track)),
           ...(distanceText(R.lengthM) ? [h('span', { class: 'replaylen', id: 'replay-length', title: tr('Length of this drive') }, distanceText(R.lengthM))] : []),
+          h('button', { type: 'button', class: 'linkbtn', id: 'replay-openother', title: tr('Open another drive from a file'), onclick: openDriveFile }, tr('Open a file…')),
           h('button', { type: 'button', class: 'linkbtn', id: 'replay-save', title: tr('Save this drive to a file'), onclick: saveDrive }, tr('Save to a file…')),
           h('button', { type: 'button', class: 'linkbtn', id: 'replay-close', title: tr('Close this drive'),
             onclick: closeReplay }, tr('Close'))),

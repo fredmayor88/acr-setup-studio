@@ -374,6 +374,8 @@
   "Stage time (the game's clock)": "Tiempo de la etapa (el reloj del juego)",
   "Replay another drive": "Reproducir otra pasada",
   "Length of this drive": "Distancia de esta pasada",
+  "Open another drive from a file": "Abrir otra pasada desde un archivo",
+  "Open a file…": "Abrir un archivo…",
   "Save this drive to a file": "Guardar esta pasada en un archivo",
   "Save to a file…": "Guardar en un archivo…",
   "Close this drive": "Cerrar esta pasada",
