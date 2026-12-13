@@ -75,7 +75,7 @@ checked against the running game; what differs on the other cars is listed under
   and squash, and what a bump stop or a droop stop carries at the wheel; under them, what each anti-roll bar pushes
   with. Forces are in kg, or in kN with **kN** ticked. Where the spring is slack and holds nothing, the Spring value
   reads "slack".
-  The first two columns of the details follow the **Spring only** checkbox (next to **kN**, off at first, the choice kept).
+  The first two columns of the details follow the **Spring only** checkbox (in a row of its own under the view's checkboxes, off at first, the choice kept).
   Unticked they show **Spring at wheel**, the force of the spring at the wheel, and **Wheel rate**, the stiffness at the
   wheel with the levers and a stop when the wheel is on it. Ticked they show **Spring force**, the force in the spring
   itself, and **Spring rate**, the stiffness of the spring itself, both without the levers and the stops; a slack spring

@@ -5986,13 +5986,15 @@ function layout() {
                       onchange: e => setFloat(e.target.checked) }), tr('Float')),
                   h('label', { class: 'exag', title: tr('Shows the forces in kilonewtons instead of kilograms.') },
                     h('input', { type: 'checkbox', id: 'units', onchange: () => drawReadout(...lastReadout) }), 'kN'),
-                  h('label', { class: 'exag', title: tr('Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension.') },
-                    h('input', { type: 'checkbox', id: 'springonly', checked: localStorage.getItem(SPRINGONLY_KEY) === 'shown',
-                      onchange: e => setSpringOnly(e.target.checked) }), tr('Spring only')),
                   h('label', { class: 'exag', id: 'dampbox', hidden: true, title: tr('Leaves the dampers out, to see the springs alone.') },
                     h('input', { type: 'checkbox', id: 'nodamp', onchange: e => {
                       if (SIM.sim) { SIM.sim.dampers = !e.target.checked; SIM.dirty = true; }
                     } }), tr('Dampers off'))),
+                // Spring only, alone in a row of its own under the checkboxes
+                h('div', { class: 'viewrow' },
+                  h('label', { class: 'exag', title: tr('Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension.') },
+                    h('input', { type: 'checkbox', id: 'springonly', checked: localStorage.getItem(SPRINGONLY_KEY) === 'shown',
+                      onchange: e => setSpringOnly(e.target.checked) }), tr('Spring only'))),
                 // the map of the line driven around the car, while a run is loaded
                 h('div', { class: 'replaymapbox', id: 'replaymapbox', hidden: true },
                   h('canvas', { class: 'replaymap', id: 'replaymap', role: 'img', 'aria-label': tr('Map of the driven line around the car') }),

@@ -5172,7 +5172,9 @@ test('drive round 164 (fix round 1): the heads are broken by the page, at a spac
         // a break only where the whole head has a space or a U+200B; the joined text is the head as written, no U+200B
         for (const th of cells.heads) { assert.ok(!th.head.includes('\u200b')); assert.ok(!lines(th).join('').includes('\u200b')); }
         rows.push(Math.max(...got.map(g => g.length)));
-        assert.deepEqual(cells.heads, before, 'the same head elements');
+        const now = page.parts().cells.heads;
+        assert.equal(now.length, before.length);
+        for (const [i, el] of now.entries()) assert.strictEqual(el, before[i], `${l}: head ${i} is the element kept before`);
       }
       assert.equal(rows[0], rows[1], `${l}: the head row has the same number of lines in both states`);
       seen.push(l);
@@ -5223,6 +5225,7 @@ test('drive round 164 (amendment 2): Spring only also switches the Spring cell: 
       page.details(true);
       page.now.kN = true;
       let differs = 0, slack = 0, checked = 0;
+      const perAxle = { front: 0, rear: 0 };
       // fromRest values that land on a whole millimetre of travel (the rest travel is not one), then the old spread
       const wholeMm = w => Math.round(S.measures[w].m.travel * 1000) / 1000 - S.measures[w].m.travel;
       for (const f of [0.06, 0.02, 0, -0.03, -0.08, -0.12, 'mm-20', 'mm0', 'mm15', 'mm30']) {
@@ -5245,13 +5248,13 @@ test('drive round 164 (amendment 2): Spring only also switches the Spring cell: 
             // not live, at a whole millimetre there is no interpolation: the ratio is exactly the axle's own spring ratio
             if (!replay) {
               const whole = Math.abs(w.travel * 1000 - Math.round(w.travel * 1000)) < 1e-9;
-              if (whole) { assert.ok(Math.abs(ratio / ax.forces(w.travel, w.rod, w.ring, w.k).mrS - 1) < 1e-6, `${slug} ${c.w}: ${ratio}`); checked++; }
+              if (whole) { perAxle[c.w]++; assert.ok(Math.abs(ratio / ax.forces(w.travel, w.rod, w.ring, w.k).mrS - 1) < 1e-6, `${slug} ${c.w}: ${ratio}`); checked++; }
             }
           }
         }
       }
       assert.ok(differs > 6, `${slug}: the two forces differ (${differs})`);
-      if (!replay) assert.ok(checked >= 4, `${slug}: ${checked} corners checked against Axle.forces mrS`);
+      if (!replay) for (const w of ['front', 'rear']) assert.ok(perAxle[w] >= 2, `${slug} ${w}: ${perAxle[w]} corners checked against Axle.forces mrS`);
       if (slug === 'lancia-stratos') assert.ok(slack > 2);
     }
   }

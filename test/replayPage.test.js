@@ -2548,12 +2548,12 @@ test('drive round 84b and its follow-up 1 (round 89: in two rows; round 97: Angl
   const l = shown(body('layout'));
   const top = l.slice(l.indexOf("h('div', { class: 'viewctl' }"), l.indexOf("class: 'replaymapbox'"));
   const row = top.slice(top.indexOf("h('div', { class: 'viewrow' }"));
-  assert.deepEqual([...row.matchAll(/\}\), '([^']+)'\)/g)].map(m => m[1]), ['Float', 'kN', 'Spring only', 'Dampers off'], 'the checkboxes of the rows');
+  assert.deepEqual([...row.matchAll(/\}\), '([^']+)'\)/g)].map(m => m[1]), ['Float', 'kN', 'Dampers off', 'Spring only'], 'the checkboxes of the rows, Spring only in the row under them');
   // the four view buttons first, then (round 89: in the next row) Float
   assert.match(row, /^h\('div', \{ class: 'viewrow' \},\s*\.\.\.\['three', 'front', 'side', 'top'\]\.map\(v => h\('button', [^\n]*\n\s*\{ three: '3D', front: 'Front', side: 'Side', top: 'Top' \}\[v\]\)\)\),\s*(?:\/\/[^\n]*\s*)*h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s/);
   // each in a label.exag, its input, handler and ids as before (Float: its new name and title; Dampers off
   // still hidden at first), and Dampers off the last item of the row
-  assert.match(row, /h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s*onchange: e => setFloat\(e\.target\.checked\) \}\), 'Float'\),\s*h\('label', \{ class: 'exag', title: 'Shows the forces in kilonewtons instead of kilograms\.' \},\s*h\('input', \{ type: 'checkbox', id: 'units', onchange: \(\) => drawReadout\(\.\.\.lastReadout\) \}\), 'kN'\),\s*h\('label', \{ class: 'exag', title: 'Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension\.' \},\s*h\('input', \{ type: 'checkbox', id: 'springonly', checked: localStorage\.getItem\(SPRINGONLY_KEY\) === 'shown',\s*onchange: e => setSpringOnly\(e\.target\.checked\) \}\), 'Spring only'\),\s*h\('label', \{ class: 'exag', id: 'dampbox', hidden: true, title: 'Leaves the dampers out, to see the springs alone\.' \},\s*h\('input', \{ type: 'checkbox', id: 'nodamp', onchange: e => \{\s*if \(SIM\.sim\) \{ SIM\.sim\.dampers = !e\.target\.checked; SIM\.dirty = true; \}\s*\} \}\), 'Dampers off'\)\),\s*\/\/ the map of the line/);
+  assert.match(row, /h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s*onchange: e => setFloat\(e\.target\.checked\) \}\), 'Float'\),\s*h\('label', \{ class: 'exag', title: 'Shows the forces in kilonewtons instead of kilograms\.' \},\s*h\('input', \{ type: 'checkbox', id: 'units', onchange: \(\) => drawReadout\(\.\.\.lastReadout\) \}\), 'kN'\),\s*h\('label', \{ class: 'exag', id: 'dampbox', hidden: true, title: 'Leaves the dampers out, to see the springs alone\.' \},\s*h\('input', \{ type: 'checkbox', id: 'nodamp', onchange: e => \{\s*if \(SIM\.sim\) \{ SIM\.sim\.dampers = !e\.target\.checked; SIM\.dirty = true; \}\s*\} \}\), 'Dampers off'\)\),\s*\/\/ Spring only[^\n]*\s*h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension\.' \},\s*h\('input', \{ type: 'checkbox', id: 'springonly', checked: localStorage\.getItem\(SPRINGONLY_KEY\) === 'shown',\s*onchange: e => setSpringOnly\(e\.target\.checked\) \}\), 'Spring only'\)\),\s*\/\/ the map of the line/);
   const opts = l.slice(l.indexOf("class: 'viewctl viewopts'"), l.indexOf("id: 'viewempty'"));
   for (const t of ["id: 'float'", "id: 'units'", "id: 'springonly'", "id: 'dampbox'", "id: 'nodamp'", "'Float'", "'kN'", "'Spring only'", "'Dampers off'"]) assert.ok(!opts.includes(t), `${t}: not in the options row`);
   for (const id of ['float', 'units', 'springonly', 'dampbox', 'nodamp']) assert.equal(src.split(`id: '${id}'`).length, 2, `one ${id}`);
@@ -3997,10 +3997,10 @@ test('drive round 89: the top right of the view holds, in this order, a row of t
   assert.equal(l.split(open).length, 2, 'one top .viewctl');
   const [tag, props, ...kids] = callArgs(l, l.indexOf(open) + 1);
   assert.deepEqual([tag, props], ["'div'", "{ class: 'viewctl' }"]);
-  assert.equal(kids.length, 5, 'two rows, the map and (round 99) the suspension chart\'s tab and box, nothing else');
+  assert.equal(kids.length, 6, 'three rows, the map and (round 99) the suspension chart\'s tab and box, nothing else');
   // a call of h: its tag, its props and its children
   const parts = code => { const [t, p, ...c] = callArgs(code, code.indexOf('(')); return { t, p, c }; };
-  const [buttons, checks, map, tab, box] = kids.map(parts);
+  const [buttons, checks, spring, map, tab, box] = kids.map(parts);
   // the first row: the four view buttons only
   assert.deepEqual([buttons.t, buttons.p], ["'div'", "{ class: 'viewrow' }"]);
   assert.equal(buttons.c.length, 1);
@@ -4008,7 +4008,13 @@ test('drive round 89: the top right of the view holds, in this order, a row of t
   // the second row: the checkboxes, each a label.exag with its input, in the order of before
   assert.deepEqual([checks.t, checks.p], ["'div'", "{ class: 'viewrow' }"]);
   for (const label of checks.c) assert.match(label, /^h\('label', \{ class: 'exag'/, label);
-  assert.deepEqual(checks.c.map(c => c.match(/h\('input', \{ type: 'checkbox', id: '([^']+)'/)?.[1]), ['float', 'units', 'springonly', 'nodamp']);
+  assert.deepEqual(checks.c.map(c => c.match(/h\('input', \{ type: 'checkbox', id: '([^']+)'/)?.[1]), ['float', 'units', 'nodamp']);
+  // fix round 2 of round 164: Spring only alone in a row of its own, right under the checkboxes
+  assert.deepEqual([spring.t, spring.p], ["'div'", "{ class: 'viewrow' }"]);
+  assert.equal(spring.c.length, 1);
+  assert.equal((spring.c[0].match(/type: 'checkbox'/g) ?? []).length, 1, 'the only control in its row');
+  assert.equal(kids.indexOf(kids[1]) + 1, kids.indexOf(kids[2]), 'the next sibling of the row holding #units');
+  assert.match(spring.c[0], /^h\('label', \{ class: 'exag'[^\n]*\n\s*h\('input', \{ type: 'checkbox', id: 'springonly', /);
   // then the map's box
   assert.equal(map.t, "'div'");
   assert.match(map.p, /^\{ class: 'replaymapbox', id: 'replaymapbox', hidden: true \}$/);
