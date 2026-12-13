@@ -101,6 +101,9 @@ export class View3D {
     this.onGrab = null; this.onPull = null; this.onRelease = null; this.onSlide = null;
     this.onClick = null; // called with the release event for one left click of the mouse that turned nothing and took no handle
     this.click = null; // the press that can still become a click: { id, x, y } where it went down; null once it cannot
+    // drive round 157: called as overlay(ctx, W, H) at the end of each draw, over the scene, in css px (the page's dot on a
+    // track in a replay); null: nothing
+    this.overlay = null;
     this.grab = null;
     this.handForce = 0; // the hand's force on the body (N, up), from the simulation
     this.pan = [0, 0, 0]; // right-button drag moves the view; added to the car-centred target
@@ -236,6 +239,17 @@ export class View3D {
     return [W / 2 + x1 * f, centreY(H) - y2 * f, depth];
   }
 
+  /** Drive round 157: points of the scene (the level frame, as scene.ground's) on the canvas as draw() puts them now, with
+   *  the camera, pan, zoom and size it has: per point [x, y] in css px of the canvas, or null where draw() cannot draw it
+   *  (project gives none: at or behind the camera; every point while the canvas has no size). */
+  screenPoints(points) {
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    return points.map(p => {
+      const q = W && H ? this.project(p, W, H) : null;
+      return q ? [q[0], q[1]] : null;
+    });
+  }
+
   draw() {
     const c = this.canvas, ctx = this.ctx;
     const dpr = window.devicePixelRatio || 1;
@@ -362,6 +376,7 @@ export class View3D {
       }
     }
     if (this.mode === 'push') this.drawHandles(ctx, W, H, colours);
+    if (this.overlay) { ctx.save(); this.overlay(ctx, W, H); ctx.restore(); }
   }
 
   /** Where the body is at (x, z), lift-point height: the body's top over its axles. */

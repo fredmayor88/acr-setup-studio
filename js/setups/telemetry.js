@@ -632,7 +632,7 @@ function lastAtMost(A, v, lo, hi) {
 }
 /**
  * The ground lines at record i, in the level frame of that record.
- *  -> { lines: [left, right], cross: [segments [a, b]], kinds } (with `beside`: also outer, crossOuter, crossShape)
+ *  -> { lines: [left, right], cross: [segments [a, b]], kinds, records, wheels } (with `beside`: also outer, crossOuter, crossShape)
  * One line per side of the car (left: wheels 0 and 2, right: 1 and 3), a polyline of [x, y, z]
  * from its far end behind to its far end ahead, under both wheels of its side:
  *  - behind the car, the trailing wheel's own track, from `behind` metres of its path before now
@@ -653,6 +653,10 @@ function lastAtMost(A, v, lo, hi) {
  * the wheel whose track it comes from, at the point's record (behind the trailing wheel, ahead the
  * leading one, between the axles the trailing wheel's at A(u) for u < 0.5, else the leading
  * wheel's at B(u)). Without: `kinds` null.
+ * Always (drive round 157), point for point with `lines`: `records: [left, right]`, one Float64Array per line, the record
+ * (with a fraction) each point comes from, the one its `kinds` entry is read at (kinds reads Math.floor of it), and
+ * `wheels: [left, right]`, one Uint8Array per line, that wheel's index (0 front left, 1 front right, 2 rear left, 3 rear
+ * right). At that record the wheel was at that place (between the axles, where the point is a blend, only nearly).
  * With `beside` > 0 (metres) and a `tyreContactNormal` column, the ground beside the tracks as well:
  *  - `outer: [left, right]`, one polyline per side, point for point with `lines` (same length and order): each
  *    point its line's point moved `beside` metres outwards, level and square to the car's long axis (x + on the
@@ -686,7 +690,8 @@ function lastAtMost(A, v, lo, hi) {
 export function ground(cols, i, { behind = 4, ahead = 4, crossEvery = 0.5, states = null, beside = 0 } = {}) {
   const n = cols.n, N = beside > 0 ? cols.tyreContactNormal : null;
   if (!n) {
-    const none = { lines: [[], []], cross: [], kinds: states ? [new Uint8Array(0), new Uint8Array(0)] : null };
+    const none = { lines: [[], []], cross: [], kinds: states ? [new Uint8Array(0), new Uint8Array(0)] : null,
+      records: [new Float64Array(0), new Float64Array(0)], wheels: [new Uint8Array(0), new Uint8Array(0)] };
     return N ? { ...none, outer: [[], []], crossOuter: [], crossShape: [] } : none;
   }
   i = Math.max(0, Math.min(n - 1, i));
@@ -782,16 +787,18 @@ export function ground(cols, i, { behind = 4, ahead = 4, crossEvery = 0.5, state
       return outerPoint(sign, p, slope);
     };
     const far = Math.min(behind, SA[i] - SA[0]), end = Math.min(ahead, SB[n - 1] - SB[i]); // what the run has
-    const line = [], kind = [], outer = N ? [] : null;
-    const add = (p, k) => { line.push(p); kind.push(k); };
+    const line = [], kind = [], record = [], whose = [], outer = N ? [] : null;
+    // a point, its state, and the record (with a fraction) and the wheel that state is read at
+    const add = (p, k, x, w) => { line.push(p); kind.push(k); record.push(x); whose.push(w); };
     const on = (w, x) => { // wheel w's own track, at record x
       const p = point(x, w);
-      add(p, state(x, w));
+      add(p, state(x, w), x, w);
       if (outer) outer.push(besideOwn(p, x, w));
     };
     const between = u => {
       const [p, k, xa, xb] = blendAt(u);
-      add(p, k);
+      if (u < 0.5) add(p, k, xa, trail);
+      else add(p, k, xb, lead);
       if (outer) outer.push(besideBlend(p, u, xa, xb));
     };
     if (n === 1) {
@@ -806,7 +813,7 @@ export function ground(cols, i, { behind = 4, ahead = 4, crossEvery = 0.5, state
       for (let k = 1; k <= steps(end); k++) on(lead, recordAt(SB, SB[i] + k * POINT_M));
       if (end > steps(end) * POINT_M + 1e-6) on(lead, recordAt(SB, SB[i] + end));
     }
-    return { lead, trail, sign, L, far, end, blendAt, line, kind, outer };
+    return { lead, trail, sign, L, far, end, blendAt, line, kind, record, whose, outer };
   });
 
   // the ground across the car between a cross line's ends [left, right], from the slopes outwards its two ends' normals
@@ -854,7 +861,8 @@ export function ground(cols, i, { behind = 4, ahead = 4, crossEvery = 0.5, state
       }
     }
   }
-  const out = { lines: sides.map(s => s.line), cross, kinds: states ? sides.map(s => Uint8Array.from(s.kind)) : null };
+  const out = { lines: sides.map(s => s.line), cross, kinds: states ? sides.map(s => Uint8Array.from(s.kind)) : null,
+    records: sides.map(s => Float64Array.from(s.record)), wheels: sides.map(s => Uint8Array.from(s.whose)) };
   if (N) { out.outer = sides.map(s => s.outer); out.crossOuter = crossOuter; out.crossShape = crossShape; }
   return out;
 }
@@ -1111,6 +1119,45 @@ export function mapPick(cols, map, x, y, reach) {
     }
   }
   return best && { x: best.x, y: best.y, time: best.time };
+}
+
+export const TRACK_SNAP_PX = 10; // trackPick: a click or the pointer this close to a track on the 3D view snaps to it (css px)
+
+/** Drive round 157: the place on the two tracks of the 3D view nearest to (x, y), when it is at most `reach` px away.
+ *  lines: [left, right], each the track's points on the screen, [x, y] in css px, null for a point the view cannot draw
+ *  (a segment with a null end does not count); records and wheels: [left, right], point for point with lines, as ground()
+ *  gives them. The place is the nearest point of any segment between neighbouring points, so it may lie between two
+ *  points. -> { side, x, y, record }: on a segment whose two ends come from the same wheel, the two records blended by how
+ *  far along the segment the place is; on one whose ends come from different wheels (between the axles), the record of
+ *  the nearer end. Of two places equally near, the one on the left line (side 0), then the one of the earlier point. null:
+ *  no segment within reach, or x, y or reach not finite, or reach below 0. */
+export function trackPick(lines, records, wheels, x, y, reach = TRACK_SNAP_PX) {
+  if (![x, y, reach].every(Number.isFinite) || reach < 0) return null;
+  let best = null;
+  for (let side = 0; side < 2; side++) {
+    const pts = lines[side] ?? [], recs = records[side], whs = wheels[side];
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k];
+      if (!a || !b) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+      const f = len2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2)) : 0;
+      const px = a[0] + f * dx, py = a[1] + f * dy, d = Math.hypot(x - px, y - py);
+      if (d > reach || (best && d >= best.d - 1e-9)) continue;
+      const record = whs[k - 1] === whs[k] ? recs[k - 1] + f * (recs[k] - recs[k - 1]) : f <= 0.5 ? recs[k - 1] : recs[k];
+      best = { side, x: px, y: py, record, d };
+    }
+  }
+  return best && { side: best.side, x: best.x, y: best.y, record: best.record };
+}
+
+/** Drive round 157: the drive's time at a record with a fraction: cols.t of the two records around it, blended; held inside
+ *  the drive (below 0 the first time, above n - 1 the last). */
+export function recordTime(cols, record) {
+  const T = cols.t, n = cols.n;
+  if (!(record > 0)) return T[0];
+  if (record >= n - 1) return T[n - 1];
+  const r = Math.floor(record), u = record - r;
+  return u ? T[r] + (T[r + 1] - T[r]) * u : T[r];
 }
 
 // ------------------------------------------------------------------ g values

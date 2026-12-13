@@ -983,7 +983,8 @@ function momentRun(checked = {}, wheels = []) {
   const R = { time: 0, states: ['states'], replay: { at: () => ({ index: 0, pose: 'pose', wheels }) },
     cols: { n: 1, t: [0], gas: [0.3], brake: [0.1], gear: [2], speedKmh: [50], rpms: [5000] } };
   // drive round 151: the moment's wheels (none by default); with some, the axles and corners they are worked out on
-  scoped(`${constant('GROUND_BESIDE_M')}${body('drawMoment')}`, {
+  // (drive round 157: with GROUND_BEHIND_M and GROUND_AHEAD_M, declared on one line)
+  scoped(`${constant('GROUND_BESIDE_M')}${constant('GROUND_BEHIND_M')}${body('drawMoment')}`, {
     S: { replay: R, measures: wheels.length ? { front: { m: {}, tyre: {} }, rear: { m: {}, tyre: {} } } : { front: {}, rear: {} },
       axles: wheels.length ? { front: { design: {}, hub: {} }, rear: { design: {}, hub: {} } } : {}, current: { values: {} }, game: 'game' },
     RP: { corners: wheels.length ? { front: {}, rear: {} } : {} }, view: { set: sc => scenes.push(sc) },
@@ -997,7 +998,8 @@ function momentRun(checked = {}, wheels = []) {
 test('drive round 94: the moment drawn asks ground() for the ground beside the tracks, GROUND_BESIDE_M (0.75 m), and hands it to the view', () => {
   const { scenes, grounds, R } = momentRun({ roadbox: true });
   assert.equal(scenes.length, 1);
-  assert.deepEqual(grounds, [[R.cols, 0, { states: R.states, beside: 0.75 }]]);
+  // drive round 157: and 8 m behind and ahead
+  assert.deepEqual(grounds, [[R.cols, 0, { behind: 8, ahead: 8, states: R.states, beside: 0.75 }]]);
   assert.equal(grounds[0][0], R.cols);
   assert.deepEqual(scenes[0].ground, { lines: 'the ground' });
   assert.equal(scenes[0].pose, 'pose', 'the moment\'s scene');
@@ -1322,7 +1324,7 @@ test('in another language: the timeline\'s help panel, its sentences joined as J
   // table above does not hold them; their translations are checked in the test of the new marks)
   assert.deepEqual(panel.kids.map(ser), ['<p>タイムラインは走行全体。縦線は現在。</p>', '<p>灰色：縮み量。高いほど縮む。</p>',
     '<p><span.swatch.air></span>上端：浮いている。</p>', '<p><span.swatch.bump></span>下端：バンプストップ。</p>',
-    '<p>The Stops, air checkbox turns these two on.</p>',
+    '<p>The Stops and Air checkboxes turn these two on.</p>', // drive round 157 (C)
     '<p><span.swatch.end></span>Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.</p>',
     '<p><span.swatch.hit></span>Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.</p>',
     '<p>The Bottoming out and Body hits checkboxes turn these marks off.</p>',
@@ -4474,7 +4476,7 @@ test('drive round 149: the README says how the spring is drawn and what the Spri
 /** Drive round 154: renderReplayBar run on stand-ins, a drive loaded, with this storage: the bar, the run, RP and what was
  *  called (wheelStates with its arguments, drawTimeline, sizeView), in order. */
 function markBar(kept, { help = false } = {}) {
-  const keys = ['STOPS_KEY', 'BOTTOM_KEY', 'HITS_KEY'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))?.[0] ?? '').join('');
+  const keys = ['STOPS_KEY', 'AIR_KEY', 'BOTTOM_KEY', 'HITS_KEY'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))?.[0] ?? '').join('');
   const bar = Object.assign(keeper(), { contains: () => false });
   const R = { dir: 1, playing: false, time: 0, speed: 1, cols: { t: [0] }, replay: { duration: 1 }, drive: { track: 'Stage' }, marks: ['the marks'] };
   const RP = { help }, calls = [];
@@ -4490,7 +4492,9 @@ function markBar(kept, { help = false } = {}) {
 }
 
 const MARK_TITLES = {
-  stopsbox: 'Red: a wheel is on its bump stop. Blue: a wheel is in the air. Shown on the timeline and on the tracks of the wheels.',
+  // drive round 157 (C): Stops the red marks, Air the blue ones
+  stopsbox: 'Red: a wheel is on its bump stop. Shown on the timeline and on the tracks of the wheels.',
+  airbox: 'Blue: a wheel is in the air. Shown on the timeline and on the tracks of the wheels.',
   bottombox: 'Pink: the bump stop of a wheel is fully pressed in. It cannot push back any harder. Shown on the timeline and on the tracks of the wheels.',
   hitsbox: 'Yellow: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres. Shown on the timeline and on the tracks of the wheels.',
 };
@@ -4504,15 +4508,17 @@ test('drive round 154 (B): a row of three checkboxes, the last thing in the repl
   }
   const { row, boxes } = markBar({});
   assert.deepEqual(row.kids.map(l => [l.tag, l.attrs.class, text(l), l.attrs.title]), [
-    ['label', 'exag', 'Stops, air', MARK_TITLES.stopsbox],
+    ['label', 'exag', 'Stops', MARK_TITLES.stopsbox],
+    ['label', 'exag', 'Air', MARK_TITLES.airbox],
     ['label', 'exag', 'Bottoming out', MARK_TITLES.bottombox],
     ['label', 'exag', 'Body hits', MARK_TITLES.hitsbox],
   ]);
-  assert.deepEqual(boxes.map(b => [b.attrs.type, b.attrs.id, b.attrs.checked]), [['checkbox', 'stopsbox', false], ['checkbox', 'bottombox', true], ['checkbox', 'hitsbox', true]]);
-  // as kept: Stops, air only with 'shown'; the other two off only with 'hidden'
+  assert.deepEqual(boxes.map(b => [b.attrs.type, b.attrs.id, b.attrs.checked]),
+    [['checkbox', 'stopsbox', false], ['checkbox', 'airbox', false], ['checkbox', 'bottombox', true], ['checkbox', 'hitsbox', true]]);
+  // as kept: Stops and Air (drive round 157 (C)) only with 'shown'; the other two off only with 'hidden'
   const ticks = kept => markBar(kept).boxes.map(b => b.attrs.checked);
-  assert.deepEqual(ticks({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'x' }), [true, false, true]);
-  assert.deepEqual(ticks({ 'acr-car-lab-marks-stops': 'x', 'acr-car-lab-marks-bottom': 'shown', 'acr-car-lab-marks-hits': 'hidden' }), [false, true, false]);
+  assert.deepEqual(ticks({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'x' }), [true, false, false, true]);
+  assert.deepEqual(ticks({ 'acr-car-lab-marks-stops': 'x', 'acr-car-lab-marks-air': 'shown', 'acr-car-lab-marks-bottom': 'shown', 'acr-car-lab-marks-hits': 'hidden' }), [false, true, true, false]);
   // no drive loaded: no row
   const empty = Object.assign(keeper(), { contains: () => false });
   scoped(body('renderReplayBar'), { $: sel => (sel === '#replaybar' ? empty : null), h: hListening, COMPANION: false, RL: {}, DF: {},
@@ -4522,10 +4528,14 @@ test('drive round 154 (B): a row of three checkboxes, the last thing in the repl
 
 test('drive round 154 (B): a change of a checkbox keeps it, makes the states again from the marks with the kinds now shown, and draws; no tracking event', () => {
   const kept = {}, { R, RP, calls, boxes } = markBar(kept);
-  const [stops, bottom, hits] = boxes;
+  const [stops, air, bottom, hits] = boxes; // drive round 157 (C): Air after Stops
   calls.length = 0;
   stops.attrs.onchange({ target: { checked: true } });
   assert.deepEqual(kept, { 'acr-car-lab-marks-stops': 'shown' });
+  assert.deepEqual(calls, [['wheelStates', R.cols, R.marks, ['bump', 'end', 'hit']], ['drawTimeline']]);
+  calls.length = 0;
+  air.attrs.onchange({ target: { checked: true } });
+  assert.deepEqual(kept, { 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' });
   assert.deepEqual(calls, [['wheelStates', R.cols, R.marks, ['air', 'bump', 'end', 'hit']], ['drawTimeline']]);
   assert.equal(R.states, 'states');
   assert.equal(RP.dirty, true);
@@ -4535,7 +4545,8 @@ test('drive round 154 (B): a change of a checkbox keeps it, makes the states aga
   assert.deepEqual(calls[0], ['wheelStates', R.cols, R.marks, ['air', 'bump', 'end']]);
   bottom.attrs.onchange({ target: { checked: false } });
   stops.attrs.onchange({ target: { checked: false } });
-  assert.deepEqual(kept, { 'acr-car-lab-marks-stops': 'hidden', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' });
+  air.attrs.onchange({ target: { checked: false } });
+  assert.deepEqual(kept, { 'acr-car-lab-marks-stops': 'hidden', 'acr-car-lab-marks-air': 'hidden', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' });
   assert.deepEqual(calls.at(-2), ['wheelStates', R.cols, R.marks, []]);
   // no replay built yet: kept and drawn, no states made
   R.replay = null;
@@ -4610,7 +4621,7 @@ test('drive round 154 (C): every checkbox of the 3D view\'s panel and of the rep
 });
 
 test('in another language: the new marks\' lines of both help panels and the checkboxes\' words, through the table', () => withTable({
-  'The Stops, air checkbox turns these two on.': '「ストップ・浮き」で表示。',
+  'The Stops and Air checkboxes turn these two on.': '「ストップ」と「浮き」で表示。',
   'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here.': '下端：ストロークなし。',
   'It cannot push back any harder.': '限界まで。',
   'Above the bottom row: the body of the car hits something, the ground or an obstacle.': '下端の上：衝撃。',
@@ -4621,16 +4632,19 @@ test('in another language: the new marks\' lines of both help panels and the che
   'Both tracks are yellow where the body of the car hits something.': '黄色。',
   'The timeline marks the same places.': '同じ場所。',
   'The checkboxes under the timeline show or hide these colours.': 'チェックボックス。',
-  'Stops, air': 'ストップ・浮き',
+  'Stops': 'ストップ',
+  'Air': '浮き',
   'Red: a wheel is on its bump stop.': '赤。',
   'Blue: a wheel is in the air.': '青。',
   'Shown on the timeline and on the tracks of the wheels.': '表示。',
 }, () => {
   const { bar, row } = markBar({}, { help: true });
   const [panel] = find({ kids: bar.kids }, n => n.attrs?.id === 'replay-help');
-  assert.deepEqual(panel.kids.map(ser).slice(4, 8), ['<p>「ストップ・浮き」で表示。</p>', '<p><span.swatch.end></span>下端：ストロークなし。限界まで。</p>',
+  assert.deepEqual(panel.kids.map(ser).slice(4, 8), ['<p>「ストップ」と「浮き」で表示。</p>', '<p><span.swatch.end></span>下端：ストロークなし。限界まで。</p>',
     '<p><span.swatch.hit></span>下端の上：衝撃。判定。</p>', '<p>非表示にできます。</p>']);
-  assert.deepEqual([text(row.kids[0]), row.kids[0].attrs.title], ['ストップ・浮き', '赤。青。表示。']);
+  // drive round 157 (C): Stops and Air, each with its own colour
+  assert.deepEqual([text(row.kids[0]), row.kids[0].attrs.title], ['ストップ', '赤。表示。']);
+  assert.deepEqual([text(row.kids[1]), row.kids[1].attrs.title], ['浮き', '青。表示。']);
   const p = keepers();
   scoped(body('showHelp'), { S: { replay: {} }, $: sel => p.get(sel.slice(1)) }, 'showHelp(true)');
   assert.ok(p.els.simhelp.kids.map(text).includes('青と赤。ピンク。黄色。同じ場所。チェックボックス。'));

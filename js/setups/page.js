@@ -24,7 +24,7 @@ import { addSetup, listSetups, parseSave, removeSetup, renameSetup, sameNamed, s
 import { connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
-import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
+import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText,
@@ -2655,6 +2655,7 @@ function showHelp(on) {
       h('p', {}, sentences(tr('A track is blue where its wheel is in the air, and red where the wheel is on its bump stop.'),
         tr('A track is pink where the bump stop of its wheel is fully pressed in.'), tr('Both tracks are yellow where the body of the car hits something.'),
         tr('The timeline marks the same places.'), tr('The checkboxes under the timeline show or hide these colours.'))),
+      h('p', {}, sentences(tr('Click a track to jump to that place.'), tr('A dot on the track shows the place.'))),
       h('p', {}, sentences(tr("Yellow arrow: the car's total acceleration, from braking or speeding up together with cornering."),
         tr('It points the way the tyres push the car.'), tr('The number at its tip is its size in g.'))),
       h('p', {}, sentences(tr('Blue arrow: the direction the car moves in.'),
@@ -2712,14 +2713,17 @@ const GG_WHOLE_KEY = 'acr-car-lab-ggwhole'; // 'shown' | 'hidden': the whole dri
 const GG_SIZE_KEY = 'acr-car-lab-ggsize'; // 'big' | 'small'
 // the 3D view draws the ground this far beside each track (m); the help writes the number out: 0.75 m
 const GROUND_BESIDE_M = 0.75;
+// drive round 157: and this far behind and ahead of the car (m; ground() alone draws 4 m each way)
+const GROUND_BEHIND_M = 8, GROUND_AHEAD_M = 8;
 const ROAD_KEY = 'acr-car-lab-road'; // localStorage: 'hidden' = the Road checkbox off (ticked otherwise)
 const ARROWS_KEY = 'acr-car-lab-arrows'; // localStorage: 'shown' = the Arrows checkbox ticked; 'hidden' or nothing = off (round 117: off at first)
 const RIDE_KEY = 'acr-car-lab-rideheight'; // localStorage: 'shown' = the Ride height checkbox ticked; anything else = off (drive round 151: off at first)
 const PARTS_KEY = 'acr-car-lab-parts'; // localStorage: 'shown' = the Heavy parts checkbox ticked; 'hidden' or nothing = off (round 98 fix 1: off at first)
 const FLOOR_KEY = 'acr-car-lab-floor'; // localStorage: 'hidden' = the Floor checkbox off; 'shown' or nothing = ticked (drive round 129)
 const CREW_KEY = 'acr-car-lab-crew'; // localStorage: 'hidden' = the Crew checkbox off; 'shown' or nothing = ticked (drive round 129 fix 1)
-// drive round 154: the three checkboxes under the timeline, which show or hide its marks and the tracks' colours
-const STOPS_KEY = 'acr-car-lab-marks-stops'; // localStorage: 'shown' = Stops, air ticked; anything else = off (off at first)
+// drive round 154: the checkboxes under the timeline (four since drive round 157), which show or hide its marks and the tracks' colours
+const STOPS_KEY = 'acr-car-lab-marks-stops'; // localStorage: 'shown' = Stops ticked; anything else = off (off at first)
+const AIR_KEY = 'acr-car-lab-marks-air'; // localStorage: 'shown' = Air ticked; anything else = off (off at first; drive round 157)
 const BOTTOM_KEY = 'acr-car-lab-marks-bottom'; // localStorage: 'hidden' = Bottoming out off; anything else = ticked
 const HITS_KEY = 'acr-car-lab-marks-hits'; // localStorage: 'hidden' = Body hits off; anything else = ticked
 const SLIDE_KEY = 'acr-car-lab-slidechart'; // 'shown' = the sideways chart open, anything else = collapsed to its tab
@@ -2775,7 +2779,7 @@ const RL = { state: 'closed', drives: [], stretches: [], graphicsBytes: 0, keepS
 // suspension chart's (suspState), for the replay built last; weight: round 100, the weight trail's (trailState), for the
 // drive loaded.
 const RP = { on: false, frame: 0, last: 0, dirty: false, built: '', pending: '', changedAt: 0, corners: null,
-  forces: new Map(), forcesKey: '', trace: null, failed: null, help: false, zoom: null, followed: null, peaks: null, tlDrag: null, mapPan: { x: 0, y: 0 }, mapDrag: null, map: null, mapPointer: null, mapSnap: null, gg: null, slide: null, susp: null, weight: null, mapRadius: storedMapRadius() };
+  forces: new Map(), forcesKey: '', trace: null, failed: null, help: false, zoom: null, followed: null, peaks: null, tlDrag: null, mapPan: { x: 0, y: 0 }, mapDrag: null, map: null, mapPointer: null, mapSnap: null, viewPointer: null, trackSnap: null, gg: null, slide: null, susp: null, weight: null, mapRadius: storedMapRadius() };
 // Counts loads, restores and Close: one that finishes after a newer one started applies nothing.
 let replayRun = 0;
 // The same for opening the list.
@@ -2934,6 +2938,56 @@ function mapPointerLeave() {
   RP.dirty = true;
 }
 
+/** Drive round 157: the pointer's place over the 3D view's canvas in a replay, kept for the next draw, which finds the snap
+ *  point on a track (drawTrackDot). None over a box drawn on the view, over the map, off the canvas, or while a button is
+ *  held (a drag of the view). Not stopped: the view sees the move as before. */
+function viewPointerMove(e) {
+  const at = S.replay && e.target?.id === 'view' && e.buttons === 0 && !overViewBox(e) && !pointInMap(e) ? { x: e.clientX, y: e.clientY } : null;
+  if (at?.x === RP.viewPointer?.x && at?.y === RP.viewPointer?.y) return;
+  RP.viewPointer = at;
+  RP.dirty = true;
+}
+function viewPointerLeave() {
+  if (!RP.viewPointer) return;
+  RP.viewPointer = null;
+  RP.dirty = true;
+}
+
+/** Drive round 157: the 3D view's cursor in a replay: grabbing while the map is dragged, else a pointer on a snap point (the
+ *  map's or a track's), else the style sheet's. */
+function viewCursor() {
+  return RP.mapDrag ? 'grabbing' : RP.mapSnap || RP.trackSnap ? 'pointer' : '';
+}
+
+/** Drive round 157: the place on a wheel's track nearest to the page point `at` ({ x, y }, as clientX and clientY), within
+ *  TRACK_SNAP_PX (trackPick), on the road the 3D view draws now (its scene's ground: none while Road is unticked) where the
+ *  view puts it on the screen now (screenPoints). -> { side, x, y, record }, x and y in css px of the canvas, or null: no
+ *  place, no drive, no road, or no track within reach. */
+function trackSnapAt(at) {
+  const road = view?.scene?.ground;
+  if (!at || !S.replay || !road?.records) return null;
+  const r = view.canvas.getBoundingClientRect();
+  return trackPick(road.lines.map(pts => view.screenPoints(pts)), road.records, road.wheels, at.x - r.left, at.y - r.top);
+}
+
+/** Drive round 157: drawn by the 3D view over its scene at the end of each draw (view.overlay), so in the same frame as the
+ *  scene: the snap point on a track, worked out again from the pointer kept and the road drawn now, and in a replay the
+ *  cursor and the dot there: a filled circle of 4 css px in --accent with a 1 px edge in --surface, as the map's. */
+function drawTrackDot(ctx) {
+  RP.trackSnap = trackSnapAt(RP.viewPointer);
+  if (!S.replay) return;
+  view.canvas.style.cursor = viewCursor();
+  if (!RP.trackSnap) return;
+  const css = getComputedStyle(view.canvas), col = name => css.getPropertyValue(name).trim();
+  ctx.beginPath();
+  ctx.arc(RP.trackSnap.x, RP.trackSnap.y, 4, 0, Math.PI * 2);
+  ctx.fillStyle = col('--accent');
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = col('--surface');
+  ctx.stroke();
+}
+
 /** A right press on the map starts moving it: the 3D view under it starts no pan. A drag left over is replaced. The
  *  view's own contextmenu handler (the canvas under the map, which gets the event) keeps the browser's menu away. */
 function mapDragDown(e) {
@@ -3069,6 +3123,8 @@ function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
   DF.loading = 0;
   CLICKS.length = 0; // a note of the drive before is not for this one
   PRESSES.length = 0;
+  RP.viewPointer = null; // drive round 157: the pointer over the view and the snap point on a track, from before
+  RP.trackSnap = null;
   S.replay = { cols, drive, setup, replay: null, marks: [], hits: null, check: null, states: null, time: cols.t[0] ?? 0, playing: false, dir: 1, speed: replaySpeed() };
   S.replay.lengthM = driveLengthM(cols); // the length shown in the player's row, once per drive
   S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) }; // the game's stage clock (null: the drive has none), once per drive
@@ -3249,6 +3305,8 @@ function closeReplay() {
   RP.map = null;
   RP.mapPointer = null;
   RP.mapSnap = null;
+  RP.viewPointer = null; // drive round 157
+  RP.trackSnap = null;
   RP.mapPan = { x: 0, y: 0 };
   RP.mapDrag = null;
   setMapDragCursor(false);
@@ -3711,7 +3769,7 @@ function renderReplayBar() {
           tr('Higher means further in.'))),
         h('p', {}, h('span', { class: 'swatch air' }), tr('Along the top: a wheel is in the air.')),
         h('p', {}, h('span', { class: 'swatch bump' }), tr('Along the bottom: a wheel is on its bump stop, with the setup selected here.')),
-        h('p', {}, tr('The Stops, air checkbox turns these two on.')),
+        h('p', {}, tr('The Stops and Air checkboxes turn these two on.')),
         h('p', {}, h('span', { class: 'swatch end' }), sentences(tr('Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here.'),
           tr('It cannot push back any harder.'))),
         h('p', {}, h('span', { class: 'swatch hit' }), sentences(tr('Above the bottom row: the body of the car hits something, the ground or an obstacle.'),
@@ -3724,8 +3782,11 @@ function renderReplayBar() {
       // drive round 154: the checkboxes of the marks, the last in the bar's flow: in its bottom right corner, directly left
       // of the round ? (app.css), with the help box open or closed
       h('div', { class: 'replaychecks', id: 'replaychecks' },
-        markBox('stopsbox', STOPS_KEY, localStorage.getItem(STOPS_KEY) === 'shown', tr('Stops, air'),
-          sentences(tr('Red: a wheel is on its bump stop.'), tr('Blue: a wheel is in the air.'), tr('Shown on the timeline and on the tracks of the wheels.'))),
+        // drive round 157: Stops the red marks (bump), Air the blue ones (air), each on its own
+        markBox('stopsbox', STOPS_KEY, localStorage.getItem(STOPS_KEY) === 'shown', tr('Stops'),
+          sentences(tr('Red: a wheel is on its bump stop.'), tr('Shown on the timeline and on the tracks of the wheels.'))),
+        markBox('airbox', AIR_KEY, localStorage.getItem(AIR_KEY) === 'shown', tr('Air'),
+          sentences(tr('Blue: a wheel is in the air.'), tr('Shown on the timeline and on the tracks of the wheels.'))),
         markBox('bottombox', BOTTOM_KEY, localStorage.getItem(BOTTOM_KEY) !== 'hidden', tr('Bottoming out'),
           sentences(tr('Pink: the bump stop of a wheel is fully pressed in.'), tr('It cannot push back any harder.'),
             tr('Shown on the timeline and on the tracks of the wheels.'))),
@@ -3763,10 +3824,11 @@ function stepButton(dir, label, id, title) {
     onclick: e => { if (e.detail === 0) stepRecord(dir); } }, label);
 }
 
-/** Drive round 154: the kinds of marks the checkboxes under the timeline show now, as kept: 'air' and 'bump' with Stops,
- *  air, 'end' with Bottoming out, 'hit' with Body hits. */
+/** Drive round 154: the kinds of marks the checkboxes under the timeline show now, as kept: 'air' with Air and 'bump' with
+ *  Stops (drive round 157: two checkboxes), 'end' with Bottoming out, 'hit' with Body hits. */
 function shownMarkKinds() {
-  return [...(localStorage.getItem(STOPS_KEY) === 'shown' ? ['air', 'bump'] : []),
+  return [...(localStorage.getItem(AIR_KEY) === 'shown' ? ['air'] : []),
+    ...(localStorage.getItem(STOPS_KEY) === 'shown' ? ['bump'] : []),
     ...(localStorage.getItem(BOTTOM_KEY) !== 'hidden' ? ['end'] : []),
     ...(localStorage.getItem(HITS_KEY) !== 'hidden' ? ['hit'] : [])];
 }
@@ -3915,12 +3977,22 @@ function skipButton(dt, label, id, title) {
 const CLICKS = [], PRESSES = [];
 
 /** One left click on the 3D view (e: its release): what Space without Shift does (play in the direction set, or pause),
- *  after noting the state it found. Nothing without a replay, and nothing over a box drawn on the view (overViewBox). */
+ *  after noting the state it found. Nothing without a replay, and nothing over a box drawn on the view (overViewBox).
+ *  Drive round 157: a click on a wheel's track (trackSnapAt at the click's place) goes to the time the wheel was there
+ *  instead, and the playing is not touched. */
 function viewClick(e) {
   const R = S.replay;
   if (!R || overViewBox(e)) return;
   CLICKS.push({ at: performance.now(), playing: R.playing, dir: R.dir, time: R.time });
   if (CLICKS.length > 2) CLICKS.shift();
+  // drive round 157: on a track (the click's own place), the time its wheel was there; playing goes on, or stays paused
+  const pick = trackSnapAt({ x: e.clientX, y: e.clientY });
+  if (pick) {
+    R.time = recordTime(R.cols, pick.record);
+    RP.dirty = true;
+    updateReplayControls();
+    return;
+  }
   togglePlay(playKey(R.playing, false, R.dir).dir);
 }
 
@@ -4383,7 +4455,8 @@ function drawMoment() {
   // round 107: the pedals of the record drawn, as two bars in the graphical panel (drawReadout), as the corners' slip is
   snap.pedals = { gas: R.cols.gas[mo.index], brake: R.cols.brake[mo.index] };
   // the road (the tracks, the cross lines, the ground beside them and the middle line) while Road is ticked; else none
-  const road = document.getElementById('roadbox')?.checked ? ground(R.cols, mo.index, { states: R.states, beside: GROUND_BESIDE_M }) : null;
+  const road = document.getElementById('roadbox')?.checked
+    ? ground(R.cols, mo.index, { behind: GROUND_BEHIND_M, ahead: GROUND_AHEAD_M, states: R.states, beside: GROUND_BESIDE_M }) : null;
   // round 117: the direction of travel and the g, arrows and labels, drawn while Arrows is ticked (the view leaves them out else)
   const arrows = !!document.getElementById('arrowsbox')?.checked;
   // drive round 151: while Ride height is ticked, the ground under each wheel (level frame, a wheel in the air too), over
@@ -5407,7 +5480,7 @@ function drawMap() {
     RP.mapSnap = mapPick(R.cols, RP.map, x, y, MAP_SNAP_PX / scale);
   }
   const view = document.getElementById('view');
-  if (view) view.style.cursor = RP.mapDrag ? 'grabbing' : RP.mapSnap ? 'pointer' : '';
+  if (view) view.style.cursor = viewCursor();
   if (RP.mapSnap) {
     ctx.beginPath();
     ctx.arc(cx + RP.mapSnap.x * scale, cy - RP.mapSnap.y * scale, 4, 0, Math.PI * 2);
@@ -5705,6 +5778,9 @@ function layout() {
   $('.viewstage').addEventListener('pointermove', mapPointerMove, { capture: true });
   $('.viewstage').addEventListener('pointerdown', mapPointerDown, { capture: true });
   $('.viewstage').addEventListener('pointerleave', mapPointerLeave);
+  // drive round 157: the pointer over the view's canvas, for the snap point on a track (drawTrackDot, drawn by the view)
+  $('.viewstage').addEventListener('pointermove', viewPointerMove, { capture: true });
+  $('.viewstage').addEventListener('pointerleave', viewPointerLeave);
   $('.viewstage').addEventListener('pointerdown', mapDragDown, { capture: true });
   $('.viewstage').addEventListener('pointerdown', viewPress, { capture: true });
   // on the empty wireframe in a replay: a slow pair does not count as a double-click, a quick one leaves the replay as it was
@@ -5747,6 +5823,7 @@ function layout() {
   view.onSlide = (x, z) => { SIM.sim?.moveGrab(x, z); SIM.dirty = true; };
   // one left click on the view plays or pauses a replay (viewClick); double-clicks in a replay go through viewDoubleGate
   view.onClick = viewClick;
+  view.overlay = drawTrackDot; // drive round 157: the dot on a track, over the scene in every draw
   if (DEV) window.__setupsView = view; // local testing only: lets a script find the handles
   onThemeChange(() => {
     view.draw(); drawTimeline(); drawMap();

@@ -1601,7 +1601,6 @@ test('the Setups net catches a one-word label and two words, not a wrapped one, 
 test('drive round 154: the new texts\' Spanish and Japanese are the approved ones, word for word', () => {
   const es = JSON.parse(read('lang/es.json')), ja = JSON.parse(read('lang/ja.json'));
   const rows = [
-    ['Stops, air', 'Topes, aire', 'ストップ・浮き'],
     ['Bottoming out', 'Sin recorrido', '底付き'],
     ['Body hits', 'Golpes en carrocería', 'ボディへの衝撃'],
     ['Red: a wheel is on its bump stop.', 'Rojo: una rueda está sobre su tope de compresión.', '赤：ホイールがバンプストップに当たっています。'],
@@ -1611,7 +1610,6 @@ test('drive round 154: the new texts\' Spanish and Japanese are the approved one
     ['It cannot push back any harder.', 'No puede empujar con más fuerza.', 'それ以上強く押し返すことはできません。'],
     ['Yellow: the body of the car hits something, the ground or an obstacle.', 'Amarillo: la carrocería del coche golpea algo, el suelo o un obstáculo.', '黄：車のボディが地面や障害物に当たっています。'],
     ['The page finds it from a push up on the car that does not come through the tyres.', 'La página lo detecta por un empuje hacia arriba sobre el coche que no llega por los neumáticos.', '車を押し上げる力のうち、タイヤを通らないものから判定しています。'],
-    ['The Stops, air checkbox turns these two on.', 'La casilla Topes, aire activa estas dos.', '「ストップ・浮き」チェックボックスで、この2つを表示します。'],
     ['Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here.', 'Abajo: el tope de compresión de una rueda está comprimido al máximo, con la configuración seleccionada aquí.', '下端：ここで選んだセットアップで、ホイールのバンプストップが限界まで縮んでいます。'],
     ['Above the bottom row: the body of the car hits something, the ground or an obstacle.', 'Sobre la fila de abajo: la carrocería del coche golpea algo, el suelo o un obstáculo.', '下端のすぐ上：車のボディが地面や障害物に当たっています。'],
     ['The Bottoming out and Body hits checkboxes turn these marks off.', 'Las casillas Sin recorrido y Golpes en carrocería desactivan estas marcas.', '「底付き」と「ボディへの衝撃」チェックボックスで、これらの印を非表示にできます。'],
@@ -1634,7 +1632,7 @@ test('drive round 154: the new texts\' Spanish and Japanese are the approved one
     ['Shows or hides the driver and the co-driver.', 'Muestra u oculta al piloto y al copiloto.', 'ドライバーとコ・ドライバーを表示・非表示にします。'],
     ['Their weight stays in every number.', 'Su peso sigue contando en todos los números.', '2人の重さは、すべての数値に含まれたままです。'],
   ];
-  assert.equal(rows.length, 32);
+  assert.equal(rows.length, 30); // drive round 157 (C): 'Stops, air' and its help line left the files (their own test below)
   for (const [en, s, j] of rows) {
     assert.equal(es[en], s, en);
     assert.equal(ja[en], j, en);

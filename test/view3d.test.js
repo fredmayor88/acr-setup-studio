@@ -2677,3 +2677,85 @@ test('drive round 151 (B): scene.rideGround is documented with the scene\'s othe
   const doc = src.slice(src.indexOf('The scene as line segments'), src.indexOf('export function buildScene'));
   assert.match(doc, /scene\.rideGround/);
 });
+
+// ------------------------------------------------------------------ drive round 157: the tracks' points on the screen
+
+/** A View3D on a recording context, 800 x 500, with getComputedStyle stood in; fn(view, calls), then the globals back. */
+function onRecordingView(fn) {
+  globalThis.window ??= {};
+  globalThis.ResizeObserver ??= class { observe() {} };
+  const hadStyle = 'getComputedStyle' in globalThis, style = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ getPropertyValue: name => `colour${name}` });
+  try {
+    const { ctx, calls } = recordingContext();
+    fn(new View3D({ getContext: () => ctx, addEventListener() {}, clientWidth: 800, clientHeight: 500 }), calls);
+  } finally {
+    if (hadStyle) globalThis.getComputedStyle = style; else delete globalThis.getComputedStyle;
+  }
+}
+
+test('drive round 157: screenPoints gives each point where draw() puts it, and null where draw() drops it', () => {
+  onRecordingView((view, calls) => {
+    // a track from far behind the car to far ahead of it, past the camera (which looks along -z from +z here)
+    const track = Array.from({ length: 14 }, (_, k) => [0.7, 0.01 * k, -12 + 2 * k]);
+    const ground = { lines: [track, []], cross: [] };
+    view.set({ ...scene, pose: IDENTITY, ground });
+    for (const cam of [{ yaw: 0, pitch: 0, dist: 5.6, pan: [0, 0, 0] }, { yaw: 0.2, pitch: 0.1, dist: 4, pan: [0.3, -0.1, 0.5] }]) {
+      Object.assign(view.cam, { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist });
+      view.pan = cam.pan;
+      const pts = view.screenPoints(track);
+      assert.equal(pts.length, track.length);
+      // the view's own projection, without the depth
+      track.forEach((p, k) => { const q = view.project(p, 800, 500); assert.deepEqual(pts[k], q ? [q[0], q[1]] : null, `point ${k}`); });
+      assert.ok(pts.filter(p => p === null).length >= 2 && pts.filter(Boolean).length >= 6, 'some points behind the camera, most drawn');
+      // draw() strokes each segment between two drawn points from the one to the other, and none with a dropped end
+      calls.length = 0;
+      view.draw();
+      const strokes = [];
+      calls.forEach((c, i) => { if (c.fn === 'moveTo' && calls[i + 1]?.fn === 'lineTo') strokes.push([c.args, calls[i + 1].args]); });
+      let drawn = 0;
+      for (let k = 1; k < track.length; k++) {
+        if (!pts[k - 1] || !pts[k]) continue;
+        drawn++;
+        assert.ok(strokes.some(([a, b]) => a[0] === pts[k - 1][0] && a[1] === pts[k - 1][1] && b[0] === pts[k][0] && b[1] === pts[k][1]), `segment ${k}`);
+      }
+      const width = list => list.filter(c => c.fn === 'stroke' && c.strokeStyle === 'colour--fg' && c.lineWidth === 1.4).length;
+      const all = width(calls);
+      view.set({ ...scene, pose: IDENTITY, ground: { lines: [[], []], cross: [] } });
+      calls.length = 0;
+      view.draw();
+      assert.equal(all - width(calls), drawn, 'no other segment of the track is drawn');
+      view.set({ ...scene, pose: IDENTITY, ground });
+    }
+  });
+});
+
+test('drive round 157: screenPoints with no size: every point null; with none: none', () => {
+  globalThis.window ??= {};
+  globalThis.ResizeObserver ??= class { observe() {} };
+  const view = new View3D({ getContext: () => ({}), addEventListener() {}, clientWidth: 0, clientHeight: 0 });
+  assert.deepEqual(view.screenPoints([[0, 0, 0], [1, 0, 1]]), [null, null]);
+  assert.deepEqual(view.screenPoints([]), []);
+});
+
+test('drive round 157: the view\'s overlay is called at the end of each draw, over the scene, with the context and the size in css px', () => {
+  onRecordingView((view, calls) => {
+    assert.equal(view.overlay, null, 'none at first');
+    const seen = [];
+    view.overlay = (ctx, W, H) => { seen.push([W, H, calls.length]); ctx.overlayMark(); };
+    view.set({ ...scene, pose: IDENTITY });
+    calls.length = 0;
+    seen.length = 0;
+    view.draw();
+    assert.equal(seen.length, 1, 'once a draw');
+    assert.deepEqual(seen[0].slice(0, 2), [800, 500]);
+    const mark = calls.findIndex(c => c.fn === 'overlayMark');
+    assert.ok(mark > 0 && calls.slice(mark + 1).every(c => c.fn === 'restore'), 'last, over everything');
+    assert.ok(calls.slice(0, mark).some(c => c.fn === 'stroke'), 'after the scene');
+    // without a scene nothing is drawn, the overlay neither
+    view.scene = null;
+    seen.length = 0;
+    view.draw();
+    assert.equal(seen.length, 0);
+  });
+});

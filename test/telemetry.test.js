@@ -396,7 +396,8 @@ const driven = ({ n = 400, h, travel, ds = 0.05, kmh = 36 }) => {
 test('ground: on the air fixture one line per side, under both its wheels, from 3.5 m behind to 3.5 m ahead, unbroken', () => {
   for (const i of [200, 400, 600]) {
     const g = ground(air, i);
-    assert.equal(g.wheels, undefined);
+    // drive round 157: `wheels` is the wheel of each point, one Uint8Array per line (it was undefined)
+    assert.deepEqual(g.wheels.map(w => w.length), g.lines.map(l => l.length));
     assert.equal(g.lines.length, 2);
     SIDES.forEach(([fw, rw], side) => {
       const line = g.lines[side], front = contactIn(air, i, i, fw), rear = contactIn(air, i, i, rw);
@@ -514,7 +515,8 @@ test('ground: the first and last records, one record, no records', () => {
   });
   const c = slice(air, 10, 11), one = ground(c, 0);
   assert.deepEqual(one.lines, SIDES.map(([fw, rw]) => [contactIn(c, 0, 0, rw), contactIn(c, 0, 0, fw)]));
-  assert.deepEqual(ground(slice(air, 0, 0), 0), { lines: [[], []], cross: [], kinds: null });
+  // drive round 157: with the records and the wheels of the points, empty
+  assert.deepEqual(ground(slice(air, 0, 0), 0), { lines: [[], []], cross: [], kinds: null, records: [new Float64Array(0), new Float64Array(0)], wheels: [new Uint8Array(0), new Uint8Array(0)] });
 });
 
 // ------------------------------------------------------------------ the ground beside the tracks (drive round 94)
@@ -655,7 +657,8 @@ test('drive round 94: without the normals, or with beside 0, the result is what 
   assert.ok(!('outer' in plain) && !('crossOuter' in plain));
   for (const opts of [{}, { beside: 0 }]) assert.deepEqual(ground(c, 200, opts), plain);
   const withOuter = ground(c, 200, { beside: BESIDE });
-  assert.deepEqual({ lines: withOuter.lines, cross: withOuter.cross, kinds: withOuter.kinds }, plain, 'lines, cross and kinds unchanged by the option');
+  // (drive round 157: and the records and the wheels of the points)
+  assert.deepEqual({ lines: withOuter.lines, cross: withOuter.cross, kinds: withOuter.kinds, records: withOuter.records, wheels: withOuter.wheels }, plain, 'lines, cross and kinds unchanged by the option');
   const old = { ...c };
   delete old.tyreContactNormal;
   const noCol = ground(old, 200, { beside: BESIDE });
@@ -664,10 +667,10 @@ test('drive round 94: without the normals, or with beside 0, the result is what 
   const s = wheelStates(air, marks(air, new Float32Array(air.n * 4), null));
   for (const i of [0, 400, air.n - 1]) {
     const before = ground(air, i, { states: s }), after = ground(air, i, { states: s, beside: BESIDE });
-    assert.deepEqual({ lines: after.lines, cross: after.cross, kinds: after.kinds }, before);
+    assert.deepEqual({ lines: after.lines, cross: after.cross, kinds: after.kinds, records: after.records, wheels: after.wheels }, before);
   }
   // drive round 125: with crossShape too, one per cross line (none here)
-  assert.deepEqual(ground(slice(air, 0, 0), 0, { beside: BESIDE }), { lines: [[], []], cross: [], kinds: null, outer: [[], []], crossOuter: [], crossShape: [] });
+  assert.deepEqual(ground(slice(air, 0, 0), 0, { beside: BESIDE }), { lines: [[], []], cross: [], kinds: null, records: [new Float64Array(0), new Float64Array(0)], wheels: [new Uint8Array(0), new Uint8Array(0)], outer: [[], []], crossOuter: [], crossShape: [] });
 });
 
 test('drive round 94: outer point for point with lines and crossOuter entry for entry with cross: one record, first and last records, backwards', () => {
@@ -881,12 +884,15 @@ test('drive round 125: without beside, or without the normals, no crossShape and
   const digest = v => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
   for (const [name, i, plain, beside] of pinned) {
     const c = name === 'replay-air.bin' ? air : bump, s = wheelStates(c, marks(c, new Float32Array(c.n * 4), null));
-    const without = ground(c, i, { states: s });
+    // drive round 157: the records and the wheels of the points are new; the rest is as it was
+    const { records, wheels, ...without } = ground(c, i, { states: s });
+    assert.equal(records.length + wheels.length, 4);
     assert.ok(!('crossShape' in without), `${name}, record ${i}: no crossShape`);
     assert.equal(digest(without), plain, `${name}, record ${i}: without beside, as before`);
     const withIt = ground(c, i, { states: s, beside: BESIDE });
     assert.equal(withIt.crossShape.length, withIt.cross.length);
-    const { crossShape, ...rest } = withIt;
+    const { crossShape, records: r2, wheels: w2, ...rest } = withIt;
+    assert.equal(r2.length + w2.length, 4);
     assert.equal(digest(rest), beside, `${name}, record ${i}: with beside, the rest as before`);
   }
   const c = drivenOn(bank(10)), old = { ...c };
@@ -3597,4 +3603,186 @@ test('drive round 154 (A3): wheelStates: 3 the bump stop fully pressed in, 4 a h
   assert.ok(old.every(s => !s.includes(3) && !s.includes(4)), 'no 3 and no 4');
   assert.deepEqual([...old[0].slice(8, 42)], [0, 0, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0]);
   assert.deepEqual(wheelStates(c, mk, []), [0, 1, 2, 3].map(() => new Uint8Array(n)));
+});
+
+// ------------------------------------------------------------------ drive round 157: a click on a wheel's track
+
+import { trackPick, recordTime, TRACK_SNAP_PX } from '../js/setups/telemetry.js';
+
+/** States that change every few records, each wheel at its own pace, every value 0 to 4. */
+const busyStates = n => [0, 1, 2, 3].map(w => Uint8Array.from({ length: n }, (_, r) => Math.floor(r / (3 + w)) % 5));
+/** Wheel w's contact point at record x (with a fraction) in the level frame of record i: the two records around x blended. */
+const contactAt = (c, i, x, w) => {
+  const r = Math.floor(x), u = x - r, a = contactIn(c, i, r, w);
+  if (!u) return a;
+  const b = contactIn(c, i, r + 1, w);
+  return a.map((v, k) => v + (b[k] - v) * u);
+};
+
+test('drive round 157: ground gives each point\'s record and wheel, point for point with lines; behind the trailing wheel at or before i, ahead the leading wheel at or after i, the contact points at i exactly', () => {
+  const runs = [['forwards', drivenOn({}), false], ['backwards', drivenOn({ back: true }), true], ['one record', slice(air, 10, 11), false]];
+  for (const [name, c, back] of runs) {
+    const states = busyStates(c.n);
+    for (const i of [...new Set([0, 1, 200, c.n - 2, c.n - 1])].filter(r => r >= 0 && r < c.n)) {
+      for (const opts of [{}, { states }, { states, beside: BESIDE }, { behind: 8, ahead: 8 }]) {
+        const g = ground(c, i, opts), what = `${name}, record ${i}, ${JSON.stringify(Object.keys(opts))}`;
+        assert.equal(g.records.length, 2, what);
+        assert.equal(g.wheels.length, 2, what);
+        SIDES.forEach(([fw, rw], side) => {
+          const lead = back ? rw : fw, trail = back ? fw : rw;
+          const line = g.lines[side], recs = g.records[side], whs = g.wheels[side];
+          assert.ok(recs instanceof Float64Array && whs instanceof Uint8Array, `${what}: the array types`);
+          assert.equal(recs.length, line.length, `${what}, side ${side}: records`);
+          assert.equal(whs.length, line.length, `${what}, side ${side}: wheels`);
+          // the car's own two contact points: record i exactly, each its own wheel
+          const kt = nearestIndex(contactIn(c, i, i, trail), line), kl = nearestIndex(contactIn(c, i, i, lead), line);
+          assert.ok(kt < kl, `${what}, side ${side}: the trailing contact point first`);
+          assert.deepEqual([recs[kt], whs[kt]], [i, trail], `${what}, side ${side}: the trailing contact point`);
+          assert.deepEqual([recs[kl], whs[kl]], [i, lead], `${what}, side ${side}: the leading contact point`);
+          let switched = false;
+          for (let k = 0; k < line.length; k++) {
+            assert.ok(recs[k] >= 0 && recs[k] <= c.n - 1, `${what}: within the drive`);
+            if (k <= kt || k >= kl) {
+              // a wheel's own track: that wheel, and the point is where the wheel was at that record
+              assert.equal(whs[k], k <= kt ? trail : lead, `${what}, side ${side}, point ${k}: the wheel`);
+              assert.ok(k <= kt ? recs[k] <= i : recs[k] >= i, `${what}, side ${side}, point ${k}: record ${recs[k]}`);
+              const p = contactAt(c, i, recs[k], whs[k]);
+              for (let q = 0; q < 3; q++) near(line[k][q], p[q], 1e-9, `${what}, side ${side}, point ${k}: on the wheel's place`);
+            } else {
+              // between the axles: the trailing wheel's (after i) up to u 0.5, then the leading wheel's (before i)
+              if (whs[k] === lead) switched = true;
+              assert.equal(whs[k], switched ? lead : trail, `${what}, side ${side}, point ${k}: one switch`);
+              assert.ok(switched ? recs[k] <= i : recs[k] >= i, `${what}, side ${side}, point ${k}: record ${recs[k]}`);
+            }
+          }
+        });
+      }
+    }
+  }
+});
+
+test('drive round 157: Math.floor of each point\'s record reads, in its wheel\'s states, the kind the point holds', () => {
+  const runs = [['forwards', drivenOn({})], ['backwards', drivenOn({ back: true })], ['sliding', driven({ h: H20, travel: [0, 0, 1] })], ['the air fixture', air]];
+  for (const [name, c] of runs) {
+    const states = busyStates(c.n);
+    for (const i of [0, 3, 150, 200, c.n - 4, c.n - 1]) {
+      for (const opts of [{ states }, { states, behind: 8, ahead: 8 }]) {
+        const g = ground(c, i, opts);
+        let seen = 0;
+        for (const side of [0, 1]) {
+          g.kinds[side].forEach((k, j) => {
+            assert.equal(states[g.wheels[side][j]][Math.floor(g.records[side][j])], k, `${name}, record ${i}, side ${side}, point ${j}`);
+            seen++;
+          });
+        }
+        assert.ok(seen > 100, `${name}, record ${i}: ${seen} points`);
+      }
+    }
+  }
+});
+
+test('drive round 157: backwards the wheels swap: the front wheels\' tracks behind, the rear wheels\' ahead', () => {
+  const ends = c => { const g = ground(c, 200); return g.wheels.map(w => [w[0], w.at(-1)]); };
+  assert.deepEqual(ends(drivenOn({})), [[2, 0], [3, 1]]);
+  assert.deepEqual(ends(drivenOn({ back: true })), [[0, 2], [1, 3]]);
+});
+
+test('drive round 157: an empty drive gives empty records and wheels, with or without states and beside', () => {
+  const empty = slice(air, 0, 0), s = [0, 1, 2, 3].map(() => new Uint8Array(0));
+  for (const opts of [{}, { states: s }, { beside: BESIDE }, { states: s, beside: BESIDE }]) {
+    const g = ground(empty, 0, opts);
+    assert.deepEqual(g.records, [new Float64Array(0), new Float64Array(0)], JSON.stringify(Object.keys(opts)));
+    assert.deepEqual(g.wheels, [new Uint8Array(0), new Uint8Array(0)], JSON.stringify(Object.keys(opts)));
+  }
+});
+
+test('drive round 157: the road 8 m each way: twice the points of the default 4 m behind and ahead, the same points near the car', () => {
+  const c = drivenOn({}), short = ground(c, 200), long = ground(c, 200, { behind: 8, ahead: 8 });
+  for (const side of [0, 1]) {
+    // 5 cm a point: 80 more each way
+    assert.equal(long.lines[side].length - short.lines[side].length, 160, `side ${side}`);
+    assert.deepEqual(long.lines[side].slice(80, -80), short.lines[side], `side ${side}: the 4 m around the car the same`);
+    assert.deepEqual([...long.records[side].slice(80, -80)], [...short.records[side]], `side ${side}: records`);
+  }
+  // a cross line every 0.5 m: 8 m more road, 16 more
+  assert.ok(Math.abs(long.cross.length - short.cross.length - 16) <= 1, `${long.cross.length} against ${short.cross.length} cross lines`);
+});
+
+// two straight tracks on the screen: the left one along y = 0, the right one along y = 30, a point every 10 px
+const PICK_LINES = [[[0, 0], [10, 0], [20, 0]], [[0, 30], [10, 30]]];
+const PICK_RECORDS = [Float64Array.of(100, 101, 102), Float64Array.of(200, 201)];
+const PICK_WHEELS = [Uint8Array.of(2, 2, 2), Uint8Array.of(3, 3)];
+const pick = (x, y, reach) => trackPick(PICK_LINES, PICK_RECORDS, PICK_WHEELS, x, y, reach);
+
+test('drive round 157: trackPick on a point, and between two points with the two records blended', () => {
+  assert.equal(TRACK_SNAP_PX, 10);
+  assert.deepEqual(pick(10, 0), { side: 0, x: 10, y: 0, record: 101 });
+  assert.deepEqual(pick(10, 4), { side: 0, x: 10, y: 0, record: 101 });
+  assert.deepEqual(pick(5, 3), { side: 0, x: 5, y: 0, record: 100.5 });
+  assert.deepEqual(pick(2.5, -4), { side: 0, x: 2.5, y: 0, record: 100.25 });
+  assert.deepEqual(pick(17.5, 1), { side: 0, x: 17.5, y: 0, record: 101.75 });
+  // beyond an end: the end
+  assert.deepEqual(pick(-3, 0), { side: 0, x: 0, y: 0, record: 100 });
+  assert.deepEqual(pick(4, 28), { side: 1, x: 4, y: 30, record: 200.4 });
+});
+
+test('drive round 157: trackPick just inside and just outside the reach (10 px by default)', () => {
+  assert.deepEqual(pick(5, 10), { side: 0, x: 5, y: 0, record: 100.5 }, 'exactly 10 px');
+  assert.equal(pick(5, 10.01), null);
+  assert.equal(pick(5, -10.01), null);
+  assert.deepEqual(pick(5, 3, 3), { side: 0, x: 5, y: 0, record: 100.5 });
+  assert.equal(pick(5, 3.01, 3), null);
+  assert.deepEqual(pick(10, 0, 0), { side: 0, x: 10, y: 0, record: 101 }, 'reach 0 on the line');
+  assert.equal(pick(-10.01, 0), null, 'past the end');
+});
+
+test('drive round 157: trackPick: the nearer of the two lines; equally near the left one, then the earlier point', () => {
+  assert.deepEqual(pick(5, 16, 20), { side: 1, x: 5, y: 30, record: 200.5 });
+  assert.deepEqual(pick(5, 14, 20), { side: 0, x: 5, y: 0, record: 100.5 });
+  assert.deepEqual(pick(5, 15, 20), { side: 0, x: 5, y: 0, record: 100.5 }, 'a tie: the left line');
+  // a track that turns back over itself on the screen: two places equally near, the earlier one
+  const back = trackPick([[[0, 0], [10, 0], [0, 0]], []], [Float64Array.of(10, 11, 12), new Float64Array(0)], [Uint8Array.of(0, 0, 0), new Uint8Array(0)], 5, 2);
+  assert.deepEqual(back, { side: 0, x: 5, y: 0, record: 10.5 });
+});
+
+test('drive round 157: trackPick skips every segment with a null point', () => {
+  const lines = [[[0, 0], null, [20, 0], [30, 0]], [[0, 50], [10, 50], null]];
+  const records = [Float64Array.of(1, 2, 3, 4), Float64Array.of(7, 8, 9)], wheels = [Uint8Array.of(0, 0, 0, 0), Uint8Array.of(1, 1, 1)];
+  // no line from (0, 0) to (20, 0): the nearest place is the end of the next segment
+  assert.deepEqual(trackPick(lines, records, wheels, 10, 0), { side: 0, x: 20, y: 0, record: 3 });
+  assert.equal(trackPick(lines, records, wheels, 10, 0, 9.99), null);
+  assert.deepEqual(trackPick(lines, records, wheels, 5, 52), { side: 1, x: 5, y: 50, record: 7.5 });
+  assert.equal(trackPick(lines, records, wheels, 14, 50, 3), null, 'the segment to the null point');
+  assert.equal(trackPick([[null, null], [null]], [Float64Array.of(1, 2), Float64Array.of(3)], [Uint8Array.of(0, 0), Uint8Array.of(1)], 0, 0, 100), null);
+});
+
+test('drive round 157: trackPick on a segment across two wheels: the record of the nearer end, never a blend', () => {
+  // between the axles: the trailing wheel's track (record 300.4) meets the leading wheel's (299.6)
+  const lines = [[[0, 0], [10, 0], [20, 0], [30, 0]], []];
+  const records = [Float64Array.of(300.2, 300.4, 299.6, 299.8), new Float64Array(0)], wheels = [Uint8Array.of(2, 2, 0, 0), new Uint8Array(0)];
+  for (const x of [10, 11, 14.9]) assert.equal(trackPick(lines, records, wheels, x, 1).record, 300.4, `x ${x}`);
+  for (const x of [15.1, 19, 20]) assert.equal(trackPick(lines, records, wheels, x, 1).record, 299.6, `x ${x}`);
+  assert.deepEqual(trackPick(lines, records, wheels, 13, 1), { side: 0, x: 13, y: 0, record: 300.4 }, 'the place itself between the points');
+  // on the same wheel either side, blended as ever
+  near(trackPick(lines, records, wheels, 5, 0).record, 300.3, 1e-12, 'trailing wheel');
+  near(trackPick(lines, records, wheels, 25, 0).record, 299.7, 1e-12, 'leading wheel');
+});
+
+test('drive round 157: trackPick: x, y or reach not finite, or reach below 0: null; no lines: null', () => {
+  for (const [x, y, reach] of [[NaN, 0, 10], [0, Infinity, 10], [0, 0, NaN], [0, 0, -1], [undefined, 0, 10], [0, 0, Infinity]]) {
+    assert.equal(pick(x, y, reach), null, `${x} ${y} ${reach}`);
+  }
+  assert.equal(trackPick([[], []], [new Float64Array(0), new Float64Array(0)], [new Uint8Array(0), new Uint8Array(0)], 0, 0), null);
+});
+
+test('drive round 157: recordTime: the drive\'s time at a record, blended between two records, held inside the drive', () => {
+  const cols = { n: 4, t: Float64Array.of(10, 10.003, 10.006, 10.01) };
+  assert.equal(recordTime(cols, 0), 10);
+  assert.equal(recordTime(cols, 2), 10.006);
+  assert.equal(recordTime(cols, 3), 10.01);
+  near(recordTime(cols, 1.5), 10.0045, 1e-12, 'a fraction');
+  near(recordTime(cols, 2.25), 10.007, 1e-12, 'a fraction');
+  assert.equal(recordTime(cols, -0.5), 10, 'below 0: the first time');
+  assert.equal(recordTime(cols, 3.5), 10.01, 'above n - 1: the last time');
+  assert.equal(recordTime(cols, 99), 10.01);
 });

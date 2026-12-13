@@ -704,7 +704,8 @@ test('drive round 6: the ground lines take the marks\' states, built and set wit
   assert.match(src, /import \{[^}]*wheelStates[^}]*\} from '\.\/telemetry\.js'/);
   // round 94: with the ground beside the tracks too
   // (round 94: while Road is ticked)
-  assert.match(body('drawMoment'), /const road = document\.getElementById\('roadbox'\)\?\.checked \? ground\(R\.cols, mo\.index, \{ states: R\.states, beside: GROUND_BESIDE_M \}\) : null;/);
+  // (drive round 157: 8 m behind and ahead, GROUND_BEHIND_M and GROUND_AHEAD_M)
+  assert.match(body('drawMoment'), /const road = document\.getElementById\('roadbox'\)\?\.checked\s*\? ground\(R\.cols, mo\.index, \{ behind: GROUND_BEHIND_M, ahead: GROUND_AHEAD_M, states: R\.states, beside: GROUND_BESIDE_M \}\) : null;/);
   assert.match(body('drawMoment'), /view\.set\(\{[^;]*ground: road, /);
   // the help line: round 84c moved it from the timeline's help to the 3D view's, as its own sentence, directly after the
   // tracks line it colours
@@ -1244,7 +1245,9 @@ test('drive round 30: a drag with the right button moves the map', () => {
   const sc = draw.indexOf('const scale = Math.min(W, H) / 2 / RP.mapRadius;');
   const cc = draw.indexOf('const cx = W / 2 - RP.mapPan.x * scale, cy = H / 2 + RP.mapPan.y * scale;');
   assert.ok(sc > 0 && cc > sc, 'cx, cy from the pan, after the scale');
-  assert.ok(draw.includes("view.style.cursor = RP.mapDrag ? 'grabbing' : RP.mapSnap ? 'pointer' : '';"), 'the draw does not undo the grabbing cursor');
+  // drive round 157: through viewCursor, which a snap point on a track also makes a pointer
+  assert.ok(draw.includes('view.style.cursor = viewCursor();'), 'the draw does not undo the grabbing cursor');
+  assert.match(body('viewCursor'), /return RP\.mapDrag \? 'grabbing' : RP\.mapSnap \|\| RP\.trackSnap \? 'pointer' : '';/);
   // the press
   const down = body('mapDragDown');
   const branch = down.match(/if \(e\.button === 2 && R\?\.replay && pointInMap\(e\)\) \{([^]*?)\n  \}/);
@@ -2679,7 +2682,8 @@ test('drive round 52 (round 102): the 3D view\'s help has no pedals paragraph (t
   const sh = shown(body('showHelp'));
   // drive round 154: with the two new colours and the checkboxes
   const ground = "h('p', {}, 'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.'),";
-  assert.ok(sh.includes(ground + "\n      h('p', {}, 'Yellow arrow:"), 'the ground lines paragraph, then the yellow arrow\'s');
+  // drive round 157: the paragraph of a click on a track between them
+  assert.ok(sh.includes(ground + "\n      h('p', {}, 'Click a track to jump to that place. A dot on the track shows the place.'),\n      h('p', {}, 'Yellow arrow:"), 'the ground lines paragraph, the click on a track, then the yellow arrow\'s');
   assert.ok(!srcShown.includes('The two bars next to the car are the pedals'));
   assert.ok(srcShown.includes("'A full bar is a pedal pressed all the way.'") || src.includes("tr('A full bar is a pedal pressed all the way.')"), 'the panel\'s sentence stays');
   // the colour: in every block that sets --brake, green, light and dark
@@ -3674,6 +3678,8 @@ const VIEW_HELP_DRIVE = [
   'The fainter lines beside the tracks continue the ground 0.75 m to each side, with the slope under each wheel.',
   // drive round 154: the two new colours and the checkboxes that show or hide them
   'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.',
+  // drive round 157: a click on a track
+  'Click a track to jump to that place. A dot on the track shows the place.',
   'Yellow arrow: the car\'s total acceleration, from braking or speeding up together with cornering. It points the way the tyres push the car. The number at its tip is its size in g.',
   'Blue arrow: the direction the car moves in. The number at its tip is the slide angle: the angle between where the car points and where it moves.',
   VIEW_HELP_FLOOR,
@@ -3758,7 +3764,7 @@ test('drive round 84c: the timeline\'s help is its six lines (drive round 154: t
     ['air', 'Along the top: a wheel is in the air.'],
     ['bump', 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'],
     // drive round 154: the two new marks, each after the line of the checkbox that shows it
-    ['', 'The Stops, air checkbox turns these two on.'],
+    ['', 'The Stops and Air checkboxes turn these two on.'], // drive round 157 (C): two checkboxes
     ['end', 'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.'],
     ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.'],
     ['', 'The Bottoming out and Body hits checkboxes turn these marks off.'],
@@ -5218,16 +5224,18 @@ test('drive round 136: the translations of the click sentence', () => {
 // ------------------------------------------------------------------ drive round 136 addendum 2: clicks, and double-clicks that must be quick
 
 /** The page's click, press and double-click gate and togglePlay on stand-ins, with a clock the test sets. */
-function clickPage(replay, { inBox = false } = {}) {
-  const calls = { updated: 0 };
+function clickPage(replay, { inBox = false, pick = null } = {}) {
+  const calls = { updated: 0, asked: [] }; // drive round 157: asked, the places trackSnapAt was asked about
   const clock = { now: 100000 };
   const S = { replay }, RP = { dirty: false };
   const decl = src.match(/\nconst CLICKS = \[\], PRESSES = \[\];[^\n]*\n/);
   assert.ok(decl, 'CLICKS and PRESSES declared');
   const fns = ['togglePlay', 'viewClick', 'viewPress', 'viewDoubleGate'].map(body).join('\n');
-  const page = pageFunction('S', 'RP', 'playKey', 'clickUndo', 'fastDoubleClick', 'performance', 'trackEvent', 'updateReplayControls', 'overViewBox',
+  // drive round 157: and the snap point on a track at the click's place (pick: the one it finds, null none, or a function of
+  // the place that gives it), with the real recordTime
+  const page = pageFunction('S', 'RP', 'playKey', 'clickUndo', 'fastDoubleClick', 'performance', 'trackEvent', 'updateReplayControls', 'overViewBox', 'trackSnapAt', 'recordTime',
     `${decl[0]}\n${fns}\nreturn { togglePlay, viewClick, viewPress, viewDoubleGate, CLICKS, PRESSES };`)(S, RP, playKey, clickUndo, fastDoubleClick,
-    { now: () => clock.now }, () => {}, () => { calls.updated++; }, () => inBox);
+    { now: () => clock.now }, () => {}, () => { calls.updated++; }, () => inBox, at => { calls.asked.push(at); return typeof pick === 'function' ? pick(at) : pick; }, T.recordTime);
   const ev = (extra = {}) => ({ button: 0, target: { id: 'view' }, timeStamp: 0, stopped: 0, prevented: 0,
     stopImmediatePropagation() { this.stopped++; }, preventDefault() { this.prevented++; }, ...extra });
   /** A press at the clock's time, the click it makes, and a clock that moves on by gap ms. */
@@ -5395,7 +5403,8 @@ test('drive round 136: viewClick does what Space without Shift does: plays or pa
   const run = replay => {
     const calls = [];
     const decl = src.match(/\nconst CLICKS = \[\], PRESSES = \[\];[^\n]*\n/)[0];
-    new Function('S', 'togglePlay', 'playKey', 'performance', 'overViewBox', `${decl}${body('viewClick')}\nreturn viewClick;`)({ replay }, d => calls.push(d), playKey, { now: () => 0 }, () => false)({});
+    // (drive round 157: no snap point on a track)
+    new Function('S', 'togglePlay', 'playKey', 'performance', 'overViewBox', 'trackSnapAt', `${decl}${body('viewClick')}\nreturn viewClick;`)({ replay }, d => calls.push(d), playKey, { now: () => 0 }, () => false, () => null)({});
     return calls;
   };
   assert.deepEqual(run(null), []);
@@ -6923,15 +6932,16 @@ test('drive round 147: the rule lives in telemetry.js, exported, read by the pag
 // ------------------------------------------------------------------ drive round 154 (B, C): the marks' checkboxes; tooltips
 
 /** Drive round 154: the three keys' declarations, for the harnesses below. */
-const MARK_KEYS = () => ['STOPS_KEY', 'BOTTOM_KEY', 'HITS_KEY'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))?.[0] ?? '').join('');
+const MARK_KEYS = () => ['STOPS_KEY', 'AIR_KEY', 'BOTTOM_KEY', 'HITS_KEY'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))?.[0] ?? '').join('');
 
 test('drive round 154 (B): the three keys, and shownMarkKinds: Stops, air only when kept \'shown\', Bottoming out and Body hits unless kept \'hidden\'', () => {
   for (const k of ["STOPS_KEY = 'acr-car-lab-marks-stops'", "BOTTOM_KEY = 'acr-car-lab-marks-bottom'", "HITS_KEY = 'acr-car-lab-marks-hits'"]) assert.ok(src.includes(`const ${k};`), k);
   const kinds = kept => pageFunction('localStorage', `${MARK_KEYS()}${body('shownMarkKinds')}\nreturn shownMarkKinds();`)({ getItem: k => kept[k] ?? null });
   assert.deepEqual(kinds({}), ['end', 'hit'], 'at first');
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown' }), ['air', 'bump', 'end', 'hit']);
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'yes', 'acr-car-lab-marks-bottom': 'hidden' }), ['hit']);
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' }), ['air', 'bump']);
+  // drive round 157 (C): Stops gives 'bump' alone, Air 'air' alone
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' }), ['air', 'bump', 'end', 'hit']);
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'yes', 'acr-car-lab-marks-air': 'yes', 'acr-car-lab-marks-bottom': 'hidden' }), ['hit']);
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' }), ['air', 'bump']);
   assert.deepEqual(kinds({ 'acr-car-lab-marks-bottom': 'x', 'acr-car-lab-marks-hits': 'shown' }), ['end', 'hit']);
 });
 
@@ -6960,6 +6970,7 @@ test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull again
   assert.equal(R.states, 'states');
   // another setup on the same drive: the hits are not worked out again; the checkboxes' kinds as kept
   kept['acr-car-lab-marks-stops'] = 'shown';
+  kept['acr-car-lab-marks-air'] = 'shown'; // drive round 157 (C): the two boxes
   rebuild(R);
   assert.deepEqual([calls.push, calls.hit], [1, 1], 'once per drive');
   assert.equal(R.marks.filter(m => m.kind === 'hit').length, 1);
@@ -7008,7 +7019,8 @@ test('drive round 154 (B): the timeline draws only the shown kinds: air and bump
     { kind: 'hit', wheel: -1, from: 6, to: 6.001, peak: 9000 },
     { kind: 'end', wheel: 2, from: 7, to: 8 },
   ];
-  const all = timelineRects({ 'acr-car-lab-marks-stops': 'shown' }, marks);
+  // (drive round 157 (C): Stops and Air both ticked)
+  const all = timelineRects({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' }, marks);
   const lastGrey = all.findLastIndex(r => r[0] === '--muted');
   assert.ok(lastGrey > 0);
   nearRects(all.slice(lastGrey + 1), [
@@ -7027,10 +7039,10 @@ test('drive round 154 (B): the timeline draws only the shown kinds: air and bump
       ['--fg-strong', 499, 0, 2, 40]]);
   const none = { 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' };
   nearRects(timelineRects(none, marks).filter(r => r[0] !== '--muted'), [['--fg-strong', 499, 0, 2, 40]]);
-  nearRects(timelineRects({ ...none, 'acr-car-lab-marks-stops': 'shown' }, marks).filter(r => r[0] !== '--muted'),
+  nearRects(timelineRects({ ...none, 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' }, marks).filter(r => r[0] !== '--muted'),
     [['--accent', 100, 0, 100, 5], ['--warn', 300, 35, 100, 5], ['--fg-strong', 499, 0, 2, 40]]);
   // zoomed in: the rows over the strip
-  const zoomed = timelineRects({ 'acr-car-lab-marks-stops': 'shown' }, marks, { from: 0, to: 10 });
+  const zoomed = timelineRects({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' }, marks, { from: 0, to: 10 });
   assert.deepEqual(zoomed.filter(r => ['--warn', '--travelend', '--bg', '--gforce'].includes(r[0])).map(r => [r[0], r[2]]),
     [['--warn', 33], ['--travelend', 33], ['--travelend', 33], ['--bg', 19], ['--gforce', 20]]);
   assert.match(body('drawTimeline'), /H - 6 - HIT_MARK_H - strip/);
@@ -7135,7 +7147,7 @@ test('drive round 154 (B): the timeline\'s help and the 3D view\'s say the new m
   assert.deepEqual(lines.slice(2, 7), [
     ['air', 'Along the top: a wheel is in the air.'],
     ['bump', 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'],
-    ['', 'The Stops, air checkbox turns these two on.'],
+    ['', 'The Stops and Air checkboxes turn these two on.'], // drive round 157 (C): two checkboxes
     ['end', 'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.'],
     ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.'],
   ]);
@@ -7161,7 +7173,7 @@ test('drive round 154: the README says the new marks, the three checkboxes with 
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   // drive round 156 (C2): one sentence about the bump stop (was "... fully pressed in. It cannot push back any harder.")
   for (const text of ['the bump stop of a wheel is fully pressed in and cannot push back any harder', 'the body of the car hits something, the ground or an obstacle',
-    'a push up on the car that does not come through the tyres', '**Stops, air**', '**Bottoming out**', '**Body hits**', 'tooltip']) {
+    'a push up on the car that does not come through the tyres', '**Stops**', '**Air**', '**Bottoming out**', '**Body hits**', 'tooltip']) { // drive round 157 (C): Stops and Air
     assert.ok(readme.includes(text), text);
   }
   assert.ok(!readme.includes('It cannot push back any harder'), 'no "It" that reads as the timeline');
@@ -7171,5 +7183,299 @@ test('drive round 156: the README says the snapping to a mark in the replay\'s p
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save to a file…**'));
   assert.ok(replay.includes('A click or a drag on the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to the start of that mark'));
-  assert.ok(replay.includes('not to the marks of **Stops, air**, nor to marks that are hidden'));
+  // drive round 157 (C): two checkboxes
+  assert.ok(replay.includes('not to the marks of **Stops** or **Air**, nor to marks that are hidden'));
+});
+
+// ------------------------------------------------------------------ drive round 157: the road twice as long; a click on a track jumps there
+
+test('drive round 157 (A): the road is asked for 8 m behind and 8 m ahead, beside GROUND_BESIDE_M; ground()\'s defaults stay 4', () => {
+  const decl = src.match(/\nconst GROUND_BESIDE_M = 0\.75;\n(?:\/\/[^\n]*\n)*const GROUND_BEHIND_M = 8, GROUND_AHEAD_M = 8;\n/);
+  assert.ok(decl, 'declared right after GROUND_BESIDE_M');
+  const values = new Function(`${decl[0]}\nreturn [GROUND_BEHIND_M, GROUND_AHEAD_M];`)();
+  assert.deepEqual(values, [8, 8]);
+  const d = body('drawMoment');
+  assert.equal(d.split('ground(').length, 2, 'the road is asked for once');
+  assert.match(d, /ground\(R\.cols, mo\.index, \{ behind: GROUND_BEHIND_M, ahead: GROUND_AHEAD_M, states: R\.states, beside: GROUND_BESIDE_M \}\)/);
+  assert.match(tele, /export function ground\(cols, i, \{ behind = 4, ahead = 4, /);
+});
+
+/** viewPointerMove and viewPointerLeave on stand-ins: a drive or none, the boxes and the map under the pointer or not. */
+function viewPointerPage({ replay = {}, inBox = false, inMap = false } = {}) {
+  const S = { replay }, RP = { dirty: false, viewPointer: null };
+  const page = pageFunction('S', 'RP', 'overViewBox', 'pointInMap', `${body('viewPointerMove')}\n${body('viewPointerLeave')}\nreturn { viewPointerMove, viewPointerLeave };`)(
+    S, RP, () => inBox, () => inMap);
+  const ev = (extra = {}) => ({ clientX: 120, clientY: 80, buttons: 0, target: { id: 'view' }, ...extra });
+  return { ...page, S, RP, ev };
+}
+
+test('drive round 157: the pointer over the view is kept in a replay; not over a box, over the map, with a button held, off the canvas, or without a drive', () => {
+  const p = viewPointerPage();
+  p.viewPointerMove(p.ev());
+  assert.deepEqual(p.RP.viewPointer, { x: 120, y: 80 });
+  assert.equal(p.RP.dirty, true, 'drawn again');
+  p.RP.dirty = false;
+  p.viewPointerMove(p.ev());
+  assert.equal(p.RP.dirty, false, 'the same place: nothing to draw');
+  p.viewPointerMove(p.ev({ clientX: 121 }));
+  assert.deepEqual([p.RP.viewPointer, p.RP.dirty], [{ x: 121, y: 80 }, true]);
+  // dropped by each of these
+  for (const [what, page, e] of [
+    ['a button held', viewPointerPage(), { buttons: 1 }],
+    ['the right button held', viewPointerPage(), { buttons: 2 }],
+    ['off the canvas', viewPointerPage(), { target: { id: 'replaymap' } }],
+    ['over a box', viewPointerPage({ inBox: true }), {}],
+    ['over the map', viewPointerPage({ inMap: true }), {}],
+    ['without a drive', viewPointerPage({ replay: null }), {}],
+  ]) {
+    page.RP.viewPointer = { x: 1, y: 2 };
+    page.viewPointerMove(page.ev(e));
+    assert.equal(page.RP.viewPointer, null, what);
+    assert.equal(page.RP.dirty, true, `${what}: drawn again`);
+  }
+  // the pointer leaves the stage
+  p.RP.dirty = false;
+  p.viewPointerLeave();
+  assert.deepEqual([p.RP.viewPointer, p.RP.dirty], [null, true]);
+  p.RP.dirty = false;
+  p.viewPointerLeave();
+  assert.equal(p.RP.dirty, false, 'none kept: nothing to draw');
+  // the move is not stopped: the view sees it as before
+  assert.doesNotMatch(body('viewPointerMove'), /stopPropagation|preventDefault/);
+});
+
+test('drive round 157: the pointer\'s listeners are on the stage, the move a capture one as the map\'s; a drive closed or loaded drops the pointer and the snap point', () => {
+  assert.match(src, /\n {2}\$\('\.viewstage'\)\.addEventListener\('pointermove', viewPointerMove, \{ capture: true \}\);\n/);
+  assert.match(src, /\n {2}\$\('\.viewstage'\)\.addEventListener\('pointerleave', viewPointerLeave\);\n/);
+  assert.match(src, /\n {2}view\.overlay = drawTrackDot;[^\n]*\n/);
+  assert.match(src, /viewPointer: null, trackSnap: null/);
+  for (const name of ['closeReplay', 'useReplay']) {
+    assert.match(body(name), /RP\.viewPointer = null;[^\n]*\n\s*RP\.trackSnap = null;/, name);
+  }
+  assert.match(src, /import \{[^}]*\btrackPick\b[^}]*\} from '\.\/telemetry\.js'/);
+  assert.match(src, /import \{[^}]*\brecordTime\b[^}]*\} from '\.\/telemetry\.js'/);
+});
+
+// a road as ground() gives it, and a view whose screen is its x and z (screenPoints), the canvas at (100, 50) on the page;
+// a point with y 1 is one the view cannot draw
+const DOT_ROAD = {
+  lines: [[[0, 0, 0], [10, 0, 0], [20, 0, 0]], [[0, 0, 30], [10, 0, 30]]], cross: [], kinds: null,
+  records: [Float64Array.of(100, 101, 102), Float64Array.of(200, 201)], wheels: [Uint8Array.of(2, 2, 2), Uint8Array.of(3, 3)],
+};
+/** viewCursor, trackSnapAt and drawTrackDot on stand-ins, with the real trackPick: the view, its road, the pointer kept. */
+function trackDotPage({ road = DOT_ROAD, pointer = null, replay = {}, mapSnap = null, mapDrag = null } = {}) {
+  const canvas = { style: { cursor: 'unset' }, getBoundingClientRect: () => ({ left: 100, top: 50 }) };
+  const view = { canvas, scene: { ground: road }, screenPoints: pts => pts.map(p => (p[1] ? null : [p[0], p[2]])) };
+  const S = { replay }, RP = { viewPointer: pointer, trackSnap: null, mapSnap, mapDrag };
+  const getComputedStyle = el => { assert.equal(el, canvas); return { getPropertyValue: name => ` colour${name} ` }; };
+  const page = pageFunction('view', 'S', 'RP', 'getComputedStyle', 'trackPick',
+    `${body('viewCursor')}\n${body('trackSnapAt')}\n${body('drawTrackDot')}\nreturn { viewCursor, trackSnapAt, drawTrackDot };`)(view, S, RP, getComputedStyle, T.trackPick);
+  const calls = [];
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k in t ? t[k] : (...args) => calls.push({ fn: k, args, fillStyle: t.fillStyle, strokeStyle: t.strokeStyle, lineWidth: t.lineWidth })),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  return { ...page, view, canvas, S, RP, ctx, calls };
+}
+
+test('drive round 157: the dot: drawn in the view\'s draw at the snap point, a 4 px disc in --accent with a 1 px edge in --surface; the cursor a pointer', () => {
+  const p = trackDotPage({ pointer: { x: 105, y: 53 } });
+  p.drawTrackDot(p.ctx, 800, 500);
+  assert.deepEqual(p.RP.trackSnap, { side: 0, x: 5, y: 0, record: 100.5 });
+  const arc = p.calls.find(c => c.fn === 'arc');
+  assert.deepEqual(arc.args, [5, 0, 4, 0, Math.PI * 2]);
+  const fill = p.calls.find(c => c.fn === 'fill'), stroke = p.calls.find(c => c.fn === 'stroke');
+  assert.equal(fill.fillStyle, 'colour--accent');
+  assert.deepEqual([stroke.strokeStyle, stroke.lineWidth], ['colour--surface', 1]);
+  assert.ok(p.calls.indexOf(arc) < p.calls.indexOf(fill) && p.calls.indexOf(fill) < p.calls.indexOf(stroke), 'the disc, then its edge');
+  assert.equal(p.canvas.style.cursor, 'pointer');
+  // the next draw works it out again: the road has moved under the pointer that stayed (a jump, or playing)
+  p.view.scene = { ground: { ...DOT_ROAD, lines: [DOT_ROAD.lines[0].map(([x, y, z]) => [x, y, z + 14]), DOT_ROAD.lines[1]] } };
+  p.calls.length = 0;
+  p.drawTrackDot(p.ctx, 800, 500);
+  assert.equal(p.RP.trackSnap, null, 'the track moved 14 px down, 11 px from the pointer; the other is 27 px away');
+  assert.equal(p.calls.length, 0, 'no dot');
+  assert.equal(p.canvas.style.cursor, '');
+  p.RP.viewPointer = { x: 105, y: 66 };
+  p.drawTrackDot(p.ctx, 800, 500);
+  assert.deepEqual(p.RP.trackSnap, { side: 0, x: 5, y: 14, record: 100.5 });
+  assert.deepEqual(p.calls.find(c => c.fn === 'arc').args, [5, 14, 4, 0, Math.PI * 2]);
+});
+
+test('drive round 157: no snap point and no dot with Road unticked, without a pointer, too far from a track, without a drive', () => {
+  for (const [what, opts] of [
+    ['Road unticked', { road: null, pointer: { x: 105, y: 53 } }],
+    ['no pointer', {}],
+    ['11 px from the tracks', { pointer: { x: 105, y: 61 } }],
+    ['a point the view cannot draw', { road: { ...DOT_ROAD, lines: [[[0, 1, 0], [10, 0, 0], [20, 1, 0]], []] }, pointer: { x: 105, y: 53 } }],
+  ]) {
+    const p = trackDotPage(opts);
+    p.RP.trackSnap = { side: 0, x: 1, y: 1, record: 1 }; // left from before
+    p.drawTrackDot(p.ctx, 800, 500);
+    assert.equal(p.RP.trackSnap, null, what);
+    assert.equal(p.calls.length, 0, `${what}: nothing drawn`);
+    assert.equal(p.canvas.style.cursor, '', `${what}: the cursor the style sheet's`);
+  }
+  // without a drive (press and lift): nothing, and the cursor is not touched
+  const none = trackDotPage({ replay: null, pointer: { x: 105, y: 53 } });
+  none.drawTrackDot(none.ctx, 800, 500);
+  assert.deepEqual([none.RP.trackSnap, none.calls.length, none.canvas.style.cursor], [null, 0, 'unset']);
+  assert.equal(none.trackSnapAt({ x: 105, y: 53 }), null);
+});
+
+test('drive round 157: the cursor: grabbing while the map is dragged, else pointer on either snap point, else none', () => {
+  const at = opts => trackDotPage(opts).viewCursor();
+  assert.equal(at({}), '');
+  assert.equal(at({ mapSnap: { x: 0, y: 0, time: 1 } }), 'pointer');
+  const p = trackDotPage();
+  p.RP.trackSnap = { side: 1, x: 0, y: 0, record: 3 };
+  assert.equal(p.viewCursor(), 'pointer');
+  assert.equal(at({ mapDrag: { id: 1 } }), 'grabbing');
+  assert.equal(at({ mapDrag: { id: 1 }, mapSnap: { x: 0, y: 0, time: 1 } }), 'grabbing');
+  // the dot's draw sets it too: a map drag stays grabbing over a track
+  const drag = trackDotPage({ pointer: { x: 105, y: 53 }, mapDrag: { id: 1 } });
+  drag.drawTrackDot(drag.ctx, 800, 500);
+  assert.equal(drag.canvas.style.cursor, 'grabbing');
+});
+
+test('drive round 157: trackSnapAt works from the place it is given, on the road the view draws now', () => {
+  const p = trackDotPage({ pointer: { x: 999, y: 999 } });
+  assert.deepEqual(p.trackSnapAt({ x: 117.5, y: 51 }), { side: 0, x: 17.5, y: 0, record: 101.75 });
+  assert.deepEqual(p.trackSnapAt({ x: 104, y: 78 }), { side: 1, x: 4, y: 30, record: 200.4 });
+  assert.equal(p.trackSnapAt(null), null);
+  assert.equal(p.RP.trackSnap, null, 'the kept snap point is the draw\'s, not set here');
+});
+
+test('drive round 157: a click on a track sets the time its wheel was there and notes the click; playing goes on, or stays paused', () => {
+  for (const [playing, dir] of [[true, 1], [true, -1], [false, 1], [false, -1]]) {
+    const p = clickPage(driveAt({ playing, dir }), { pick: { side: 0, x: 3, y: 4, record: 1.25 } });
+    p.viewClick(p.ev({ clientX: 210, clientY: 120 }));
+    assert.deepEqual(p.calls.asked, [{ x: 210, y: 120 }], 'worked out from the click\'s own place');
+    assert.equal(p.S.replay.time, 1.25, 'cols.t at record 1.25');
+    assert.deepEqual([p.S.replay.playing, p.S.replay.dir], [playing, dir], 'not toggled');
+    assert.deepEqual(p.CLICKS.map(({ playing: pl, dir: d, time }) => ({ playing: pl, dir: d, time })), [{ playing, dir, time: 1.5 }], 'noted as before');
+    assert.equal(p.RP.dirty, true);
+    assert.equal(p.calls.updated, 1);
+  }
+  // held inside the drive
+  const late = clickPage(driveAt(), { pick: { side: 1, x: 0, y: 0, record: 7 } });
+  late.viewClick(late.ev());
+  assert.equal(late.S.replay.time, 3);
+  // without a snap point: play or pause as before
+  const off = clickPage(driveAt());
+  off.viewClick(off.ev({ clientX: 5, clientY: 6 }));
+  assert.deepEqual([off.S.replay.playing, off.S.replay.time, off.CLICKS.length], [true, 1.5, 1]);
+  assert.deepEqual(off.calls.asked, [{ x: 5, y: 6 }]);
+  // over a box drawn on the view: nothing at all, not even asked
+  const boxed = clickPage(driveAt(), { inBox: true, pick: { side: 0, x: 0, y: 0, record: 2 } });
+  boxed.viewClick(boxed.ev());
+  assert.deepEqual([boxed.S.replay.time, boxed.S.replay.playing, boxed.CLICKS.length, boxed.calls.asked.length], [1.5, false, 0, 0]);
+  // the code: noted first, then the jump, which returns before togglePlay
+  const b = body('viewClick');
+  assert.ok(b.indexOf('CLICKS.push(') < b.indexOf('trackSnapAt('));
+  assert.match(b, /R\.time = recordTime\(R\.cols, pick\.record\);\s*RP\.dirty = true;\s*updateReplayControls\(\);\s*return;/);
+});
+
+test('drive round 157: a quick double-click whose clicks were jumps puts the replay back as it was before the first one', () => {
+  for (const playing of [true, false]) {
+    const p = clickPage(driveAt({ playing }), { pick: { side: 0, x: 0, y: 0, record: 2.5 } });
+    p.clickAfter(150);
+    assert.equal(p.S.replay.time, 2.5);
+    p.clickAfter(0);
+    p.viewDoubleGate(p.ev());
+    assert.deepEqual([p.S.replay.playing, p.S.replay.dir, p.S.replay.time], [playing, 1, 1.5], `playing ${playing}`);
+  }
+  // a jump, then a click off the tracks that plays: the same
+  let asked = 0;
+  const p = clickPage(driveAt(), { pick: () => (asked++ === 0 ? { side: 0, x: 0, y: 0, record: 2.5 } : null) });
+  p.clickAfter(150);
+  p.clickAfter(0);
+  assert.deepEqual([p.S.replay.playing, p.S.replay.time], [true, 2.5], 'jumped, then playing');
+  p.viewDoubleGate(p.ev());
+  assert.deepEqual([p.S.replay.playing, p.S.replay.time], [false, 1.5]);
+  assert.equal(body('viewDoubleGate').includes('trackSnapAt'), false, 'the gate is unchanged');
+});
+
+test('drive round 157: the 3D view\'s help says the click on a track and the dot, right after the colours of the tracks, in a replay only', () => {
+  const sentence = 'Click a track to jump to that place. A dot on the track shows the place.';
+  const p = viewHelpPage();
+  p.showHelp(true);
+  assert.ok(!p.lines().includes(sentence), 'not without a drive');
+  p.S.replay = {};
+  p.showHelp(true);
+  const lines = p.lines();
+  assert.equal(lines.filter(l => l === sentence).length, 1);
+  assert.ok(lines[lines.indexOf(sentence) - 1].startsWith('A track is blue where'), 'right after the colours of the tracks');
+  assert.ok(body('showHelp').includes("h('p', {}, sentences(tr('Click a track to jump to that place.'), tr('A dot on the track shows the place.'))),"));
+});
+
+test('drive round 157: the translations of the two sentences', () => {
+  const want = {
+    'Click a track to jump to that place.': { es: 'Haz clic en una rodada para ir a ese punto.', ja: '軌跡をクリックすると、その場所へ移動します。' },
+    'A dot on the track shows the place.': { es: 'Un punto en la rodada muestra el lugar.', ja: '軌跡上の点が、その場所を示します。' },
+  };
+  for (const lang of ['es', 'ja']) {
+    const raw = readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8');
+    const table = JSON.parse(raw);
+    for (const [en, t] of Object.entries(want)) assert.equal(table[en], t[lang], `${lang}: ${en}`);
+    assert.ok(!raw.includes('\r'), `${lang}: LF`);
+  }
+});
+
+test('drive round 157: the README says the click on a track, the dot within 10 px, and that playing goes on, in the replay\'s part', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save to a file…**'));
+  assert.ok(replay.includes('A click on a track in the 3D view jumps to the moment its wheel was at that place, and a dot shows the place while the pointer is within 10 px of a track; playing goes on, or stays paused.'));
+  assert.ok(!replay.includes('4 m'));
+});
+
+// ------------------------------------------------------------------ drive round 157 (C): Stops and Air, two checkboxes
+
+test('drive round 157 (C): the four keys; Stops shows the red marks alone, Air the blue ones alone, each off at first', () => {
+  assert.ok(src.includes("const AIR_KEY = 'acr-car-lab-marks-air';"), 'AIR_KEY');
+  assert.ok(src.includes("const STOPS_KEY = 'acr-car-lab-marks-stops';"), 'STOPS_KEY kept');
+  const kinds = kept => pageFunction('localStorage', `${MARK_KEYS()}${body('shownMarkKinds')}\nreturn shownMarkKinds();`)({ getItem: k => kept[k] ?? null });
+  assert.deepEqual(kinds({}), ['end', 'hit'], 'at first neither');
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown' }), ['bump', 'end', 'hit'], 'Stops alone: bump without air');
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-air': 'shown' }), ['air', 'end', 'hit'], 'Air alone: air without bump');
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-air': 'shown', 'acr-car-lab-marks-stops': 'hidden', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' }), ['air']);
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'hidden', 'acr-car-lab-marks-bottom': 'hidden' }), ['bump', 'hit']);
+  assert.deepEqual(kinds({ 'acr-car-lab-marks-air': 'yes' }), ['end', 'hit'], 'only \'shown\' ticks Air');
+  // the timeline: Stops alone draws the bump stop's mark and not the air's, Air alone the other way round
+  const marks = [{ kind: 'air', wheel: 0, from: 1, to: 2 }, { kind: 'bump', wheel: 1, from: 3, to: 4 }];
+  const colours = kept => timelineRects({ 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden', ...kept }, marks)
+    .map(r => r[0]).filter(c => c === '--accent' || c === '--warn');
+  assert.deepEqual(colours({ 'acr-car-lab-marks-stops': 'shown' }), ['--warn']);
+  assert.deepEqual(colours({ 'acr-car-lab-marks-air': 'shown' }), ['--accent']);
+  assert.deepEqual(colours({}), []);
+  // the key 'Stops, air' is gone from the page and from the language files
+  assert.ok(!src.includes("'Stops, air'") && !src.includes('The Stops, air checkbox'));
+  for (const lang of ['es', 'ja']) {
+    const table = JSON.parse(readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8'));
+    assert.ok(!('Stops, air' in table) && !('The Stops, air checkbox turns these two on.' in table), lang);
+  }
+});
+
+test('drive round 157 (C): the translations of Stops, Air and the timeline\'s help line, and the line in the help', () => {
+  // Stops: the key is also the panel of values' column head, so the checkbox has that column's Japanese (ストッパー),
+  // and the help line names the checkbox with the same word
+  const want = {
+    Stops: { es: 'Topes', ja: 'ストッパー' },
+    Air: { es: 'Aire', ja: '浮き' },
+    'The Stops and Air checkboxes turn these two on.': { es: 'Las casillas Topes y Aire activan estas dos.', ja: '「ストッパー」と「浮き」のチェックボックスで、この2つを表示します。' },
+  };
+  for (const lang of ['es', 'ja']) {
+    const table = JSON.parse(readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8'));
+    for (const [en, t] of Object.entries(want)) if (lang in t) assert.equal(table[en], t[lang], `${lang}: ${en}`);
+  }
+  const b = body('renderReplayBar');
+  assert.ok(b.includes("h('p', {}, tr('The Stops and Air checkboxes turn these two on.')),"));
+  // the two boxes, Air right after Stops, each with its own colour's sentence and the shared second one
+  assert.match(b, /markBox\('stopsbox', STOPS_KEY, localStorage\.getItem\(STOPS_KEY\) === 'shown', tr\('Stops'\),\s*sentences\(tr\('Red: a wheel is on its bump stop\.'\), tr\('Shown on the timeline and on the tracks of the wheels\.'\)\)\),\s*markBox\('airbox', AIR_KEY, localStorage\.getItem\(AIR_KEY\) === 'shown', tr\('Air'\),\s*sentences\(tr\('Blue: a wheel is in the air\.'\), tr\('Shown on the timeline and on the tracks of the wheels\.'\)\)\),\s*markBox\('bottombox'/);
+});
+
+test('drive round 157 (C): the README says four checkboxes, Stops (on the bump stop) and Air (in the air), both off at first', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(readme.includes('Four checkboxes in the bar\'s bottom right corner, left of the ?, show or hide the marks and the same colours on the tracks: **Stops** (on the bump stop) and **Air** (in the air), both off at first, and **Bottoming out** and **Body hits**, both on at first; the choices are kept.'));
+  assert.ok(!readme.includes('Stops, air') && !readme.includes('Three checkboxes'));
 });
