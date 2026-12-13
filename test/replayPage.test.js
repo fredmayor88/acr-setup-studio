@@ -8646,10 +8646,11 @@ test('drive round 164 (fix round 3): the slip a moment shows is wheelSlipAround\
   assert.ok(WHEELS_HELP.endsWith(K) && SLIP_HELP.endsWith(K));
 });
 
-test('drive round 164 (amendment 5): the slip colours: spin in the throttle\'s green, lock in the brake\'s red, greyed with the other cells; the help box and the keys', () => {
+test('drive round 164 (amendment 5): the slip colours: spin in the throttle\'s green, lock in the red of the bump stop\'s number, greyed with the other cells; the help box and the keys', () => {
   const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
   assert.equal(rule('.simtable td.spin'), 'color:var(--throttle);font-weight:600');
-  assert.equal(rule('.simtable td.lock'), 'color:var(--brake);font-weight:600');
+  assert.equal(rule('.simtable td.lock'), 'color:var(--warn-text);font-weight:600');
+  assert.equal(rule('.simtable td.lock'), rule('.simtable td.onstop'), 'the same red as the bump stop\'s number');
   assert.match(css, /\n\.readout\.offsetup \.simtable td\.spin,\.readout\.offsetup \.simtable td\.lock\{color:var\(--muted-text\);font-weight:400\}/);
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   const M = '\u2212';

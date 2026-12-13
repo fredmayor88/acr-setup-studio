@@ -760,9 +760,10 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .simtable td.onstop{color:var(--warn-text);font-weight:600}
 /* drive round 164: the droop stop's force in cyan, as its light; the stops column writes the force alone */
 .simtable td.ondroopstop{color:var(--accent-text);font-weight:600}
-/* drive round 164 (amendment 5): the slip column: a wheel that spins in green, one that locks in red (the colours of the wheels' fills) */
+/* drive round 164 (amendment 5): the slip column: a wheel that spins in green (the colour of the wheels' fill), one that locks in red:
+   the same red as the bump stop's number in the stops column beside it (the owner's order) */
 .simtable td.spin{color:var(--throttle);font-weight:600}
-.simtable td.lock{color:var(--brake);font-weight:600}
+.simtable td.lock{color:var(--warn-text);font-weight:600}
 .simtable td.dim{color:var(--muted-text)}
 
 /* "Pin" the measurements: two columns under the 3D view, the setup values scrolling on the left and
