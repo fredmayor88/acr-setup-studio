@@ -2,11 +2,15 @@
 
 **→ https://acr-car-lab.fredmayor.me/**
 
-Interactive gearing and power charts, and a setup editor, for 20 cars in Assetto Corsa Rally.
+Interactive gearing and power charts, a setup editor and a replay of your own driving, for 20
+cars in Assetto Corsa Rally.
 Each car has a gearing page at **`<slug>/gears/`**: the power and torque curve, every selectable
 final drive, where each gear tops out, shift points, and speed against revs. And a Setups page
-at **`<slug>/setups/`**: the suspension in 3D, what each setting does to the car, and the
-player's own setups from the save file (see *Setups tab* below).
+at **`<slug>/setups/`**: the suspension in 3D, what each setting does to the car, the player's
+own setups from the game, saved straight into the game through a small
+[companion app](#companion-app), and a recorded drive played back in slow motion on the car's
+suspension (see *Setups tab* below). The site is in English, Spanish and Japanese (see
+*Languages*).
 
 `<slug>/` forwards to `<slug>/gears/`, keeping the hash, for links from before the move.
 
@@ -19,8 +23,9 @@ factor is fitted, not read — see below.
 have one. The Lancia Stratos is the car it was built on; each car that offers the replay of a drive was
 checked against the running game; what differs on the other cars is listed under "What differs from car to car".
 
-- **Left:** a collapsible list: the game's default setups, and the player's own from the save
-  file, flagged when a value is no longer legal in this game version.
+- **Left:** a collapsible list: the game's default setups, and the player's own, from the game
+  through the [companion app](#companion-app) or from a save file opened by hand, flagged when a
+  value is no longer legal in this game version.
 - **3D:** the running gear as a wireframe that moves with the setup: suspension links, springs,
   bump stops above the damper body and droop stops inside it (the game's rubber sizes),
   uprights, tyres at their real width and radius, rims, discs at their real size. Drag to turn,
@@ -615,8 +620,11 @@ gearing is its own.
 
 ## Updating after a game patch
 
-The site holds no numbers in its code, so a patch only changes `data/` and the generated
-pages.
+The gearing pages hold no numbers in their code, so a patch only changes `data/` and the
+generated pages. The Setups tab has data of its own, `setups-data/`, built in the order given
+under *What differs from car to car*, and a check of its own after a game update: a drive in the
+game and a rebuild, both in [`research/game-assumptions.md`](research/game-assumptions.md) ("The
+check after a game update").
 
 Everything the site publishes is built by `tools/car-lab/` in this repo. How a car is read from
 the game files stays in acr-setup-engineer: the build imports those readers (`skill_path.py` puts
@@ -763,8 +771,12 @@ python -m http.server 8000
 # http://localhost:8000/lancia-stratos/gears/
 ```
 
+The Setups tab has a server of its own, `node tools/devserver.mjs` (port 8123), to try it with
+your own setups or with the companion app: see the end of *Setups tab* and *Companion app*.
+
 Tests cover the pure modules — the maths, the URL state, touch and hover gestures, tracking,
-the theme, and each chart's layout — and the generated pages: every drivetrain page's
+the theme, each chart's layout, and the Setups tab's (the kinematics, press and lift, the save
+file, the replay of a drive) — and the generated pages: every drivetrain page's
 formulas against the gears page note, that nothing links to the drivetrain pages yet, and the
 copy rules (formulas written out, no personal names).
 
@@ -772,29 +784,6 @@ copy rules (formulas written out, no personal names).
 node --test
 npm run test:build    # the build in tools/car-lab (needs the acr-setup-engineer checkout)
 ```
-
-## Development preview
-
-Larger work is tried on a branch and published to a second repo,
-[`fredmayor88/acr-car-lab-preview`](https://github.com/fredmayor88/acr-car-lab-preview), served
-by its own GitHub Pages at <https://fredmayor88.github.io/acr-car-lab-preview/>. Its `main`
-holds whatever branch was pushed last; it is unstable and temporary. Every link in the site is
-relative, so the same files work there unchanged.
-
-```bash
-git remote add preview https://github.com/fredmayor88/acr-car-lab-preview.git   # once
-git push -f preview <branch>:main
-```
-
-Pages redeploys within a minute or two. The live site changes only when the branch is merged here.
-
-The preview must not count visits into the live site's GoatCounter, nor be indexed as a copy of
-the live site. So no page has a static GoatCounter tag: each counted page has one inline script
-in its head that checks the path. Under `/acr-car-lab-preview/` it adds a robots `noindex` meta
-and loads nothing; anywhere else it loads GoatCounter. It names the preview rather than the live
-site, so a move to a domain of its own can never stop the counting. The exporter writes it
-(`ANALYTICS` in `tools/car-lab/layout.py`); the hand-written page (`changelog/index.html`)
-carries it itself. `test/preview.test.js` runs it for both paths.
 
 ## Languages
 
@@ -987,6 +976,20 @@ a language of `LANGS`.
 | `js/gearing.js` | Core maths. Pure. |
 | `js/state.js` | Page state and the URL hash. Pure. |
 | `js/setups/sharelink.js` | The Setups tab's Share setup link: writing and reading a link that holds a setup, and the table of the settings' keys in it, which only grows. Pure. |
+| `js/setups/page.js` | Setups tab wiring: the list of setups, the editor, the measurements, the 3D view's panels, the companion line, the replay of a drive. |
+| `js/setups/model.js` | Setup values: formatting, parsing, the check against the car's legal values, and the options that depend on another choice. No DOM. |
+| `js/setups/kinematics.js` | The suspension's kinematics, from the game's own joint list. Pure. |
+| `js/setups/derived.js` | The measurements a setup turns into: where the car rests, ride height, the floor, the bump stops' force. Pure. |
+| `js/setups/dynamics.js` | Press and lift: the body on its four suspensions, with the setup's springs, stops, dampers and anti-roll bars. Pure. |
+| `js/setups/view3d.js` | The wireframe: 3D line segments projected onto a canvas by a camera that orbits the car. No library. |
+| `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it, adds one (or adds one in place of another), removes one, renames one. Pure. |
+| `js/setups/companion.js` | The client of the companion app: the save file and the recorded driving over HTTP on `127.0.0.1`. `fetch` is handed in, so the tests run it against a fake app. |
+| `js/setups/store.js` | The browser's own storage (IndexedDB) for the Setups tab: the save file opened by hand, and the drive each tab loaded last. |
+| `js/setups/telemetry.js` | Recorded driving: the app's records read into columns, the drives the page lists, the timeline's marks, the ground under the wheels. Pure. |
+| `js/setups/replay.js` | A moment of a recorded drive drawn with the setup selected on the page, and the check that tells whether that setup was the one driven. Pure. |
+| `js/setups/drivefile.js`, `js/setups/drivesetup.js` | A drive as a file (`.acrdrive`), and the setup such a file holds, on the page. Pure. |
+| `js/game/` | The reader of the game's files: IoStore containers, cooked packages, properties without names (`schemas.json`, read out of `acr.exe`). Run at build time by `tools/build_setups_game.mjs`; the page does not load it. |
+| `vendor/ooz-wasm` | The Oodle decoder the reader uses (GPL-3.0). |
 | `js/hover.js` | When a mouse, pen or finger draws or clears a chart readout. Pure. |
 | `js/barSummary.js` | The collapsed bar's one-line summary. Pure. |
 | `js/subtitle.js` | The two lines of facts under a car's name on its gearing page, each fact a key with its figure, and the lines built with the element maker it is handed (a stand-in in the tests). No DOM of its own. |
@@ -1010,7 +1013,12 @@ a language of `LANGS`.
 | `test/` | Unit tests, one file per module, plus the generated pages and the copy rules. |
 | `package.json` | `npm test` runs `node --test`; `npm run test:build` runs the build's Python tests. |
 | `tools/car-lab/` | The site build: `export_car_data.py` (data and every generated page), `drivetrain_page.py`, `changelog.py`, `layout.py` (the head pieces every generated page shares: the theme and language scripts, the analytics guard), `drivetrain_notes.json`, and its tests. |
-| `tools/build_setups_data.py` | The Setups tab's data, `setups-data/<slug>.json`. |
+| `tools/build_setups_data.py` | The Setups tab's data, `setups-data/<slug>.json`, with `tools/body_mesh.py` (the underside of the body, from the game's mesh). |
+| `tools/build_setups_game.mjs` | The car itself for the Setups tab, `setups-data/<slug>.game.json`, and `setups-data/replay-cars.json`. |
+| `setups-data/` | The Setups tab's data: per car `<slug>.json` (ranges, steps, options, the game's default setups, the body) and `<slug>.game.json` (geometry, tyres, discs, stages), and `replay-cars.json`. Generated. Never edit by hand. |
+| `tools/devserver.mjs` | Local server for the Setups tab (port 8123): this repo, and the local save file, read only. Never used by the deployed site. |
+| `tools/make_replay_fixture.mjs` | Cuts the replay tests' fixtures out of recordings of a drive. |
+| `research/` | `game-assumptions.md`: everything the site takes from the game, and the check after a game update. `game-files/`: how the game's files and `acr.exe` were read (`FINDINGS.md`). `telemetry/`: the tools of that check: a recorder of the game's live data, and the checks of what the game sent and of how well the page's model fits it. |
 | `data/` | Generated. Never edit by hand. |
 | `index.html` | The car picker. Generated. Never edit by hand. |
 | `sitemap.xml` | The picker and every car's gearing and Setups pages, absolute, once per language (the others at `?lang=<code>`) with their `hreflang` alternates. Generated. Never edit by hand. |
