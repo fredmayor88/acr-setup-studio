@@ -583,6 +583,12 @@ export function stopOn(stops, travel) {
   return null;
 }
 
+/** Drive round 158: whether a wheel at this travel (m, bump +) has its bump stop fully pressed in: at or past the axle's
+ *  stopTravels().bumpFull (null there: never). The same travel as stopOn's. */
+export function bumpFullOn(stops, travel) {
+  return stops.bumpFull != null && travel >= stops.bumpFull;
+}
+
 /** Round 101: the inverse of travelBar's places, for the suspension chart's tooltip: the travel (m, bump +) at the share
  *  s (0 to 1) of a bar from its droop end, the ends travelEnds' { lo, hi } (the bar's, as drawn). */
 export function travelAtShare(ends, s) {

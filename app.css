@@ -7,7 +7,7 @@
   /* round 103 (A11): the opacity of a wheel's spin and lock fill on the graphical panel: stronger on the light ground */
   --slip-fill:.85;
   /* warning text on the page ground: brand red in light; in dark the tooltip's red mix */
-  --warn-text:#9C3B2E;
+  --warn-text:#9C3B2E; --stopfull:#E3170A; /* drive round 158: the bump light when its stop is fully pressed in */
   /* text only: Steel and Deep Cyan darkened until text clears 4.5:1 on ground and panel.
      Steel and Deep Cyan themselves stay for rules, grid, curves and marks. */
   --muted-text:#676F77; --accent-text:#0E6E85;
@@ -47,7 +47,7 @@
     --halo:#30353A; --on-data:#212529; --ink:#F5F2EB;
     --tip-bg:#F5F2EB; --tip-fg:#212529;
     --tip-warn:#9C3B2E; --on-warn:#F5F2EB; --warn-edge:#F5F2EB; --warn-ring:#F5F2EB;
-    --warn-text:#CE9D97;
+    --warn-text:#CE9D97; --stopfull:#FF3B30;
   }
 }
 :root[data-theme="dark"]{
@@ -63,7 +63,7 @@
   --halo:#30353A; --on-data:#212529; --ink:#F5F2EB;
   --tip-bg:#F5F2EB; --tip-fg:#212529;
   --tip-warn:#9C3B2E; --on-warn:#F5F2EB; --warn-edge:#F5F2EB; --warn-ring:#F5F2EB;
-  --warn-text:#CE9D97;
+  --warn-text:#CE9D97; --stopfull:#FF3B30;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);
@@ -830,10 +830,12 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .readsvg .rbumpadd{fill:var(--warn-text);opacity:.75}
 /* drive round 148 part B: each stop's small light beside its bar (page.js drawPanel), quiet as a status light: barely there while off;
    lit in its own stop's colour, the colour of that stop's zone at full opacity, while the wheel is on that stop (page.js updatePanel sets
-   onbump or ondroop on the bar's group from the travel of the line of now). Information, not an alert: no glow, no animation. The zones
-   look the same on a stop as off it (round 141's stronger zones are gone) */
+   onbump or ondroop on the bar's group from the travel of the line of now). Round 158: the bump light has an alert state, onfull (set after
+   onbump once the stop is pressed in to FULL_AT, 70 % of its length, the timeline's pink marks' point): --stopfull, colour only, no glow,
+   no animation. The zones look the same on a stop as off it (round 141's stronger zones are gone) */
 .readsvg .rlight{fill:var(--line)}
 .readsvg .rbar.onbump .rlight.bump{fill:var(--warn-text)}
+.readsvg .rbar.onfull .rlight.bump{fill:var(--stopfull)}
 .readsvg .rbar.ondroop .rlight.droop{fill:var(--accent-text)}
 .readsvg .rspring{fill:var(--muted-text)}
 .readsvg .rrest{fill:var(--fg);opacity:.6}

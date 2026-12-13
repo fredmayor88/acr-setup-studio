@@ -9,7 +9,7 @@ import * as i18n from '../js/i18n.js';
 import { rangeTip, check, decimals, isNumeric, format, options, step, parse } from '../js/setups/model.js';
 import { CompanionError, refusalText, saveThrough } from '../js/setups/companion.js';
 import * as sfile from '../js/setups/savefile.js';
-import { rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
+import { bumpFullOn, rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
 import { warningBox, keptDrivesText, noDriveText } from '../js/setups/telemetry.js';
 import { charUnits } from '../js/svg.js';
 
@@ -1557,7 +1557,7 @@ async function panelPage(given = stratosS(), stored = {}) {
   const section = src.slice(src.indexOf('// ------------------------------------------------------------------ round 98: the graphical panel'),
     src.indexOf('/**\n * Called by a ResizeObserver'));
   const names = ['$', 'h', 'document', 'localStorage', 'WHEELS', 'charUnits', 'signed', 'checkText', 'fitHelps', 'stiffnessProfile',
-    ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn'],
+    ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn'],
     'RP', 'window', 'getComputedStyle', 'weightPoints', 'ggSpan', 'WEIGHT_WINDOW_S', 'GG_DOT', 'wheelForces'];
   // round 100: the weight trail's canvas a recording one
   // fix 1: in the page while the box holds it
@@ -1569,7 +1569,7 @@ async function panelPage(given = stratosS(), stored = {}) {
   // the page's colours, the theme's (`now.theme` before each name); an element out of the page has none, as a browser's
   const style = e => ({ getPropertyValue: k => ((e.isConnected === false && !now.outReads) || now.theme === null ? '' : `${now.theme}${k}`) });
   const values = [$, el, document, localStorage, WHEELS, charUnits, signed, () => now.warn, () => {}, stiffnessProfile,
-    ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn'].map(n => derived[n]),
+    ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn'].map(n => derived[n]),
     RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, replayJs.wheelForces];
   const api = run(names, values,
     `let lastReadout = [];\nlet S, readoutOpen = true;\n${constant('cap')}${body('axleValues')}\n${body('rodOf')}\n`
@@ -4163,7 +4163,7 @@ test('drive round 141 part D: the panel sets a class on the bar\'s group from th
   page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
   assert.equal(group().attrs.class, 'rbar', 'out of the zone: today\'s look at once');
   // the page asks the rule, with the bar's own stops and the travel of the line of now
-  assert.match(body('updatePanel'), /stopOn\(bar\.stops, bar\.rest \+ c\.fromRest\)/);
+  assert.match(body('updatePanel'), /travel = bar\.rest \+ c\.fromRest, on = stopOn\(bar\.stops, travel\)/);
   // round 148 part B: the four rules of the stronger zones are gone; the class lights the stop's light (tested there)
   for (const sel of ['.readsvg .rbar.onbump .bumpzone', '.readsvg .rbar.onbump .rbumpadd', '.readsvg .rbar.ondroop .droopzone', '.readsvg .rbar.ondroop .rdroopadd']) {
     assert.ok(!css.includes(`\n${sel}{`), sel);
@@ -4364,7 +4364,51 @@ test('drive round 148 part B: the lights are driven by the bar\'s onbump / ondro
   assert.equal(rule('.readsvg .rbumpadd'), 'fill:var(--warn-text);opacity:.75');
   // greyed with the drawing on a drive that does not fit the setup (the lights are in the .readsvg)
   assert.match(css, /\n\.readout\.offsetup \.readsvg\{opacity:\.55;filter:grayscale\(1\)\}/);
-  assert.match(body('updatePanel'), /stopOn\(bar\.stops, bar\.rest \+ c\.fromRest\)/);
+  assert.match(body('updatePanel'), /travel = bar\.rest \+ c\.fromRest, on = stopOn\(bar\.stops, travel\)/);
+});
+
+test('drive round 158: bumpFullOn: below bumpFull false, at it and past it true, bumpFull null or missing never', () => {
+  const stops = { bump: 0.03, bumpFull: 0.05, droop: -0.04 };
+  assert.equal(bumpFullOn(stops, 0), false);
+  assert.equal(bumpFullOn(stops, 0.0499), false);
+  assert.equal(bumpFullOn(stops, 0.05), true);
+  assert.equal(bumpFullOn(stops, 0.2), true);
+  assert.equal(bumpFullOn({ ...stops, bumpFull: null }, 5), false);
+  assert.equal(bumpFullOn({ bump: 0.03 }, 5), false, 'an object without the field');
+});
+
+test('drive round 158: the panel group gets onfull (after onbump) from bumpFull, never without onbump; the lights\' attributes never change; the bump light has an alert rule, colour only', async () => {
+  const page = await panelPage();
+  page.draw(panelSnap(0), { front: 0, rear: 0 }, 0.5, 0.5);
+  const group = () => page.svg().kids.filter(k => k.tag === 'g')[0];
+  const { bump, bumpFull, droop } = page.bar('front').stops, rest = page.bar('front').rest;
+  assert.ok(bumpFull != null && bumpFull > bump, 'the Stratos front has a bump stop that can be fully pressed in');
+  const lights = () => withClass(group(), 'rlight').map(l => ({ ...l.attrs }));
+  const draw = t => page.draw(panelSnap(t - rest), { front: 0, rear: 0 }, 0.5, 0.5);
+  const base = lights();
+  draw(bumpFull - 0.001);
+  assert.equal(group().attrs.class, 'rbar onbump');
+  assert.deepEqual(lights(), base);
+  draw(bumpFull + 0.001);
+  assert.equal(group().attrs.class, 'rbar onbump onfull');
+  assert.deepEqual(lights(), base);
+  const w = group().writes;
+  draw(bumpFull + 0.002);
+  assert.equal(group().writes, w, 'unchanged: not written again');
+  draw(rest);
+  assert.equal(group().attrs.class, 'rbar');
+  draw(droop - 0.01);
+  assert.equal(group().attrs.class, 'rbar ondroop');
+  assert.deepEqual(lights(), base);
+  // css
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  assert.equal(rule('.readsvg .rbar.onfull .rlight.bump'), 'fill:var(--stopfull)');
+  assert.ok(css.indexOf('\n.readsvg .rbar.onfull .rlight.bump{') > css.indexOf('\n.readsvg .rbar.onbump .rlight.bump{'), 'after the onbump rule');
+  const vals = [...css.matchAll(/--stopfull:(#[0-9A-Fa-f]{6})/g)].map(m => m[1].toUpperCase());
+  assert.deepEqual(vals, ['#E3170A', '#FF3B30', '#FF3B30']);
+  for (const [sel, b] of cssRules().filter(([s]) => s.includes('rlight'))) {
+    assert.ok(!/filter|shadow|animation|transition|--brake|opacity/.test(b), sel);
+  }
 });
 
 // ------------------------------------------------------------------ drive round 149: the ring in the scene, the word slack

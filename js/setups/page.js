@@ -14,7 +14,7 @@ import '../sitefooter.js';
 import { markSeen as markNewsSeen } from '../news.js';
 import { onThemeChange } from '../theme.js';
 import { Axle, WEIGHT_WINDOW_S, bodyFloor, floorHull, floorLanes, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, rideLanes, rideRefOfLanes, springWidth, stepZones, stiffnessAt,
-  stiffnessProfile, stopOn, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
+  stiffnessProfile, stopOn, bumpFullOn, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
 import { charUnits } from '../svg.js';
 import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
 import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
@@ -1891,8 +1891,8 @@ function drawPanel(parts, look, restTyre) {
     const now = sv('rect', { class: 'rnow', x, width: P.barW, height: 2 });
     // drive round 148 part B: a small light per stop, on the bar's outer side (left of the rear bars, right of the front ones); fix 1: at
     // fixed heights, the same on every car and setup, the bump light lightEdge px under the bar's top edge and the droop light lightEdge
-    // px above its bottom edge. app.css lights it from the group's class (onbump, ondroop: updatePanel's stopOn). None for a stop the
-    // axle has not
+    // px above its bottom edge. app.css lights it from the group's class (onbump, ondroop, and onfull on top of onbump from 70 % of the bump stop: updatePanel's
+    // stopOn, bumpFullOn): the bump light has three states, off, dim red, alert red. None for a stop the axle has not
     const lightX = w === 'rear' ? x - P.lightGap - P.lightR : x + P.barW + P.lightGap + P.lightR;
     const light = kind => (stops[kind] == null ? null
       : sv('circle', { class: `rlight ${kind}`, cx: lightX, cy: kind === 'bump' ? y0 + P.lightEdge : y0 + P.barH - P.lightEdge, r: P.lightR }));
@@ -1989,9 +1989,10 @@ function updatePanel(shape, snap, front, left) {
     const yNow = hold(bar.y(travelBar(bar.stops, bar.rest, bar.rest + c.fromRest, bar.rest).now), bar.y(1), bar.y(0));
     put(bar.now, 'y', fix1(yNow - 1));
     // drive round 141: the wheel on a stop (the same travel as the line of now); round 148 part B: the class lights that stop's light
-    // (app.css), the zones look the same on a stop as off it
-    const on = stopOn(bar.stops, bar.rest + c.fromRest);
-    put(bar.group, 'class', on ? ['rbar', 'on' + on].join(' ') : 'rbar');
+    // (app.css), the zones look the same on a stop as off it; round 158: onfull too, after onbump, once the bump stop is pressed in
+    // to 70 % (bumpFullOn): the bump light's third state
+    const travel = bar.rest + c.fromRest, on = stopOn(bar.stops, travel);
+    put(bar.group, 'class', on ? ['rbar', 'on' + on, ...(on === 'bump' && bumpFullOn(bar.stops, travel) ? ['onfull'] : [])].join(' ') : 'rbar');
     putText(bar.num, travelText(c.fromRest * 1000));
     // round 103: the wheel's spin or lock, kept for its tooltip (carTipAt) and drawn as its fill
     const k = WHEELS.findIndex(([w, side]) => w === c.w && side === c.side);
