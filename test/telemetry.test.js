@@ -10,6 +10,7 @@ import { pinRoom, keptDrivesText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '
 import { dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, VIEW_WINDOW_MARGIN, mapPush, MAP_PUSH_GAP, clockText } from '../js/setups/telemetry.js';
 import { ggWheel, ggHandScale, GG_SCALE_MIN, GG_SCALE_MAX, GG_SCALE_STEP } from '../js/setups/telemetry.js';
 import { bodyPush, hitMarks, PUSH_SPAN, PUSH_MEAN, PUSH_MIN_KMH, PUSH_MIN_RECORDS, HIT_SHARE, HIT_JOIN_S, HIT_PAD_S } from '../js/setups/telemetry.js';
+import { snapToMark, MARK_SNAP_PX, HIT_MARK_H, HIT_MARK_MIN_W, END_MARK_MIN_W } from '../js/setups/telemetry.js';
 
 const still = () => readFileSync(new URL('./fixtures/replay-still.bin', import.meta.url));
 // The records of the still fixture as separate copies, so a test can drop, repeat or change one.
@@ -3446,6 +3447,127 @@ test('drive round 154 (A2): hitMarks: groups joined within HIT_JOIN_S, padded by
     { kind: 'hit', wheel: -1, from: t[n - 2] - 0.02, to: t[n - 1], peak: 400 },
   ]);
   assert.deepEqual(hitMarks(cols(), null), []);
+});
+
+/** Drive round 156 (C1): a made-up drive for bodyPush whose loads hold a term in the springs' acceleration: the sum of the
+ *  four loads is W × (1 + g) + mf × (dd(0) + dd(1)) + mr × (dd(2) + dd(3)), dd(k) wheel k's travel acceleration as a
+ *  second difference over PUSH_SPAN records each way (0 within PUSH_SPAN of the ends), split evenly over the four wheels.
+ *  Each wheel's spring moves its own way (its own size and rate), so front and rear, left and right differ. */
+const springDrive = ({ n = 4000, W = 12000, mf = 250, mr = 120 } = {}) => {
+  const S = PUSH_SPAN, t = Float64Array.from({ length: n }, (_, i) => i * 0.003);
+  const accG = new Float32Array(n * 3), wheelLoad = new Float32Array(n * 4), suspensionTravel = new Float32Array(n * 4);
+  const speedKmh = new Float32Array(n).fill(60);
+  const size = [0.010, 0.006, 0.008, 0.004], rate = [0.05, 0.08, 0.035, 0.11];
+  for (let i = 0; i < n; i++) for (let w = 0; w < 4; w++) suspensionTravel[i * 4 + w] = size[w] * Math.sin(i * rate[w] + w);
+  const X = suspensionTravel;
+  const dd = (i, k) => {
+    const a = t[i] - t[i - S], b = t[i + S] - t[i];
+    return 2 * ((X[(i + S) * 4 + k] - X[i * 4 + k]) / b - (X[i * 4 + k] - X[(i - S) * 4 + k]) / a) / (a + b);
+  };
+  for (let i = 0; i < n; i++) {
+    const g = 0.6 * Math.sin(i * 0.02) + 0.2 * Math.sin(i * 0.13 + 1);
+    accG[i * 3 + 1] = g;
+    const springs = i >= S && i <= n - 1 - S ? mf * (dd(i, 0) + dd(i, 1)) + mr * (dd(i, 2) + dd(i, 3)) : 0;
+    for (let w = 0; w < 4; w++) wheelLoad[i * 4 + w] = (W * (1 + g) + springs) / 4;
+  }
+  return { n, t, accG, wheelLoad, suspensionTravel, speedKmh };
+};
+
+/** Drive round 156 (C1): bodyPush's fit of a drive: the weight within 1 % of W, the push within 1 % of W of 0 on every
+ *  record but PUSH_SPAN + PUSH_MEAN at each end, and no NaN anywhere. */
+const fitsClean = (c, W, name) => {
+  const fit = bodyPush(c);
+  assert.ok(fit, `${name}: a fit`);
+  assert.ok(Number.isFinite(fit.weight), `${name}: weight ${fit.weight}`);
+  near(fit.weight, W, W * 0.01, `${name}: weight`);
+  for (let i = 0; i < c.n; i++) assert.ok(Number.isFinite(fit.push[i]), `${name}: record ${i}: ${fit.push[i]}`);
+  for (let i = PUSH_SPAN + PUSH_MEAN; i < c.n - PUSH_SPAN - PUSH_MEAN; i++) {
+    assert.ok(Math.abs(fit.push[i]) <= W * 0.01, `${name}: record ${i}: ${fit.push[i]}`);
+  }
+  return fit;
+};
+
+test('drive round 156 (C1): bodyPush with the springs\' acceleration in the loads, front and rear their own size: weight about W, push about 0', () => {
+  const W = 12000, c = springDrive({ W });
+  // the springs' term is a real part of the loads here: up to about a fifth of the weight
+  const flat = springDrive({ W, mf: 0, mr: 0 });
+  let most = 0;
+  for (let i = 0; i < c.n * 4; i++) most = Math.max(most, Math.abs(c.wheelLoad[i] - flat.wheelLoad[i]) * 4);
+  assert.ok(most > W * 0.15, `springs' term up to ${most} N`);
+  for (let i = 0; i < c.n * 4; i++) assert.ok(c.wheelLoad[i] > 0, 'all four loads over 0 on every record');
+  fitsClean(c, W, 'springs');
+  fitsClean(springDrive({ W, mf: 120, mr: 250 }), W, 'the rear the larger');
+});
+
+test('drive round 156 (C1): bodyPush: a record with a NaN load and a repeated time (T[i] === T[i - 1]) make no NaN; the NaN record is left out', () => {
+  const W = 12000, c = springDrive({ W }), bad = 1000, again = 2000;
+  c.wheelLoad[bad * 4 + 2] = NaN;
+  // a record written twice: the same time and values as the one before
+  c.t[again] = c.t[again - 1];
+  for (let w = 0; w < 4; w++) {
+    c.suspensionTravel[again * 4 + w] = c.suspensionTravel[(again - 1) * 4 + w];
+    c.wheelLoad[again * 4 + w] = c.wheelLoad[(again - 1) * 4 + w];
+  }
+  c.accG[again * 3 + 1] = c.accG[(again - 1) * 3 + 1];
+  // the NaN record is left out of the fit and of its neighbours' push: in either, it would make the numbers NaN
+  fitsClean(c, W, 'NaN load and a repeated time');
+  // four equal times in a row: a step of 0 on each side of the run's records: those are left out, no NaN
+  const run = springDrive({ W });
+  for (const i of [2001, 2002, 2003]) run.t[i] = run.t[2000];
+  const r = bodyPush(run);
+  assert.ok(r && Number.isFinite(r.weight), `run: weight ${r?.weight}`);
+  near(r.weight, W, W * 0.01, 'run: weight');
+  for (let i = 0; i < run.n; i++) assert.ok(Number.isFinite(r.push[i]), `run: record ${i}: ${r.push[i]}`);
+});
+
+test('drive round 156 (B): snapToMark: a pink or yellow mark shown, within MARK_SNAP_PX of its drawn span: its start; else the time', () => {
+  assert.deepEqual([MARK_SNAP_PX, HIT_MARK_H, HIT_MARK_MIN_W, END_MARK_MIN_W], [5, 12, 4, 3]);
+  const all = ['air', 'bump', 'end', 'hit'], spp = 1 / 128, px = 5 * spp; // 128 px a second
+  const hit = { kind: 'hit', wheel: -1, from: 5, to: 5.25, peak: 9000 };
+  // inside the drawn span
+  for (const t of [5, 5.125, 5.25]) assert.equal(snapToMark(t, [hit], all, spp), 5, `at ${t}`);
+  // just inside and just outside 5 px on each side
+  assert.equal(snapToMark(5 - px + 1e-6, [hit], all, spp), 5, 'left, just inside');
+  assert.equal(snapToMark(5 - px - 1e-6, [hit], all, spp), 5 - px - 1e-6, 'left, just outside');
+  assert.equal(snapToMark(5.25 + px - 1e-6, [hit], all, spp), 5, 'right, just inside');
+  assert.equal(snapToMark(5.25 + px + 1e-6, [hit], all, spp), 5.25 + px + 1e-6, 'right, just outside');
+  assert.equal(snapToMark(5.25 + px, [hit], all, spp), 5, 'exactly 5 px counts');
+  // px given
+  assert.equal(snapToMark(5 - 8 * spp, [hit], all, spp, 10), 5, '10 px');
+  assert.equal(snapToMark(5 - 8 * spp, [hit], all, spp), 5 - 8 * spp, '8 px off, 5 px wide');
+  // two marks near: the nearer wins
+  const end = { kind: 'end', wheel: 2, from: 5.5, to: 5.75 };
+  assert.equal(snapToMark(5.25 + 2 * spp, [hit, end], all, spp), 5, 'nearer the hit');
+  assert.equal(snapToMark(5.5 - 2 * spp, [hit, end], all, spp), 5.5, 'nearer the end mark');
+  assert.equal(snapToMark(5.5 - 2 * spp, [end, hit], all, spp), 5.5, 'the order of the marks does not matter');
+  // the same distance (both 0, the time in both): the one whose start is nearer the time
+  const long = { kind: 'hit', wheel: -1, from: 4, to: 6, peak: 9000 };
+  assert.equal(snapToMark(5.625, [long, end], all, spp), 5.5);
+  assert.equal(snapToMark(5.625, [end, long], all, spp), 5.5);
+  // the same distance on either side: the start nearer the time
+  const before = { kind: 'hit', wheel: -1, from: 4.5, to: 5 - 4 * spp, peak: 9000 }, after = { kind: 'end', wheel: 0, from: 5 + 4 * spp, to: 6 };
+  assert.equal(snapToMark(5, [before, after], all, spp), 5 + 4 * spp);
+  assert.equal(snapToMark(5, [after, before], all, spp), 5 + 4 * spp);
+  // air and bump marks never, whatever kinds holds
+  for (const kind of ['air', 'bump']) assert.equal(snapToMark(5.1, [{ kind, wheel: 0, from: 5, to: 5.25 }], all, spp), 5.1, kind);
+  // a kind not in kinds never
+  assert.equal(snapToMark(5.1, [hit], ['air', 'bump', 'end'], spp), 5.1, 'hits not shown');
+  assert.equal(snapToMark(5.6, [end], ['hit'], spp), 5.6, 'end marks not shown');
+  assert.equal(snapToMark(5.1, [hit, end], [], spp), 5.1, 'none shown');
+  assert.equal(snapToMark(5.1, [], all, spp), 5.1, 'no mark');
+  // a mark shorter than its least width: the drawn width (4 px a hit, 3 px an end mark)
+  const short = { kind: 'hit', wheel: -1, from: 3, to: 3 + spp / 8, peak: 9000 };
+  assert.equal(snapToMark(3 + 9 * spp - 1e-6, [short], all, spp), 3, 'a hit drawn 4 px wide');
+  assert.equal(snapToMark(3 + 9 * spp + 1e-6, [short], all, spp), 3 + 9 * spp + 1e-6);
+  const dot = { kind: 'end', wheel: 1, from: 3, to: 3 };
+  assert.equal(snapToMark(3 + 8 * spp - 1e-6, [dot], all, spp), 3, 'an end mark drawn 3 px wide');
+  assert.equal(snapToMark(3 + 8 * spp + 1e-6, [dot], all, spp), 3 + 8 * spp + 1e-6);
+  // zoomed in (fewer seconds a pixel): the same 5 px are a shorter time
+  assert.equal(snapToMark(4.97, [hit], all, 0.01), 5, '3 px off at 100 px a second');
+  assert.equal(snapToMark(4.97, [hit], all, 0.001), 4.97, '30 px off at 1000 px a second');
+  assert.equal(snapToMark(4.997, [hit], all, 0.001), 5, '3 px off at 1000 px a second');
+  // seconds a pixel not a number over 0: the time
+  for (const bad of [0, -0.01, NaN, Infinity, undefined, null, '0.01']) assert.equal(snapToMark(5.1, [hit], all, bad), 5.1, String(bad));
 });
 
 test('drive round 154 (A3): wheelStates: 3 the bump stop fully pressed in, 4 a hit on the body (all four wheels), 4 over 3 over 1 over 2; `kinds` leaves kinds out; the default is all four', () => {

@@ -28,7 +28,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
   playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlip,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText,
-  bodyPush, hitMarks } from './telemetry.js';
+  bodyPush, hitMarks, END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark } from './telemetry.js';
 import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
 import { acceptedValues, driveSetupChoice, driveSetupOwn } from './drivesetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -3971,14 +3971,16 @@ function togglePlay(dir = 1) {
   updateReplayControls();
 }
 
-/** The time at a pointer on the timeline, within the visible span. */
+/** The time at a pointer on the timeline, within the visible span; drive round 156: near a shown pink or yellow mark, the
+ *  mark's start (snapToMark), held inside the drive. */
 function seekTo(e) {
   const R = S.replay;
   if (!R?.replay) return;
-  const r = e.currentTarget.getBoundingClientRect();
-  const f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
+  const r = e.currentTarget.getBoundingClientRect(), width = r.width || 1;
+  const f = Math.max(0, Math.min(1, (e.clientX - r.left) / width));
   const from = RP.zoom ? RP.zoom.from : R.cols.t[0], to = RP.zoom ? RP.zoom.to : R.cols.t[R.cols.n - 1];
-  R.time = from + f * (to - from);
+  const time = snapToMark(from + f * (to - from), R.marks, shownMarkKinds(), (to - from) / width);
+  R.time = Math.max(R.cols.t[0], Math.min(R.cols.t[R.cols.n - 1], time));
   RP.dirty = true;
   updateReplayControls();
 }
@@ -4209,16 +4211,24 @@ function drawTimeline() {
     const a = x(m.from);
     ctx.fillRect(a, m.kind === 'air' ? 0 : H - 5 - strip, Math.max(2, x(m.to) - a), 5);
   }
-  // drive round 154: a bump stop fully pressed in, in the bottom row over the bump stops; the body hits in a row of their
-  // own directly above it, 1 px apart; both at least 3 px wide
-  for (const [kind, colour, y] of [['end', '--travelend', H - 5 - strip], ['hit', '--gforce', H - 11 - strip]]) {
-    if (!kinds.includes(kind)) continue;
-    ctx.fillStyle = col(colour);
+  // drive round 154: a bump stop fully pressed in, in the bottom row over the bump stops, at least END_MARK_MIN_W wide
+  if (kinds.includes('end')) {
+    ctx.fillStyle = col('--travelend');
     for (const m of R.marks) {
-      if (m.kind !== kind || m.to < from || m.from > to) continue;
+      if (m.kind !== 'end' || m.to < from || m.from > to) continue;
       const a = x(m.from);
-      ctx.fillRect(a, y, Math.max(3, x(m.to) - a), 5);
+      ctx.fillRect(a, H - 5 - strip, Math.max(END_MARK_MIN_W, x(m.to) - a), 5);
     }
+  }
+  // the body hits directly above it, 1 px apart; drive round 156: HIT_MARK_H high (at H - 18 - strip), at least
+  // HIT_MARK_MIN_W wide, each in an edge of the page's background 1 px wide on every side: all the edges first, then the marks
+  if (kinds.includes('hit')) {
+    const hits = R.marks.filter(m => m.kind === 'hit' && m.to >= from && m.from <= to).map(m => [x(m.from), x(m.to)]);
+    const y = H - 6 - HIT_MARK_H - strip;
+    ctx.fillStyle = col('--bg');
+    for (const [a, b] of hits) ctx.fillRect(a - 1, y - 1, Math.max(HIT_MARK_MIN_W, b - a) + 2, HIT_MARK_H + 2);
+    ctx.fillStyle = col('--gforce');
+    for (const [a, b] of hits) ctx.fillRect(a, y, Math.max(HIT_MARK_MIN_W, b - a), HIT_MARK_H);
   }
   ctx.fillStyle = col('--fg-strong');
   ctx.fillRect(Math.round(x(R.time)) - 1, 0, 2, H);

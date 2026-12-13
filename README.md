@@ -200,9 +200,11 @@ checked against the running game; what differs on the other cars is listed under
   or click or drag on the timeline: a trace of the largest spring compression of the four wheels,
   with marks where a wheel was in the air (top) and where a bump stop was touched (bottom); scroll
   over it to zoom, with Shift to move it left and right, or drag it with the right mouse button; the ? in the panel's corner says what it shows.
-  Along the bottom it also marks where the bump stop of a wheel is fully pressed in. It cannot push back any harder.
+  Along the bottom it also marks where the bump stop of a wheel is fully pressed in and cannot push back any harder.
   In a row of its own just above the bottom one it marks where the body of the car hits something, the ground or
-  an obstacle: the page finds it from a push up on the car that does not come through the tyres. Three checkboxes in
+  an obstacle: the page finds it from a push up on the car that does not come through the tyres. A click or a drag on
+  the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to the start of that
+  mark; not to the marks of **Stops, air**, nor to marks that are hidden. Three checkboxes in
   the bar's bottom right corner, left of the ?, show or hide the marks and the same colours on the tracks:
   **Stops, air** (in the air and on the bump stop; off at first), **Bottoming out** and **Body hits** (both on at
   first); the choices are kept. Every checkbox of the 3D view has a tooltip that says what it does. Keys

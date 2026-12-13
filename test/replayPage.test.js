@@ -6985,10 +6985,12 @@ function timelineRects(kept, marks, zoom = null) {
   const R = { replay: {}, cols, marks, time: 5 };
   const RP = { zoom, peaks: { cols, lo: 0, hi: 1 }, trace: { cols, n: W, from: zoom ? zoom.from : 0, to: zoom ? zoom.to : 10, peak: new Float32Array(W) } };
   const document = { getElementById: id => (id === 'replaytl' ? c : id === 'mapslides' ? { checked: false } : null) };
+  // drive round 156: the marks' sizes from telemetry.js
   pageFunction('S', 'RP', 'document', 'window', 'getComputedStyle', 'localStorage', 'tracePeaks', 'traceColumns', 'slides', 'slideBlock',
+    'END_MARK_MIN_W', 'HIT_MARK_H', 'HIT_MARK_MIN_W',
     `${MARK_KEYS()}${body('shownMarkKinds')}\n${body('drawTimeline')}\ndrawTimeline();`)(
     { replay: R }, RP, document, { devicePixelRatio: 1 }, () => ({ getPropertyValue: k => k }), { getItem: k => kept[k] ?? null },
-    () => {}, () => {}, () => [], () => null);
+    () => {}, () => {}, () => [], () => null, T.END_MARK_MIN_W, T.HIT_MARK_H, T.HIT_MARK_MIN_W);
   return rects;
 }
 
@@ -7014,21 +7016,100 @@ test('drive round 154 (B): the timeline draws only the shown kinds: air and bump
     ['--warn', 300, 35, 100, 5],
     ['--travelend', 350, 35, 3, 5],
     ['--travelend', 700, 35, 100, 5],
-    ['--gforce', 600, 29, 3, 5],
+    // drive round 156: the hit 12 px high, at least 4 px wide, its bottom where it was, in an edge of the background
+    ['--bg', 599, 21, 6, 14],
+    ['--gforce', 600, 22, 4, 12],
     ['--fg-strong', 499, 0, 2, 40],
   ]);
   // at first (nothing kept): bottoming out and the hits only
   nearRects(timelineRects({}, marks).filter(r => r[0] !== '--muted'),
-    [['--travelend', 350, 35, 3, 5], ['--travelend', 700, 35, 100, 5], ['--gforce', 600, 29, 3, 5], ['--fg-strong', 499, 0, 2, 40]]);
+    [['--travelend', 350, 35, 3, 5], ['--travelend', 700, 35, 100, 5], ['--bg', 599, 21, 6, 14], ['--gforce', 600, 22, 4, 12],
+      ['--fg-strong', 499, 0, 2, 40]]);
   const none = { 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' };
   nearRects(timelineRects(none, marks).filter(r => r[0] !== '--muted'), [['--fg-strong', 499, 0, 2, 40]]);
   nearRects(timelineRects({ ...none, 'acr-car-lab-marks-stops': 'shown' }, marks).filter(r => r[0] !== '--muted'),
     [['--accent', 100, 0, 100, 5], ['--warn', 300, 35, 100, 5], ['--fg-strong', 499, 0, 2, 40]]);
   // zoomed in: the rows over the strip
   const zoomed = timelineRects({ 'acr-car-lab-marks-stops': 'shown' }, marks, { from: 0, to: 10 });
-  assert.deepEqual(zoomed.filter(r => ['--warn', '--travelend', '--gforce'].includes(r[0])).map(r => [r[0], r[2]]),
-    [['--warn', 33], ['--travelend', 33], ['--travelend', 33], ['--gforce', 27]]);
-  assert.match(body('drawTimeline'), /H - 11 - strip/);
+  assert.deepEqual(zoomed.filter(r => ['--warn', '--travelend', '--bg', '--gforce'].includes(r[0])).map(r => [r[0], r[2]]),
+    [['--warn', 33], ['--travelend', 33], ['--travelend', 33], ['--bg', 19], ['--gforce', 20]]);
+  assert.match(body('drawTimeline'), /H - 6 - HIT_MARK_H - strip/);
+});
+
+test('drive round 156 (A): the yellow marks 12 px high at H - 18 - strip, at least 4 px wide, all their edges in --bg painted before them; the sizes are telemetry.js\'s constants', () => {
+  const marks = [
+    { kind: 'end', wheel: 1, from: 3.5, to: 3.501 },
+    { kind: 'hit', wheel: -1, from: 6, to: 6.001, peak: 9000 },
+    { kind: 'hit', wheel: -1, from: 6.03, to: 6.2, peak: 9000 },
+  ];
+  const all = timelineRects({}, marks).filter(r => r[0] !== '--muted');
+  nearRects(all, [
+    ['--travelend', 350, 35, T.END_MARK_MIN_W, 5],
+    ['--bg', 599, 21, 6, 14], ['--bg', 602, 21, 19, 14],
+    ['--gforce', 600, 22, 4, 12], ['--gforce', 603, 22, 17, 12],
+    ['--fg-strong', 499, 0, 2, 40],
+  ]);
+  // the edge's bottom (H - 5 - strip) meets the bottom row, it does not cover it
+  const edge = all.find(r => r[0] === '--bg');
+  assert.equal(edge[2] + edge[4], 40 - 5);
+  // the grey shape before, the line of the time now after
+  const every = timelineRects({}, marks);
+  assert.ok(every.findLastIndex(r => r[0] === '--muted') < every.findIndex(r => r[0] === '--bg'));
+  assert.equal(every.at(-1)[0], '--fg-strong');
+  // the hits not shown: no edge either
+  assert.deepEqual(timelineRects({ 'acr-car-lab-marks-hits': 'hidden' }, marks).filter(r => ['--bg', '--gforce'].includes(r[0])), []);
+  const b = body('drawTimeline');
+  for (const name of ['HIT_MARK_H', 'HIT_MARK_MIN_W', 'END_MARK_MIN_W']) {
+    assert.match(b, new RegExp(`\\b${name}\\b`), name);
+    assert.match(src, new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '\\./telemetry\\.js'`), `${name} imported`);
+  }
+  assert.doesNotMatch(b, /Math\.max\(3,/, 'no 3 written out');
+  assert.match(b, /'--bg'/);
+});
+
+/** Drive round 156: seekTo run as the page runs it: a timeline 500 css px wide at x 100, a drive from 0 to 10 s, the
+ *  marks given, `snap` in snapToMark's place. -> { time: the time set, calls: snap's arguments }. */
+function seekRun({ clientX, zoom = null, marks = [], kinds = ['end', 'hit'], snap = T.snapToMark }) {
+  const calls = [], n = 11, cols = { n, t: Float64Array.from({ length: n }, (_, i) => i) };
+  const R = { replay: {}, cols, marks, time: 0 };
+  const spy = (...a) => { calls.push(a); return snap(...a); };
+  const e = { clientX, currentTarget: { getBoundingClientRect: () => ({ left: 100, width: 500 }), clientWidth: 500 } };
+  pageFunction('S', 'RP', 'snapToMark', 'shownMarkKinds', 'updateReplayControls', 'e', `${body('seekTo')}\nseekTo(e);`)(
+    { replay: R }, { zoom }, spy, () => kinds, () => {}, e);
+  return { time: R.time, calls, R };
+}
+
+test('drive round 156 (B): seekTo passes the pointer\'s time through snapToMark with R.marks, shownMarkKinds() and the seconds a pixel of the span shown; the result held inside the drive', () => {
+  const marks = [{ kind: 'hit', wheel: -1, from: 6, to: 6.2, peak: 9000 }];
+  // the whole drive: 10 s over 500 px
+  let r = seekRun({ clientX: 350, marks, snap: t => t });
+  assert.equal(r.calls.length, 1);
+  const [time, given, kinds, spp] = r.calls[0];
+  assert.ok(Math.abs(time - 5) < 1e-9, `time ${time}`);
+  assert.equal(given, r.R.marks);
+  assert.deepEqual(kinds, ['end', 'hit']);
+  assert.ok(Math.abs(spp - 10 / 500) < 1e-12, `seconds a pixel ${spp}`);
+  assert.equal(r.calls[0].length, 4, 'px left at its default');
+  // zoomed: 2 s over 500 px
+  r = seekRun({ clientX: 350, zoom: { from: 4, to: 6 }, snap: t => t });
+  assert.ok(Math.abs(r.calls[0][0] - 5) < 1e-9);
+  assert.ok(Math.abs(r.calls[0][3] - 2 / 500) < 1e-12, `zoomed: ${r.calls[0][3]}`);
+  // the kinds shown, as shownMarkKinds gives them
+  r = seekRun({ clientX: 350, kinds: ['air', 'bump'], snap: t => t });
+  assert.deepEqual(r.calls[0][2], ['air', 'bump']);
+  // the time set is what snapToMark gives, held inside the drive
+  assert.equal(seekRun({ clientX: 350, snap: () => 7.5 }).time, 7.5);
+  assert.equal(seekRun({ clientX: 350, snap: () => -3 }).time, 0);
+  assert.equal(seekRun({ clientX: 350, snap: () => 42 }).time, 10);
+  // with the real snapToMark: 2 px before the hit (0.04 s), the hit's start; 10 px before, the pointer's time
+  assert.equal(seekRun({ clientX: 100 + (6 - 0.04) * 50, marks }).time, 6);
+  assert.ok(Math.abs(seekRun({ clientX: 100 + (6 - 0.2) * 50, marks }).time - 5.8) < 1e-9);
+  // hits not shown: no snap
+  assert.ok(Math.abs(seekRun({ clientX: 100 + (6 - 0.04) * 50, marks, kinds: ['end'] }).time - 5.96) < 1e-9);
+  // the pointer outside the timeline: still held at the ends
+  assert.equal(seekRun({ clientX: 0, snap: t => t }).time, 0);
+  assert.equal(seekRun({ clientX: 900, snap: t => t }).time, 10);
+  assert.match(src, /import \{[^}]*\bsnapToMark\b[^}]*\} from '\.\/telemetry\.js'/);
 });
 
 test('drive round 154 (C): every checkbox of the page sits in a label with a title; the panel of values\' two have theirs', () => {
@@ -7078,8 +7159,17 @@ test('drive round 154 (B): --travelend in the light theme and in both dark block
 
 test('drive round 154: the README says the new marks, the three checkboxes with their first state, and the 3D view\'s tooltips', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  for (const text of ['the bump stop of a wheel is fully pressed in', 'It cannot push back any harder', 'the body of the car hits something, the ground or an obstacle',
+  // drive round 156 (C2): one sentence about the bump stop (was "... fully pressed in. It cannot push back any harder.")
+  for (const text of ['the bump stop of a wheel is fully pressed in and cannot push back any harder', 'the body of the car hits something, the ground or an obstacle',
     'a push up on the car that does not come through the tyres', '**Stops, air**', '**Bottoming out**', '**Body hits**', 'tooltip']) {
     assert.ok(readme.includes(text), text);
   }
+  assert.ok(!readme.includes('It cannot push back any harder'), 'no "It" that reads as the timeline');
+});
+
+test('drive round 156: the README says the snapping to a mark in the replay\'s part', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save to a file…**'));
+  assert.ok(replay.includes('A click or a drag on the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to the start of that mark'));
+  assert.ok(replay.includes('not to the marks of **Stops, air**, nor to marks that are hidden'));
 });

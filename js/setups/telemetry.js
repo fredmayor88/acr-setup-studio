@@ -453,7 +453,7 @@ export function marks(cols, travel, bumpTravel, fullTravel = null) {
 // drive round 154: a push up on the body that does not come through the tyres (bodyPush, hitMarks)
 export const PUSH_SPAN = 3; // records each way for the springs' acceleration
 export const PUSH_MEAN = 2; // the push is smoothed over this many records each way
-export const PUSH_MIN_KMH = 5; // slower: a record is not in the fit, and does not count as a hit (km/h)
+export const PUSH_MIN_KMH = 5; // at this speed or slower: a record is not in the fit, and does not count as a hit (km/h)
 export const PUSH_MIN_RECORDS = 100; // fewer records to fit: no push
 export const HIT_SHARE = 0.25; // a push of at least this share of the car's weight is a hit
 export const HIT_JOIN_S = 0.1; // a counting record at most this long after a group's last one joins that group (s)
@@ -554,6 +554,34 @@ export function hitMarks(cols, fit) {
   }
   if (group) close();
   return out;
+}
+
+// drive round 156: the timeline's pink (end) and yellow (hit) marks, as the page draws them (px)
+export const HIT_MARK_H = 12; // a hit mark's height
+export const HIT_MARK_MIN_W = 4; // a hit mark's least width
+export const END_MARK_MIN_W = 3; // an end mark's least width
+export const MARK_SNAP_PX = 5; // a press or drag on the timeline this close to a shown end or hit mark goes to its start
+
+/**
+ * Drive round 156: the time a press or drag on the timeline sets, `time` being the pointer's. Only the marks whose kind is
+ * in `kinds` count, and of those only 'end' and 'hit'. A mark's drawn span runs from its `from` to `from` +
+ * max(to - from, its least width (END_MARK_MIN_W, HIT_MARK_MIN_W) × secondsPerPx); the distance of `time` to it is 0
+ * inside that span, else the distance to its nearer end, and the mark counts when that is at most px × secondsPerPx.
+ *  -> the `from` of the counting mark with the least distance (equal distances: the one whose `from` is nearest to
+ *     `time`, then the earlier one); `time` when no mark counts or secondsPerPx is not a finite number over 0.
+ */
+export function snapToMark(time, marks, kinds, secondsPerPx, px = MARK_SNAP_PX) {
+  if (!(typeof secondsPerPx === 'number' && Number.isFinite(secondsPerPx) && secondsPerPx > 0)) return time;
+  let best = null, bestD = Infinity;
+  for (const m of marks || []) {
+    if ((m.kind !== 'end' && m.kind !== 'hit') || !kinds?.includes(m.kind)) continue;
+    const end = m.from + Math.max(m.to - m.from, (m.kind === 'end' ? END_MARK_MIN_W : HIT_MARK_MIN_W) * secondsPerPx);
+    const d = time < m.from ? m.from - time : time > end ? time - end : 0;
+    if (!(d <= px * secondsPerPx)) continue;
+    const off = Math.abs(m.from - time), bestOff = best ? Math.abs(best.from - time) : Infinity;
+    if (d < bestD || (d === bestD && (off < bestOff || (off === bestOff && m.from < best.from)))) { best = m; bestD = d; }
+  }
+  return best ? best.from : time;
 }
 
 // ------------------------------------------------------------------ what ground() and travel() share
