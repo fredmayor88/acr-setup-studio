@@ -393,7 +393,7 @@
   "Replay is not available for this car yet.": "Die Wiederholung ist für dieses Auto noch nicht verfügbar.",
   "Open a run file…": "Fahrtdatei öffnen…",
   "Replay a run": "Fahrt abspielen",
-  "Replay a run from the game: needs the companion app connected.": "Eine Fahrt aus dem Spiel abspielen: Dazu muss die Begleit-App verbunden sein.",
+  "Open a run file, or connect the companion app to replay your latest runs.": "Öffne eine Fahrtdatei oder verbinde die Begleit-App, um deine letzten Fahrten abzuspielen.",
   "Speed": "Geschwindigkeit",
   "Speed (- slower, + faster)": "Geschwindigkeit (- langsamer, + schneller)",
   "Timeline.": "Zeitleiste.",

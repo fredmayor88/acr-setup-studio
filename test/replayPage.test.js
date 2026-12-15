@@ -66,7 +66,7 @@ const panelLook = () => pageFunction('charUnits', `${PANEL_WORDS()}return panelW
 
 test('every text of the replay is the approved wording, exactly', () => {
   for (const text of [
-    'Replay a run from the game: needs the companion app connected.',
+    'Open a run file, or connect the companion app to replay your latest runs.',
     'This companion app is too old for replays. Get the current one.',
     'Replay is not available for this car yet.',
     // round 96: the check's warning, three keys joined by sentences
@@ -1983,8 +1983,8 @@ test('drive round 38: a run is saved to a file and opened again, all in the page
   const noRun = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
   assert.match(noRun, /h\('button', \{ type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openRunFile \}, 'Open a run file…'\)/);
   assert.match(noRun, /h\('div', \{ class: 'replayrow' \},\s*\.\.\.\(connected \? \[h\('button'[^]*?'Replay a run'\)\] : \[\]\),\s*openFile, \.\.\.demoLinks\(\)\)/, 'the open button in the row, with or without the app; drive round 160: the demo links follow it');
-  assert.match(noRun, /\.\.\.\(connected \? \[\] : \[h\('p', \{ class: 'replayline hint' \}, 'Replay a run from the game: needs the companion app connected\.'\)\]\)/);
-  assert.equal(src.split("'Replay a run from the game: needs the companion app connected.'").length, 2);
+  assert.match(noRun, /\.\.\.\(connected \? \[\] : \[h\('p', \{ class: 'replayline hint' \}, 'Open a run file, or connect the companion app to replay your latest runs\.'\)\]\)/);
+  assert.equal(src.split("'Open a run file, or connect the companion app to replay your latest runs.'").length, 2);
   assert.ok(!src.includes("'Replay a run: needs the companion app connected.'"), 'the old hint is gone');
   // drive round 160: the line has an id and says the share of a demo being downloaded (a file read from disk has none)
   assert.match(noRun, /DF\.loading && DF\.loading === replayRun\s*\? h\('p', \{ class: 'replayline hint', id: 'replayfileline', role: 'status' \}, typeof DF\.progress === 'number' \? fileProgressText\(\) : 'Loading…'\)/);

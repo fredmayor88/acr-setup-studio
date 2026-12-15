@@ -4058,7 +4058,7 @@ function replayList() {
 
 /**
  * The row under the 3D view. On a car without replay, one line saying so. With no run loaded:
- * "Replay a run" while the app is connected (it opens the list), else what is missing. With a
+ * "Replay a run" while the app is connected (it opens the list), else the two ways to replay one. With a
  * run: the controls, the timeline and the two lines.
  */
 function renderReplayBar() {
@@ -4085,7 +4085,7 @@ function renderReplayBar() {
         ...(connected ? [h('button', { type: 'button', class: 'pushbtn', id: 'replay-open', 'aria-expanded': String(RL.state !== 'closed'),
           onclick: toggleReplayList }, tr('Replay a run'))] : []),
         openFile, ...demoLinks()),
-      ...(connected ? [] : [h('p', { class: 'replayline hint' }, tr('Replay a run from the game: needs the companion app connected.'))]),
+      ...(connected ? [] : [h('p', { class: 'replayline hint' }, tr('Open a run file, or connect the companion app to replay your latest runs.'))]),
       ...[fileLine].filter(Boolean),
       ...[connected && replayList()].filter(Boolean));
   } else {

@@ -393,7 +393,7 @@
   "Replay is not available for this car yet.": "这辆车暂不支持回放。",
   "Open a run file…": "打开行驶文件…",
   "Replay a run": "回放行驶",
-  "Replay a run from the game: needs the companion app connected.": "回放游戏中的行驶：需要连接配套应用。",
+  "Open a run file, or connect the companion app to replay your latest runs.": "打开行驶文件，或连接配套应用来回放你最近的行驶。",
   "Speed": "速度",
   "Speed (- slower, + faster)": "速度（- 更慢，+ 更快）",
   "Timeline.": "时间轴。",

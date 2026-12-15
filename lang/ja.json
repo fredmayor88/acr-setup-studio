@@ -393,7 +393,7 @@
   "Replay is not available for this car yet.": "この車種ではまだリプレイを利用できません。",
   "Open a run file…": "走行ファイルを開く…",
   "Replay a run": "走行をリプレイ",
-  "Replay a run from the game: needs the companion app connected.": "ゲームの走行をリプレイ：コンパニオンアプリの接続が必要です。",
+  "Open a run file, or connect the companion app to replay your latest runs.": "走行ファイルを開くか、コンパニオンアプリを接続して最近の走行をリプレイしてください。",
   "Speed": "速度",
   "Speed (- slower, + faster)": "再生速度（- で遅く、+ で速く）",
   "Timeline.": "タイムライン。",
