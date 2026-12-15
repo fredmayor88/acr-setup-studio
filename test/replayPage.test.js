@@ -2404,7 +2404,8 @@ test('task 8 (S3): with the app keeping drives, the open buttons show the drives
   assert.deepEqual(e.files.map(b => b.kids.map(e.text)), [
     ['Lancia Stratos HF - Loutraki - Mine 2026-12-14 21-05', ` · ${fileWhen(DRIVE_FILES[0].modified)}`],
     ['Older one', ` · ${fileWhen(DRIVE_FILES[1].modified)}`]]);
-  assert.equal(r.log.focused, e.files[0], 'the newest file has the focus');
+  // fix round 1: the focus stays where it was (on Close, where showModal put it): Enter as the list arrives opens nothing
+  assert.equal(r.log.focused, null, 'the list does not take the focus');
   // nothing on the page changed: no load started, no line, no bar, no picker, no event
   assert.deepEqual([S.replay, r.run()], [before.replay, before.run]);
   assert.deepEqual([r.DF.loading, r.DF.error, r.DF.progress], [0, '', null]);
@@ -2432,6 +2433,8 @@ test('task 8 (S3): the folder\'s list: empty, the app\'s failure, and an answer 
     assert.ok(d.dlg.open, 'the dialog stays, with its Close');
     assert.equal(d.list, undefined);
     assert.ok(!r.log.warned.flat().some(a => String(a).includes('Someone')), 'no folder in the console');
+    // fix round 1: the failure is logged, by its code only (the reason can hold the folder's path)
+    assert.deepEqual(r.log.warned, [['The drive files could not be listed:', err.code ?? 'Error']], err.code);
     assert.deepEqual([r.DF.error, r.log.bars.length, r.log.lines], ['', 0, 0], 'nothing on the page');
   }
   // closed before the app answered: nothing more is drawn into it
@@ -2513,10 +2516,11 @@ test('task 8 (S3): from the folder, another car\'s drive is refused as a picked 
   assert.equal(gone.DF.error, 'That file is no longer in the folder.');
   assert.equal(gone.S.replay, gone.open);
   assert.equal(gone.log.warned.length, 0);
+  // fix round 1: the app's other failures blame the app, not the file
   for (const err of [new CompanionError('failed', 'The companion app could not hand over the drive', `open C:\\Users\\Someone\\${DRIVE_FILES[0].name}: denied`),
     new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('no-drives'), new CompanionError('bad-name')]) {
     const r = await pick(async () => { throw err; });
-    assert.equal(r.DF.error, 'This file is not a saved drive.', err.code);
+    assert.equal(r.DF.error, 'The companion app could not hand over the file. Try again, or restart the app.', err.code);
     assert.equal(r.S.replay, r.open, err.code);
     // the console never holds the file's name or the folder (the app's reason can hold both)
     assert.ok(!r.log.warned.flat().some(a => /Someone|Loutraki - Mine/.test(String(a))), err.code);
@@ -2525,6 +2529,12 @@ test('task 8 (S3): from the folder, another car\'s drive is refused as a picked 
   // with no drive open: the line under the open button, in the bar
   const none = await pick(async () => { throw new CompanionError('no-file'); }, { noDrive: true });
   assert.equal(none.log.bars.at(-1).error, 'That file is no longer in the folder.');
+  // bytes from the app that are not a drive, and a picked file that cannot be read, keep their texts
+  const junk = await pick(async () => new Uint8Array([1, 2, 3]));
+  assert.equal(junk.DF.error, 'This file is not a saved drive.');
+  const unreadable = await driveOpenRun(await driveState(), { on: false, picked: [{ arrayBuffer: async () => { throw new Error('NotReadableError'); } }] });
+  await unreadable.openDriveFile();
+  assert.equal(unreadable.DF.error, 'This file is not a saved drive.');
 });
 
 test('task 8 (S3): without the app connected, or an app that keeps no drives, the file picker as before; the folder is never asked', async () => {
@@ -2541,8 +2551,10 @@ test('task 8 (S3): without the app connected, or an app that keeps no drives, th
   }
   const open = body('openDriveFile');
   assert.match(open, /COMPANION && S\.comp\.state === 'connected' \? companion\.drivesDir\(\) : null/);
-  // no event and no console line in the dialog's code: the names and the folder stay on the page
-  assert.doesNotMatch(open, /trackEvent|console\./);
+  // no event in the dialog's code, and its one console line (fix round 1) holds the error's code only: the names and
+  // the folder stay on the page
+  assert.doesNotMatch(open, /trackEvent/);
+  assert.deepEqual([...open.matchAll(/console\.[a-z]+\(([^;]*)\);/g)].map(m => m[1]), ["'The drive files could not be listed:', e?.code ?? e?.name"]);
   assert.doesNotMatch(body('openDriveBytes'), /trackEvent\([^)]*(?:name|dir)/);
 });
 
@@ -2591,13 +2603,16 @@ test('task 8 (S3): the new texts\' Spanish and Japanese are the approved ones', 
     'The companion app could not list the drive files.': ['La app complementaria no ha podido listar los archivos de pasadas.',
       'コンパニオンアプリが走行ファイルの一覧を取得できませんでした。'],
     'That file is no longer in the folder.': ['Ese archivo ya no está en la carpeta.', 'そのファイルはもうフォルダーにありません。'],
+    // fix round 1
+    'The companion app could not hand over the file.': ['La app complementaria no ha podido enviar el archivo.', 'コンパニオンアプリからファイルを受け取れませんでした。'],
   };
   for (const [i, lang] of ['es', 'ja'].entries()) {
     const table = JSON.parse(readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8'));
     for (const [en, t] of Object.entries(want)) assert.equal(table[en], t[i], `${lang}: ${en}`);
   }
   for (const s of ["'Drive files'", "'No drives in this folder yet.'", "'That file is no longer in the folder.'",
-    "'The companion app could not list the drive files. Try again, or restart the app.'"]) assert.equal(srcShown.split(s).length, 2, s);
+    "'The companion app could not list the drive files. Try again, or restart the app.'",
+    "'The companion app could not hand over the file. Try again, or restart the app.'"]) assert.equal(srcShown.split(s).length, 2, s);
 });
 
 test('task 8 (S3): the README and the page\'s comment say the open buttons list the app\'s drives folder; no "keeps no list" is left', () => {
@@ -8989,7 +9004,7 @@ test('drive round 163: one source of the sentences: the help panel\'s lines are 
   assert.ok(!/average/i.test(shown(body('readoutTexts'))));
 });
 
-const KEYS164 = 734; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old drive save and the nine of the new one; task 8 (S3): the four texts of the drives folder's list
+const KEYS164 = 735; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old drive save and the nine of the new one; task 8 (S3): the four texts of the drives folder's list, and (fix round 1) the app's failure to hand over a file
 test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');

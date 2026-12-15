@@ -3672,7 +3672,8 @@ async function openDriveFile() {
   let files;
   try {
     ({ files } = await companion.listDrives());
-  } catch {
+  } catch (e) {
+    console.warn('The drive files could not be listed:', e?.code ?? e?.name); // never the error: its reason can hold the folder's path
     if (dlg.open) box.replaceChildren(h('p', { class: 'savemsg bad', role: 'status' },
       sentences(tr('The companion app could not list the drive files.'), tr('Try again, or restart the app.'))));
     return;
@@ -3692,8 +3693,8 @@ async function openDriveFile() {
     openDriveBytes(onProgress => companion.readDrive(f.name, { onProgress }));
   } }, h('span', { class: 't' }, f.name.toLowerCase().endsWith(DRIVE_FILE_EXT) ? f.name.slice(0, -DRIVE_FILE_EXT.length) : f.name),
   h('span', { class: 's' }, when(f.modified))));
+  // the focus stays where it is (on Close, where showModal put it): Enter as the list arrives must not open a drive
   box.replaceChildren(h('ul', { class: 'replaylist' }, ...buttons.map(b => h('li', {}, b))));
-  buttons[0].focus(); // the newest: Enter opens it, Tab goes on through the list
 }
 
 /** Put a drive file's bytes on the page, the same for a picked file and one from the app's drives folder. read(onProgress)
@@ -3743,7 +3744,10 @@ async function openDriveBytes(read) {
     if (e instanceof CompanionError) {
       if (e.code !== 'no-file') console.warn('The companion app could not hand over the drive file:', e.code);
     } else if (!(e instanceof DriveFileError)) console.warn('The drive file could not be read:', e);
-    DF.error = e instanceof CompanionError && e.code === 'no-file' ? tr('That file is no longer in the folder.')
+    // an app that could not hand the file over is the app's failure, not the file's
+    DF.error = e instanceof CompanionError
+      ? (e.code === 'no-file' ? tr('That file is no longer in the folder.')
+        : sentences(tr('The companion app could not hand over the file.'), tr('Try again, or restart the app.')))
       : e instanceof DriveFileError && e.code === 'newer'
         ? sentences(tr('This file was saved by a newer version of this page.'), tr('Reload the page, then open the file again.'))
         : tr('This file is not a saved drive.');

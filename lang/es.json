@@ -367,6 +367,7 @@
   "No drives in this folder yet.": "Todavía no hay pasadas en esta carpeta.",
   "This drive was recorded with another car: {0}.": "Esta pasada se grabó con otro coche: {0}.",
   "That file is no longer in the folder.": "Ese archivo ya no está en la carpeta.",
+  "The companion app could not hand over the file.": "La app complementaria no ha podido enviar el archivo.",
   "This file was saved by a newer version of this page.": "Este archivo se guardó con una versión más reciente de esta página.",
   "Reload the page, then open the file again.": "Recarga la página y vuelve a abrir el archivo.",
   "This file is not a saved drive.": "Este archivo no es una pasada guardada.",

@@ -5311,7 +5311,7 @@ test('task 8 (S3): the drives folder\'s dialog: its heading, the folder, each li
     };
     const done = scoped(body('openDriveFile'), {
       h: el, S: { game: { replay: {} }, comp: { state: 'connected' } }, COMPANION: true, DRIVE_FILE_EXT: '.acrdrive',
-      companion: { drivesDir: () => 'D:\\Drives', listDrives: list }, document: { body: { append: d => { dlg = d; } } },
+      companion: { drivesDir: () => 'D:\\Drives', listDrives: list }, document: { body: { append: d => { dlg = d; } } }, console: { warn() {} },
     }, 'openDriveFile()');
     await (wait ? done : new Promise(r => setImmediate(r)));
     return dlg;

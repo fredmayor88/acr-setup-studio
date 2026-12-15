@@ -367,6 +367,7 @@
   "No drives in this folder yet.": "このフォルダーにはまだ走行がありません。",
   "This drive was recorded with another car: {0}.": "この走行は別の車種で記録されています：{0}。",
   "That file is no longer in the folder.": "そのファイルはもうフォルダーにありません。",
+  "The companion app could not hand over the file.": "コンパニオンアプリからファイルを受け取れませんでした。",
   "This file was saved by a newer version of this page.": "このファイルは、このページの新しいバージョンで保存されています。",
   "Reload the page, then open the file again.": "ページを再読み込みしてから、もう一度ファイルを開いてください。",
   "This file is not a saved drive.": "このファイルは保存された走行ではありません。",
