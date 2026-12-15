@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 // No page carries a static GoatCounter tag: each counted page carries one inline script that loads the
 // counter. The build writes it (ANALYTICS in tools/setup-studio/layout.py); the hand-written pages carry
-// it themselves. The counter keeps the name the site had before it was renamed.
+// it themselves.
 
 const SKIP = new Set(['.git', 'node_modules', 'test', 'js', 'data']);
 function htmlFiles(dir = '.') {
@@ -59,6 +59,6 @@ test('the script loads GoatCounter and adds nothing else', () => {
     assert.equal(el.tag, 'script', path);
     assert.equal(el.src, '//gc.zgo.at/count.js', path);
     assert.equal(el.async, true, path);
-    assert.equal(el.dataset.goatcounter, 'https://acr-car-lab.goatcounter.com/count', path);
+    assert.equal(el.dataset.goatcounter, 'https://acr-setup-studio.goatcounter.com/count', path);
   }
 });

@@ -53,6 +53,5 @@ THEME_BUTTON = (f'<button class="theme" type="button"><span class="to-dark">{MOO
                 f'<span class="to-light">{SUN}Light</span></button>')
 
 
-# GoatCounter, loaded by a script of the page's own. The counter keeps the name the site had before
-# it was renamed, and with it the earlier counts. test/analytics.test.js runs this script.
-ANALYTICS = ("<script>(function(){var d=document,e;e=d.createElement('script');e.async=true;e.src='//gc.zgo.at/count.js';e.dataset.goatcounter='https://acr-car-lab.goatcounter.com/count';d.head.appendChild(e)})()</script>")
+# GoatCounter, loaded by a script of the page's own. test/analytics.test.js runs this script.
+ANALYTICS = ("<script>(function(){var d=document,e;e=d.createElement('script');e.async=true;e.src='//gc.zgo.at/count.js';e.dataset.goatcounter='https://acr-setup-studio.goatcounter.com/count';d.head.appendChild(e)})()</script>")
