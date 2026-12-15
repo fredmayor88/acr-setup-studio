@@ -33,6 +33,16 @@ test('every car on the site has its setups data, its game data and its Setups pa
 test('every car has its file of the car-by-car checks in test/setupsAllCars/, and every file there is a car of the site', () => {
   const files = readdirSync('test/setupsAllCars').sort();
   assert.deepEqual(files, cars.map(slug => `${slug}.test.js`).sort());
+  // Each file is the same five lines: one emptied, or one no longer calling carTests, would pass with no check at all.
+  const shared = [
+    '// The checks of testlib/setupsAllCars.js carTests on the car this file is named after: one file per car, so that',
+    '// node --test runs the cars side by side. test/setupsAllCars.test.js fails while a car has no file here.',
+    "import { carTests } from '../../testlib/setupsAllCars.js';",
+    '',
+    'carTests(import.meta.url);',
+    '',
+  ].join('\n');
+  for (const f of files) assert.equal(readFileSync(`test/setupsAllCars/${f}`, 'utf8'), shared, f);
 });
 
 test('every default setup of every car is legal on its own surface, but for the one the game ships outside its range', () => {
