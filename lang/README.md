@@ -41,7 +41,7 @@ Every line is one pair: the English text on the left, the translation on the rig
 - **The first two lines are what a search engine shows** for the site in your language, so they
   should read well on their own: `{0} — ACR Setup Studio` is the home page's title (`{0}` is its
   heading, `Gearing and setups for Assetto Corsa Rally`, a few lines further down), and
-  `Gearing calculator and setup studio for Assetto Corsa Rally: …` is its description.
+  `Setup studio and gearing calculator for Assetto Corsa Rally: …` is its description.
 
 ## Lines with few or no words
 

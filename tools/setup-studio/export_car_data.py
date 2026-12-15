@@ -363,7 +363,7 @@ INDEX_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {theme_head}
 <title>{tagline} — ACR Setup Studio</title>
-<meta name="description" content="Gearing calculator and setup studio for Assetto Corsa \
+<meta name="description" content="Setup studio and gearing calculator for Assetto Corsa \
 Rally: gear ratios, power, suspension and a replay of your run, read from the game files.">
 <link rel="canonical" href="./">
 <link rel="stylesheet" href="app.css">
