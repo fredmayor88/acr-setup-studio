@@ -10,7 +10,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# the site's own checkout: tools/car-lab -> the repo root
+# the site's own checkout: tools/setup-studio -> the repo root
 SITE_ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 SKILL = os.path.abspath(os.path.join(SITE_ROOT, '..', 'acr-setup-engineer'))
 

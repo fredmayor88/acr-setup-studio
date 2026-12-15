@@ -46,7 +46,7 @@ test('every static page holds the footer element, the setups page and the change
 test('the issues link follows the promo line on the same line, with a plain separator', () => {
   assert.equal(ISSUES.before, ' · ');
   assert.equal(ISSUES.link, 'Issues and feedback');
-  assert.equal(ISSUES.href, 'https://github.com/fredmayor88/acr-car-lab/issues');
+  assert.equal(ISSUES.href, 'https://github.com/fredmayor88/acr-setup-studio/issues');
 });
 
 test('the site changelog closes the line after the same separator', () => {

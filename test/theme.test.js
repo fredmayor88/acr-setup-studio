@@ -163,19 +163,19 @@ const BACK = 'a.crumb=‹All cars';
 test('a car page header: the wordmark links home, then a dot and ‹ All cars, then the toggle', () => {
   for (const d of carDirs) {
     const gears = read(`${d}/gears/index.html`);
-    assert.deepEqual(brandrow(gears), ['a.brand=ACR Car Lab', 'span.sep=·', BACK, 'button.theme=DarkLight'], d);
-    assert.ok(gears.includes('<a class="brand" href="../../">ACR <b>Car Lab</b></a>'), d);
+    assert.deepEqual(brandrow(gears), ['a.brand=ACR Setup Studio', 'span.sep=·', BACK, 'button.theme=DarkLight'], d);
+    assert.ok(gears.includes('<a class="brand" href="../../">ACR <b>Setup Studio</b></a>'), d);
     // the chevron is decoration, so the link is named "All cars"
     assert.ok(gears.includes('<a class="crumb" href="../../"><span class="chev" aria-hidden="true">‹</span>All cars</a>'), d);
     assert.ok(gears.includes('<span class="sep" aria-hidden="true">·</span>'), d);
     const dt = read(`${d}/drivetrain/index.html`);
-    assert.deepEqual(brandrow(dt), ['a.brand=ACR Car Lab', 'span.sep=·', BACK, 'span.sep=·',
+    assert.deepEqual(brandrow(dt), ['a.brand=ACR Setup Studio', 'span.sep=·', BACK, 'span.sep=·',
       'a.crumb=Gearing charts', 'button.theme=DarkLight'], d);
   }
 });
 
 test('the picker keeps its plain wordmark and has no back link', () => {
-  assert.deepEqual(brandrow(read('index.html')), ['span.brand=ACR Car Lab', 'button.theme=DarkLight']);
+  assert.deepEqual(brandrow(read('index.html')), ['span.brand=ACR Setup Studio', 'button.theme=DarkLight']);
 });
 
 test('the crumbs sit on the left; only the toggle takes the free space', () => {

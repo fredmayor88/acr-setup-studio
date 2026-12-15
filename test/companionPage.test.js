@@ -130,7 +130,7 @@ test('a lost connection keeps the game file as last read and closes the save dia
 });
 
 test('the page never contacts the app on load unless it connected before and the permission is granted', () => {
-  assert.match(src, /const COMPANION_KEY = 'acr-car-lab-companion';/);
+  assert.match(src, /const COMPANION_KEY = 'acr-setup-studio-companion';/);
   const b = body('boot');
   const connect = b.indexOf('connectOnLoad(kept)');
   assert.ok(connect > 0, 'boot connects');

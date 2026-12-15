@@ -7,7 +7,7 @@
 //
 // The language is decided once per page load and never changes while the page is open: the
 // switcher in the footer stores the choice and reloads. Before first paint, the inline script in
-// each page's head (tools/car-lab/layout.py, LANG_HEAD) works out the language the same way
+// each page's head (tools/setup-studio/layout.py, LANG_HEAD) works out the language the same way
 // pickLang does and, when it is not English, marks <html data-lang> and app.css hides the body.
 // This module, which every entry module imports first, loads the language's file with a
 // top-level await (so every module that imports it can call tr at its own top level: such a module
@@ -66,7 +66,7 @@ export const LANGS = Object.freeze([
 ]);
 
 /** The stored choice. The head script in every page reads the same key. */
-export const STORAGE_KEY = 'acr-car-lab-lang';
+export const STORAGE_KEY = 'acr-setup-studio-lang';
 
 const known = code => LANGS.some(l => l.code === code);
 /** 'ja-JP' -> 'ja'; anything that is not a string -> ''. */

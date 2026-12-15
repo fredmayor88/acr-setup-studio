@@ -12,17 +12,17 @@ export const NEWS = {
   close: tr('Close'),
 };
 
-export const SEEN_KEY = 'acr-car-lab-news-setups';
+export const SEEN_KEY = 'acr-setup-studio-news-setups';
 export const SEEN = 'seen';
 /** The Setups page's own keys: a browser holding one has used the Setups tab already. */
-export const SETUPS_KEYS = ['acr-car-lab-companion', 'acr-car-lab-pushhelp', 'acr-car-lab-setlist'];
+export const SETUPS_KEYS = ['acr-setup-studio-companion', 'acr-setup-studio-pushhelp', 'acr-setup-studio-setlist'];
 
 /** The site's root as a path, found from this module's own place (js/ -> ../). */
 const ROOT = () => new URL('../', import.meta.url).pathname;
 
 /**
  * What kind of page `pathname` is, from its place under the site's `root` (so a first folder
- * such as /acr-car-lab-preview/ does not shift anything): 'home', 'site' (the site's
+ * such as /some-folder/ does not shift anything): 'home', 'site' (the site's
  * changelog), 'car' (gears, changelog or drivetrain of one car), 'setups' or 'other'.
  */
 export function pageKind(pathname, root = '/') {

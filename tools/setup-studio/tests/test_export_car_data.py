@@ -501,7 +501,7 @@ class RenderPages(unittest.TestCase):
         cars = [{'slug': f's{i}', 'name': f'Car {i}'} for i in range(3)]
         html = render_index_page(cars)
         self.assertIn('<h1>Gearing and setups for Assetto Corsa Rally</h1>', html)
-        self.assertIn('<title>Gearing and setups for Assetto Corsa Rally — ACR Car Lab</title>',
+        self.assertIn('<title>Gearing and setups for Assetto Corsa Rally — ACR Setup Studio</title>',
                       html)
         self.assertIn('<p class="sub">Gearing calculator and setup studio, based on real game data.</p>',
                       html)
@@ -527,7 +527,7 @@ class Sitemap(unittest.TestCase):
     # The page list is the same in every language, so these read it with English alone.
     def test_it_lists_the_picker_and_every_car_gearing_page(self):
         xml = render_sitemap(self.CARS, lang_files=())
-        base = 'https://acr-car-lab.fredmayor.me/'
+        base = 'https://acr-setup-studio.fredmayor.me/'
         self.assertIn(f'<loc>{base}</loc>', xml)
         for c in self.CARS:
             self.assertIn(f'<loc>{base}' + c['slug'] + '/gears/</loc>', xml)
@@ -542,7 +542,7 @@ class Sitemap(unittest.TestCase):
             self.assertNotIn('drivetrain', xml)
 
     def test_it_lists_a_setups_page_after_its_car_gearing_page(self):
-        base = 'https://acr-car-lab.fredmayor.me/'
+        base = 'https://acr-setup-studio.fredmayor.me/'
         xml = render_sitemap(self.CARS, {'lancia-stratos'}, lang_files=())
         self.assertIn(f'<loc>{base}lancia-stratos/gears/</loc></url>\n'
                       f'  <url><loc>{base}lancia-stratos/setups/</loc>', xml)
@@ -554,17 +554,18 @@ class Sitemap(unittest.TestCase):
         xml = render_sitemap(self.CARS, lang_files=())
         self.assertLess(xml.index('audi-quattro'), xml.index('lancia-stratos'))
 
-    def test_it_is_built_against_the_base_the_car_templates_link_to(self):
-        # one base for both, so a move cannot leave the templates pointing somewhere else
-        import extract_car_catalog as E
-        self.assertIn(f'<loc>{E.CAR_LAB_BASE}</loc>', render_sitemap([], lang_files=()))
-        self.assertIn(f'<loc>{E.CAR_LAB_BASE}</loc>', render_sitemap([]))
+    def test_it_is_built_against_the_address_in_the_cname_file(self):
+        with open(os.path.join(SITE, 'CNAME'), encoding='ascii') as fh:
+            base = f'https://{fh.read().strip()}/'
+        self.assertEqual(E.SITE, base)
+        self.assertIn(f'<loc>{base}</loc>', render_sitemap([], lang_files=()))
+        self.assertIn(f'<loc>{base}</loc>', render_sitemap([]))
 
     # --- one entry per language -------------------------------------------------------------
 
     def test_with_english_alone_it_is_one_line_per_page_and_no_alternates(self):
         # what the file was before there was a second language, byte for byte
-        base = 'https://acr-car-lab.fredmayor.me/'
+        base = 'https://acr-setup-studio.fredmayor.me/'
         self.assertEqual(render_sitemap(self.CARS, {'lancia-stratos'}, lang_files=()),
                          '<?xml version="1.0" encoding="UTF-8"?>\n'
                          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -579,7 +580,7 @@ class Sitemap(unittest.TestCase):
                          render_sitemap(self.CARS, {'lancia-stratos'}, lang_files=L.LANG_FILES))
 
     def test_each_page_once_per_language_with_the_same_alternates(self):
-        base = 'https://acr-car-lab.fredmayor.me/'
+        base = 'https://acr-setup-studio.fredmayor.me/'
         page = f'{base}lancia-stratos/gears/'
         links = (f'    <xhtml:link rel="alternate" hreflang="en" href="{page}"/>\n'
                  f'    <xhtml:link rel="alternate" hreflang="ja" href="{page}?lang=ja"/>\n'
@@ -592,7 +593,7 @@ class Sitemap(unittest.TestCase):
         self.assertEqual(xml.count('<url>'), 4)
 
     def test_the_order_is_by_page_then_by_language_english_first(self):
-        base = 'https://acr-car-lab.fredmayor.me/'
+        base = 'https://acr-setup-studio.fredmayor.me/'
         xml = render_sitemap(self.CARS, {'lancia-stratos'}, lang_files=('ja', 'fr'))
         pages = [base, f'{base}audi-quattro-gr4-1981/gears/', f'{base}lancia-stratos/gears/',
                  f'{base}lancia-stratos/setups/']
@@ -642,7 +643,7 @@ class RedirectStub(unittest.TestCase):
         self.assertIn('<link rel="canonical" href="gears/">', self.html)
 
     def test_it_has_a_title_and_a_link_to_follow(self):
-        self.assertIn('<title>Lancia Stratos HF 1976 — ACR Car Lab</title>', self.html)
+        self.assertIn('<title>Lancia Stratos HF 1976 — ACR Setup Studio</title>', self.html)
         self.assertIn('<a href="gears/">', self.html)
 
     def test_it_is_not_counted(self):
@@ -673,7 +674,7 @@ class WriteCarPages(unittest.TestCase):
 
 
 class PickerFooter(unittest.TestCase):
-    """The footer line is the site's <site-footer> element: its copy lives in acr-car-lab's
+    """The footer line is the site's <site-footer> element: its copy lives in acr-setup-studio's
     js/footer.js, and the picker only holds the tag and loads the module that defines it."""
 
     def page(self):
@@ -703,8 +704,8 @@ class ThemeInPages(unittest.TestCase):
                                              'name': 'Lancia Stratos HF'}])}
 
     def test_the_key_matches_the_site(self):
-        # js/theme.js in acr-car-lab writes this key; its tests read it back from the pages
-        self.assertEqual(THEME_KEY, 'acr-car-lab-theme')
+        # js/theme.js in acr-setup-studio writes this key; its tests read it back from the pages
+        self.assertEqual(THEME_KEY, 'acr-setup-studio-theme')
 
     def test_head_script_reads_the_stored_theme_before_the_stylesheet(self):
         for kind, html in self.pages().items():
@@ -773,7 +774,7 @@ class ThemeInPages(unittest.TestCase):
         html = self.pages()['car']
         row = html[html.index('<div class="brandrow">'):html.index('<h1>')]
         self.assertIn('<div class="brandrow">\n'
-                      '      <a class="brand" href="../../">ACR <b>Car Lab</b></a>\n'
+                      '      <a class="brand" href="../../">ACR <b>Setup Studio</b></a>\n'
                       '      <span class="sep" aria-hidden="true">·</span>\n'
                       '      <a class="crumb" href="../../"><span class="chev" aria-hidden="true">‹</span>'
                       'All cars</a>\n'
@@ -783,7 +784,7 @@ class ThemeInPages(unittest.TestCase):
     def test_the_picker_wordmark_stays_plain_text(self):
         html = self.pages()['index']
         row = html[html.index('<div class="brandrow">'):html.index('<h1>')]
-        self.assertIn('<span class="brand">ACR <b>Car Lab</b></span>', row)
+        self.assertIn('<span class="brand">ACR <b>Setup Studio</b></span>', row)
         self.assertNotIn('<a ', row)
         self.assertNotIn('class="sep"', row)
 
@@ -807,7 +808,7 @@ class LanguageInPages(unittest.TestCase):
     def test_the_key_and_the_files_match_the_site(self):
         # js/i18n.js holds the same key; LANG_FILES are the files in lang/ (English has none), not
         # the game's own labels (<code>.game.json, written by tools/build_game_labels.mjs)
-        self.assertEqual(L.LANG_KEY, 'acr-car-lab-lang')
+        self.assertEqual(L.LANG_KEY, 'acr-setup-studio-lang')
         lang_dir = os.path.join(skill_path.SITE_ROOT, 'lang')
         files = sorted(f[:-5] for f in os.listdir(lang_dir) if f.endswith('.json') and not f.endswith('.game.json'))
         self.assertEqual(sorted(L.LANG_FILES), files)

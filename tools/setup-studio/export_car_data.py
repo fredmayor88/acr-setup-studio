@@ -1,4 +1,4 @@
-"""Build the ACR Car Lab site: one JSON document per car, and every generated page.
+"""Build the ACR Setup Studio site: one JSON document per car, and every generated page.
 
 Where acr-setup-engineer's make_gearing_chart.py draws PNGs, this writes the same facts as data
 and lets the browser do the arithmetic. The split matters for one reason: the site exposes an
@@ -8,9 +8,9 @@ factor baked into it.
 The game-file readers stay in acr-setup-engineer (see skill_path.py); everything the site
 publishes is written from here.
 
-    python tools/car-lab/export_car_data.py --all      # read the game, write data and pages
-    python tools/car-lab/export_car_data.py --pages    # pages only, from the data already here
-    python tools/car-lab/export_car_data.py --engine-layout   # only engine.layout, in data/<slug>.json
+    python tools/setup-studio/export_car_data.py --all      # read the game, write data and pages
+    python tools/setup-studio/export_car_data.py --pages    # pages only, from the data already here
+    python tools/setup-studio/export_car_data.py --engine-layout   # only engine.layout, in data/<slug>.json
 """
 
 import argparse
@@ -36,9 +36,11 @@ import drivetrain_page as DP                                      # noqa: E402
 import changelog as CL                                            # noqa: E402
 from extract_torque_curves import (CAR_MAP as CURVE_CARS,         # noqa: E402
                                    parse_rich_curve, summarise)
-# The site's public base, the same constant the skill's car templates link to (their
-# gearing_tool line). sitemap.xml is written against it, so it has to be where the site is served.
-from extract_car_catalog import CAR_LAB_BASE as SITE              # noqa: E402
+
+# The site's public base. sitemap.xml is written against it, so it has to be where the site is
+# served (the CNAME file). The skill's car templates link to the address before the rename, which
+# redirects here.
+SITE = 'https://acr-setup-studio.fredmayor.me/'
 
 # Only the surfaces that resolve to a real tyre asset. MontecarloStudded is excluded:
 # DA_PirelliTM00Studded does not exist under the name DT_Wheels gives it.
@@ -299,7 +301,7 @@ PUBLISH_DRIVETRAIN_LINKS = False
 # further crumbs after their own dot, then the theme toggle on the right. drivetrain_page.py
 # writes the same row. The chevron is hidden from assistive tech, so the link's name is "All cars".
 CRUMB_SEP = '<span class="sep" aria-hidden="true">·</span>'
-BRAND_LINK = '<a class="brand" href="{root}">ACR <b>Car Lab</b></a>'
+BRAND_LINK = '<a class="brand" href="{root}">ACR <b>Setup Studio</b></a>'
 ALL_CARS_CRUMB = ('<a class="crumb" href="{root}"><span class="chev" aria-hidden="true">‹</span>'
                   'All cars</a>')
 DRIVETRAIN_CRUMB = f'<a class="crumb" href="../{DRIVETRAIN_PAGE_DIR}/">Drivetrain notes</a>'
@@ -345,7 +347,7 @@ REDIRECT_PAGE = """<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
-<title>{name} — ACR Car Lab</title>
+<title>{name} — ACR Setup Studio</title>
 <link rel="canonical" href="{page}/">
 <script>location.replace('{page}/'+location.search+location.hash)</script>
 <meta http-equiv="refresh" content="0; url={page}/">
@@ -360,7 +362,7 @@ INDEX_PAGE = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {theme_head}
-<title>{tagline} — ACR Car Lab</title>
+<title>{tagline} — ACR Setup Studio</title>
 <meta name="description" content="Gearing calculator and setup studio for Assetto Corsa \
 Rally: gear ratios, power, suspension and a replay of your run, read from the game files.">
 <link rel="canonical" href="./">
@@ -374,7 +376,7 @@ Rally: gear ratios, power, suspension and a replay of your run, read from the ga
 <div class="wrap">
   <header>
     <div class="brandrow">
-      <span class="brand">ACR <b>Car Lab</b></span>
+      <span class="brand">ACR <b>Setup Studio</b></span>
       {theme_button}
     </div>
     <h1>{tagline}</h1>
@@ -955,7 +957,7 @@ def main():
 
     out = os.path.abspath(args.out)
     if not os.path.isdir(out):
-        raise SystemExit(f'no acr-car-lab checkout at {out}')
+        raise SystemExit(f'no acr-setup-studio checkout at {out}')
     if args.pages:
         print(f'{write_pages(out)} cars: pages rebuilt from data/')
         return
@@ -1039,7 +1041,7 @@ def main():
 
         # A partial export must not look like a complete one. index.json and index.html
         # have just been rebuilt from the survivors, so a car that broke in a game patch
-        # would otherwise vanish from the site with `make car-lab` still reporting
+        # would otherwise vanish from the site with the export still reporting
         # success. KNOWN_MISSING is for a documented, long-standing gap that would make
         # the target permanently red — anything else is a real regression and fails.
         unexpected = [f for f in failed if f.split(':')[0] not in KNOWN_MISSING]

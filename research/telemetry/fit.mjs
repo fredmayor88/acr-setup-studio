@@ -11,7 +11,7 @@
 import { readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const ROOT = process.env.CAR_LAB_ROOT ? pathToFileURL(process.env.CAR_LAB_ROOT + '/') : new URL('../../', import.meta.url);
+const ROOT = process.env.SETUP_STUDIO_ROOT ? pathToFileURL(process.env.SETUP_STUDIO_ROOT + '/') : new URL('../../', import.meta.url);
 const { columns, RECORD_BYTES } = await import(new URL('js/setups/telemetry.js', ROOT));
 const { Axle } = await import(new URL('js/setups/derived.js', ROOT));
 const { buildReplay, checkSetup, standstill } = await import(new URL('js/setups/replay.js', ROOT));

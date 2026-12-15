@@ -3,12 +3,12 @@ guard. One copy here; the page templates (export_car_data, drivetrain_page, chan
 them from this module.
 """
 
-# The site's theme key. js/theme.js in acr-car-lab writes the same one.
-THEME_KEY = 'acr-car-lab-theme'
+# The site's theme key. js/theme.js in acr-setup-studio writes the same one.
+THEME_KEY = 'acr-setup-studio-theme'
 
 # The site's language key, and the languages that have a file in lang/ (English is the source and
 # has none). js/i18n.js holds the same key and LANGS; test/i18n.test.js checks that they agree.
-LANG_KEY = 'acr-car-lab-lang'
+LANG_KEY = 'acr-setup-studio-lang'
 LANG_FILES = ('es', 'ja', 'fr', 'de', 'it', 'zh')
 
 # Runs before the stylesheet, on the line after the theme script: works out the language the way
@@ -53,7 +53,6 @@ THEME_BUTTON = (f'<button class="theme" type="button"><span class="to-dark">{MOO
                 f'<span class="to-light">{SUN}Light</span></button>')
 
 
-# GoatCounter on the live site only. The preview (fredmayor88/acr-car-lab-preview) serves the same
-# pages at /acr-car-lab-preview/: there the page gets noindex instead, so its visits never reach
-# the live site's counts and it is never indexed as a copy. test/preview.test.js runs this script.
-ANALYTICS = ("<script>(function(){var d=document,e;if(location.pathname.indexOf('/acr-car-lab-preview/')===0){e=d.createElement('meta');e.name='robots';e.content='noindex'}else{e=d.createElement('script');e.async=true;e.src='//gc.zgo.at/count.js';e.dataset.goatcounter='https://acr-car-lab.goatcounter.com/count'}d.head.appendChild(e)})()</script>")
+# GoatCounter, loaded by a script of the page's own. The counter keeps the name the site had before
+# it was renamed, and with it the earlier counts. test/analytics.test.js runs this script.
+ANALYTICS = ("<script>(function(){var d=document,e;e=d.createElement('script');e.async=true;e.src='//gc.zgo.at/count.js';e.dataset.goatcounter='https://acr-car-lab.goatcounter.com/count';d.head.appendChild(e)})()</script>")

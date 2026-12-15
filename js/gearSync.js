@@ -188,8 +188,8 @@ export function applyToSetups(params, values, rec) {
 // localStorage, per browser. Every access is guarded: storage can be blocked (private mode,
 // disabled cookies), and then each page simply keeps its own values.
 
-const GEARING_PREFIX = 'acr-car-lab-gearing:';
-const CURRENT_PREFIX = 'acr-car-lab-current:';
+const GEARING_PREFIX = 'acr-setup-studio-gearing:';
+const CURRENT_PREFIX = 'acr-setup-studio-current:';
 
 export const gearingKey = slug => GEARING_PREFIX + slug;
 export const currentKey = slug => CURRENT_PREFIX + slug;

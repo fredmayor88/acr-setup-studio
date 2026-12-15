@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://acr-car-lab.fredmayor.me/sitemap.xml
+Sitemap: https://acr-setup-studio.fredmayor.me/sitemap.xml

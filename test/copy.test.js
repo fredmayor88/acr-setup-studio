@@ -50,7 +50,7 @@ test('every indexed page says what it is for the game', () => {
   const HOME = 'Gearing and setups for Assetto Corsa Rally';
   const home = read('index.html');
   assert.ok(home.includes(`<h1>${HOME}</h1>`));
-  assert.ok(home.includes(`<title>${HOME} — ACR Car Lab</title>`));
+  assert.ok(home.includes(`<title>${HOME} — ACR Setup Studio</title>`));
   assert.ok(home.includes('<p class="sub">Gearing calculator and setup studio, based on real game data.</p>'));
   assert.equal(description(home), 'Gearing calculator and setup studio for Assetto Corsa Rally: '
     + 'gear ratios, power, suspension and a replay of your run, read from the game files.');

@@ -1,4 +1,4 @@
-"""Per-car changelog for the ACR Car Lab site: what changed in a car's data from one game
+"""Per-car changelog for the ACR Setup Studio site: what changed in a car's data from one game
 release to the next.
 
 The log is cumulative and lives in the site, as car-changelogs.json at its root:
@@ -216,7 +216,7 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 {theme_head}
-<title>{name} — changelog — ACR Car Lab</title>
+<title>{name} — changelog — ACR Setup Studio</title>
 <meta name="description" content="What changed in the {name}'s gearing, engine and tyre data \
 from one Assetto Corsa Rally release to the next.">
 <link rel="stylesheet" href="{root}app.css">
@@ -229,7 +229,7 @@ from one Assetto Corsa Rally release to the next.">
 <div class="wrap dt">
   <header>
     <div class="brandrow">
-      <a class="brand" href="{root}">ACR <b>Car Lab</b></a>
+      <a class="brand" href="{root}">ACR <b>Setup Studio</b></a>
       <span class="sep" aria-hidden="true">·</span>
       <a class="crumb" href="{root}"><span class="chev" aria-hidden="true">‹</span>All cars</a>
       <span class="sep" aria-hidden="true">·</span>

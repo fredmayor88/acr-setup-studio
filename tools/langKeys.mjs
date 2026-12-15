@@ -31,7 +31,7 @@ export const CAR_PAGES = Object.freeze(['gears', 'setups']);
  * Texts of those pages that stay as they are in every language: names and signs, each exactly as
  * it stands on the page. Car names are not listed here: they come from data/index.json.
  */
-export const KEEP = Object.freeze(['ACR', 'Car Lab', '·', '‹']);
+export const KEEP = Object.freeze(['ACR', 'Setup Studio', '·', '‹']);
 
 const NOT_SCANNED = new Set(['node_modules']);
 

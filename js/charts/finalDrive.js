@@ -126,7 +126,7 @@ export function caption(car, state) {
 /**
  * The final drive of a car with ratio settings, expanded into the game's setting names: the
  * right-hand side of the note below. The drivetrain pages show the same expression
- * (formula_expression in tools/car-lab/drivetrain_page.py); '' for every other car.
+ * (formula_expression in tools/setup-studio/drivetrain_page.py); '' for every other car.
  */
 export function formulaExpression(car) {
   if (!hasRatioSettings(car)) return '';
@@ -160,7 +160,7 @@ export function formulaNote(car) {
 /**
  * The line under the caption for a car with an adjustable final drive but no ratio settings:
  * which in-game parameter (and, on the Stratos, primary) the one Final drive select moves.
- * Mirrors `_final_drive_lines`/`_primary_fact` in tools/car-lab/drivetrain_page.py,
+ * Mirrors `_final_drive_lines`/`_primary_fact` in tools/setup-studio/drivetrain_page.py,
  * combined into the single select this page offers. '' for a car with ratio settings
  * (`formulaNote` covers it) or no Final drive select at all.
  */

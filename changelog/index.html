@@ -4,15 +4,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
-<script>(function(){try{var t=localStorage.getItem('acr-car-lab-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}})()</script>
-<script>(function(){try{var k=['en','es','ja','fr','de','it','zh'],d=document.documentElement,c=[new URLSearchParams(location.search).get('lang')],n=navigator.languages||[navigator.language],i,l;try{c.push(localStorage.getItem('acr-car-lab-lang'))}catch(e){}for(i=0;i<n.length;i++)c.push(n[i]);for(i=0;i<c.length;i++){l=String(c[i]||'').split('-')[0].trim().toLowerCase();if(k.indexOf(l)>=0){if(l!=='en'){d.lang=l;d.setAttribute('data-lang',l)}return}}}catch(e){}})()</script>
-<title>Changelog — ACR Car Lab</title>
-<meta name="description" content="What changed on ACR Car Lab: gearing and setups for Assetto Corsa Rally.">
+<script>(function(){try{var t=localStorage.getItem('acr-setup-studio-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}})()</script>
+<script>(function(){try{var k=['en','es','ja','fr','de','it','zh'],d=document.documentElement,c=[new URLSearchParams(location.search).get('lang')],n=navigator.languages||[navigator.language],i,l;try{c.push(localStorage.getItem('acr-setup-studio-lang'))}catch(e){}for(i=0;i<n.length;i++)c.push(n[i]);for(i=0;i<c.length;i++){l=String(c[i]||'').split('-')[0].trim().toLowerCase();if(k.indexOf(l)>=0){if(l!=='en'){d.lang=l;d.setAttribute('data-lang',l)}return}}}catch(e){}})()</script>
+<title>Changelog — ACR Setup Studio</title>
+<meta name="description" content="What changed on ACR Setup Studio: gearing and setups for Assetto Corsa Rally.">
 <link rel="stylesheet" href="../app.css">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-<script>(function(){var d=document,e;if(location.pathname.indexOf('/acr-car-lab-preview/')===0){e=d.createElement('meta');e.name='robots';e.content='noindex'}else{e=d.createElement('script');e.async=true;e.src='//gc.zgo.at/count.js';e.dataset.goatcounter='https://acr-car-lab.goatcounter.com/count'}d.head.appendChild(e)})()</script>
+<script>(function(){var d=document,e;e=d.createElement('script');e.async=true;e.src='//gc.zgo.at/count.js';e.dataset.goatcounter='https://acr-car-lab.goatcounter.com/count';d.head.appendChild(e)})()</script>
 </head>
 <body>
 <!-- Hand-written: the site's own changelog. Not generated, so the exporter never touches it.
@@ -20,7 +20,7 @@
 <div class="wrap dt">
   <header>
     <div class="brandrow">
-      <a class="brand" href="../">ACR <b>Car Lab</b></a>
+      <a class="brand" href="../">ACR <b>Setup Studio</b></a>
       <span class="sep" aria-hidden="true">·</span>
       <a class="crumb" href="../"><span class="chev" aria-hidden="true">‹</span>All cars</a>
       <button class="theme" type="button"><span class="to-dark"><svg class="icon moon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 7.6A4.6 4.6 0 0 1 4.4 1.8a4.6 4.6 0 1 0 5.8 5.8z"/></svg>Dark</span><span class="to-light"><svg class="icon sun" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"/><path d="M6 .9v1.2M6 9.9v1.2M.9 6h1.2M9.9 6h1.2M2.4 2.4l.85.85M8.75 8.75l.85.85M2.4 9.6l.85-.85M8.75 3.25l.85-.85"/></svg>Light</span></button>
@@ -31,11 +31,14 @@
 <p class="cap">Changes to the site. What changed in a car's own data is on that car's changelog, linked at the bottom of its page.</p>
 <h2>2026-12-15</h2>
 <ul>
+<li>ACR Car Lab is now called ACR Setup Studio. The new address is acr-setup-studio.fredmayor.me. Links to the old address lead to the same page here.</li>
+<li>Setups: the companion app is now called ACR Setup Studio Companion. This site needs its version 0.6.0 or newer.</li>
+<li>The browser keeps your choices (language, theme, checkboxes) for each address, so you need to set them again once.</li>
 <li>The site is now also in French, German, Italian and Simplified Chinese. Choose the language with the flags at the bottom of the page.</li>
 <li>Setups: the companion app 0.5.0 is in the same languages as the site. It starts in the language of Windows, and you can choose another one in its tray menu.</li>
 <li>Setups: what the companion app records and the page replays is now called a run, on the page and in the app. The buttons read Replay a run, Open a run file… and Save this run. The files still end in .acrdrive.</li>
 <li>Setups: Save… now saves a run into the runs folder of the companion app. You can change the file name before saving. This needs companion app 0.4.0 or newer.</li>
-<li>Setups: Open a run file… lists the runs in the runs folder. Move run files you saved earlier into that folder to see them: Documents\ACR Car Lab\Runs, unless you chose another folder in the app.</li>
+<li>Setups: Open a run file… lists the runs in the runs folder. Move run files you saved earlier into that folder to see them: Documents\ACR Setup Studio\Runs, unless you chose another folder in the app.</li>
 <li>Setups: the companion app 0.4.0 has two new lines in its tray menu: Start with Windows, and Select runs folder… to choose where runs are saved.</li>
 </ul>
 <h2>2026-12-13</h2>

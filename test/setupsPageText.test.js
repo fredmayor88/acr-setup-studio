@@ -156,7 +156,7 @@ test('companionLine: every state\'s sentence, its style, and the buttons', () =>
   assert.equal(line({ state: 'asking' }),
     `<div.conn><span>Your browser is asking if this page may reach apps on this PC. Allow it, then press Connect again.</span>${tail}`);
   assert.equal(line({ state: 'missing' }),
-    `<div.conn><span.bad>The companion app did not answer. Start acr-car-lab-companion.exe, then press Connect again.</span>${tail}`);
+    `<div.conn><span.bad>The companion app did not answer. Start acr-setup-studio-companion.exe, then press Connect again.</span>${tail}`);
   assert.equal(line({ state: 'blocked' }),
     `<div.conn><span.bad>Your browser is blocking this page from reaching apps on this PC. Allow it in the site settings (the icon left of the address), then press Connect again.</span>${tail}`);
   assert.equal(line({ state: 'lost' }),
@@ -1044,17 +1044,17 @@ test('drive round 94: a Road checkbox first in the row (round 102: the Pedals ch
   assert.deepEqual(ids.slice(0, 5), ['roadwrap', 'arrowswrap', 'ridewrap', 'simspeedbox', 'weldbox']);
   // unticked: stored under its own key, and the moment marked to be drawn again (also while paused)
   box.attrs.onchange({ target: { checked: false } });
-  assert.deepEqual(kept, { 'acr-car-lab-road': 'hidden' });
+  assert.deepEqual(kept, { 'acr-setup-studio-road': 'hidden' });
   assert.equal(RP.dirty, true);
   // a reload: the checkbox comes back unticked; ticked again, it comes back ticked
   const again = roadLayout(kept);
   assert.equal(again.box.attrs.checked, false);
   again.box.attrs.onchange({ target: { checked: true } });
-  assert.equal(kept['acr-car-lab-road'], 'shown');
+  assert.equal(kept['acr-setup-studio-road'], 'shown');
   assert.equal(again.RP.dirty, true);
   assert.equal(roadLayout(kept).box.attrs.checked, true);
   // anything but 'hidden' kept is ticked
-  assert.equal(roadLayout({ 'acr-car-lab-road': 'x' }).box.attrs.checked, true);
+  assert.equal(roadLayout({ 'acr-setup-studio-road': 'x' }).box.attrs.checked, true);
 });
 
 test('drive round 94: Road is shown only while a run is loaded, by renderAll, and app.css lets `hidden` hide it (round 102: no Pedals checkbox)', () => {
@@ -1113,17 +1113,17 @@ test('drive round 117: an Arrows checkbox right after Road, hidden outside a rep
   assert.equal(box.attrs.checked, false, 'unticked when nothing is kept');
   // ticked: kept under its own key, as the row's other kept choices are ('shown' / 'hidden'), and the moment drawn again
   box.attrs.onchange({ target: { checked: true } });
-  assert.deepEqual(kept, { 'acr-car-lab-arrows': 'shown' });
+  assert.deepEqual(kept, { 'acr-setup-studio-arrows': 'shown' });
   assert.equal(RP.dirty, true);
   const again = arrowsLayout(kept);
   assert.equal(again.box.attrs.checked, true, 'a reload: ticked');
   again.box.attrs.onchange({ target: { checked: false } });
-  assert.equal(kept['acr-car-lab-arrows'], 'hidden');
+  assert.equal(kept['acr-setup-studio-arrows'], 'hidden');
   assert.equal(again.RP.dirty, true);
   assert.equal(arrowsLayout(kept).box.attrs.checked, false);
   // only 'shown' kept is ticked
-  assert.equal(arrowsLayout({ 'acr-car-lab-arrows': 'x' }).box.attrs.checked, false);
-  assert.ok(src.includes("const ARROWS_KEY = 'acr-car-lab-arrows';"));
+  assert.equal(arrowsLayout({ 'acr-setup-studio-arrows': 'x' }).box.attrs.checked, false);
+  assert.ok(src.includes("const ARROWS_KEY = 'acr-setup-studio-arrows';"));
   // shown and hidden with the mode as Road is: by renderAll, while a run is loaded; app.css lets `hidden` hide it
   const shownWith = replay => {
     const p = keepers();
@@ -1182,17 +1182,17 @@ test('drive round 151 (B): a Ride height checkbox right after Arrows, hidden out
   assert.equal(box.attrs.checked, false, 'unticked when nothing is kept');
   // ticked: kept under its own key ('shown' / 'hidden', as Arrows), and the moment drawn again, also while paused
   box.attrs.onchange({ target: { checked: true } });
-  assert.deepEqual(kept, { 'acr-car-lab-rideheight': 'shown' });
+  assert.deepEqual(kept, { 'acr-setup-studio-rideheight': 'shown' });
   assert.equal(RP.dirty, true);
   const again = rideLayout(kept);
   assert.equal(again.box.attrs.checked, true, 'a reload: ticked');
   again.box.attrs.onchange({ target: { checked: false } });
-  assert.equal(kept['acr-car-lab-rideheight'], 'hidden');
+  assert.equal(kept['acr-setup-studio-rideheight'], 'hidden');
   assert.equal(again.RP.dirty, true);
   assert.equal(rideLayout(kept).box.attrs.checked, false);
   // only 'shown' kept is ticked
-  assert.equal(rideLayout({ 'acr-car-lab-rideheight': 'x' }).box.attrs.checked, false);
-  assert.ok(src.includes("const RIDE_KEY = 'acr-car-lab-rideheight';"));
+  assert.equal(rideLayout({ 'acr-setup-studio-rideheight': 'x' }).box.attrs.checked, false);
+  assert.ok(src.includes("const RIDE_KEY = 'acr-setup-studio-rideheight';"));
   // the label's source: no tracking event
   const l = body('layout'), at = l.indexOf("id: 'ridewrap'");
   assert.ok(at > l.indexOf("id: 'arrowswrap'"), 'after Arrows');
@@ -1931,7 +1931,7 @@ test('drive round 98: the details button opens the table\'s numbers beside the p
   assert.equal(details.hidden, true, 'closed at first');
   assert.deepEqual(details.kids, [], 'and not drawn');
   page.details(true);
-  assert.deepEqual(page.kept, { 'acr-car-lab-readout-details': 'open' });
+  assert.deepEqual(page.kept, { 'acr-setup-studio-readout-details': 'open' });
   assert.deepEqual([more.textContent, more.title, more.attrs['aria-label'], more.attrs['aria-expanded'], details.hidden],
     ['◂', 'Hide the details', 'Hide the details', 'true', false]);
   const table = details.kids[0];
@@ -1973,7 +1973,7 @@ test('drive round 98: the details button opens the table\'s numbers beside the p
   assert.equal(page.box.kids[0].kids[1], more);
   assert.equal(text(details.kids[1]), 'Anti-roll bars: front 0.00 kN, rear 0.00 kN');
   page.details(false);
-  assert.deepEqual([more.textContent, more.title, more.attrs['aria-expanded'], details.hidden, page.kept['acr-car-lab-readout-details']],
+  assert.deepEqual([more.textContent, more.title, more.attrs['aria-expanded'], details.hidden, page.kept['acr-setup-studio-readout-details']],
     ['▸', 'Show the details', 'false', true, 'closed']);
   // fix 1: closed, a redraw leaves the details alone: nothing written, nothing built, nothing worked out
   const closedAt = writes(), kidsAt = details.kids;
@@ -1983,7 +1983,7 @@ test('drive round 98: the details button opens the table\'s numbers beside the p
   assert.equal(details.kids, kidsAt);
   assert.equal(text(details.kids[1]), 'Anti-roll bars: front 0.00 kN, rear 0.00 kN', 'as it was when closed');
   // the kept choice is read when the page is laid out (round 102: on every car)
-  assert.ok(src.includes("const READOUT_DETAILS_KEY = 'acr-car-lab-readout-details';"));
+  assert.ok(src.includes("const READOUT_DETAILS_KEY = 'acr-setup-studio-readout-details';"));
   assert.equal([...src.matchAll(/localStorage\.setItem\(READOUT_DETAILS_KEY/g)].length, 1, 'stored in setReadoutDetails only');
   // round 102: panelWords holds the panel's words and widths itself, nothing taken out of another list by its place
   assert.doesNotMatch(body('panelWords'), /readoutWords|slice\(|units\[\d\]|heads\[\d\]/);
@@ -2184,13 +2184,13 @@ test('drive round 100: the two checkboxes over the Stratos car: off at first, ke
   assert.equal(sizes(), atRest, 'the same size with the checkboxes');
   // ticked or not: kept under its key, 'shown' or 'hidden', and the moment drawn again; the two apart
   tick(trail, true);
-  assert.deepEqual(page.kept, { 'acr-car-lab-weighttrail': 'shown' });
+  assert.deepEqual(page.kept, { 'acr-setup-studio-weighttrail': 'shown' });
   assert.equal(page.RP.dirty, true);
   tick(whole, true);
   tick(trail, false);
-  assert.deepEqual(page.kept, { 'acr-car-lab-weighttrail': 'hidden', 'acr-car-lab-weightwhole': 'shown' });
+  assert.deepEqual(page.kept, { 'acr-setup-studio-weighttrail': 'hidden', 'acr-setup-studio-weightwhole': 'shown' });
   // kept from before: ticked when 'shown', off for anything else
-  const back = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'yes' });
+  const back = await panelPage(undefined, { 'acr-setup-studio-weighttrail': 'shown', 'acr-setup-studio-weightwhole': 'yes' });
   back.draw();
   assert.deepEqual(back.parts().checks.kids[0].kids.map(l => Boolean(l.kids[0].attrs.checked)), [true, false]);
   // the run closed: hidden again, the same size
@@ -2355,7 +2355,7 @@ test('drive round 100: the weight trail: nothing worked out while both are off; 
 });
 
 test('drive round 100: the weight trail is the run\'s: kept through a change of setup, made again for another run; round 102: the same on another car', async () => {
-  const R = trailRun(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
+  const R = trailRun(), page = await panelPage(undefined, { 'acr-setup-studio-weighttrail': 'shown', 'acr-setup-studio-weightwhole': 'shown' });
   const frame = time => { R.time = time; page.moment(R); page.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); };
   page.set({ S: page.pageS({ replay: R }) });
   for (const t of [0.5, 0.55, 0.6]) frame(t);
@@ -2386,7 +2386,7 @@ test('drive round 100: the weight trail is the run\'s: kept through a change of 
   for (const f of ['useReplay', 'closeReplay']) assert.match(body(f), /\n {2}RP\.weight = null;/, f);
   assert.ok(!body('rebuildReplay').includes('RP.weight'));
   // round 102: another car, both ticked and a run loaded: its trail worked out, marked and drawn as the Stratos's
-  const other = await panelPage(carS('alfa-romeo-gta-1300-junior-1972'), { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
+  const other = await panelPage(carS('alfa-romeo-gta-1300-junior-1972'), { 'acr-setup-studio-weighttrail': 'shown', 'acr-setup-studio-weightwhole': 'shown' });
   const R3 = trailRun();
   other.set({ S: other.pageS({ replay: R3 }) });
   for (const t of [0.5, 0.55]) { R3.time = t; other.moment(R3); other.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); }
@@ -2399,7 +2399,7 @@ test('drive round 100: the weight trail is the run\'s: kept through a change of 
 
 test('drive round 100: the stacking, bottom to top: the drawing with the car\'s body, the faint whole run, the bright trail, then the cross at rest, the dashed lines and the dot; all against the drawing\'s own box', async () => {
   const P = panelConst();
-  const R = trailRun(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
+  const R = trailRun(), page = await panelPage(undefined, { 'acr-setup-studio-weighttrail': 'shown', 'acr-setup-studio-weightwhole': 'shown' });
   page.set({ S: page.pageS({ replay: R }) });
   for (const t of [0.5, 0.55]) { R.time = t; page.moment(R); page.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); }
   const parts = page.parts(), st = page.state();
@@ -2435,7 +2435,7 @@ test('drive round 100: the stacking, bottom to top: the drawing with the car\'s 
 });
 
 test('drive round 100 fix 1: a theme changed while the panel is folded: nothing drawn out of the page, the layers left stale and drawn in the new colours when it opens', async () => {
-  const R = trailRun(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
+  const R = trailRun(), page = await panelPage(undefined, { 'acr-setup-studio-weighttrail': 'shown', 'acr-setup-studio-weightwhole': 'shown' });
   page.set({ S: page.pageS({ replay: R }) });
   const frame = time => { R.time = time; page.moment(R); page.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); };
   for (const t of [0.5, 0.55, 0.6]) frame(t);
@@ -2886,8 +2886,8 @@ test('drive round 102 (round 107, A1, on every car): the view is given no pedals
     assert.ok(!('pedals' in run.scenes[0]), 'the view draws no pedal bars');
     assert.deepEqual(run.readouts[0][0].pedals, { gas: 0.3, brake: 0.1 }, 'the panel is given the record\'s values');
   }
-  assert.ok(!/PEDAL_KEY|pedalbox|pedalwrap|acr-car-lab-pedals/.test(src), 'no checkbox, and a value a browser holds under the key is left alone');
-  assert.ok(!src.includes("removeItem('acr-car-lab-pedals')"));
+  assert.ok(!/PEDAL_KEY|pedalbox|pedalwrap|acr-setup-studio-pedals/.test(src), 'no checkbox, and a value a browser holds under the key is left alone');
+  assert.ok(!src.includes("removeItem('acr-setup-studio-pedals')"));
 });
 
 test('drive round 107: the panel\'s help gets the pedals\' line right after the wheels\' one, before the details heading; its Japanese; no new title key (A1)', async () => {
@@ -4698,8 +4698,8 @@ test('drive round 154 (B): a row of three checkboxes, the last thing in the repl
     [['checkbox', 'stopsbox', false], ['checkbox', 'airbox', false], ['checkbox', 'bottombox', true], ['checkbox', 'hitsbox', true]]);
   // as kept: Stops and Air (drive round 157 (C)) only with 'shown'; the other two off only with 'hidden'
   const ticks = kept => markBar(kept).boxes.map(b => b.attrs.checked);
-  assert.deepEqual(ticks({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'x' }), [true, false, false, true]);
-  assert.deepEqual(ticks({ 'acr-car-lab-marks-stops': 'x', 'acr-car-lab-marks-air': 'shown', 'acr-car-lab-marks-bottom': 'shown', 'acr-car-lab-marks-hits': 'hidden' }), [false, true, true, false]);
+  assert.deepEqual(ticks({ 'acr-setup-studio-marks-stops': 'shown', 'acr-setup-studio-marks-bottom': 'hidden', 'acr-setup-studio-marks-hits': 'x' }), [true, false, false, true]);
+  assert.deepEqual(ticks({ 'acr-setup-studio-marks-stops': 'x', 'acr-setup-studio-marks-air': 'shown', 'acr-setup-studio-marks-bottom': 'shown', 'acr-setup-studio-marks-hits': 'hidden' }), [false, true, true, false]);
   // no run loaded: no row
   const empty = Object.assign(keeper(), { contains: () => false });
   scoped(body('renderReplayBar'), { $: sel => (sel === '#replaybar' ? empty : null), h: hListening, COMPANION: false, RL: {}, DF: {},
@@ -4737,29 +4737,29 @@ test('drive round 154 (B): a change of a checkbox keeps it, makes the states aga
   const [stops, air, bottom, hits] = boxes; // drive round 157 (C): Air after Stops
   calls.length = 0;
   stops.attrs.onchange({ target: { checked: true } });
-  assert.deepEqual(kept, { 'acr-car-lab-marks-stops': 'shown' });
+  assert.deepEqual(kept, { 'acr-setup-studio-marks-stops': 'shown' });
   assert.deepEqual(calls, [['wheelStates', R.cols, R.marks, ['bump', 'end', 'hit']], ['drawTimeline']]);
   calls.length = 0;
   air.attrs.onchange({ target: { checked: true } });
-  assert.deepEqual(kept, { 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' });
+  assert.deepEqual(kept, { 'acr-setup-studio-marks-stops': 'shown', 'acr-setup-studio-marks-air': 'shown' });
   assert.deepEqual(calls, [['wheelStates', R.cols, R.marks, ['air', 'bump', 'end', 'hit']], ['drawTimeline']]);
   assert.equal(R.states, 'states');
   assert.equal(RP.dirty, true);
   calls.length = 0;
   hits.attrs.onchange({ target: { checked: false } });
-  assert.equal(kept['acr-car-lab-marks-hits'], 'hidden');
+  assert.equal(kept['acr-setup-studio-marks-hits'], 'hidden');
   assert.deepEqual(calls[0], ['wheelStates', R.cols, R.marks, ['air', 'bump', 'end']]);
   bottom.attrs.onchange({ target: { checked: false } });
   stops.attrs.onchange({ target: { checked: false } });
   air.attrs.onchange({ target: { checked: false } });
-  assert.deepEqual(kept, { 'acr-car-lab-marks-stops': 'hidden', 'acr-car-lab-marks-air': 'hidden', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' });
+  assert.deepEqual(kept, { 'acr-setup-studio-marks-stops': 'hidden', 'acr-setup-studio-marks-air': 'hidden', 'acr-setup-studio-marks-bottom': 'hidden', 'acr-setup-studio-marks-hits': 'hidden' });
   assert.deepEqual(calls.at(-2), ['wheelStates', R.cols, R.marks, []]);
   // no replay built yet: kept and drawn, no states made
   R.replay = null;
   R.states = 'before';
   calls.length = 0;
   bottom.attrs.onchange({ target: { checked: true } });
-  assert.equal(kept['acr-car-lab-marks-bottom'], 'shown');
+  assert.equal(kept['acr-setup-studio-marks-bottom'], 'shown');
   assert.deepEqual(calls, [['drawTimeline']]);
   assert.equal(R.states, 'before');
   assert.ok(!/track/i.test(body('setMarksShown')), 'no tracking event');
@@ -5038,8 +5038,8 @@ test('round 162 (0.5%): the lists hold eight speeds, speedText writes each, the 
   // the value as the select hands it back, and the stored speed read back
   assert.equal(Number(String(0.005)), 0.005);
   assert.ok(SIM_SPEEDS.includes(Number(sel.kids[0].attrs.value)));
-  const kept = { 'acr-car-lab-replayspeed': String(0.005) };
-  const read = scoped(`const REPLAY_FIRST_SPEED = 0.1;\nconst SPEED_KEY = 'acr-car-lab-replayspeed';\n${body('replaySpeed')}`, { REPLAY_SPEEDS: SIM_SPEEDS, localStorage: { getItem: k => kept[k] } }, 'replaySpeed()');
+  const kept = { 'acr-setup-studio-replayspeed': String(0.005) };
+  const read = scoped(`const REPLAY_FIRST_SPEED = 0.1;\nconst SPEED_KEY = 'acr-setup-studio-replayspeed';\n${body('replaySpeed')}`, { REPLAY_SPEEDS: SIM_SPEEDS, localStorage: { getItem: k => kept[k] } }, 'replaySpeed()');
   assert.equal(read, 0.005);
   // the replay's keys reach 0.5% and stop there
   const R2 = { speed: 0.01 };

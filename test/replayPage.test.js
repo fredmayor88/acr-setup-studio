@@ -791,7 +791,7 @@ test('drive round 7, round 60: the G chart opens from its tab (no checkbox now),
   const opts = l.slice(l.indexOf("class: 'viewctl viewopts'"), l.indexOf("id: 'viewempty'"));
   assert.ok(!opts.includes("'G chart'") && !src.includes("id: 'ggwrap'") && !src.includes("id: 'ggbox'"), 'round 60: the checkbox is gone');
   assert.match(l, /id: 'ggtab'[^]*h\('span', \{ class: 'sign' \}, '▸'\), ' G chart'/);
-  for (const k of ['GG_KEY = \'acr-car-lab-ggchart\'', 'GG_WHOLE_KEY = \'acr-car-lab-ggwhole\'', 'GG_SIZE_KEY = \'acr-car-lab-ggsize\'']) {
+  for (const k of ['GG_KEY = \'acr-setup-studio-ggchart\'', 'GG_WHOLE_KEY = \'acr-setup-studio-ggwhole\'', 'GG_SIZE_KEY = \'acr-setup-studio-ggsize\'']) {
     assert.ok(src.includes(`const ${k};`), k);
   }
   assert.match(body('setChartOpen'), /localStorage\.setItem\(key, open \? 'shown' : 'hidden'\);/);
@@ -914,7 +914,7 @@ test('drive round 10: the map is in a box with a Colours checkbox; red where the
   const l = shown(body('layout'));
   assert.match(l, /h\('div', \{ class: 'replaymapbox', id: 'replaymapbox', hidden: true \},\s*h\('canvas', \{ class: 'replaymap', id: 'replaymap'/);
   assert.match(l, /h\('label', \{ class: 'mapcolwrap', id: 'mapcolwrap', title: 'Red: the car slows down\. Green: it speeds up\.' \},\s*h\('input', \{ type: 'checkbox', id: 'mapcol'[^]*'Colours'\)/);
-  assert.ok(src.includes("const MAPCOL_KEY = 'acr-car-lab-mapcolours';"));
+  assert.ok(src.includes("const MAPCOL_KEY = 'acr-setup-studio-mapcolours';"));
   assert.match(l, /checked: localStorage\.getItem\(MAPCOL_KEY\) !== '0'/);
   assert.match(l, /localStorage\.setItem\(MAPCOL_KEY, e\.target\.checked \? '1' : '0'\)/);
   const m = body('drawMap');
@@ -960,7 +960,7 @@ test('drive round 12: --gforce is in every theme block that has --brake; the REA
 });
 
 test('drive round 14: the scroll wheel zooms the map, caught on the stage before the 3D view sees it', () => {
-  assert.ok(src.includes("const MAPRADIUS_KEY = 'acr-car-lab-mapradius';"));
+  assert.ok(src.includes("const MAPRADIUS_KEY = 'acr-setup-studio-mapradius';"));
   assert.match(src, /mapRadius: storedMapRadius\(\)/);
   assert.match(body('storedMapRadius'), /MAPRADIUS_KEY/);
   assert.match(body('storedMapRadius'), /mapZoom\(/);
@@ -1468,7 +1468,7 @@ test('drive round 60: the panel collapses to a short bar with its button, which 
   const r = body('drawReadout');
   assert.ok(!r.includes('readout-fold') && !r.includes('readfold') && !r.includes('setReadoutOpen'), 'the redraw neither builds nor touches it');
   // the choice: kept under its key, 'closed' or 'open'; anything else is open; read once when the page is laid out
-  assert.ok(src.includes("const READOUT_KEY = 'acr-car-lab-readout';"));
+  assert.ok(src.includes("const READOUT_KEY = 'acr-setup-studio-readout';"));
   assert.match(lay, /setReadoutOpen\(localStorage\.getItem\(READOUT_KEY\) !== 'closed', false\);/);
   assert.equal([...src.matchAll(/localStorage\.setItem\(READOUT_KEY/g)].length, 1, 'stored in setReadoutOpen only');
   // setReadoutOpen run on stand-ins: the two states of the button, the wrapper's class, the help closed, the choice, a redraw
@@ -1482,27 +1482,27 @@ test('drive round 60: the panel collapses to a short bar with its button, which 
   let redraws = 0;
   const last = ['snap', 'arb'];
   const hidden = []; // round 101: the car's tooltip hidden when the table folds
-  const f = fn(doc, store, 'acr-car-lab-readout', (...a) => { redraws++; assert.deepEqual(a, last); }, last, o => hidden.push(o));
+  const f = fn(doc, store, 'acr-setup-studio-readout', (...a) => { redraws++; assert.deepEqual(a, last); }, last, o => hidden.push(o));
   f.set(false);
   assert.equal(f.open(), false);
   assert.deepEqual([btn.textContent, btn.title, attrs['aria-label'], attrs['aria-expanded']], ['▾', 'Show the table', 'Show the table', 'false']);
   assert.ok(classes.has('folded'));
   assert.equal(help.hidden, true, 'an open help panel closes');
   assert.equal(helpAttrs['aria-expanded'], 'false');
-  assert.equal(kept['acr-car-lab-readout'], 'closed');
+  assert.equal(kept['acr-setup-studio-readout'], 'closed');
   assert.equal(redraws, 1, 'drawn again as the bar, with the numbers drawn last');
   assert.deepEqual(hidden, ['car'], "round 101: folded, the car's tooltip goes");
   f.set(true);
   assert.deepEqual(hidden, ['car'], 'opened: nothing hidden');
   assert.deepEqual([btn.textContent, btn.title, attrs['aria-label'], attrs['aria-expanded']], ['▴', 'Hide the table', 'Hide the table', 'true']);
   assert.ok(!classes.has('folded'));
-  assert.equal(kept['acr-car-lab-readout'], 'open');
+  assert.equal(kept['acr-setup-studio-readout'], 'open');
   assert.equal(redraws, 2);
   help.hidden = false;
-  delete kept['acr-car-lab-readout'];
+  delete kept['acr-setup-studio-readout'];
   f.set(true, false);
   assert.equal(help.hidden, false, 'opening leaves the help as it is');
-  assert.ok(!('acr-car-lab-readout' in kept), 'keep = false stores nothing');
+  assert.ok(!('acr-setup-studio-readout' in kept), 'keep = false stores nothing');
   // collapsed: one line, the button's room, the word, and the warning after it whenever there is one; nothing else
   const bar = r.slice(r.indexOf('if (!readoutOpen)'), r.indexOf('return;', r.indexOf('if (!readoutOpen)')));
   assert.ok(bar.length > 0, 'a branch for the collapsed bar');
@@ -1971,7 +1971,7 @@ test('drive round 37: the 3D view\'s help is there in a replay too, without the 
   assert.ok(!rp.includes('localStorage'));
   assert.match(body('useReplay'), /showHelp\(false\);/);
   // closing a run: the sim starts again and shows the help as the stored choice says (as before)
-  assert.match(body('startSim'), /showHelp\(localStorage\.getItem\('acr-car-lab-pushhelp'\) === 'shown'\)/);
+  assert.match(body('startSim'), /showHelp\(localStorage\.getItem\('acr-setup-studio-pushhelp'\) === 'shown'\)/);
   // a press on the button or the panel is not the map's
   assert.match(body('pointInMap'), /\['mapcolwrap', 'mapslidewrap', 'mapsize', 'map-helpbtn', 'helpbtn', \.\.\.VIEW_HELPS\.map\(\(\[id\]\) => id\)\]/);
   assert.match(css, /#simhelp\{[^}]*z-index:6/);
@@ -2000,7 +2000,7 @@ test('drive round 38: a run is saved to a file and opened again, all in the page
     "tr('This run was recorded with another car: {0}.', decoded.carModel)", "'The run could not be saved.'", "'Open a run file…'", "'Save…'",
     "'Save this run to a file'"]) assert.equal(srcShown.split(s).length, 2, s);
   // task 7 (S2): the browser's Save as dialog, the download and their texts are gone
-  for (const s of ['showSaveFilePicker', 'URL.createObjectURL', "'Save to a file…'", "'The run could not be saved to that file.'", "'ACR Car Lab run'"]) {
+  for (const s of ['showSaveFilePicker', 'URL.createObjectURL', "'Save to a file…'", "'The run could not be saved to that file.'", "'ACR Setup Studio run'"]) {
     assert.ok(!srcShown.includes(s), s);
   }
   // opening: the picker takes the extension from the module, one file; the car before useReplay; keepReplay; run guard;
@@ -2049,7 +2049,7 @@ test('drive round 38: a run is saved to a file and opened again, all in the page
 
 // ------------------------------------------------------------------ task 7 (S2): a run is saved through the app
 
-const RUNS_DIR = 'C:\\Users\\Someone\\Documents\\ACR Car Lab\\Runs';
+const RUNS_DIR = 'C:\\Users\\Someone\\Documents\\ACR Setup Studio\\Runs';
 
 /** A run on screen, as saveRun reads it: the fixture's columns, the app connected. `replay` and `S` add to it. */
 async function runState({ replay = {}, ...rest } = {}) {
@@ -2258,7 +2258,7 @@ test('task 7 (S2): any other failure closes the dialog; the line says the app\'s
 });
 
 test('task 7 (S2): without the app connected, or an app that keeps no runs, no dialog: the line says what is needed', async () => {
-  const NEED = 'Saving a run needs the ACR Car Lab Companion app, version 0.4.0 or newer.';
+  const NEED = 'Saving a run needs the ACR Setup Studio Companion app, version 0.6.0 or newer.';
   for (const [what, S, opts] of [
     ['not connected', await runState({ comp: { state: 'lost' } }), {}],
     ['never connected', await runState({ comp: { state: 'idle' } }), {}],
@@ -2318,19 +2318,19 @@ test('task 7 (S2): the new texts\' Spanish and Japanese are the approved ones; t
     'Saved as {0}.': ['Guardada como {0}.', '{0} として保存しました。'],
     'The run could not be saved.': ['No se ha podido guardar la pasada.', '走行を保存できませんでした。'],
     'The run could not be saved: {0}': ['No se ha podido guardar la pasada: {0}', '走行を保存できませんでした：{0}'],
-    'Saving a run needs the ACR Car Lab Companion app, version 0.4.0 or newer.': ['Para guardar una pasada hace falta la app ACR Car Lab Companion, versión 0.4.0 o posterior.',
-      '走行を保存するには、ACR Car Lab Companion アプリのバージョン 0.4.0 以降が必要です。'],
+    'Saving a run needs the ACR Setup Studio Companion app, version 0.6.0 or newer.': ['Para guardar una pasada hace falta la app ACR Setup Studio Companion, versión 0.6.0 o posterior.',
+      '走行を保存するには、ACR Setup Studio Companion アプリのバージョン 0.6.0 以降が必要です。'],
   };
   for (const [i, lang] of ['es', 'ja'].entries()) {
     const table = JSON.parse(readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8'));
     for (const [en, t] of Object.entries(want)) assert.equal(table[en], t[i], `${lang}: ${en}`);
-    for (const gone of ['Save to a file…', 'The run could not be saved to that file.', 'ACR Car Lab run']) assert.ok(!(gone in table), `${lang}: ${gone}`);
+    for (const gone of ['Save to a file…', 'The run could not be saved to that file.', 'ACR Setup Studio run']) assert.ok(!(gone in table), `${lang}: ${gone}`);
   }
 });
 
 test('task 7 (S2): the README says Save… writes into the companion app\'s runs folder, with no Save as dialog and no download', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('**Save…** opens a small dialog that saves the run into the companion app\'s runs folder (version 0.4.0 or newer, connected)'));
+  assert.ok(readme.includes('**Save…** opens a small dialog that saves the run into the companion app\'s runs folder (version 0.6.0 or newer, connected)'));
   assert.ok(readme.includes('the line under the timeline says the name it was saved as'));
   assert.ok(!readme.includes('**Save to a file…**') && !readme.includes('Save as dialog where it has one'));
 });
@@ -2690,7 +2690,7 @@ test('task 8 (S3): the new texts\' Spanish and Japanese are the approved ones', 
 
 test('task 8 (S3): the README and the page\'s comment say the open buttons list the app\'s runs folder; no "keeps no list" is left', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('**Open a run file…** reads it again: with the app connected (version 0.4.0 or newer), it lists the run files in the app\'s runs folder, newest first, each with its date and time, and a click opens one; without the app, the browser\'s file dialog opens.'));
+  assert.ok(readme.includes('**Open a run file…** reads it again: with the app connected (version 0.6.0 or newer), it lists the run files in the app\'s runs folder, newest first, each with its date and time, and a click opens one; without the app, the browser\'s file dialog opens.'));
   assert.ok(!readme.includes('The page keeps no list of those files.'));
   assert.ok(!src.includes('the page keeps no list'));
   assert.match(src, /opened again later from a list of the app's runs folder/);
@@ -2792,7 +2792,7 @@ test('drive round 42, round 60: the sideways chart opens from its tab (no checkb
   const opts = l.slice(l.indexOf("class: 'viewctl viewopts'"), l.indexOf("id: 'viewempty'"));
   assert.ok(!opts.includes("'Sideways chart'") && !src.includes("id: 'slidewrap'") && !src.includes("id: 'slidebox'"), 'round 60: the checkbox is gone');
   assert.match(l, /id: 'slidetab'[^]*h\('span', \{ class: 'sign' \}, '▸'\), ' Sideways chart'/);
-  for (const k of ["SLIDE_KEY = 'acr-car-lab-slidechart'", "SLIDE_WHOLE_KEY = 'acr-car-lab-slidewhole'", "SLIDE_SIZE_KEY = 'acr-car-lab-slidesize'"]) assert.ok(src.includes(`const ${k};`), k);
+  for (const k of ["SLIDE_KEY = 'acr-setup-studio-slidechart'", "SLIDE_WHOLE_KEY = 'acr-setup-studio-slidewhole'", "SLIDE_SIZE_KEY = 'acr-setup-studio-slidesize'"]) assert.ok(src.includes(`const ${k};`), k);
   // open only when kept as 'shown': collapsed at first (round 99: CHART_OPEN reads every chart of CHARTS so)
   assert.match(src, /slide: \['slidetab', 'slidestrip', SLIDE_KEY, \(\) => drawSlide\(\)\]/);
   assert.match(src, /const CHART_OPEN = Object\.fromEntries\(Object\.entries\(CHARTS\)\.map\(\(\[name, \[, , key\]\]\) => \[name, localStorage\.getItem\(key\) === 'shown'\]\)\);/);
@@ -2947,10 +2947,10 @@ test('drive round 43: the best slides are an orange band under the line of the m
   // the checkbox: directly after Colours, the same look, its key and its title
   assert.match(l, /h\('label', \{ class: 'mapcolwrap', id: 'mapslidewrap',\s*title: 'Orange edge: the best slides of the run\. The stronger the colour, the higher the slide\\'s score\.' \},\s*h\('input', \{ type: 'checkbox', id: 'mapslides'[^]*'Slides'\)/);
   assert.ok(l.indexOf("'Colours'") >= 0 && l.indexOf("id: 'mapslidewrap'") > l.indexOf("'Colours'") &&l.indexOf("id: 'mapslidewrap'") < l.indexOf("id: 'map-helpbtn'"), 'between Colours and the ?');
-  assert.ok(src.includes("const MAPSLIDES_KEY = 'acr-car-lab-mapslides';"));
+  assert.ok(src.includes("const MAPSLIDES_KEY = 'acr-setup-studio-mapslides';"));
   assert.match(l, /checked: localStorage\.getItem\(MAPSLIDES_KEY\) === '1'/);
   assert.doesNotMatch(l, /MAPSLIDES_KEY\) !== '0'/, 'round 58: nothing stored is not ticked');
-  assert.ok(src.includes("const MAPSLIDES_KEY = 'acr-car-lab-mapslides'; // localStorage: '1' = the map with the band on the best slides"));
+  assert.ok(src.includes("const MAPSLIDES_KEY = 'acr-setup-studio-mapslides'; // localStorage: '1' = the map with the band on the best slides"));
   assert.match(l, /localStorage\.setItem\(MAPSLIDES_KEY, e\.target\.checked \? '1' : '0'\)/);
   // the help: one more paragraph straight after the colours one (round 84c follow-up 1: then the Slides checkbox's line)
   const mapSrc = l.slice(l.indexOf("id: 'replaymapbox'"), l.indexOf("id: 'replayggbox'"));
@@ -3075,7 +3075,7 @@ test('drive round 50: the score line ends with a button that opens and closes th
   assert.ok(box.indexOf("id: 'slidescore'") < box.indexOf("id: 'slidelist'") && box.indexOf("id: 'slidelist'") < box.indexOf("id: 'slide-help'"));
   assert.ok(row.includes("id: 'slidelist'"), 'inside the row of boxes');
   // the key, closed when there is no value
-  assert.ok(src.includes("const SLIDE_LIST_KEY = 'acr-car-lab-slidelist';"));
+  assert.ok(src.includes("const SLIDE_LIST_KEY = 'acr-setup-studio-slidelist';"));
   assert.match(l, /setSlideList\(localStorage\.getItem\(SLIDE_LIST_KEY\) === 'open', false\);/);
   assert.equal([...src.matchAll(/localStorage\.setItem\(SLIDE_LIST_KEY/g)].length, 1, 'stored in setSlideList only');
   // setSlideList run on stand-ins of the panel, the button and the storage: the two states
@@ -3083,15 +3083,15 @@ test('drive round 50: the score line ends with a button that opens and closes th
   const list = { hidden: true }, attrs = {}, btn = { textContent: '▸', setAttribute: (k, v) => { attrs[k] = v; } }, kept = {};
   const doc = { getElementById: id => ({ slidelist: list, slidelistbtn: btn })[id] ?? null };
   const store = { setItem: (k, v) => { kept[k] = v; } };
-  const set = fn(doc, store, 'acr-car-lab-slidelist');
+  const set = fn(doc, store, 'acr-setup-studio-slidelist');
   set(true);
-  assert.deepEqual([list.hidden, attrs['aria-expanded'], btn.textContent, kept['acr-car-lab-slidelist']], [false, 'true', '◂', 'open']);
+  assert.deepEqual([list.hidden, attrs['aria-expanded'], btn.textContent, kept['acr-setup-studio-slidelist']], [false, 'true', '◂', 'open']);
   set(false);
-  assert.deepEqual([list.hidden, attrs['aria-expanded'], btn.textContent, kept['acr-car-lab-slidelist']], [true, 'false', '▸', 'closed']);
-  delete kept['acr-car-lab-slidelist'];
+  assert.deepEqual([list.hidden, attrs['aria-expanded'], btn.textContent, kept['acr-setup-studio-slidelist']], [true, 'false', '▸', 'closed']);
+  delete kept['acr-setup-studio-slidelist'];
   set(true, false);
   assert.deepEqual([list.hidden, attrs['aria-expanded'], btn.textContent], [false, 'true', '◂']);
-  assert.ok(!('acr-car-lab-slidelist' in kept), 'the stored choice is not written when the page starts');
+  assert.ok(!('acr-setup-studio-slidelist' in kept), 'the stored choice is not written when the page starts');
   // no panel on the page: nothing happens
   assert.doesNotThrow(() => fn({ getElementById: () => null }, store, 'k')(true));
 });
@@ -3255,13 +3255,13 @@ test('drive round 84b (round 129: after Floor; its fix 1: after Crew): Heavy par
   const label = opts.slice(opts.indexOf("'Crew'),"), opts.indexOf("id: 'simhelp'"));
   assert.match(label, /^'Crew'\),\s*(?:\/\/[^\n]*\s*)*h\('label', \{ class: 'exag', title: 'The engine, the gearbox and the fuel tank' \},\s*h\('input', \{ type: 'checkbox', id: 'parts', checked: localStorage\.getItem\(PARTS_KEY\) === 'shown',\s*onchange: e => \{\s*localStorage\.setItem\(PARTS_KEY, e\.target\.checked \? 'shown' : 'hidden'\);\s*view\.showParts = e\.target\.checked;\s*view\.draw\(\);\s*\} \}\), 'Heavy parts'\),\s*(?:\/\/[^\n]*\s*)*h\('div', \{ class: 'simhelp', $/, 'directly after Crew, the last checkbox of the row');
   assert.doesNotMatch(label, /trackEvent/, 'no tracking event');
-  assert.ok(src.includes("const PARTS_KEY = 'acr-car-lab-parts';"));
+  assert.ok(src.includes("const PARTS_KEY = 'acr-setup-studio-parts';"));
   assert.equal([...src.matchAll(/localStorage\.setItem\(PARTS_KEY/g)].length, 1);
   assert.equal([...src.matchAll(/localStorage\.getItem\(PARTS_KEY\)/g)].length, 1, 'read once, by the checkbox');
   assert.equal(src.split("id: 'parts'").length, 2, 'one Heavy parts');
   // round 98 fix 1: nothing kept is off; a choice made by hand ('shown' or 'hidden') is kept
   const checked = src.match(/id: 'parts', checked: ([^,]+),/)[1];
-  const tick = v => new Function('localStorage', 'PARTS_KEY', `return ${checked};`)({ getItem: k => (k === 'acr-car-lab-parts' ? v : 'x') }, 'acr-car-lab-parts');
+  const tick = v => new Function('localStorage', 'PARTS_KEY', `return ${checked};`)({ getItem: k => (k === 'acr-setup-studio-parts' ? v : 'x') }, 'acr-setup-studio-parts');
   assert.deepEqual([null, 'shown', 'hidden', 'yes'].map(tick), [false, true, false, false]);
   assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes('**Heavy parts** (off at first, the choice kept)'));
   // the view starts in the stored state: as soon as it is made, from the checkbox
@@ -3276,13 +3276,13 @@ test('drive round 129 (fix 1): Floor between Tyres and Crew, shown at rest and w
   // no id and no hidden on its label: shown at rest and with a run loaded, as Tyres and Heavy parts
   assert.doesNotMatch(label.slice(label.indexOf("'Tyres'),") + 9), /hidden: true|id: '\w+wrap'/);
   assert.doesNotMatch(label, /trackEvent/, 'no tracking event');
-  assert.ok(src.includes("const FLOOR_KEY = 'acr-car-lab-floor';"));
+  assert.ok(src.includes("const FLOOR_KEY = 'acr-setup-studio-floor';"));
   assert.equal([...src.matchAll(/localStorage\.setItem\(FLOOR_KEY/g)].length, 1);
   assert.equal([...src.matchAll(/localStorage\.getItem\(FLOOR_KEY\)/g)].length, 1, 'read once, by the checkbox');
   assert.equal(src.split("id: 'floorbox'").length, 2, 'one Floor');
   // nothing kept or 'shown': ticked; 'hidden': not
   const checked = src.match(/id: 'floorbox', checked: ([^,]+),/)[1];
-  const tick = v => new Function('localStorage', 'FLOOR_KEY', `return ${checked};`)({ getItem: k => (k === 'acr-car-lab-floor' ? v : 'x') }, 'acr-car-lab-floor');
+  const tick = v => new Function('localStorage', 'FLOOR_KEY', `return ${checked};`)({ getItem: k => (k === 'acr-setup-studio-floor' ? v : 'x') }, 'acr-setup-studio-floor');
   assert.deepEqual([null, 'shown', 'hidden'].map(tick), [true, true, false]);
   assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes('**Floor** (on at first, the choice kept)'));
   // the view starts in the stored state: as soon as it is made, from the checkbox, after Heavy parts'
@@ -3297,12 +3297,12 @@ test('drive round 129 fix 1: Crew between Floor and Heavy parts, shown whenever 
   // no id and no hidden on its label: shown whenever Heavy parts is (neither is ever hidden)
   assert.doesNotMatch(label.slice(label.indexOf("'Floor'),") + 9), /hidden: true|id: '\w+wrap'/);
   assert.doesNotMatch(label, /trackEvent/, 'no tracking event');
-  assert.ok(src.includes("const CREW_KEY = 'acr-car-lab-crew';"));
+  assert.ok(src.includes("const CREW_KEY = 'acr-setup-studio-crew';"));
   assert.equal([...src.matchAll(/localStorage\.setItem\(CREW_KEY/g)].length, 1);
   assert.equal([...src.matchAll(/localStorage\.getItem\(CREW_KEY\)/g)].length, 1, 'read once, by the checkbox');
   assert.equal(src.split("id: 'crewbox'").length, 2, 'one Crew');
   const checked = src.match(/id: 'crewbox', checked: ([^,]+),/)[1];
-  const tick = v => new Function('localStorage', 'CREW_KEY', `return ${checked};`)({ getItem: k => (k === 'acr-car-lab-crew' ? v : 'x') }, 'acr-car-lab-crew');
+  const tick = v => new Function('localStorage', 'CREW_KEY', `return ${checked};`)({ getItem: k => (k === 'acr-setup-studio-crew' ? v : 'x') }, 'acr-setup-studio-crew');
   assert.deepEqual([null, 'shown', 'hidden'].map(tick), [true, true, false]);
   assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes('**Crew** (on at first, the choice kept)'));
   // the view starts in the stored state, after the Floor's
@@ -3338,7 +3338,7 @@ test('drive round 84b follow-up 2: every label of the 3D view\'s rows hidden thr
 test('drive round 52 (round 102): no Pedals checkbox: the pedals are the panel\'s on every car, shown while a run is loaded', () => {
   const l = shown(body('layout'));
   assert.ok(!/pedalwrap|pedalbox/.test(l), 'no label and no checkbox');
-  assert.ok(!src.includes('PEDAL_KEY') && !src.includes('acr-car-lab-pedals'), 'its key neither read nor written');
+  assert.ok(!src.includes('PEDAL_KEY') && !src.includes('acr-setup-studio-pedals'), 'its key neither read nor written');
   assert.ok(!body('renderAll').includes('pedalwrap'));
   assert.ok(!css.includes('pedalwrap'));
   assert.ok(!src.includes("'The brake and throttle pedals as two bars next to the car, while a run is played'"), 'nor its title');
@@ -3549,7 +3549,7 @@ test('drive round 60: each chart box has a strip along its left side that collap
   const doc = { getElementById: id => els[id] ?? null, activeElement: null };
   const make = replay => new Function('document', 'localStorage', '$', 'S', 'GG_KEY', 'SLIDE_KEY', 'SUSP_KEY', 'drawGG', 'drawSlide', 'drawSusp', 'hideChartTip', 'fitCharts',
     `${src.match(/\nconst CHARTS = [^;]*;/)[0]}\n${src.match(/\nconst CHART_OPEN = [^\n]*\n/)[0]}\n${body('setChartOpen')}\n${body('showCharts')}\nreturn { setChartOpen, showCharts, CHART_OPEN };`)(
-    doc, ls, sel => els[sel.slice(1)] ?? susp[sel.slice(1)], { replay }, 'acr-car-lab-ggchart', 'acr-car-lab-slidechart', 'acr-car-lab-suspchart',
+    doc, ls, sel => els[sel.slice(1)] ?? susp[sel.slice(1)], { replay }, 'acr-setup-studio-ggchart', 'acr-setup-studio-slidechart', 'acr-setup-studio-suspchart',
     () => drawn.push('gg'), () => drawn.push('slide'), () => drawn.push('susp'), () => {}, () => {});
   // nothing kept: both collapsed; no run: neither the boxes nor the tabs
   let f = make(null);
@@ -3560,18 +3560,18 @@ test('drive round 60: each chart box has a strip along its left side that collap
   assert.deepEqual([els.replayggbox.hidden, els.ggtab.hidden, els.replayslidebox.hidden, els.slidetab.hidden], [true, false, true, false], 'with a run: two tabs');
   doc.activeElement = els.ggtab;
   f.setChartOpen('gg', true);
-  assert.equal(store['acr-car-lab-ggchart'], 'shown');
+  assert.equal(store['acr-setup-studio-ggchart'], 'shown');
   assert.deepEqual([els.replayggbox.hidden, els.ggtab.hidden], [false, true]);
   assert.equal(focused, 'ggstrip', 'the focus goes from the tab to the strip of the opened box');
   assert.deepEqual(drawn, ['gg']);
   doc.activeElement = null; focused = null;
   f.setChartOpen('slide', true);
-  assert.equal(store['acr-car-lab-slidechart'], 'shown');
+  assert.equal(store['acr-setup-studio-slidechart'], 'shown');
   assert.equal(focused, null, 'no focus moved when the button had none');
   assert.deepEqual(drawn, ['gg', 'slide']);
   doc.activeElement = els.slidestrip;
   f.setChartOpen('slide', false);
-  assert.equal(store['acr-car-lab-slidechart'], 'hidden');
+  assert.equal(store['acr-setup-studio-slidechart'], 'hidden');
   assert.deepEqual([els.replayslidebox.hidden, els.slidetab.hidden], [true, false]);
   assert.equal(focused, 'slidetab');
   assert.deepEqual(drawn, ['gg', 'slide'], 'nothing drawn when collapsed');
@@ -3702,7 +3702,7 @@ test('drive round 141 part C: the map has a size button, + small and − big, 30
   const l = shown(body('layout'));
   const map = l.slice(l.indexOf("id: 'replaymapbox'"), l.indexOf("id: 'susptab'"));
   assert.match(map, /h\('button', \{ type: 'button', class: 'ggsize', id: 'mapsize', title: 'Make the map bigger', 'aria-label': 'Make the map bigger',\s*onclick: \(\) => setMapSize\(!\$\('#replaymapbox'\)\.classList\.contains\('big'\)\) \}, '\+'\)/);
-  assert.ok(src.includes("const MAPSIZE_KEY = 'acr-car-lab-mapsize';"));
+  assert.ok(src.includes("const MAPSIZE_KEY = 'acr-setup-studio-mapsize';"));
   assert.match(l, /setMapSize\(localStorage\.getItem\(MAPSIZE_KEY\) === 'big', false\);/);
   // run on stand-ins: the class, the button's sign and labels, the choice kept, the room worked out, the next frame draws
   const kept = {}, set = {};
@@ -4422,7 +4422,7 @@ test('drive round 84c: loading and closing a run with the 3D view\'s help open s
   assert.equal(p.panel.hidden, true);
   p.toggleHelp(); // opened
   assert.equal(p.panel.hidden, false);
-  assert.equal(p.kept['acr-car-lab-pushhelp'], 'shown');
+  assert.equal(p.kept['acr-setup-studio-pushhelp'], 'shown');
   assert.deepEqual(p.lines(), VIEW_HELP_REST);
   // a run is loaded (useReplay sets S.replay, then renderAll starts the replay): the panel closes as before, and
   // its lines are the replay's at once, so the ? opens the right ones
@@ -4722,7 +4722,7 @@ test('drive round 99: the suspension chart\'s box is built in layout under the m
   ]);
   assert.ok(!/average/i.test(box), 'no visible text says average');
   // the three keys, the open state read with the others' rule (collapsed at first), Whole run ticked at first
-  for (const k of ["SUSP_KEY = 'acr-car-lab-suspchart'", "SUSP_WHOLE_KEY = 'acr-car-lab-suspwhole'", "SUSP_SIZE_KEY = 'acr-car-lab-suspsize'"]) assert.ok(src.includes(`const ${k};`), k);
+  for (const k of ["SUSP_KEY = 'acr-setup-studio-suspchart'", "SUSP_WHOLE_KEY = 'acr-setup-studio-suspwhole'", "SUSP_SIZE_KEY = 'acr-setup-studio-suspsize'"]) assert.ok(src.includes(`const ${k};`), k);
   assert.match(src, /susp: \['susptab', 'suspstrip', SUSP_KEY, \(\) => drawSusp\(\)\]/);
   assert.match(l, /setSuspSize\(localStorage\.getItem\(SUSP_SIZE_KEY\) === 'big', false\);/);
   const size = shown(body('setSuspSize'));
@@ -4804,7 +4804,7 @@ test('drive round 99: the suspension chart is there only with a run (round 102: 
       `${src.match(/\nconst CHARTS = [^;]*;/)[0]}\n${src.match(/\nconst CHART_OPEN = [^\n]*\n/)[0]}\n${body('setChartOpen')}\n${body('showCharts')}\n`
       + 'return { setChartOpen, showCharts, CHART_OPEN };')(
       { getElementById: id => els[id] ?? null, activeElement: null }, ls, sel => els[sel.slice(1)], { replay },
-      'acr-car-lab-ggchart', 'acr-car-lab-slidechart', 'acr-car-lab-suspchart', () => drawn.push('gg'), () => drawn.push('slide'), () => drawn.push('susp'), () => {}, () => {});
+      'acr-setup-studio-ggchart', 'acr-setup-studio-slidechart', 'acr-setup-studio-suspchart', () => drawn.push('gg'), () => drawn.push('slide'), () => drawn.push('susp'), () => {}, () => {});
     f.showCharts();
     return { ...f, els, drawn, susp: () => [els.replaysuspbox.hidden, els.susptab.hidden] };
   };
@@ -4818,19 +4818,19 @@ test('drive round 99: the suspension chart is there only with a run (round 102: 
   // opened from its tab: kept 'shown' under its key, drawn, the focus to its strip; collapsed: kept 'hidden', not drawn
   const p = make({});
   p.setChartOpen('susp', true);
-  assert.equal(store['acr-car-lab-suspchart'], 'shown');
+  assert.equal(store['acr-setup-studio-suspchart'], 'shown');
   assert.deepEqual(p.susp(), [false, true]);
   assert.deepEqual(p.drawn, ['susp']);
   p.setChartOpen('susp', false);
-  assert.equal(store['acr-car-lab-suspchart'], 'hidden');
+  assert.equal(store['acr-setup-studio-suspchart'], 'hidden');
   assert.deepEqual(p.susp(), [true, false]);
   assert.deepEqual(p.drawn, ['susp'], 'nothing drawn when collapsed');
   assert.equal(focused, null);
   // kept open from before: open; anything else: collapsed
-  store['acr-car-lab-suspchart'] = 'shown';
+  store['acr-setup-studio-suspchart'] = 'shown';
   assert.equal(make({}).CHART_OPEN.susp, true);
   assert.deepEqual(make({}).susp(), [false, true]);
-  store['acr-car-lab-suspchart'] = 'yes';
+  store['acr-setup-studio-suspchart'] = 'yes';
   assert.equal(make({}).CHART_OPEN.susp, false);
   // round 102: drawMoment works its state out on every car, after the sideways chart's (no switch any more)
   const d = body('drawMoment');
@@ -5119,7 +5119,7 @@ test('drive round 100: drawMoment marks the weight trail\'s pieces before the pa
   assert.match(m, /ggSpan\(st\.time \?\? R\.time, R\.time, R\.cols\.t\[0\], st\.pts\.step, st\.seen\.length\);\n {2}for \(let p = first; p <= last; p\+\+\) if \(!st\.seen\[p\]\) markTrail\(st, p\);/);
   assert.match(src, /\nconst trailOn = \(\) => \(TRAIL_SHOW\.trail \|\| TRAIL_SHOW\.whole\) && Boolean\(S\.replay\);\n/); // round 102: every car
   // the keys, off at first
-  for (const k of ["TRAIL_KEY = 'acr-car-lab-weighttrail'", "TRAIL_WHOLE_KEY = 'acr-car-lab-weightwhole'"]) assert.ok(src.includes(`const ${k};`), k);
+  for (const k of ["TRAIL_KEY = 'acr-setup-studio-weighttrail'", "TRAIL_WHOLE_KEY = 'acr-setup-studio-weightwhole'"]) assert.ok(src.includes(`const ${k};`), k);
   assert.match(src, /const TRAIL_SHOW = \{ trail: localStorage\.getItem\(TRAIL_KEY\) === 'shown', whole: localStorage\.getItem\(TRAIL_WHOLE_KEY\) === 'shown' \};/);
   // the state: in RP, dropped by a new run and by Close, kept by a replay built again for another setup
   assert.match(src, /\bweight: null, mapRadius:/);
@@ -7216,7 +7216,7 @@ test('drive round 146: each tab keeps, restores and closes its own run under \'r
   const A = makeTab({ store, session: sA, navigator: lA.navigator });
   const keyA = await A.start();
   assert.match(keyA, /^replay:.+/);
-  assert.equal(keyA, `replay:${sA.m['acr-car-lab-tab']}`, 'the id is kept in the tab\'s sessionStorage');
+  assert.equal(keyA, `replay:${sA.m['acr-setup-studio-tab']}`, 'the id is kept in the tab\'s sessionStorage');
   await settle();
   assert.ok(!map.has('replay'), 'the old key is gone');
   assert.equal(map.get(keyA).track, 'Old stage');
@@ -7253,8 +7253,8 @@ test('drive round 146: each tab keeps, restores and closes its own run under \'r
   const C = makeTab({ store, session: sC, navigator: lC.navigator });
   const keyC = await C.start();
   assert.notEqual(keyC, keyA);
-  assert.equal(keyC, `replay:${sC.m['acr-car-lab-tab']}`);
-  assert.equal(sA.m['acr-car-lab-tab'], keyA.slice('replay:'.length), 'the first tab keeps its id');
+  assert.equal(keyC, `replay:${sC.m['acr-setup-studio-tab']}`);
+  assert.equal(sA.m['acr-setup-studio-tab'], keyA.slice('replay:'.length), 'the first tab keeps its id');
   await C.restore();
   assert.deepEqual(C.shown.map(r => r.run.track), ['A stage']);
   C.close();
@@ -7276,7 +7276,7 @@ test('drive round 146 fix 1: a new tab takes the newest left run of its car; the
   const tab = browserLocks();
   const open = tab();
   // an open tab holds its lock (until it goes away: never, here)
-  open.navigator.locks.request('acr-car-lab-tab:open', { ifAvailable: true }, () => new Promise(() => {}));
+  open.navigator.locks.request('acr-setup-studio-tab:open', { ifAvailable: true }, () => new Promise(() => {}));
   await settle();
   const ago = days => Date.now() - days * 24 * 60 * 60 * 1000;
   map.set('replay:open', keptRun('c', 'Open tab', ago(30)));
@@ -7371,15 +7371,15 @@ test('drive round 146 fix 1: a reload whose page before still holds the tab\'s l
     const A2 = makeTab({ store, session: sA, navigator: lA2.navigator, wait: 1000, abortSignal });
     const started = A2.start();
     await settle();
-    assert.deepEqual((await lA2.navigator.locks.query()).pending.map(l => l.name), [`acr-car-lab-tab:${idA}`], `${what}: waits for its lock`);
+    assert.deepEqual((await lA2.navigator.locks.query()).pending.map(l => l.name), [`acr-setup-studio-tab:${idA}`], `${what}: waits for its lock`);
     lA.gone();
     assert.equal(await started, keyA, `${what}: the same id`);
-    assert.equal(sA.m['acr-car-lab-tab'], idA, what);
+    assert.equal(sA.m['acr-setup-studio-tab'], idA, what);
     assert.deepEqual([...map.keys()], [keyA], `${what}: no copy`);
     await A2.restore();
     assert.deepEqual(A2.shown.map(r => r.run.track), ['A stage'], what);
     // the lock is held until the page goes away: a tab with the same id now is a duplicate
-    assert.deepEqual((await lA2.navigator.locks.query()).held.map(l => l.name), [`acr-car-lab-tab:${idA}`], `${what}: held`);
+    assert.deepEqual((await lA2.navigator.locks.query()).held.map(l => l.name), [`acr-setup-studio-tab:${idA}`], `${what}: held`);
     const D = makeTab({ store, session: sessionStore(sA.m), navigator: tab().navigator, abortSignal });
     assert.notEqual(await D.start(), keyA, `${what}: a duplicate after it`);
   }
@@ -7401,8 +7401,8 @@ test('drive round 146 fix 1: a tab whose lock another open tab keeps holding pas
     const keyC = await C.start();
     assert.ok(Date.now() - t0 >= 25, `${what}: waited for the lock first`);
     assert.notEqual(keyC, keyA, `${what}: a new id`);
-    assert.equal(keyC, `replay:${sC.m['acr-car-lab-tab']}`, what);
-    assert.equal(sA.m['acr-car-lab-tab'], idA, `${what}: the other tab keeps its id`);
+    assert.equal(keyC, `replay:${sC.m['acr-setup-studio-tab']}`, what);
+    assert.equal(sA.m['acr-setup-studio-tab'], idA, `${what}: the other tab keeps its id`);
     await settle();
     assert.equal(map.get(keyC).track, 'A stage', `${what}: the copy`);
     assert.equal(map.get(keyA).track, 'A stage', `${what}: the other tab's run stays`);
@@ -7410,7 +7410,7 @@ test('drive round 146 fix 1: a tab whose lock another open tab keeps holding pas
     // the first tab goes away: the withdrawn wait does not take its lock
     lA.gone();
     await settle();
-    assert.ok(!(await lC.navigator.locks.query()).held.some(l => l.name === `acr-car-lab-tab:${idA}`), what);
+    assert.ok(!(await lC.navigator.locks.query()).held.some(l => l.name === `acr-setup-studio-tab:${idA}`), what);
   }
 });
 
@@ -7461,7 +7461,7 @@ test('drive round 146: boot settles the tab\'s key before the kept run is read; 
   const claim = b.indexOf('if (S.game.replay) tabRunKey = claimTab(S.game.replay.carModel);');
   assert.ok(claim > 0 && claim < b.indexOf('restoreReplay()'), 'claimed first, on a visit that opened on a link too');
   assert.match(src, /\nlet tabRunKey = Promise\.resolve\(store\.REPLAY_KEY\);/);
-  assert.match(src, /\nconst TAB_ID_KEY = 'acr-car-lab-tab';/);
+  assert.match(src, /\nconst TAB_ID_KEY = 'acr-setup-studio-tab';/);
   assert.doesNotMatch(src, /store\.(?:get|put|remove)\('replay'\)/, 'no read, write or removal of the one key left');
   assert.match(body('forgetKeptReplay'), /tabRunKey\.then\(key => store\.remove\(key\)\)/);
   for (const name of ['closeReplay', 'openRunBytes']) assert.match(body(name), /forgetKeptReplay\(\);/, name);
@@ -7683,14 +7683,14 @@ test('drive round 147: the rule lives in telemetry.js, exported, read by the pag
 const MARK_KEYS = () => ['STOPS_KEY', 'AIR_KEY', 'BOTTOM_KEY', 'HITS_KEY'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))?.[0] ?? '').join('');
 
 test('drive round 154 (B): the three keys, and shownMarkKinds: Stops, air only when kept \'shown\', Bottoming out and Body hits unless kept \'hidden\'', () => {
-  for (const k of ["STOPS_KEY = 'acr-car-lab-marks-stops'", "BOTTOM_KEY = 'acr-car-lab-marks-bottom'", "HITS_KEY = 'acr-car-lab-marks-hits'"]) assert.ok(src.includes(`const ${k};`), k);
+  for (const k of ["STOPS_KEY = 'acr-setup-studio-marks-stops'", "BOTTOM_KEY = 'acr-setup-studio-marks-bottom'", "HITS_KEY = 'acr-setup-studio-marks-hits'"]) assert.ok(src.includes(`const ${k};`), k);
   const kinds = kept => pageFunction('localStorage', `${MARK_KEYS()}${body('shownMarkKinds')}\nreturn shownMarkKinds();`)({ getItem: k => kept[k] ?? null });
   assert.deepEqual(kinds({}), ['end', 'hit'], 'at first');
   // drive round 157 (C): Stops gives 'bump' alone, Air 'air' alone
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' }), ['air', 'bump', 'end', 'hit']);
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'yes', 'acr-car-lab-marks-air': 'yes', 'acr-car-lab-marks-bottom': 'hidden' }), ['hit']);
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' }), ['air', 'bump']);
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-bottom': 'x', 'acr-car-lab-marks-hits': 'shown' }), ['end', 'hit']);
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-stops': 'shown', 'acr-setup-studio-marks-air': 'shown' }), ['air', 'bump', 'end', 'hit']);
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-stops': 'yes', 'acr-setup-studio-marks-air': 'yes', 'acr-setup-studio-marks-bottom': 'hidden' }), ['hit']);
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-stops': 'shown', 'acr-setup-studio-marks-air': 'shown', 'acr-setup-studio-marks-bottom': 'hidden', 'acr-setup-studio-marks-hits': 'hidden' }), ['air', 'bump']);
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-bottom': 'x', 'acr-setup-studio-marks-hits': 'shown' }), ['end', 'hit']);
 });
 
 test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull against the bump marks\' travels, merges the body hits (worked out once per run) in time order, and makes the states of the shown kinds', () => {
@@ -7717,8 +7717,8 @@ test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull again
   assert.deepEqual(calls.states, [[R.cols, R.marks, ['end', 'hit']]], 'the kinds shown at first');
   assert.equal(R.states, 'states');
   // another setup on the same run: the hits are not worked out again; the checkboxes' kinds as kept
-  kept['acr-car-lab-marks-stops'] = 'shown';
-  kept['acr-car-lab-marks-air'] = 'shown'; // drive round 157 (C): the two boxes
+  kept['acr-setup-studio-marks-stops'] = 'shown';
+  kept['acr-setup-studio-marks-air'] = 'shown'; // drive round 157 (C): the two boxes
   rebuild(R);
   assert.deepEqual([calls.push, calls.hit], [1, 1], 'once per run');
   assert.equal(R.marks.filter(m => m.kind === 'hit').length, 1);
@@ -7768,7 +7768,7 @@ test('drive round 154 (B): the timeline draws only the shown kinds: air and bump
     { kind: 'end', wheel: 2, from: 7, to: 8 },
   ];
   // (drive round 157 (C): Stops and Air both ticked)
-  const all = timelineRects({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' }, marks);
+  const all = timelineRects({ 'acr-setup-studio-marks-stops': 'shown', 'acr-setup-studio-marks-air': 'shown' }, marks);
   const lastGrey = all.findLastIndex(r => r[0] === '--muted');
   assert.ok(lastGrey > 0);
   nearRects(all.slice(lastGrey + 1), [
@@ -7785,12 +7785,12 @@ test('drive round 154 (B): the timeline draws only the shown kinds: air and bump
   nearRects(timelineRects({}, marks).filter(r => r[0] !== '--muted'),
     [['--travelend', 350, 35, 3, 5], ['--travelend', 700, 35, 100, 5], ['--bg', 599, 21, 6, 14], ['--gforce', 600, 22, 4, 12],
       ['--fg-strong', 499, 0, 2, 40]]);
-  const none = { 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' };
+  const none = { 'acr-setup-studio-marks-bottom': 'hidden', 'acr-setup-studio-marks-hits': 'hidden' };
   nearRects(timelineRects(none, marks).filter(r => r[0] !== '--muted'), [['--fg-strong', 499, 0, 2, 40]]);
-  nearRects(timelineRects({ ...none, 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' }, marks).filter(r => r[0] !== '--muted'),
+  nearRects(timelineRects({ ...none, 'acr-setup-studio-marks-stops': 'shown', 'acr-setup-studio-marks-air': 'shown' }, marks).filter(r => r[0] !== '--muted'),
     [['--accent', 100, 0, 100, 5], ['--warn', 300, 35, 100, 5], ['--fg-strong', 499, 0, 2, 40]]);
   // zoomed in: the rows over the strip
-  const zoomed = timelineRects({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'shown' }, marks, { from: 0, to: 10 });
+  const zoomed = timelineRects({ 'acr-setup-studio-marks-stops': 'shown', 'acr-setup-studio-marks-air': 'shown' }, marks, { from: 0, to: 10 });
   assert.deepEqual(zoomed.filter(r => ['--warn', '--travelend', '--bg', '--gforce'].includes(r[0])).map(r => [r[0], r[2]]),
     [['--warn', 33], ['--travelend', 33], ['--travelend', 33], ['--bg', 19], ['--gforce', 20]]);
   assert.match(body('drawTimeline'), /H - 6 - HIT_MARK_H - strip/);
@@ -7817,7 +7817,7 @@ test('drive round 156 (A): the yellow marks 12 px high at H - 18 - strip, at lea
   assert.ok(every.findLastIndex(r => r[0] === '--muted') < every.findIndex(r => r[0] === '--bg'));
   assert.equal(every.at(-1)[0], '--fg-strong');
   // the hits not shown: no edge either
-  assert.deepEqual(timelineRects({ 'acr-car-lab-marks-hits': 'hidden' }, marks).filter(r => ['--bg', '--gforce'].includes(r[0])), []);
+  assert.deepEqual(timelineRects({ 'acr-setup-studio-marks-hits': 'hidden' }, marks).filter(r => ['--bg', '--gforce'].includes(r[0])), []);
   const b = body('drawTimeline');
   for (const name of ['HIT_MARK_H', 'HIT_MARK_MIN_W', 'END_MARK_MIN_W']) {
     assert.match(b, new RegExp(`\\b${name}\\b`), name);
@@ -8180,21 +8180,21 @@ test('drive round 157: the README says the click on a track, the dot within 10 p
 // ------------------------------------------------------------------ drive round 157 (C): Stops and Air, two checkboxes
 
 test('drive round 157 (C): the four keys; Stops shows the red marks alone, Air the blue ones alone, each off at first', () => {
-  assert.ok(src.includes("const AIR_KEY = 'acr-car-lab-marks-air';"), 'AIR_KEY');
-  assert.ok(src.includes("const STOPS_KEY = 'acr-car-lab-marks-stops';"), 'STOPS_KEY kept');
+  assert.ok(src.includes("const AIR_KEY = 'acr-setup-studio-marks-air';"), 'AIR_KEY');
+  assert.ok(src.includes("const STOPS_KEY = 'acr-setup-studio-marks-stops';"), 'STOPS_KEY kept');
   const kinds = kept => pageFunction('localStorage', `${MARK_KEYS()}${body('shownMarkKinds')}\nreturn shownMarkKinds();`)({ getItem: k => kept[k] ?? null });
   assert.deepEqual(kinds({}), ['end', 'hit'], 'at first neither');
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown' }), ['bump', 'end', 'hit'], 'Stops alone: bump without air');
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-air': 'shown' }), ['air', 'end', 'hit'], 'Air alone: air without bump');
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-air': 'shown', 'acr-car-lab-marks-stops': 'hidden', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden' }), ['air']);
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-air': 'hidden', 'acr-car-lab-marks-bottom': 'hidden' }), ['bump', 'hit']);
-  assert.deepEqual(kinds({ 'acr-car-lab-marks-air': 'yes' }), ['end', 'hit'], 'only \'shown\' ticks Air');
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-stops': 'shown' }), ['bump', 'end', 'hit'], 'Stops alone: bump without air');
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-air': 'shown' }), ['air', 'end', 'hit'], 'Air alone: air without bump');
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-air': 'shown', 'acr-setup-studio-marks-stops': 'hidden', 'acr-setup-studio-marks-bottom': 'hidden', 'acr-setup-studio-marks-hits': 'hidden' }), ['air']);
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-stops': 'shown', 'acr-setup-studio-marks-air': 'hidden', 'acr-setup-studio-marks-bottom': 'hidden' }), ['bump', 'hit']);
+  assert.deepEqual(kinds({ 'acr-setup-studio-marks-air': 'yes' }), ['end', 'hit'], 'only \'shown\' ticks Air');
   // the timeline: Stops alone draws the bump stop's mark and not the air's, Air alone the other way round
   const marks = [{ kind: 'air', wheel: 0, from: 1, to: 2 }, { kind: 'bump', wheel: 1, from: 3, to: 4 }];
-  const colours = kept => timelineRects({ 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'hidden', ...kept }, marks)
+  const colours = kept => timelineRects({ 'acr-setup-studio-marks-bottom': 'hidden', 'acr-setup-studio-marks-hits': 'hidden', ...kept }, marks)
     .map(r => r[0]).filter(c => c === '--accent' || c === '--warn');
-  assert.deepEqual(colours({ 'acr-car-lab-marks-stops': 'shown' }), ['--warn']);
-  assert.deepEqual(colours({ 'acr-car-lab-marks-air': 'shown' }), ['--accent']);
+  assert.deepEqual(colours({ 'acr-setup-studio-marks-stops': 'shown' }), ['--warn']);
+  assert.deepEqual(colours({ 'acr-setup-studio-marks-air': 'shown' }), ['--accent']);
   assert.deepEqual(colours({}), []);
   // the key 'Stops, air' is gone from the page and from the language files
   assert.ok(!src.includes("'Stops, air'") && !src.includes('The Stops, air checkbox'));
@@ -9143,15 +9143,15 @@ test('drive round 163 fix 1: a press on the stage, through the listener the layo
 // ------------------------------------------------------------------ drive round 164: the stiffness column switches, a shorter Stops column
 
 test('drive round 164: the Spring only checkbox is kept as the Trail one is: "shown" is ticked, anything else is not; a change keeps the choice and draws the panel again', () => {
-  assert.match(src, /\nconst SPRINGONLY_KEY = 'acr-car-lab-springonly';\n/);
+  assert.match(src, /\nconst SPRINGONLY_KEY = 'acr-setup-studio-springonly';\n/);
   const kept = {}, drawn = [];
-  const set = pageFunction('localStorage', 'drawReadout', 'lastReadout', `const SPRINGONLY_KEY = 'acr-car-lab-springonly';\n${body('setSpringOnly')}\nreturn setSpringOnly;`)(
+  const set = pageFunction('localStorage', 'drawReadout', 'lastReadout', `const SPRINGONLY_KEY = 'acr-setup-studio-springonly';\n${body('setSpringOnly')}\nreturn setSpringOnly;`)(
     { setItem: (k, v) => { kept[k] = v; } }, (...a) => drawn.push(a), ['snap', 'arb', 0.4, 0.6]);
   set(true);
-  assert.deepEqual(kept, { 'acr-car-lab-springonly': 'shown' });
+  assert.deepEqual(kept, { 'acr-setup-studio-springonly': 'shown' });
   assert.deepEqual(drawn, [['snap', 'arb', 0.4, 0.6]], 'the panel drawn again with the last moment');
   set(false);
-  assert.deepEqual(kept, { 'acr-car-lab-springonly': 'hidden' });
+  assert.deepEqual(kept, { 'acr-setup-studio-springonly': 'hidden' });
   assert.equal(drawn.length, 2);
   // the layout reads it back as ticked only for 'shown'; the key is used in those two places only
   assert.equal(src.split('SPRINGONLY_KEY').length, 4, 'the constant, the checkbox, the setter');

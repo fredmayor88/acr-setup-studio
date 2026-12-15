@@ -1,4 +1,4 @@
-"""The drivetrain page of one car for the ACR Car Lab site: /<slug>/drivetrain/.
+"""The drivetrain page of one car for the ACR Setup Studio site: /<slug>/drivetrain/.
 
 Static HTML built from the car's published document (build_car_json), its template, the
 measurements in calibration.json and the prose in drivetrain_notes.json. Three parts:
@@ -544,7 +544,7 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 {theme_head}
-<title>{name} — drivetrain — ACR Car Lab</title>
+<title>{name} — drivetrain — ACR Setup Studio</title>
 <meta name="description" content="How the {name} turns engine revs into road speed in \
 Assetto Corsa Rally: layout, gearing settings, final drive formula and measurements.">
 <link rel="stylesheet" href="{root}app.css">
@@ -557,7 +557,7 @@ Assetto Corsa Rally: layout, gearing settings, final drive formula and measureme
 <div class="wrap dt">
   <header>
     <div class="brandrow">
-      <a class="brand" href="{root}">ACR <b>Car Lab</b></a>
+      <a class="brand" href="{root}">ACR <b>Setup Studio</b></a>
       <span class="sep" aria-hidden="true">·</span>
       <a class="crumb" href="{root}"><span class="chev" aria-hidden="true">‹</span>All cars</a>
       <span class="sep" aria-hidden="true">·</span>
@@ -581,7 +581,7 @@ Assetto Corsa Rally: layout, gearing settings, final drive formula and measureme
 </body></html>
 """
 
-# The footer line is the site's <site-footer> element (js/sitefooter.js in acr-car-lab), so
+# The footer line is the site's <site-footer> element (js/sitefooter.js in acr-setup-studio), so
 # its copy lives in the site, not here.
 
 

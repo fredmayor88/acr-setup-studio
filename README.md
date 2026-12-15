@@ -1,6 +1,6 @@
-# ACR Car Lab
+# ACR Setup Studio
 
-**→ https://acr-car-lab.fredmayor.me/**
+**→ https://acr-setup-studio.fredmayor.me/**
 
 Interactive gearing and power charts, a setup editor and a replay of your own driving, for 20
 cars in Assetto Corsa Rally.
@@ -227,10 +227,10 @@ checked in the game; what differs on the other cars is listed under "What differ
   `js/setups/store.js`), so it is there after a reload and without the app. Each browser tab keeps its own run, and a
   new tab shows the newest run of its car that a closed tab left behind. A run left by a tab that is gone stays for a
   later visit, and is removed once it is more than 14 days old. **Save…** opens a small dialog that saves the run
-  into the companion app's runs folder (version 0.4.0 or newer, connected): the file's name can be changed there,
+  into the companion app's runs folder (version 0.6.0 or newer, connected): the file's name can be changed there,
   `.acrdrive` is added, and the folder is shown. The app never overwrites a file: it adds " (2)" to a name that is
   taken, and the line under the timeline says the name it was saved as. Without the app the line says what is
-  needed. **Open a run file…** reads it again: with the app connected (version 0.4.0 or newer), it lists the run
+  needed. **Open a run file…** reads it again: with the app connected (version 0.6.0 or newer), it lists the run
   files in the app's runs folder, newest first, each with its date and time, and a click opens one; without the app,
   the browser's file dialog opens. With a run open, **Open a file…** opens another run file in its place. The page
   asks the app for the list each time and keeps none of it. The file also holds the setup
@@ -392,7 +392,7 @@ A small Windows program that reads and writes the game's save file for the page,
 the only way the page saves a setup. The app keeps a backup of the file before each write and refuses to
 write while the game is open. The page also saves a run into the app's runs folder, and lists and
 opens the runs in it. Its repository is
-[fredmayor88/acr-car-lab-companion](https://github.com/fredmayor88/acr-car-lab-companion); the
+[fredmayor88/acr-setup-studio-companion](https://github.com/fredmayor88/acr-setup-studio-companion); the
 page's client is `js/setups/companion.js`, the wiring the "companion app" section of
 `js/setups/page.js`.
 
@@ -404,7 +404,7 @@ setups comes from the game's own file, read again when the window regains focus 
 changed, and before each save, and **Save setup…** writes into it. Each of your setups in that list also has a pencil
 (rename) and a trashcan (delete) button, shown only while the app is connected; both change the game's file the same way a save
 does (never while the game runs, with a backup first), and delete asks first. The page remembers the connection (localStorage,
-`acr-car-lab-companion`) and on later visits connects on load when the browser has already
+`acr-setup-studio-companion`) and on later visits connects on load when the browser has already
 granted the permission (a copy served from this PC, where the browser never asks, connects on load too); **Disconnect** forgets it. If the app stops answering, the setups read
 from the game stay listed, and saving waits for the next **Connect**. Development mode (`?dev`)
 never shows it.
@@ -423,8 +423,8 @@ the Gearing surface as it is). A change on one tab shows on the other when switc
 at once when both are open in two browser tabs. Nothing else is shared (rolling factor, rev
 floor, ceiling and limit, units).
 
-It is per browser, in localStorage (`js/gearSync.js`): `acr-car-lab-gearing:<slug>` holds the
-shared gearing, and `acr-car-lab-current:<slug>` the setup on the Setups tab with its values and
+It is per browser, in localStorage (`js/gearSync.js`): `acr-setup-studio-gearing:<slug>` holds the
+shared gearing, and `acr-setup-studio-current:<slug>` the setup on the Setups tab with its values and
 tyres, so a return to the tab opens on it. Gearing that arrives from the Gearing tab changes the
 setup's values, not the setup itself: the rows show as changed, and **Save setup…** writes them.
 A gearing link (a hash someone shared or pasted) wins over what is stored, and is then shared.
@@ -491,9 +491,9 @@ Both data files are built on a machine with the game installed, in this order:
    It also writes `setups-data/replay-cars.json` (each `carModel` of its replay table, with the
    pages that take it, for the link in the list of runs); `--replay-cars` writes only that file,
    without the game.
-3. `python tools/car-lab/export_car_data.py --pages`: each car's `<slug>/setups/index.html` and
+3. `python tools/setup-studio/export_car_data.py --pages`: each car's `<slug>/setups/index.html` and
    the Setups tab on its gearing page.
-4. `python tools/car-lab/export_car_data.py --engine-layout`: copies each car's `engine` into
+4. `python tools/setup-studio/export_car_data.py --engine-layout`: copies each car's `engine` into
    `data/<slug>.json` as `engine.layout`, for the gearing page's line under the name. Only that
    key changes, in place, without the game; an `--all` export copies it too.
 
@@ -669,7 +669,7 @@ under *What differs from car to car*, and a check of its own after a game update
 game and a rebuild, both in [`research/game-assumptions.md`](research/game-assumptions.md) ("The
 check after a game update").
 
-Everything the site publishes is built by `tools/car-lab/` in this repo. How a car is read from
+Everything the site publishes is built by `tools/setup-studio/` in this repo. How a car is read from
 the game files stays in acr-setup-engineer: the build imports those readers (`skill_path.py` puts
 them on the path) and never writes there.
 
@@ -678,13 +678,13 @@ them on the path) and never writes there.
    ```
    parent/
      acr-setup-engineer/
-     acr-car-lab/
+     acr-setup-studio/
    ```
 
 2. From this repo, with the game installed:
 
    ```bash
-   python tools/car-lab/export_car_data.py --all
+   python tools/setup-studio/export_car_data.py --all
    ```
 
    This writes `data/`, `index.html`, `sitemap.xml`, and each car's `gears/`, `drivetrain/`,
@@ -693,13 +693,13 @@ them on the path) and never writes there.
    written to `data/index.json` as `game_version`, next to `generated`. If it cannot be read,
    the export fails before writing anything.
 
-   A change to how the pages look (a template in `tools/car-lab/`, the prose in
-   `drivetrain_notes.json`) needs no game: `python tools/car-lab/export_car_data.py --pages`
+   A change to how the pages look (a template in `tools/setup-studio/`, the prose in
+   `drivetrain_notes.json`) needs no game: `python tools/setup-studio/export_car_data.py --pages`
    rebuilds every page from the data already here.
 
    Each car's `engine` in `data/<slug>.json` also gets `layout`, a copy of the `engine` in its
    `setups-data/<slug>.json` (type, displacement, induction, place); a car without one gets none.
-   `python tools/car-lab/export_car_data.py --engine-layout` writes only that key into the
+   `python tools/setup-studio/export_car_data.py --engine-layout` writes only that key into the
    existing files, without the game, and leaves every other byte as it was.
 
    What the exporter reads besides the game files:
@@ -708,7 +708,7 @@ them on the path) and never writes there.
      shift-light value it was measured against), the speed runs and the fit. The runs and cars
      of the fit are also written to `data/index.json` as `fit`, which the gearing page's rolling
      factor note names.
-   - `tools/car-lab/drivetrain_notes.json`: the drivetrain pages' prose. Every number in it is a placeholder
+   - `tools/setup-studio/drivetrain_notes.json`: the drivetrain pages' prose. Every number in it is a placeholder
      computed at export, so a data change updates the text. A note that no longer resolves
      fails that car: it is left out of the export, the rest of the export completes, and the
      run ends non-zero naming it. A car left out is also pruned: its `data/<slug>.json` and its
@@ -750,7 +750,7 @@ them on the path) and never writes there.
      refitting rather than the code changing: add the new top speeds to `calibration.json`, run
      `python tools/gearing-charts/calibration.py` to refit, set `LOADED_RADIUS_FACTOR` in
      `tools/gearing-charts/gearing.py` to the printed value (the acr-setup-engineer tests and
-     `tools/car-lab/tests` here fail until the two agree), and set `DEFAULT_FACTOR` in this repo's `js/gearing.js` to the same
+     `tools/setup-studio/tests` here fail until the two agree), and set `DEFAULT_FACTOR` in this repo's `js/gearing.js` to the same
      value (`node --test` fails until it matches).
    - `node tools/build_game_labels.mjs`: the game's own words, in each language it has, for the labels
      the site shows from the game (*Languages*, *The game's labels*). Read its report and `git diff lang/`.
@@ -793,12 +793,14 @@ address. A page opened at such an address names it as its canonical (the script 
 bar. This works only for a search engine that runs the page's script, so it is a best effort,
 not separate pages per language.
 
-**The site has its own domain, `acr-car-lab.fredmayor.me`** (a CNAME in the fredmayor.me
+**The site has its own domain, `acr-setup-studio.fredmayor.me`** (a CNAME in the fredmayor.me
 Route 53 zone to `fredmayor88.github.io`, and the `CNAME` file GitHub keeps in the live repo).
-GitHub redirects every old `fredmayor88.github.io/acr-car-lab/...` URL to the same path here.
+The site was called ACR Car Lab before, at `acr-car-lab.fredmayor.me` and, earlier still, at
+`fredmayor88.github.io/acr-car-lab/`. The repository `fredmayor88/acr-car-lab` now holds only redirects:
+both old addresses lead to the same page here, with the query and the hash kept.
 With the domain, `robots.txt` is read from the host root and names the sitemap itself.
 
-Search Console has a URL-prefix property for `https://acr-car-lab.fredmayor.me/`, verified with
+Search Console has a URL-prefix property for `https://acr-setup-studio.fredmayor.me/`, verified with
 the HTML file `google8024ca1d43961260.html` in the root (a test keeps it there: removing it
 un-verifies the property), and the sitemap submitted there as `sitemap.xml`.
 
@@ -825,7 +827,7 @@ copy rules (formulas written out, no personal names).
 
 ```bash
 node --test
-npm run test:build    # the build in tools/car-lab (needs the acr-setup-engineer checkout)
+npm run test:build    # the build in tools/setup-studio (needs the acr-setup-engineer checkout)
 ```
 
 ## Languages
@@ -852,7 +854,7 @@ The switcher is a row of small flags at the right end of the footer (`<site-foot
 order of `LANGS`: English, Español, 日本語, Français, Deutsch, Italiano, 简体中文. A click
 stores the choice and reloads the page, so nothing has to redraw itself. So that a visitor in
 another language never sees the English page first, every page carries a second inline script
-in its head, after the theme script (`LANG_HEAD` in `tools/car-lab/layout.py`; the hand-written
+in its head, after the theme script (`LANG_HEAD` in `tools/setup-studio/layout.py`; the hand-written
 `changelog/index.html` carries it itself). It makes the same choice as `js/i18n.js` and, for a
 language other than English, sets `<html lang data-lang>`; `app.css` keeps the body hidden
 until `js/i18n.js` has translated the page and set `data-lang-ready`, or for 1.5 s at most. An
@@ -933,7 +935,7 @@ Rules for wrapping texts:
   `js/setups/` (`page.js` among them), and also fails on a literal that is one word with a capital
   and three letters or more (`Connect`): that tab has many one-word labels.
 - Stay English, never wrapped: names of cars, units (`km/h`, `rpm`, `Nm`, `hp`, `kg`, `mm`, `°`),
-  `ACR Car Lab`, `Assetto Corsa Rally`, `YouTube`, file names and formats, part names in the
+  `ACR Setup Studio`, `Assetto Corsa Rally`, `YouTube`, file names and formats, part names in the
   setup's options (`Ferodo DS2500`), and the name the save dialog first offers for a game default:
   its surface and preset in English with one space (`Tarmac Balanced`). Any other setup keeps its own name.
 - The labels that come from the game are not keys either: they go through `gameText`, in the
@@ -1009,8 +1011,8 @@ Adding a language:
 3. Add the language, with its own name and its flag, to `LANGS` in `js/i18n.js`. If its wide
    characters need other fonts than the Japanese ones, give it `wideFonts`, and the same fonts to
    `--wide-fonts` in `app.css`.
-4. Add its code to `LANG_FILES` in `tools/car-lab/layout.py`.
-5. Run `python tools/car-lab/export_car_data.py --pages`. This also rewrites `sitemap.xml` with
+4. Add its code to `LANG_FILES` in `tools/setup-studio/layout.py`.
+5. Run `python tools/setup-studio/export_car_data.py --pages`. This also rewrites `sitemap.xml` with
    the new language's addresses. Then copy the new language script line from any generated page
    into the head of the hand-written `changelog/index.html`, in place of the old one.
 6. If the game has the language, give its entry in `LANGS` `game: true` (and `culture`, the game's
@@ -1067,7 +1069,7 @@ a language of `LANGS`.
 | `test/` | Unit tests, one file per module, plus the generated pages and the copy rules. `test/setupsAllCars/` holds one file per car: the Setups checks that take seconds on each car, so that `node --test` runs the cars side by side. `test/setupsAllCars.test.js` fails while a car has no file there. |
 | `testlib/` | What the tests share that is not a test file: `setupsAllCars.js`, the helpers of the Setups tests of every car and the checks each file of `test/setupsAllCars/` runs on its car. Outside `test/`, because `node --test` runs every `.js` file under a `test/` folder as a test file. |
 | `package.json` | `npm test` runs `node --test`; `npm run test:build` runs the build's Python tests. |
-| `tools/car-lab/` | The site build: `export_car_data.py` (data and every generated page), `drivetrain_page.py`, `changelog.py`, `layout.py` (the head pieces every generated page shares: the theme and language scripts, the analytics guard), `drivetrain_notes.json`, and its tests. |
+| `tools/setup-studio/` | The site build: `export_car_data.py` (data and every generated page), `drivetrain_page.py`, `changelog.py`, `layout.py` (the head pieces every generated page shares: the theme and language scripts, the analytics guard), `drivetrain_notes.json`, and its tests. |
 | `tools/build_setups_data.py` | The Setups tab's data, `setups-data/<slug>.json`, with `tools/body_mesh.py` (the underside of the body, from the game's mesh). |
 | `tools/build_setups_game.mjs` | The car itself for the Setups tab, `setups-data/<slug>.game.json`, and `setups-data/replay-cars.json`. |
 | `setups-data/` | The Setups tab's data: per car `<slug>.json` (ranges, steps, options, the game's default setups, the body) and `<slug>.game.json` (geometry, tyres, discs, stages), and `replay-cars.json`. Generated. Never edit by hand. |
@@ -1083,7 +1085,7 @@ a language of `LANGS`.
 | `robots.txt` | Hand-written: allow everything, and where the sitemap is. |
 | `google8024ca1d43961260.html` | Search Console's verification token. Deleting it un-verifies the property. |
 | `<slug>/gears/index.html` | A car's gearing page. Generated. Never edit by hand. |
-| `<slug>/drivetrain/index.html` | A car's drivetrain page. Static, generated with its prose from `tools/car-lab/drivetrain_notes.json` and kept current, but not linked from the site yet and marked noindex: set `PUBLISH_DRIVETRAIN_LINKS = True` in `export_car_data.py` to link them from the picker and each gearing page. Never edit by hand. |
+| `<slug>/drivetrain/index.html` | A car's drivetrain page. Static, generated with its prose from `tools/setup-studio/drivetrain_notes.json` and kept current, but not linked from the site yet and marked noindex: set `PUBLISH_DRIVETRAIN_LINKS = True` in `export_car_data.py` to link them from the picker and each gearing page. Never edit by hand. |
 | `<slug>/setups/index.html` | A car's Setups tab, where `setups-data/<slug>.json` exists. Generated (`render_setups_page`). Its gearing page gets the Gearing and Setups tabs. |
 | `<slug>/index.html` | Forwards to `gears/`, keeping the hash, for links from before the move. Generated. |
 | `lancia-delta-s4-1985/` | Hand-written forwards to `lancia-delta-s4-1986/`, keeping the hash: the car was renamed to match the game's car-info screen. The exporter leaves it alone (it has no `data/` file). |

@@ -270,7 +270,7 @@ class Pages(unittest.TestCase):
                 self.assertIn(f"localStorage.getItem('{E.THEME_KEY}')", html)
                 self.assertIn('<button class="theme" type="button">', html)
                 row = html[html.index('<div class="brandrow">'):html.index('<h1>')]
-                self.assertIn('<a class="brand" href="../../">ACR <b>Car Lab</b></a>\n'
+                self.assertIn('<a class="brand" href="../../">ACR <b>Setup Studio</b></a>\n'
                               '      <span class="sep" aria-hidden="true">·</span>\n'
                               '      <a class="crumb" href="../../"><span class="chev" '
                               'aria-hidden="true">‹</span>All cars</a>\n'
@@ -526,7 +526,7 @@ class PickerAndGearsLinks(unittest.TestCase):
         self.assertLess(html.index('</ul>'), html.index('<div class="foot">'))
         row = E.render_car_page('lancia-stratos', 'Lancia Stratos HF')
         row = row[row.index('class="brandrow"'):row.index('<h1>')]
-        self.assertIn('<a class="brand" href="../../">ACR <b>Car Lab</b></a>\n'
+        self.assertIn('<a class="brand" href="../../">ACR <b>Setup Studio</b></a>\n'
                       '      <span class="sep" aria-hidden="true">·</span>\n'
                       '      <a class="crumb" href="../../"><span class="chev" aria-hidden="true">‹</span>'
                       'All cars</a>\n      <button class="theme"', row)
@@ -551,8 +551,7 @@ class PickerAndGearsLinks(unittest.TestCase):
             head = html[:html.index('</head>')]
             with self.subTest(car=slug):
                 self.assertIn('<meta name="robots" content="noindex">', head)
-        # the gears pages and the picker are indexed: no static noindex (the analytics guard adds
-        # one only on the preview, at /acr-car-lab-preview/)
+        # the gears pages and the picker are indexed: no noindex
         static = '<meta name="robots" content="noindex">'
         self.assertNotIn(static, E.render_car_page('lancia-stratos', 'Lancia Stratos HF'))
         self.assertNotIn(static, E.render_index_page(self.CARS))

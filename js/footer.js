@@ -89,5 +89,5 @@ export const SITE_CHANGELOG = Object.freeze({
 export const ISSUES = Object.freeze({
   before: ' · ',
   link: tr('Issues and feedback'),
-  href: 'https://github.com/fredmayor88/acr-car-lab/issues',
+  href: 'https://github.com/fredmayor88/acr-setup-studio/issues',
 });

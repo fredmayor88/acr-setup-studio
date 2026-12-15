@@ -1,4 +1,4 @@
-// The home page's one entry module: index.html loads only this (tools/car-lab/export_car_data.py writes it so).
+// The home page's one entry module: index.html loads only this (tools/setup-studio/export_car_data.py writes it so).
 //
 // A page has exactly one entry module. The three below each import js/i18n.js, which loads the language with a
 // top-level await. In WebKit (Safari, and every browser on an iPhone), when several module scripts of one page import

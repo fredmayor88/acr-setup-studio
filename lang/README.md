@@ -32,14 +32,14 @@ Every line is one pair: the English text on the left, the translation on the rig
   no Japanese, so players see these labels in English: Japanese
   writes `Gear set` and `Gear set 1` in its sentences, as the game does.
 - **These stay in English:** the names of cars; units such as `km/h`, `rpm`, `Nm`, `hp`, `kg`,
-  `mm` and `°`; `ACR Car Lab`, `Assetto Corsa Rally` and `YouTube`; file names and file formats.
+  `mm` and `°`; `ACR Setup Studio`, `Assetto Corsa Rally` and `YouTube`; file names and file formats.
   The game's labels themselves (a setting's name, a stage) are not in this file at all: where the
   page shows one, it shows the game's own words (`es.game.json`), or the English where the game
   has no such language.
 - Keep the quotation marks, and the comma at the end of every line but the last one. A `"`
   inside a translation is written `\"`.
 - **The first two lines are what a search engine shows** for the site in your language, so they
-  should read well on their own: `{0} — ACR Car Lab` is the home page's title (`{0}` is its
+  should read well on their own: `{0} — ACR Setup Studio` is the home page's title (`{0}` is its
   heading, `Gearing and setups for Assetto Corsa Rally`, a few lines further down), and
   `Gearing calculator and setup studio for Assetto Corsa Rally: …` is its description.
 

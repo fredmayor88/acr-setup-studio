@@ -2,7 +2,7 @@
 
 A hand edit to a generated page (the way the preview's pages once drifted from the exporter)
 would be lost on the next export without anyone noticing. This fails instead: change the
-template in tools/car-lab, then run `python tools/car-lab/export_car_data.py --pages`.
+template in tools/setup-studio, then run `python tools/setup-studio/export_car_data.py --pages`.
 """
 import json
 import os

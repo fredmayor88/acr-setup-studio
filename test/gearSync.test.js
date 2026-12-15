@@ -308,7 +308,7 @@ test('publish writes nothing when the record does not change', () => {
 });
 
 test('bad JSON and blocked storage do not throw', () => {
-  stubStorage({ [gearingKey('car')]: '{not json', 'acr-car-lab-current:car': '[1,2]' });
+  stubStorage({ [gearingKey('car')]: '{not json', 'acr-setup-studio-current:car': '[1,2]' });
   assert.equal(read('car'), null);
   assert.equal(readCurrent('car'), null);
   assert.equal(publish('car', { set: 0 }), true);

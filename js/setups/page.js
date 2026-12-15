@@ -116,7 +116,6 @@ async function boot() {
   if (DEV) {
     useSave(new Uint8Array(await (await fetch('/__save')).arrayBuffer()), { name: 'dev', time: new Date() });
   } else {
-    store.clearOld();
     await restoreSave();
     // back from the game (or anywhere): the file and the game's state as they are now
     if (COMPANION) window.addEventListener('focus', refreshOnFocus);
@@ -591,8 +590,8 @@ function say(el, text, bad) { el.textContent = text; el.classList.toggle('bad', 
 // saves nothing. Never in development mode, which never writes.
 
 const COMPANION = !DEV;
-const COMPANION_KEY = 'acr-car-lab-companion'; // localStorage: '1' once a Connect click worked
-const GET_APP = 'https://github.com/fredmayor88/acr-car-lab-companion/releases/latest';
+const COMPANION_KEY = 'acr-setup-studio-companion'; // localStorage: '1' once a Connect click worked
+const GET_APP = 'https://github.com/fredmayor88/acr-setup-studio-companion/releases/latest';
 const STOPPED = sentences(tr('The companion app stopped answering.'), tr('Start it again, then press Connect.'));
 
 const companion = COMPANION ? createCompanion({ fetch: (url, init) => fetch(url, init) }) : null;
@@ -1062,7 +1061,7 @@ function companionLine(saveAs) {
     idle: intro,
     connecting: intro,
     asking: sentences(tr('Your browser is asking if this page may reach apps on this PC.'), tr('Allow it, then press Connect again.')),
-    missing: sentences(tr('The companion app did not answer.'), tr('Start acr-car-lab-companion.exe, then press Connect again.')),
+    missing: sentences(tr('The companion app did not answer.'), tr('Start acr-setup-studio-companion.exe, then press Connect again.')),
     blocked: sentences(tr('Your browser is blocking this page from reaching apps on this PC.'),
       tr('Allow it in the site settings (the icon left of the address), then press Connect again.')),
     lost: STOPPED,
@@ -1440,7 +1439,7 @@ function startSim() {
   if (SIM.on || !S.measures || S.replay) return;
   SIM.on = true;
   view.mode = 'push';
-  showHelp(localStorage.getItem('acr-car-lab-pushhelp') === 'shown'); // hidden until asked for
+  showHelp(localStorage.getItem('acr-setup-studio-pushhelp') === 'shown'); // hidden until asked for
   SIM.last = 0;
   SIM.frame = requestAnimationFrame(simFrame);
 }
@@ -1503,7 +1502,7 @@ function simFrame(ts) {
  * the static measurements; while pushing, live from the simulation; in a replay, from the recording.
  */
 let lastReadout = []; // what the readout showed last, to show again in the other unit, or open or collapsed
-const READOUT_KEY = 'acr-car-lab-readout'; // localStorage: 'closed' = the panel collapsed to its bar; 'open' or nothing = open
+const READOUT_KEY = 'acr-setup-studio-readout'; // localStorage: 'closed' = the panel collapsed to its bar; 'open' or nothing = open
 let readoutOpen = true; // the panel, or the short bar: set by setReadoutOpen, from the kept choice when the page is laid out
 
 /**
@@ -1658,7 +1657,7 @@ function shareTexts(share) {
 // lock; and the anti-roll bars' forces).
 
 // round 98: localStorage: 'open' = the details panel open beside the main panel; 'closed' or nothing = closed
-const READOUT_DETAILS_KEY = 'acr-car-lab-readout-details';
+const READOUT_DETAILS_KEY = 'acr-setup-studio-readout-details';
 let readoutDetails = false; // the details panel open: set by setReadoutDetails, from the kept choice when the page is laid out
 
 /**
@@ -2314,13 +2313,13 @@ function drawReadout(snap, arb, front, left) {
 // under the dot). Both checkboxes are off at first; while both are, nothing of it is worked out, marked or drawn.
 
 // localStorage: 'shown' = the checkbox ticked; anything else (nothing at first) = off
-const TRAIL_KEY = 'acr-car-lab-weighttrail';
-const TRAIL_WHOLE_KEY = 'acr-car-lab-weightwhole';
+const TRAIL_KEY = 'acr-setup-studio-weighttrail';
+const TRAIL_WHOLE_KEY = 'acr-setup-studio-weightwhole';
 // how far the checkboxes' row stands over the drawing's top (px): into the box's top padding (app.css .readout, 6 px),
 // 2 px clear of its border, so the row ends 4 px over the car's wheels
 const TRAIL_LIFT = 4;
 // drive round 164: the Spring only checkbox in the view's row, as kept: 'shown' = ticked; anything else (nothing at first) = off
-const SPRINGONLY_KEY = 'acr-car-lab-springonly';
+const SPRINGONLY_KEY = 'acr-setup-studio-springonly';
 
 /** Drive round 164: the Spring only checkbox ticked or not: kept, and the panel drawn again with its last moment. */
 function setSpringOnly(on) {
@@ -2820,7 +2819,7 @@ function showHelp(on) {
 
 function toggleHelp() {
   const on = $('#simhelp').hidden;
-  localStorage.setItem('acr-car-lab-pushhelp', on ? 'shown' : 'hidden');
+  localStorage.setItem('acr-setup-studio-pushhelp', on ? 'shown' : 'hidden');
   showHelp(on);
 }
 
@@ -2859,36 +2858,36 @@ function speedText(s) {
   return `${Math.round(s * 1000) / 10}%`;
 }
 const REPLAY_FIRST_SPEED = 0.1;
-const SPEED_KEY = 'acr-car-lab-replayspeed'; // localStorage: the speed chosen last
+const SPEED_KEY = 'acr-setup-studio-replayspeed'; // localStorage: the speed chosen last
 const REPEAT_MS = [400, 60]; // a step button held: the first repeat after, then one every
-const MAPCOL_KEY = 'acr-car-lab-mapcolours'; // localStorage: '0' = the map's line without colours
-const MAPSLIDES_KEY = 'acr-car-lab-mapslides'; // localStorage: '1' = the map with the band on the best slides
-const GG_KEY = 'acr-car-lab-ggchart'; // localStorage: 'shown' = the G chart open, anything else = collapsed to its tab
-const GG_WHOLE_KEY = 'acr-car-lab-ggwhole'; // 'shown' | 'hidden': the whole run as a cloud in the chart
-const GG_SIZE_KEY = 'acr-car-lab-ggsize'; // 'big' | 'small'
+const MAPCOL_KEY = 'acr-setup-studio-mapcolours'; // localStorage: '0' = the map's line without colours
+const MAPSLIDES_KEY = 'acr-setup-studio-mapslides'; // localStorage: '1' = the map with the band on the best slides
+const GG_KEY = 'acr-setup-studio-ggchart'; // localStorage: 'shown' = the G chart open, anything else = collapsed to its tab
+const GG_WHOLE_KEY = 'acr-setup-studio-ggwhole'; // 'shown' | 'hidden': the whole run as a cloud in the chart
+const GG_SIZE_KEY = 'acr-setup-studio-ggsize'; // 'big' | 'small'
 // the 3D view draws the ground this far beside each track (m); the help writes the number out: 0.75 m
 const GROUND_BESIDE_M = 0.75;
 // drive round 157: and this far behind and ahead of the car (m; ground() alone draws 4 m each way)
 const GROUND_BEHIND_M = 8, GROUND_AHEAD_M = 8;
-const ROAD_KEY = 'acr-car-lab-road'; // localStorage: 'hidden' = the Road checkbox off (ticked otherwise)
-const ARROWS_KEY = 'acr-car-lab-arrows'; // localStorage: 'shown' = the Arrows checkbox ticked; 'hidden' or nothing = off (round 117: off at first)
-const RIDE_KEY = 'acr-car-lab-rideheight'; // localStorage: 'shown' = the Ride height checkbox ticked; anything else = off (drive round 151: off at first)
-const PARTS_KEY = 'acr-car-lab-parts'; // localStorage: 'shown' = the Heavy parts checkbox ticked; 'hidden' or nothing = off (round 98 fix 1: off at first)
-const FLOOR_KEY = 'acr-car-lab-floor'; // localStorage: 'hidden' = the Floor checkbox off; 'shown' or nothing = ticked (drive round 129)
-const CREW_KEY = 'acr-car-lab-crew'; // localStorage: 'hidden' = the Crew checkbox off; 'shown' or nothing = ticked (drive round 129 fix 1)
+const ROAD_KEY = 'acr-setup-studio-road'; // localStorage: 'hidden' = the Road checkbox off (ticked otherwise)
+const ARROWS_KEY = 'acr-setup-studio-arrows'; // localStorage: 'shown' = the Arrows checkbox ticked; 'hidden' or nothing = off (round 117: off at first)
+const RIDE_KEY = 'acr-setup-studio-rideheight'; // localStorage: 'shown' = the Ride height checkbox ticked; anything else = off (drive round 151: off at first)
+const PARTS_KEY = 'acr-setup-studio-parts'; // localStorage: 'shown' = the Heavy parts checkbox ticked; 'hidden' or nothing = off (round 98 fix 1: off at first)
+const FLOOR_KEY = 'acr-setup-studio-floor'; // localStorage: 'hidden' = the Floor checkbox off; 'shown' or nothing = ticked (drive round 129)
+const CREW_KEY = 'acr-setup-studio-crew'; // localStorage: 'hidden' = the Crew checkbox off; 'shown' or nothing = ticked (drive round 129 fix 1)
 // drive round 154: the checkboxes under the timeline (four since drive round 157), which show or hide its marks and the tracks' colours
-const STOPS_KEY = 'acr-car-lab-marks-stops'; // localStorage: 'shown' = Stops ticked; anything else = off (off at first)
-const AIR_KEY = 'acr-car-lab-marks-air'; // localStorage: 'shown' = Air ticked; anything else = off (off at first; drive round 157)
-const BOTTOM_KEY = 'acr-car-lab-marks-bottom'; // localStorage: 'hidden' = Bottoming out off; anything else = ticked
-const HITS_KEY = 'acr-car-lab-marks-hits'; // localStorage: 'hidden' = Body hits off; anything else = ticked
-const SLIDE_KEY = 'acr-car-lab-slidechart'; // 'shown' = the sideways chart open, anything else = collapsed to its tab
-const SLIDE_WHOLE_KEY = 'acr-car-lab-slidewhole'; // 'shown' | 'hidden': the whole run as a cloud in the sideways chart
-const SLIDE_SIZE_KEY = 'acr-car-lab-slidesize'; // 'big' | 'small'
-const SLIDE_LIST_KEY = 'acr-car-lab-slidelist'; // 'open' | 'closed': the list of the slides next to the sideways score
+const STOPS_KEY = 'acr-setup-studio-marks-stops'; // localStorage: 'shown' = Stops ticked; anything else = off (off at first)
+const AIR_KEY = 'acr-setup-studio-marks-air'; // localStorage: 'shown' = Air ticked; anything else = off (off at first; drive round 157)
+const BOTTOM_KEY = 'acr-setup-studio-marks-bottom'; // localStorage: 'hidden' = Bottoming out off; anything else = ticked
+const HITS_KEY = 'acr-setup-studio-marks-hits'; // localStorage: 'hidden' = Body hits off; anything else = ticked
+const SLIDE_KEY = 'acr-setup-studio-slidechart'; // 'shown' = the sideways chart open, anything else = collapsed to its tab
+const SLIDE_WHOLE_KEY = 'acr-setup-studio-slidewhole'; // 'shown' | 'hidden': the whole run as a cloud in the sideways chart
+const SLIDE_SIZE_KEY = 'acr-setup-studio-slidesize'; // 'big' | 'small'
+const SLIDE_LIST_KEY = 'acr-setup-studio-slidelist'; // 'open' | 'closed': the list of the slides next to the sideways score
 // round 99: the suspension chart's, as the G chart's
-const SUSP_KEY = 'acr-car-lab-suspchart'; // 'shown' = the suspension chart open, anything else = collapsed to its tab
-const SUSP_WHOLE_KEY = 'acr-car-lab-suspwhole'; // 'shown' | 'hidden': the whole run, faint, in the suspension chart
-const SUSP_SIZE_KEY = 'acr-car-lab-suspsize'; // 'big' | 'small'
+const SUSP_KEY = 'acr-setup-studio-suspchart'; // 'shown' = the suspension chart open, anything else = collapsed to its tab
+const SUSP_WHOLE_KEY = 'acr-setup-studio-suspwhole'; // 'shown' | 'hidden': the whole run, faint, in the suspension chart
+const SUSP_SIZE_KEY = 'acr-setup-studio-suspsize'; // 'big' | 'small'
 // the charts that open from a tab and collapse to it (setChartOpen), by name: the tab, the strip that collapses the box,
 // the key of the open state, and the drawing done when it opens (round 99: three charts, one table)
 const CHARTS = { gg: ['ggtab', 'ggstrip', GG_KEY, () => drawGG()], slide: ['slidetab', 'slidestrip', SLIDE_KEY, () => drawSlide()],
@@ -2896,8 +2895,8 @@ const CHARTS = { gg: ['ggtab', 'ggstrip', GG_KEY, () => drawGG()], slide: ['slid
 // each open or collapsed to its tab; the kept choices, with the values the checkboxes kept: open only when kept 'shown'
 const CHART_OPEN = Object.fromEntries(Object.entries(CHARTS).map(([name, [, , key]]) => [name, localStorage.getItem(key) === 'shown']));
 const MAP_RADIUS_M = 80; // the map: from the car in the middle to the middle of each edge (m), at first
-const MAPSIZE_KEY = 'acr-car-lab-mapsize'; // 'big' | 'small'
-const MAPRADIUS_KEY = 'acr-car-lab-mapradius'; // localStorage: the map's radius after zooming it with the wheel (m)
+const MAPSIZE_KEY = 'acr-setup-studio-mapsize'; // 'big' | 'small'
+const MAPRADIUS_KEY = 'acr-setup-studio-mapradius'; // localStorage: the map's radius after zooming it with the wheel (m)
 const MAP_RADIUS_KEPT_MAX = 1e6; // a kept radius is read with this upper limit: no run is loaded yet, useReplay limits it to the run's
 const TRACE_BLOCK = 32; // the timeline's trace: records per block of the per-block largest compression
 // The kept run's format: a kept run of another one (or none) is dropped, never shown.
@@ -2905,8 +2904,8 @@ const REPLAY_KEPT_VERSION = 1;
 // Drive round 146: each tab keeps its run under 'replay:' + its id (store.js tabKey). The id is kept in the tab's
 // sessionStorage (it survives a reload, and other tabs do not share it), and the tab holds a Web Lock named after it for
 // as long as it is open, so that a tab can tell which kept runs belong to a tab still open (claimTab).
-const TAB_ID_KEY = 'acr-car-lab-tab'; // sessionStorage: this tab's id
-const TAB_LOCK = 'acr-car-lab-tab:'; // a tab's Web Lock: this, then its id
+const TAB_ID_KEY = 'acr-setup-studio-tab'; // sessionStorage: this tab's id
+const TAB_LOCK = 'acr-setup-studio-tab:'; // a tab's Web Lock: this, then its id
 // fix round 1: how long a tab that starts with an id whose lock is held waits for it (ms): after a reload the page before
 // may not have let go yet; a lock still held after this is another open tab's
 const OWN_LOCK_WAIT_MS = 1000;
@@ -3862,7 +3861,7 @@ function saveRun() {
   DF.saved = '';
   const dir = COMPANION && S.comp.state === 'connected' ? companion.runsDir() : null;
   DF.saveNeedsApp = !dir; // the line gets the companion line's Get the app link
-  if (!dir) DF.saveError = tr('Saving a run needs the ACR Car Lab Companion app, version 0.4.0 or newer.');
+  if (!dir) DF.saveError = tr('Saving a run needs the ACR Setup Studio Companion app, version 0.6.0 or newer.');
   showSaveError();
   if (!dir) return;
   const name = h('input', { type: 'text', id: 'rundlg-name', autocomplete: 'off', value: runFileName(run).slice(0, -RUN_FILE_EXT.length) });
@@ -6359,7 +6358,7 @@ function layout() {
   // the 3D view does not float at first (Float unticked); the measurements are pinned as S.pinMeasures says
   setFloat(false);
   setPinMeasures(S.pinMeasures);
-  const listOpen = localStorage.getItem('acr-car-lab-setlist') !== 'closed';
+  const listOpen = localStorage.getItem('acr-setup-studio-setlist') !== 'closed';
   $('#grid').classList.toggle('collapsed', !listOpen);
   view = new View3D($('#view'));
   view.showParts = $('#parts').checked; // the heavy parts as the checkbox starts (PARTS_KEY)
@@ -6502,7 +6501,7 @@ const PENCIL_ICON = ICON('<path d="M10.5 2.5l3 3-8 8-3.5.5.5-3.5zM9 4l3 3"/>');
 function renderList() {
   const el = $('#list');
   const toggle = h('button', { type: 'button', class: 'listtoggle', 'aria-expanded': String(!$('#grid').classList.contains('collapsed')),
-    onclick: () => { const g = $('#grid'); g.classList.toggle('collapsed'); localStorage.setItem('acr-car-lab-setlist', g.classList.contains('collapsed') ? 'closed' : 'open'); renderList(); } },
+    onclick: () => { const g = $('#grid'); g.classList.toggle('collapsed'); localStorage.setItem('acr-setup-studio-setlist', g.classList.contains('collapsed') ? 'closed' : 'open'); renderList(); } },
   $('#grid').classList.contains('collapsed') ? tr('Setups ›') : tr('‹ Hide'));
   // `actions`: the small buttons at the tile's top right corner, siblings of the tile's button (never inside it)
   const item = (src, title, sub, warn, actions = []) => {

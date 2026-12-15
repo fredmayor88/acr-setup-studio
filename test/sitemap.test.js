@@ -10,7 +10,7 @@ import { LANGS } from '../js/i18n.js';
 
 const ROOT = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, ROOT), 'utf8');
-const SITE = 'https://acr-car-lab.fredmayor.me/';
+const SITE = 'https://acr-setup-studio.fredmayor.me/';
 const slugs = readdirSync(ROOT).filter(d => existsSync(new URL(`data/${d}.json`, ROOT)));
 const xml = read('sitemap.xml');
 const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);

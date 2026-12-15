@@ -18,7 +18,7 @@ test('LANGS: English first, then the languages in the order they came, each with
     ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['zh', '简体中文']]);
   assert.ok(Object.isFrozen(LANGS) && LANGS.every(l => Object.isFrozen(l) && Object.isFrozen(l.flag)));
   for (const l of LANGS) assert.match(l.flag.viewBox, /^0 0 \d+ \d+$/, l.code);
-  assert.equal(STORAGE_KEY, 'acr-car-lab-lang');
+  assert.equal(STORAGE_KEY, 'acr-setup-studio-lang');
 });
 
 test('pickLang: the address wins over the stored choice, which wins over the browser', () => {
@@ -330,7 +330,7 @@ test('pageTexts: title, description, texts and attributes, the <h1> as {0}, the 
   const html = `<!doctype html><html><head><title>Mini 1964 setups — ACR</title>
 <meta name="description" content="Setups for the Mini 1964 in ACR &amp; more.">
 <script>var no = 'Loading…';</script></head>
-<body><div class="brandrow"><a class="brand">ACR <b>Car Lab</b></a><span class="sep">·</span>
+<body><div class="brandrow"><a class="brand">ACR <b>Setup Studio</b></a><span class="sep">·</span>
 <a class="crumb"><span class="chev">‹</span>All cars</a></div>
 <h1>Mini 1964</h1><nav aria-label="Pages of this car"><a href="./">Gearing</a></nav>
 <p class="loading">
@@ -779,7 +779,7 @@ function htmlFiles(dir = ROOT) {
     return statSync(p).isDirectory() ? htmlFiles(p) : name.endsWith('.html') ? [p] : [];
   });
 }
-const themed = htmlFiles().filter(p => readFileSync(p, 'utf8').includes("getItem('acr-car-lab-theme')"));
+const themed = htmlFiles().filter(p => readFileSync(p, 'utf8').includes("getItem('acr-setup-studio-theme')"));
 const headScript = html => html.match(/<script>(\(function\(\)\{try\{var k=[\s\S]*?)<\/script>/)?.[1];
 
 test('every page with the theme script has the language script on the next line, the same everywhere', () => {
@@ -789,7 +789,7 @@ test('every page with the theme script has the language script on the next line,
   for (const p of themed) {
     const html = readFileSync(p, 'utf8');
     const lines = html.split('\n');
-    const at = lines.findIndex(l => l.includes("getItem('acr-car-lab-theme')"));
+    const at = lines.findIndex(l => l.includes("getItem('acr-setup-studio-theme')"));
     assert.equal(lines[at + 1], `<script>${headScript(html)}</script>`, p);
     assert.ok(html.indexOf(lines[at + 1]) < html.indexOf('rel="stylesheet"'), p);
     scripts.add(headScript(html));
@@ -801,7 +801,7 @@ test('the head script knows LANGS, and layout.py lists LANGS but English as havi
   const script = headScript(read('index.html'));
   assert.equal(script.match(/var k=(\[[^\]]*\])/)[1], JSON.stringify(LANGS.map(l => l.code)).replace(/"/g, "'"));
   assert.ok(script.includes(`localStorage.getItem('${STORAGE_KEY}')`));
-  const layout = read('tools/car-lab/layout.py');
+  const layout = read('tools/setup-studio/layout.py');
   const files = layout.match(/^LANG_FILES = \(([^)]*)\)/m)[1].split(',').map(s => s.trim().replace(/'/g, '')).filter(Boolean);
   assert.deepEqual(files, LANGS.filter(l => l.code !== 'en').map(l => l.code));
   assert.match(layout, new RegExp(`^LANG_KEY = '${STORAGE_KEY}'$`, 'm'));
@@ -1029,7 +1029,7 @@ test('the frame and the home page go through the language file', () => {
   for (const key of ['All cars', 'Dark', 'Light', 'Switch to light theme', 'Switch to dark theme',
     'Gearing', 'Setups', 'Pages of this car', 'Gearing calculator for Assetto Corsa Rally',
     'Setup studio for Assetto Corsa Rally', "This is an approximation of the game's physics, not the game itself.",
-    'Loading…', '{0} gearing — Assetto Corsa Rally', '{0} setups — Assetto Corsa Rally', '{0} — ACR Car Lab',
+    'Loading…', '{0} gearing — Assetto Corsa Rally', '{0} setups — Assetto Corsa Rally', '{0} — ACR Setup Studio',
     'Gearing and setups for Assetto Corsa Rally', 'Gearing calculator and setup studio, based on real game data.',
     'If this tool helps you, <a>subscribing to my YouTube channel</a> helps me a lot.', 'Changelog',
     'Issues and feedback', 'Language', 'Open Setups', 'Close', 'News']) {

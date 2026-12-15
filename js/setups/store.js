@@ -3,7 +3,7 @@
 // or a reload; and the run each tab loaded last (drive round 146: under a key of the tab's own, see
 // claimRun). Nothing leaves the browser.
 
-const DB = 'acr-car-lab-setups', STORE = 'files';
+const DB = 'acr-setup-studio-setups', STORE = 'files';
 
 function open() {
   return new Promise((resolve, reject) => {
@@ -71,10 +71,3 @@ export function claimRun({ kept, held, carModel, id, now }) {
   if (mine.key === REPLAY_KEY) return { take: null, copy: REPLAY_KEY, remove: [...remove, REPLAY_KEY] };
   return { take: tabId(mine.key), copy: null, remove };
 }
-
-// The page's earlier store (the save folder link and a copy of the game data, both gone): cleared
-// once, so it does not sit in the browser for nothing.
-export const clearOld = () => new Promise(resolve => {
-  const r = indexedDB.deleteDatabase('acr-car-lab');
-  r.onsuccess = r.onerror = r.onblocked = () => resolve();
-});

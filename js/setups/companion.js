@@ -12,7 +12,7 @@ import { appVersionText } from './runfile.js';
 
 export const PORTS = [48620, 48621, 48622];
 export const PROTOCOL = 1;
-export const APP_NAME = 'acr-car-lab-companion';
+export const APP_NAME = 'acr-setup-studio-companion';
 
 /** Reads and writes are not the search for the app, so they get a generous fixed limit. */
 const TRANSFER_TIMEOUT_MS = 10000;

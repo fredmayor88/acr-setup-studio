@@ -3,11 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-// The development preview (fredmayor88/acr-car-lab-preview) serves these same pages at
-// /acr-car-lab-preview/. Its visits must not reach the live site's GoatCounter, and it must not be
-// indexed as a copy of the live site. So no page carries a static GoatCounter tag: each counted
-// page carries one inline script that checks the path. The build writes it (ANALYTICS in
-// tools/car-lab/layout.py); the hand-written pages carry it themselves.
+// No page carries a static GoatCounter tag: each counted page carries one inline script that loads the
+// counter. The build writes it (ANALYTICS in tools/setup-studio/layout.py); the hand-written pages carry
+// it themselves. The counter keeps the name the site had before it was renamed.
 
 const SKIP = new Set(['.git', 'node_modules', 'test', 'js', 'data']);
 function htmlFiles(dir = '.') {
@@ -41,7 +39,7 @@ test('no page loads GoatCounter through a static tag', () => {
   for (const p of pages) assert.doesNotMatch(readFileSync(p, 'utf8'), /data-goatcounter=/, p);
 });
 
-test('every counted page carries the same guard script, in its head', () => {
+test('every counted page carries the same script, in its head', () => {
   const scripts = new Set();
   for (const p of counted) {
     const html = readFileSync(p, 'utf8');
@@ -53,22 +51,14 @@ test('every counted page carries the same guard script, in its head', () => {
   assert.equal(scripts.size, 1);
 });
 
-test('on the live site the guard loads GoatCounter and adds no noindex', () => {
+test('the script loads GoatCounter and adds nothing else', () => {
   const html = readFileSync('index.html', 'utf8');
-  for (const path of ['/acr-car-lab/', '/acr-car-lab/lancia-stratos/gears/', '/']) {
+  for (const path of ['/', '/lancia-stratos/gears/']) {
     const [el, ...rest] = runGuard(html, path);
     assert.equal(rest.length, 0, path);
     assert.equal(el.tag, 'script', path);
     assert.equal(el.src, '//gc.zgo.at/count.js', path);
     assert.equal(el.async, true, path);
     assert.equal(el.dataset.goatcounter, 'https://acr-car-lab.goatcounter.com/count', path);
-  }
-});
-
-test('on the preview the guard adds noindex and loads no GoatCounter', () => {
-  const html = readFileSync('index.html', 'utf8');
-  for (const path of ['/acr-car-lab-preview/', '/acr-car-lab-preview/lancia-stratos/gears/']) {
-    const added = runGuard(html, path);
-    assert.deepEqual(added, [{ tag: 'meta', dataset: {}, name: 'robots', content: 'noindex' }], path);
   }
 });

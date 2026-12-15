@@ -17,7 +17,7 @@ test('the bar shows when nothing is stored, and never once seen', () => {
 });
 
 test('a browser holding any Setups page key never sees the bar', () => {
-  assert.deepEqual(SETUPS_KEYS, ['acr-car-lab-companion', 'acr-car-lab-pushhelp', 'acr-car-lab-setlist']);
+  assert.deepEqual(SETUPS_KEYS, ['acr-setup-studio-companion', 'acr-setup-studio-pushhelp', 'acr-setup-studio-setlist']);
   for (const k of SETUPS_KEYS) assert.equal(shouldShow(store({ [k]: 'x' })), false, k);
 });
 
@@ -30,8 +30,8 @@ test('blocked storage shows the bar and throws nothing', () => {
 test('markSeen sets the one key', () => {
   const s = store();
   markSeen(s);
-  assert.equal(SEEN_KEY, 'acr-car-lab-news-setups');
-  assert.deepEqual(s.items, { 'acr-car-lab-news-setups': 'seen' });
+  assert.equal(SEEN_KEY, 'acr-setup-studio-news-setups');
+  assert.deepEqual(s.items, { 'acr-setup-studio-news-setups': 'seen' });
 });
 
 const PATHS = {
@@ -53,14 +53,14 @@ test('the link target and the page kind follow the address, at the root', () => 
 });
 
 test('the same under a first folder, counted from the site root', () => {
-  const root = '/acr-car-lab-preview/';
+  const root = '/some-folder/';
   for (const [p, [kind, href, shown]] of Object.entries(PATHS)) {
     const q = root + p.slice(1);
     assert.equal(pageKind(q, root), kind, q);
     assert.equal(setupsHref(q, root), href, q);
     assert.equal(isShownOn(q, root), shown, q);
   }
-  assert.equal(pageKind('/acr-car-lab-preview/', root), 'home');
+  assert.equal(pageKind('/some-folder/', root), 'home');
 });
 
 // a small fake document: just what buildBar uses
@@ -186,7 +186,7 @@ test('closing the bar moves focus to the header first control when the bar held 
   }
 });
 
-const ROOTED = '/acr-car-lab-preview/';
+const ROOTED = '/some-folder/';
 const place = (pathname, { storage = store() } = {}) => {
   const header = { before: o => doc.inserted.push([o, header]) };
   const doc = fakeDoc(header);
