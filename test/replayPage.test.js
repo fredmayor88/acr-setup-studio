@@ -2023,7 +2023,7 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   assert.ok(save.indexOf('const drive = ') < save.indexOf("h('dialog'"), 'the drive is built before the dialog opens');
   assert.match(save, /companion\.writeDrive\(typed \+ DRIVE_FILE_EXT, encodeDrive\(drive\)\)/);
   assert.match(save, /value: driveFileName\(drive\)\.slice\(0, -DRIVE_FILE_EXT\.length\)/);
-  assert.match(save, /console\.warn\('The drive could not be saved:', e\);/);
+  assert.match(save, /console\.warn\('The drive could not be saved:', e\?\.code \?\? e\?\.name\);/);
   assert.ok(!/window\.|URL\.|Blob/.test(save), 'no Save as dialog of the browser and no download');
   // no file handle or anything of the save is kept in the page's state or storage
   assert.ok(!/(?:S|RL|RP)\.[a-zA-Z]*(?:handle|file|save)[a-zA-Z]* =/i.test(save + open + take), 'nothing stored in S, RL or RP');
@@ -2200,28 +2200,37 @@ test('task 7 (S2): a name that cannot be used keeps the dialog open with its lin
 
 test('task 7 (S2): any other failure closes the dialog; the line says the app\'s reason when it gave one; a drive closed meanwhile hears nothing', async () => {
   const { CompanionError } = await import('../js/setups/companion.js');
+  // err: the error, or name => the error (made from the name sent)
   const fail = async (err, during = () => {}) => {
     const S = await driveState();
-    const r = await driveSaveRun(S, { write: async () => { during(S); throw err; } });
+    const r = await driveSaveRun(S, { write: async name => { during(S); throw typeof err === 'function' ? err(name) : err; } });
     r.saveDrive();
     await r.parts().press();
     return { ...r, S };
   };
-  const reason = await fail(new CompanionError('failed', 'The companion app could not write the drive', 'The disk is full'));
+  // review fix 1: the app's reason is the raw OS error, which holds the folder (the Windows user name) and the file's
+  // name (the setup's name); the client builds the error as it does for a 500 (appFailure: message, then the reason)
+  const osError = name => `open ${DRIVE_DIR}\\${name}: Access is denied.`;
+  const reason = await fail(name => new CompanionError('failed', `The companion app could not write the drive: ${osError(name)}`, osError(name)));
+  const sentName = reason.log.sent[0].name;
+  assert.equal(sentName, 'Lancia Stratos HF - T - Mine 2026-12-07 17-05.acrdrive');
   assert.equal(reason.dialog(), null, 'the dialog closes');
-  assert.equal(reason.DF.saveError, 'The drive could not be saved: The disk is full');
+  assert.equal(reason.DF.saveError, `The drive could not be saved: ${osError(sentName)}`, 'the page shows the reason');
   assert.equal(reason.DF.saved, '');
   assert.equal(reason.log.warned.length, 1);
   assert.equal(reason.log.warned[0][0], 'The drive could not be saved:');
+  // nothing warned holds the folder or the name: not as text, not in an error's message, reason or stack
+  const said = reason.log.warned.flat().map(a => [String(a), a?.message, a?.reason, a?.stack].join('\n')).join('\n');
+  for (const secret of [DRIVE_DIR, sentName, 'Mine', 'Someone']) assert.ok(!said.includes(secret), secret);
+  assert.deepEqual(reason.log.warned[0], ['The drive could not be saved:', 'failed'], 'only the code');
   for (const e of [new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('too-large'), new CompanionError('no-drives'),
     new CompanionError('failed', 'x'), new Error('boom')]) {
     const r = await fail(e);
     assert.equal(r.dialog(), null, e.code);
     assert.equal(r.DF.saveError, 'The drive could not be saved.', e.code);
     assert.equal(r.log.warned.length, 1, e.code);
+    assert.deepEqual(r.log.warned[0], ['The drive could not be saved:', e.code ?? 'Error'], 'the code, or the error\'s kind');
   }
-  // the folder (it holds the Windows user name) is never logged
-  assert.ok(!reason.log.warned.flat().some(a => String(a).includes(DRIVE_DIR)));
   // closed or replaced while the app was writing: nothing is said, after a failure or a success
   for (const gone of [S => { S.replay = null; }, S => { S.replay = { ...S.replay }; }]) {
     const r = await fail(new CompanionError('failed', 'x', 'why'), gone);
@@ -2257,7 +2266,10 @@ test('task 7 (S2): without the app connected, or an app that keeps no drives, no
   assert.match(save, /COMPANION && S\.comp\.state === 'connected' \? companion\.drivesDir\(\) : null/);
   // no event and no console line carries the file's name or the folder
   assert.doesNotMatch(save, /trackEvent/);
-  assert.doesNotMatch(save, /console\.[a-z]+\([^)]*(?:dir|typed|name|done)/);
+  assert.doesNotMatch(save, /console\.[a-z]+\([^)]*(?:\bdir\b|\btyped\b|\bname\.value\b|\bdone\b)/);
+  // review fix 1: never the whole error (its message and reason can hold the folder and the name)
+  assert.doesNotMatch(save, /console\.[a-z]+\([^)]*\be\)/);
+  assert.match(save, /console\.warn\('The drive could not be saved:', e\?\.code \?\? e\?\.name\);/);
 });
 
 test('task 7 (S2): the new texts\' Spanish and Japanese are the approved ones; the keys of the old save are gone', () => {

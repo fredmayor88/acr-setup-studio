@@ -3855,7 +3855,8 @@ function saveDrive() {
       } catch (e) {
         if (e?.code === 'bad-name') return say(err, tr('This name cannot be used as a file name.'), true);
         dlg.close();
-        console.warn('The drive could not be saved:', e);
+        // the code only: the app's reason (and the message made with it) can hold the folder and the file's name
+        console.warn('The drive could not be saved:', e?.code ?? e?.name);
         if (S.replay !== R) return;
         DF.saveError = e?.reason ? tr('The drive could not be saved: {0}', e.reason) : tr('The drive could not be saved.');
         showSaveError();
