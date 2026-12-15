@@ -1053,7 +1053,8 @@ a language of `LANGS`.
 | `js/drivetrain.js` | The drivetrain pages' theme toggle and tracking (`read-drivetrain-workings`, promo and issues clicks). |
 | `app.css` | Shared styles. |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The site icon: a rev dial in the site's colours. The PNGs are rendered from the SVG (32 and 180 px) for browsers and home screens that don't take SVG. |
-| `test/` | Unit tests, one file per module, plus the generated pages and the copy rules. |
+| `test/` | Unit tests, one file per module, plus the generated pages and the copy rules. `test/setupsAllCars/` holds one file per car: the Setups checks that take seconds on each car, so that `node --test` runs the cars side by side. `test/setupsAllCars.test.js` fails while a car has no file there. |
+| `testlib/` | What the tests share that is not a test file: `setupsAllCars.js`, the helpers of the Setups tests of every car and the checks each file of `test/setupsAllCars/` runs on its car. Outside `test/`, because `node --test` runs every `.js` file under a `test/` folder as a test file. |
 | `package.json` | `npm test` runs `node --test`; `npm run test:build` runs the build's Python tests. |
 | `tools/car-lab/` | The site build: `export_car_data.py` (data and every generated page), `drivetrain_page.py`, `changelog.py`, `layout.py` (the head pieces every generated page shares: the theme and language scripts, the analytics guard), `drivetrain_notes.json`, and its tests. |
 | `tools/build_setups_data.py` | The Setups tab's data, `setups-data/<slug>.json`, with `tools/body_mesh.py` (the underside of the body, from the game's mesh). |
