@@ -2037,7 +2037,8 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   assert.match(body('openReplayList'), /DF\.error = '';/);
   assert.match(take, /DF\.error = '';\s*DF\.loading = run;/);
   assert.match(save, /DF\.saveError = '';\s*DF\.saved = '';/, 'gone at the next save');
-  assert.match(body('replayLines'), /DF\.saveError && h\('p', \{ class: 'replayline bad' \}, DF\.saveError\)/);
+  // fix wave: the Get the app link after the line only with saveNeedsApp (the task 7 tests run it)
+  assert.match(body('replayLines'), /DF\.saveError && h\('p', \{ class: 'replayline bad' \}, DF\.saveError,\s*\.\.\.\(DF\.saveNeedsApp \?/);
   assert.match(body('replayLines'), /DF\.saved && h\('p', \{ class: 'replayline hint', role: 'status' \}, tr\('Saved as \{0\}\.', DF\.saved\)\)/);
   // css: the row's right end (drive round 159: Open a file…, Save, Close) is pushed by its first button; the old rule that pushed only Close is gone
   assert.match(css, /#replay-openother\{margin-left:auto\}/);
@@ -2066,7 +2067,7 @@ async function driveState({ replay = {}, ...rest } = {}) {
  */
 async function driveSaveRun(S, { on = true, dir = DRIVE_DIR, write = async name => ({ name, path: `${DRIVE_DIR}\\${name}` }) } = {}) {
   const { driveFileName, encodeDrive, DRIVE_FILE_EXT } = await import('../js/setups/drivefile.js');
-  const log = { sent: [], warned: [], lines: 0, shown: 0, focus: 0, selection: null, selected: 0 };
+  const log = { sent: [], warned: [], lines: 0, shown: 0, focus: 0, selection: null, selected: 0, lost: 0, all: 0 };
   let dlg = null;
   const h = (tag, attrs = {}, ...kids) => {
     const n = { tag, attrs, kids: kids.flat().filter(k => k != null && k !== false), value: attrs.value, disabled: false, open: false, textContent: '',
@@ -2095,15 +2096,16 @@ async function driveSaveRun(S, { on = true, dir = DRIVE_DIR, write = async name 
       submit: buttons.find(b => b.attrs.type === 'submit'), cancel: buttons.find(b => b.attrs.type === 'button'),
       press: () => form.attrs.onsubmit({ preventDefault() {} }) };
   };
-  const DF = { loading: 0, error: '', saveError: '', saved: '', progress: null };
+  const DF = { loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '', progress: null };
   const companion = {
     drivesDir: () => dir,
     writeDrive: async (name, bytes) => { log.sent.push({ name, bytes, disabled: parts()?.submit.disabled }); return write(name, bytes); },
   };
   const saveDrive = pageFunction('S', 'DF', 'COMPANION', 'companion', 'showSaveError', 'driveFileName', 'encodeDrive', 'DRIVE_FILE_EXT',
-    'h', 'document', 'console', 'say', `${body('saveDrive')}\nreturn saveDrive;`)(S, DF, on, on ? companion : null, () => { log.lines++; },
+    'h', 'document', 'console', 'say', 'loseCompanion', 'renderAll', `${body('saveDrive')}\nreturn saveDrive;`)(S, DF, on, on ? companion : null, () => { log.lines++; },
     driveFileName, encodeDrive, DRIVE_FILE_EXT, h, { body: { append: d => { dlg = d; } } }, { warn: (...a) => log.warned.push(a) },
-    (el, t, bad) => { el.textContent = t; el.bad = !!bad; });
+    (el, t, bad) => { el.textContent = t; el.bad = !!bad; },
+    async () => { log.lost++; dlg?.close(); }, () => { log.all++; }); // the page's loseCompanion closes any dialog.savedlg
   return { saveDrive, DF, log, dialog: () => dlg, parts };
 }
 
@@ -2146,8 +2148,10 @@ test('task 7 (S2): Save sends the trimmed name with .acrdrive and the drive\'s b
   const S = await driveState();
   const r = await driveSaveRun(S, { write: async name => ({ name: name.replace('.acrdrive', ' (2).acrdrive'), path: 'p' }) });
   r.DF.saveError = 'an old failure';
+  r.DF.saveNeedsApp = true;
   r.saveDrive();
   assert.equal(r.DF.saveError, '', 'gone when another save starts');
+  assert.equal(r.DF.saveNeedsApp, false, 'and its link');
   const d = r.parts();
   d.input.value = '  My drive  ';
   const pressed = d.press();
@@ -2228,9 +2232,17 @@ test('task 7 (S2): any other failure closes the dialog; the line says the app\'s
     const r = await fail(e);
     assert.equal(r.dialog(), null, e.code);
     assert.equal(r.DF.saveError, 'The drive could not be saved.', e.code);
+    assert.equal(r.DF.saveNeedsApp, false, `${e.code}: no Get the app link`);
     assert.equal(r.log.warned.length, 1, e.code);
     assert.deepEqual(r.log.warned[0], ['The drive could not be saved:', e.code ?? 'Error'], 'the code, or the error\'s kind');
+    // fix wave: the app no longer answering is as everywhere on the page: loseCompanion and the whole page drawn again
+    // (the status line says the app stopped; the line under the timeline stays); the other failures leave the connection alone
+    assert.deepEqual([r.log.lost, r.log.all], e.code === 'unreachable' ? [1, 1] : [0, 0], e.code);
   }
+  assert.deepEqual([reason.log.lost, reason.log.all], [0, 0]);
+  // the app gone while a drive that was closed meanwhile was being saved: still lost, nothing said under a timeline
+  const lostClosed = await fail(new CompanionError('unreachable', 'The companion app did not answer'), S => { S.replay = null; });
+  assert.deepEqual([lostClosed.log.lost, lostClosed.log.all, lostClosed.DF.saveError], [1, 1, '']);
   // closed or replaced while the app was writing: nothing is said, after a failure or a success
   for (const gone of [S => { S.replay = null; }, S => { S.replay = { ...S.replay }; }]) {
     const r = await fail(new CompanionError('failed', 'x', 'why'), gone);
@@ -2259,9 +2271,33 @@ test('task 7 (S2): without the app connected, or an app that keeps no drives, no
     assert.equal(r.log.shown, 0, what);
     assert.equal(r.log.sent.length, 0, what);
     assert.equal(r.DF.saveError, NEED, what);
+    assert.equal(r.DF.saveNeedsApp, true, `${what}: the line gets the Get the app link`);
     assert.equal(r.DF.saved, '', what);
     assert.ok(r.log.lines >= 1, what);
   }
+  // fix wave: an app too old for drives (or none) gets the page's Get the app link after the line; no other line under
+  // the timeline has it
+  const GET = 'https://get.example/latest';
+  const lines = DF => pageFunction('S', 'DF', 'h', 'P', 'changed', 'replayRun', 'GET_APP', 'trackEvent',
+    `${body('checkText')}\n${body('shownName')}\n${body('getAppLink')}\n${body('replayLines')}\nreturn replayLines();`)(
+    { replay: { check: { state: 'fits' } }, data: { compounds: [] }, compound: 'G', current: { name: 'N', values: {}, base: {} } },
+    { loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '', progress: null, ...DF },
+    (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat().filter(k => k != null && k !== false) }), () => [], () => new Set(), 0, GET, () => {})
+    .filter(Boolean).find(p => p.attrs.class === 'replayline bad');
+  const need = lines({ saveError: NEED, saveNeedsApp: true });
+  assert.equal(need.kids[0], NEED, 'the signed-off sentence as it was');
+  const link = need.kids.at(-1);
+  assert.equal(link.tag, 'a');
+  assert.deepEqual([link.attrs.class, link.attrs.href, link.attrs.target, link.attrs.rel], ['act', GET, '_blank', 'noopener']);
+  assert.deepEqual(link.kids, ['Get the app']);
+  assert.deepEqual(need.kids.slice(1, -1), [' '], 'a space between the sentence and the link');
+  for (const other of ['The drive could not be saved.', 'The drive could not be saved: disk full']) {
+    const p = lines({ saveError: other });
+    assert.deepEqual(p.kids, [other], `${other}: plain text`);
+  }
+  // the link is the companion line's own, made in one place
+  assert.match(body('companionLine'), /getAppLink\(\),/);
+  assert.equal([...src.matchAll(/tr\('Get the app'\)/g)].length, 1);
   const save = body('saveDrive');
   assert.match(save, /COMPANION && S\.comp\.state === 'connected' \? companion\.drivesDir\(\) : null/);
   // no event and no console line carries the file's name or the folder
@@ -2277,11 +2313,11 @@ test('task 7 (S2): the new texts\' Spanish and Japanese are the approved ones; t
     'Save…': ['Guardar…', '保存…'],
     'Save this drive': ['Guardar esta pasada', 'この走行を保存'],
     'File name': ['Nombre del archivo', 'ファイル名'],
-    'Folder: {0}': ['Carpeta: {0}', 'フォルダー: {0}'],
+    'Folder: {0}': ['Carpeta: {0}', 'フォルダー：{0}'], // fix wave: the full-width colon of the rest of ja.json
     'This name cannot be used as a file name.': ['Este nombre no se puede usar como nombre de archivo.', 'この名前はファイル名として使えません。'],
     'Saved as {0}.': ['Guardada como {0}.', '{0} として保存しました。'],
     'The drive could not be saved.': ['No se ha podido guardar la pasada.', '走行を保存できませんでした。'],
-    'The drive could not be saved: {0}': ['No se ha podido guardar la pasada: {0}', '走行を保存できませんでした: {0}'],
+    'The drive could not be saved: {0}': ['No se ha podido guardar la pasada: {0}', '走行を保存できませんでした：{0}'],
     'Saving a drive needs the ACR Car Lab Companion app, version 0.4.0 or newer.': ['Para guardar una pasada hace falta la app ACR Car Lab Companion, versión 0.4.0 o posterior.',
       '走行を保存するには、ACR Car Lab Companion アプリのバージョン 0.4.0 以降が必要です。'],
   };
@@ -2328,7 +2364,7 @@ async function driveOpenRun(S, { on = true, dir = DRIVE_DIR, list = async () => 
   const { CompanionError } = await import('../js/setups/companion.js');
   if (noDrive) S.replay = null;
   const log = { used: [], kept: 0, forgot: 0, all: 0, warned: [], events: [], shown: 0, listed: 0, read: [], picks: 0, bars: [], lines: 0,
-    line: { textContent: '' }, focused: null };
+    line: { textContent: '' }, focused: null, lost: 0 };
   let dlg = null;
   const h = (tag, attrs = {}, ...kids) => {
     const n = { tag, attrs, kids: kids.flat().filter(k => k != null && k !== false), open: false, textContent: '', listeners: {},
@@ -2361,7 +2397,8 @@ async function driveOpenRun(S, { on = true, dir = DRIVE_DIR, list = async () => 
   const code = `let replayRun = 0, listRun = 0;\n${DEMO_PRELUDE()}${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('showFileLine')}\n`
     + `${body('openDriveBytes')}\n${body('openDriveFile')}\nreturn { openDriveFile, run: () => replayRun, bump: () => ++replayRun };`;
   const page = pageFunction('S', 'DF', 'RL', 'COMPANION', 'companion', 'h', 'document', 'console', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive',
-    'DriveFileError', 'CompanionError', 'useReplay', 'keepReplay', 'forgetKeptReplay', 'renderAll', 'renderReplayBar', 'showSaveError', 'trackEvent', code)(
+    'DriveFileError', 'CompanionError', 'useReplay', 'keepReplay', 'forgetKeptReplay', 'renderAll', 'renderReplayBar', 'showSaveError', 'trackEvent',
+    'loseCompanion', code)(
     S, DF, RL, on, on ? companion : null, h,
     { body: { append: d => { dlg = d; } }, getElementById: id => (id === 'replayfileline' ? log.line : null) },
     { warn: (...a) => log.warned.push(a) },
@@ -2369,7 +2406,8 @@ async function driveOpenRun(S, { on = true, dir = DRIVE_DIR, list = async () => 
     DRIVE_FILE_EXT, decodeDrive, DriveFileError, CompanionError,
     (d, o) => { log.used.push([d, o]); S.replay = { taken: d }; DF.error = ''; DF.loading = 0; }, () => { log.kept++; }, () => { log.forgot++; },
     () => { log.all++; }, () => { log.bars.push({ error: DF.error, loading: DF.loading, progress: DF.progress }); }, () => { log.lines++; },
-    name => log.events.push(name));
+    name => log.events.push(name),
+    async () => { log.lost++; dlg?.close(); }); // the page's loseCompanion closes any dialog.savedlg
   return { ...page, DF, RL, S, log, dialog: () => dlg, parts };
 }
 const nextTurn = () => new Promise(r => setImmediate(r));
@@ -2394,6 +2432,10 @@ test('task 8 (S3): with the app keeping drives, the open buttons show the drives
   assert.equal(d.text(d.close), 'Close');
   assert.equal(d.close.attrs.type, 'button');
   assert.equal(r.log.listed, 1);
+  // fix wave: the heading takes the focus right after showModal (it can hold it, and nothing happens on Enter there), so
+  // Tab goes on to the first file and then Close, never out of the dialog
+  assert.deepEqual(d.title.attrs, { id: 'drivefilesdlg-title', tabindex: '-1' });
+  assert.equal(r.log.focused, d.title, 'the heading has the focus');
   answer({ dir: DRIVE_DIR, files: DRIVE_FILES });
   await opened;
   const e = r.parts();
@@ -2404,8 +2446,10 @@ test('task 8 (S3): with the app keeping drives, the open buttons show the drives
   assert.deepEqual(e.files.map(b => b.kids.map(e.text)), [
     ['Lancia Stratos HF - Loutraki - Mine 2026-12-14 21-05', ` · ${fileWhen(DRIVE_FILES[0].modified)}`],
     ['Older one', ` · ${fileWhen(DRIVE_FILES[1].modified)}`]]);
-  // fix round 1: the focus stays where it was (on Close, where showModal put it): Enter as the list arrives opens nothing
-  assert.equal(r.log.focused, null, 'the list does not take the focus');
+  // the list arriving moves no focus (Enter as it arrives opens nothing); after the heading, Tab reaches the files first, Close last
+  assert.equal(r.log.focused, e.title, 'the focus stays on the heading');
+  const order = (function all(n) { return [n, ...n.kids.filter(k => typeof k === 'object').flatMap(all)]; })(e.dlg);
+  assert.ok(order.indexOf(e.title) < order.indexOf(e.files[0]) && order.indexOf(e.files.at(-1)) < order.indexOf(e.close), 'heading, files, Close');
   // nothing on the page changed: no load started, no line, no bar, no picker, no event
   assert.deepEqual([S.replay, r.run()], [before.replay, before.run]);
   assert.deepEqual([r.DF.loading, r.DF.error, r.DF.progress], [0, '', null]);
@@ -2424,7 +2468,7 @@ test('task 8 (S3): the folder\'s list: empty, the app\'s failure, and an answer 
   await empty.openDriveFile();
   assert.equal(empty.parts().text(empty.parts().status), 'No drives in this folder yet.');
   assert.equal(empty.parts().list, undefined);
-  for (const err of [new CompanionError('failed', 'The companion app could not list the drives', `C:\\Users\\Someone\\x`), new CompanionError('unreachable'),
+  for (const err of [new CompanionError('failed', 'The companion app could not list the drives', `C:\\Users\\Someone\\x`),
     new CompanionError('no-drives'), new Error('boom')]) {
     const r = await driveOpenRun(await driveState(), { list: async () => { throw err; } });
     await r.openDriveFile();
@@ -2436,7 +2480,29 @@ test('task 8 (S3): the folder\'s list: empty, the app\'s failure, and an answer 
     // fix round 1: the failure is logged, by its code only (the reason can hold the folder's path)
     assert.deepEqual(r.log.warned, [['The drive files could not be listed:', err.code ?? 'Error']], err.code);
     assert.deepEqual([r.DF.error, r.log.bars.length, r.log.lines], ['', 0, 0], 'nothing on the page');
+    assert.deepEqual([r.log.lost, r.log.all], [0, 0], 'the app is still there');
   }
+  // fix wave: the app no longer answering is as everywhere on the page: loseCompanion (it closes this dialog, a save
+  // dialog's class) and the page drawn again, so the status line says the app stopped
+  const gone = await driveOpenRun(await driveState(), { list: async () => { throw new CompanionError('unreachable', 'The companion app did not answer'); } });
+  await gone.openDriveFile();
+  assert.deepEqual([gone.log.lost, gone.log.all], [1, 1]);
+  assert.equal(gone.dialog(), null, 'the dialog is closed');
+  assert.deepEqual(gone.log.warned, [['The drive files could not be listed:', 'unreachable']]);
+  assert.deepEqual([gone.DF.error, gone.log.bars.length, gone.log.lines], ['', 0, 0]);
+  // fix wave: the folder line names the folder the app listed (changed in the app since the last status), once it answers
+  let listed;
+  const moved = await driveOpenRun(await driveState(), { list: () => new Promise(res => { listed = res; }) });
+  const opening = moved.openDriveFile();
+  await nextTurn();
+  assert.equal(moved.parts().text(moved.parts().folder), `Folder: ${DRIVE_DIR}`, 'the last status\'s folder until the app answers');
+  listed({ dir: 'D:\\Elsewhere\\Drives', files: DRIVE_FILES });
+  await opening;
+  assert.equal(moved.parts().text(moved.parts().folder), 'Folder: D:\\Elsewhere\\Drives', 'the folder the files are from');
+  assert.equal(moved.parts().files.length, 2);
+  const movedEmpty = await driveOpenRun(await driveState(), { list: async () => ({ dir: 'D:\\Elsewhere\\Drives', files: [] }) });
+  await movedEmpty.openDriveFile();
+  assert.equal(movedEmpty.parts().text(movedEmpty.parts().folder), 'Folder: D:\\Elsewhere\\Drives', 'an empty folder is named too');
   // closed before the app answered: nothing more is drawn into it
   let answer;
   const late = await driveOpenRun(await driveState(), { list: () => new Promise(res => { answer = res; }) });
@@ -2525,7 +2591,12 @@ test('task 8 (S3): from the folder, another car\'s drive is refused as a picked 
     // the console never holds the file's name or the folder (the app's reason can hold both)
     assert.ok(!r.log.warned.flat().some(a => /Someone|Loutraki - Mine/.test(String(a))), err.code);
     assert.deepEqual(r.log.events, [], err.code);
+    // fix wave: the app no longer answering is as everywhere on the page: loseCompanion and the whole page drawn again
+    // (the status line says the app stopped; the line above stays); the other failures leave the connection alone
+    const lost = err.code === 'unreachable';
+    assert.deepEqual([r.log.lost, r.log.all], lost ? [1, 1] : [0, 0], err.code);
   }
+  assert.equal(gone.log.lost, 0, 'a file gone from the folder is not the app gone');
   // with no drive open: the line under the open button, in the bar
   const none = await pick(async () => { throw new CompanionError('no-file'); }, { noDrive: true });
   assert.equal(none.log.bars.at(-1).error, 'That file is no longer in the folder.');
@@ -2621,6 +2692,18 @@ test('task 8 (S3): the README and the page\'s comment say the open buttons list 
   assert.ok(!readme.includes('The page keeps no list of those files.'));
   assert.ok(!src.includes('the page keeps no list'));
   assert.match(src, /opened again later from a list of the app's drives folder/);
+  // fix wave: the companion app's section and the client's row name the drives folder; loseCompanion's comment says
+  // it closes the two drive dialogs too
+  assert.ok(readme.includes('The page also saves a drive into the app\'s drives folder, and lists and opens the drives in it.'));
+  assert.ok(readme.includes('the drives folder (`drivesDir`, `listDrives`, `readDrive`, `writeDrive`)'));
+  const lose = src.slice(src.lastIndexOf('/**', src.indexOf('\nasync function loseCompanion(')), src.indexOf('\nasync function loseCompanion('));
+  assert.match(lose.replace(/\s*\n\s*\*\s*/g, ' '), /the two drive dialogs/);
+  assert.doesNotMatch(lose, /was for saving into the game/);
+  // the dialogs' look: the list of files taller than the bar's list; the save dialog's label column fits "Nombre del archivo"
+  assert.match(css, /\.savedlg \.replaylist\{overflow-wrap:anywhere;max-height:min\(55vh,420px\)\}/);
+  assert.match(css, /\.savedlg label\.drivelabel\{grid-template-columns:max-content minmax\(0,1fr\)\}/);
+  assert.match(css, /\.savedlg label\{display:grid;grid-template-columns:70px minmax\(0,1fr\);/, 'the other dialogs as they were');
+  assert.match(body('saveDrive'), /h\('label', \{ class: 'drivelabel' \}, h\('span', \{\}, tr\('File name'\)\)/);
 });
 
 test('drive round 39: the car triangle on the map is 13 px wide and 18 px high, nose up', () => {
@@ -8495,7 +8578,7 @@ test('drive round 160: the file\'s line shows the share of a demo and a picked f
   assert.match(src, /const fileProgressText = \(\) => tr\('Loading… \{0\}%', Math\.floor\(100 \* DF\.progress\)\);/);
   // task 8 (S3): no share until a file from the app's drives folder sends one (openDriveBytes's onProgress)
   assert.match(body('openDriveBytes'), /DF\.loading = run;\s*DF\.progress = null;/, 'a file has no share at first');
-  assert.match(src, /const DF = \{ loading: 0, error: '', saveError: '', saved: '', progress: null \};/);
+  assert.match(src, /const DF = \{ loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '', progress: null \};/);
   // drive round 163: the demo's code sends three fixed names (and the one with the id), the rest of the page's events are as they were
   const names = [...src.matchAll(/trackEvent\('([^']*)'\)/g)].map(m => m[1]);
   assert.deepEqual(names.filter(n => /demo/.test(n)), ['setups-demo-click', 'setups-demo-open', 'setups-demo-error']);

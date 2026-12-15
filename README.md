@@ -390,7 +390,8 @@ files over 100 MB.
 A small Windows program that reads and writes the game's save file for the page, over HTTP on
 `127.0.0.1` (ports 48620 to 48622), so a setup goes straight into the game: no file picker. It is
 the only way the page saves a setup. The app keeps a backup of the file before each write and refuses to
-write while the game runs. Its repository is
+write while the game runs. The page also saves a drive into the app's drives folder, and lists and
+opens the drives in it. Its repository is
 [fredmayor88/acr-car-lab-companion](https://github.com/fredmayor88/acr-car-lab-companion); the
 page's client is `js/setups/companion.js`, the wiring the "companion app" section of
 `js/setups/page.js`.
@@ -1025,7 +1026,7 @@ a language of `LANGS`.
 | `js/setups/dynamics.js` | Press and lift: the body on its four suspensions, with the setup's springs, stops, dampers and anti-roll bars. Pure. |
 | `js/setups/view3d.js` | The wireframe: 3D line segments projected onto a canvas by a camera that orbits the car. No library. |
 | `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it, adds one (or adds one in place of another), removes one, renames one. Pure. |
-| `js/setups/companion.js` | The client of the companion app: the save file and the recorded driving over HTTP on `127.0.0.1`. `fetch` is handed in, so the tests run it against a fake app. |
+| `js/setups/companion.js` | The client of the companion app: the save file, the recorded driving and the drives folder (`drivesDir`, `listDrives`, `readDrive`, `writeDrive`) over HTTP on `127.0.0.1`. `fetch` is handed in, so the tests run it against a fake app. |
 | `js/setups/store.js` | The browser's own storage (IndexedDB) for the Setups tab: the save file opened by hand, and the drive each tab loaded last. |
 | `js/setups/telemetry.js` | Recorded driving: the app's records read into columns, the drives the page lists, the timeline's marks, the ground under the wheels. Pure. |
 | `js/setups/replay.js` | A moment of a recorded drive drawn with the setup selected on the page, and the check that tells whether that setup was the one driven. Pure. |

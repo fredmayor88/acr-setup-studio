@@ -144,7 +144,7 @@ function companionLineRun(comp, saveAs = null) {
   const S = { comp: { gameRunning: false, hasSave: true, problem: '', ...comp } };
   return run(['S', 'h', 'GET_APP', 'STOPPED', 'trackEvent', 'disconnectCompanion', 'connectCompanion'],
     [S, h, 'https://get', run([], [], `${constant('STOPPED')}return STOPPED;`), () => {}, () => {}, () => {}],
-    `${body('companionLine')}\nreturn companionLine;`)(saveAs);
+    `${body('getAppLink')}\n${body('companionLine')}\nreturn companionLine;`)(saveAs);
 }
 
 test('companionLine: every state\'s sentence, its style, and the buttons', () => {
@@ -5327,15 +5327,16 @@ test('task 8 (S3): the drives folder\'s dialog: its heading, the folder, each li
   assert.equal(lineOf(await dlgRun(() => new Promise(() => {}), false)), 'Loading…');
   return withTable({
     'Drive files': '走行ファイル',
-    'Folder: {0}': 'フォルダー: {0}',
+    'Folder: {0}': 'フォルダー：{0}',
     'No drives in this folder yet.': 'まだない。',
     'The companion app could not list the drive files.': '一覧なし。',
     'Try again, or restart the app.': '再起動。',
     'Close': '閉じる',
   }, async () => {
-    const fail = await dlgRun(async () => { throw new CompanionError('unreachable'); });
+    // (an app that stopped answering closes the dialog: the companion line says it, see the replay page's tests)
+    const fail = await dlgRun(async () => { throw new CompanionError('failed'); });
     assert.equal(text(find(fail, n => n.tag === 'h2')[0]), '走行ファイル');
-    assert.equal(text(find(fail, n => n.tag === 'p')[0]), 'フォルダー: D:\\Drives');
+    assert.equal(text(find(fail, n => n.tag === 'p')[0]), 'フォルダー：D:\\Drives');
     assert.equal(lineOf(fail), '一覧なし。再起動。', 'no space after a Japanese sentence');
     assert.equal(text(find(fail, n => n.tag === 'button')[0]), '閉じる');
     assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Drives', files: [] }))), 'まだない。');

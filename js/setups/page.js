@@ -763,8 +763,9 @@ async function refreshOnFocus() {
  * The app stopped answering. The game's file as last read stays the page's save: it is the newest
  * copy there is (a file picked earlier may be weeks older, and would not list the setups saved in
  * the game since). Only when no game file was read, the picked file kept in the browser. An open
- * save dialog was for saving into the game, which is not possible now, so it closes. The status
- * line says the app stopped answering.
+ * dialog of the save dialog's class closes: the setup save and rename dialogs write into the game,
+ * and the two drive dialogs (save a drive, the drives folder's files) go through the app, none of
+ * which is possible now. The status line says the app stopped answering.
  */
 async function loseCompanion() {
   compRun++;
@@ -1038,6 +1039,12 @@ async function renameInGame(key, old, name, msg) {
   }
 }
 
+/** The link to the app's latest release: on the companion line, and after the line under a drive's timeline that says
+ *  saving a drive needs the app. */
+function getAppLink() {
+  return h('a', { class: 'act', href: GET_APP, target: '_blank', rel: 'noopener', onclick: () => trackEvent('setups-companion-get') }, tr('Get the app'));
+}
+
 /** The companion line of the status bar. `saveAs`: Save setup… and its message, while connected. */
 function companionLine(saveAs) {
   const { state, gameRunning, hasSave, problem } = S.comp;
@@ -1063,7 +1070,7 @@ function companionLine(saveAs) {
   }[state];
   return h('div', { class: 'conn' },
     h('span', { class: state === 'idle' || state === 'connecting' || state === 'asking' ? null : 'bad' }, text),
-    h('a', { class: 'act', href: GET_APP, target: '_blank', rel: 'noopener', onclick: () => trackEvent('setups-companion-get') }, tr('Get the app')),
+    getAppLink(),
     h('span', { class: 'hint' }, '·'),
     h('button', { type: 'button', class: 'linkbtn', disabled: state === 'connecting',
       onclick: () => connectCompanion({ click: true }) }, tr('Connect')));
@@ -3642,8 +3649,8 @@ async function loadDrive(d) {
 }
 
 // What the page says about a drive file, nothing more: loading holds the replayRun of a file being read (so a later
-// load, restore or Close ends it), progress the share of a demo drive, or of a file from the app's drives folder, fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline, saved the name the app saved the drive as (the line under the timeline).
-const DF = { loading: 0, error: '', saveError: '', saved: '', progress: null };
+// load, restore or Close ends it), progress the share of a demo drive, or of a file from the app's drives folder, fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline (saveNeedsApp: followed by the Get the app link), saved the name the app saved the drive as (the line under the timeline).
+const DF = { loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '', progress: null };
 
 /** Open a drive file. With the companion app connected and keeping drives: a small dialog in the save dialog's pattern
  *  lists the files in its drives folder, newest first as the app sends them, each with its date and time; a click on
@@ -3661,24 +3668,35 @@ async function openDriveFile() {
   }
   const status = h('p', { class: 'hint', role: 'status' }, tr('Loading…'));
   const box = h('div', {}, status);
+  // the heading holds the focus (not Close, the last control): Tab goes on to the first file, and Enter there does nothing
+  const title = h('h2', { id: 'drivefilesdlg-title', tabindex: '-1' }, tr('Drive files'));
+  // the folder of the last status until the list comes: then the one the app listed (it may have been changed in the app)
+  const folder = h('p', { class: 'drivedir' }, tr('Folder: {0}', dir));
   const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'drivefilesdlg-title' },
-    h('h2', { id: 'drivefilesdlg-title' }, tr('Drive files')),
-    h('p', { class: 'drivedir' }, tr('Folder: {0}', dir)),
+    title,
+    folder,
     box,
     h('div', { class: 'dlgbtns' }, h('button', { type: 'button', class: 'linkbtn', onclick: () => dlg.close() }, tr('Close'))));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
-  let files;
+  title.focus();
+  let listed, files;
   try {
-    ({ files } = await companion.listDrives());
+    ({ dir: listed, files } = await companion.listDrives());
   } catch (e) {
     console.warn('The drive files could not be listed:', e?.code ?? e?.name); // never the error: its reason can hold the folder's path
+    if (e?.code === 'unreachable') { // as everywhere on the page: it closes this dialog, the status line says the app stopped
+      await loseCompanion();
+      renderAll();
+      return;
+    }
     if (dlg.open) box.replaceChildren(h('p', { class: 'savemsg bad', role: 'status' },
       sentences(tr('The companion app could not list the drive files.'), tr('Try again, or restart the app.'))));
     return;
   }
   if (!dlg.open) return; // closed while the app answered
+  if (listed) folder.replaceChildren(tr('Folder: {0}', listed));
   if (!files.length) {
     box.replaceChildren(h('p', { class: 'hint', role: 'status' }, tr('No drives in this folder yet.')));
     return;
@@ -3693,7 +3711,7 @@ async function openDriveFile() {
     openDriveBytes(onProgress => companion.readDrive(f.name, { onProgress }));
   } }, h('span', { class: 't' }, f.name.toLowerCase().endsWith(DRIVE_FILE_EXT) ? f.name.slice(0, -DRIVE_FILE_EXT.length) : f.name),
   h('span', { class: 's' }, when(f.modified))));
-  // the focus stays where it is (on Close, where showModal put it): Enter as the list arrives must not open a drive
+  // the focus stays where it is (on the heading, or where the player moved it): Enter as the list arrives must not open a drive
   box.replaceChildren(h('ul', { class: 'replaylist' }, ...buttons.map(b => h('li', {}, b))));
 }
 
@@ -3751,6 +3769,11 @@ async function openDriveBytes(read) {
       : e instanceof DriveFileError && e.code === 'newer'
         ? sentences(tr('This file was saved by a newer version of this page.'), tr('Reload the page, then open the file again.'))
         : tr('This file is not a saved drive.');
+    if (e instanceof CompanionError && e.code === 'unreachable') { // as everywhere on the page: the status line says the app stopped
+      await loseCompanion();
+      renderAll();
+      return;
+    }
     if (taken) { // a drive that cannot be shown: nothing of it stays
       S.replay = null;
       forgetKeptReplay();
@@ -3837,6 +3860,7 @@ function saveDrive() {
   DF.saveError = '';
   DF.saved = '';
   const dir = COMPANION && S.comp.state === 'connected' ? companion.drivesDir() : null;
+  DF.saveNeedsApp = !dir; // the line gets the companion line's Get the app link
   if (!dir) DF.saveError = tr('Saving a drive needs the ACR Car Lab Companion app, version 0.4.0 or newer.');
   showSaveError();
   if (!dir) return;
@@ -3861,15 +3885,18 @@ function saveDrive() {
         dlg.close();
         // the code only: the app's reason (and the message made with it) can hold the folder and the file's name
         console.warn('The drive could not be saved:', e?.code ?? e?.name);
-        if (S.replay !== R) return;
-        DF.saveError = e?.reason ? tr('The drive could not be saved: {0}', e.reason) : tr('The drive could not be saved.');
-        showSaveError();
+        // the app no longer answering, as everywhere on the page: the status line says it stopped, the page is drawn again
+        const lost = e?.code === 'unreachable';
+        if (lost) await loseCompanion();
+        if (S.replay === R) DF.saveError = e?.reason ? tr('The drive could not be saved: {0}', e.reason) : tr('The drive could not be saved.');
+        if (lost) renderAll();
+        else if (S.replay === R) showSaveError();
       } finally {
         submit.disabled = false;
       }
     } },
     h('h2', { id: 'drivedlg-title' }, tr('Save this drive')),
-    h('label', {}, h('span', {}, tr('File name')), h('span', { class: 'drivename' }, name, h('span', {}, DRIVE_FILE_EXT))),
+    h('label', { class: 'drivelabel' }, h('span', {}, tr('File name')), h('span', { class: 'drivename' }, name, h('span', {}, DRIVE_FILE_EXT))),
     h('p', { class: 'drivedir' }, tr('Folder: {0}', dir)),
     err,
     h('div', { class: 'dlgbtns' },
@@ -3951,7 +3978,8 @@ function replayLines() {
       ...(check ? [...(isWide(drawn.slice(-1)) ? [] : [' ']), h('span', { class: 'bad' }, check)] : [])),
     edited && h('p', { class: 'replayline need' },
       tr('This is the recorded motion drawn with your edited setup, not a prediction of how the car would drive.')),
-    DF.saveError && h('p', { class: 'replayline bad' }, DF.saveError),
+    DF.saveError && h('p', { class: 'replayline bad' }, DF.saveError,
+      ...(DF.saveNeedsApp ? [...(isWide(DF.saveError.slice(-1)) ? [] : [' ']), getAppLink()] : [])),
     DF.saved && h('p', { class: 'replayline hint', role: 'status' }, tr('Saved as {0}.', DF.saved)),
     // a drive file being read, or why it was not opened, while a drive is open
     DF.loading && DF.loading === replayRun && h('p', { class: 'replayline hint', id: 'replayfileline', role: 'status' },

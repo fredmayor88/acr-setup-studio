@@ -740,8 +740,10 @@ body.scrubbing,body.scrubbing *{cursor:ew-resize !important;user-select:none}
 .savedlg .drivename{display:flex;align-items:center;gap:4px;min-width:0}
 .savedlg .drivename input{flex:1;min-width:0}
 .savedlg .drivedir{margin:0 0 10px;color:var(--muted-text);overflow-wrap:anywhere}
-/* the dialog that lists the drives folder: the look of the list of drives, a long file name wraps anywhere */
-.savedlg .replaylist{overflow-wrap:anywhere}
+/* its label column as wide as the label, so "Nombre del archivo" stays on one line (the other dialogs keep 70px) */
+.savedlg label.drivelabel{grid-template-columns:max-content minmax(0,1fr)}
+/* the dialog that lists the drives folder: the look of the list of drives, a long file name wraps anywhere, taller than the bar's list */
+.savedlg .replaylist{overflow-wrap:anywhere;max-height:min(55vh,420px)}
 .dlgbtns{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:16px}
 
 /* the bar under the 3D view: drag to make the view taller */
@@ -1128,6 +1130,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .replayline.hint{margin:0}
 .replayrow + .replayline.hint{margin:6px 0 0} /* under the row's buttons: beats .replayline.hint (0,2,0) */
 .replayline.bad{color:var(--warn-text)} /* after .replayline (0,1,0) and .bad; (0,2,0) wins over both */
+.replayline .act{display:inline-block} /* the Get the app link after a line: the line makes room for its padding */
 .replayline.need{color:var(--muted-text);font-style:italic}
 .replaylist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px;max-height:190px;overflow:auto}
 .replaylist + .replayline.hint{margin:6px 0 0} /* round 142: the line under the list of drives: beats .replayline.hint (0,2,0) */
