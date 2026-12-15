@@ -1,5 +1,5 @@
 // <site-footer>: the line that closes every page (the channel, issues, the site changelog), and the
-// language switcher at its right end. Pages hold only the tag; the copy lives in footer.js, so it
+// language switcher at its right end, with a small "i" about the translations. Pages hold only the tag; the copy lives in footer.js, so it
 // is changed in one place. Rendered without a shadow root, so app.css styles it like the rest of
 // the page.
 
@@ -48,6 +48,28 @@ export function buildLangSwitcher(doc, current = lang, choose = setLang) {
   return group;
 }
 
+/**
+ * The small "i" beside the switcher: the note about the translations, shown by app.css while the
+ * mouse is over it or the button has the focus (a tap gives it both). -> <span class="langnote">
+ */
+export function buildLangNote(doc) {
+  const note = doc.createElement('span');
+  note.className = 'langnote';
+  const b = doc.createElement('button');
+  b.type = 'button';
+  b.className = 'qtip';
+  b.textContent = 'i';
+  b.setAttribute('aria-label', tr('About the translations'));
+  b.setAttribute('aria-describedby', 'langnote-text');
+  const text = doc.createElement('span');
+  text.className = 'tipbox';
+  text.id = 'langnote-text';
+  text.setAttribute('role', 'tooltip');
+  text.textContent = tr('The translations are AI-generated and may contain awkward wording or technical errors. If something is unclear, please check the English version.');
+  note.append(b, text);
+  return note;
+}
+
 if (globalThis.customElements && !customElements.get('site-footer')) {
   customElements.define('site-footer', class extends HTMLElement {
     connectedCallback() {
@@ -62,7 +84,10 @@ if (globalThis.customElements && !customElements.get('site-footer')) {
         p.append(SITE_CHANGELOG.before,
           link(CHANGELOG_URL.href, SITE_CHANGELOG.link, 'click-site-changelog'));
       }
-      this.append(p, buildLangSwitcher(document));
+      const row = document.createElement('div');
+      row.className = 'langrow';
+      row.append(buildLangSwitcher(document), buildLangNote(document));
+      this.append(p, row);
     }
   });
 }

@@ -9101,7 +9101,7 @@ test('drive round 163: one source of the sentences: the help panel\'s lines are 
   assert.ok(!/average/i.test(shown(body('readoutTexts'))));
 });
 
-const KEYS164 = 735; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old run save and the nine of the new one; task 8 (S3): the four texts of the runs folder's list, and (fix round 1) the app's failure to hand over a file
+const KEYS164 = 737; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old run save and the nine of the new one; task 8 (S3): the four texts of the runs folder's list, and (fix round 1) the app's failure to hand over a file; and the two of the note beside the language switcher
 test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');

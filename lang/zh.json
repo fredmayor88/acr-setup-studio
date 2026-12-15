@@ -718,6 +718,8 @@
   "press {0} N ({1} kg)": "下压 {0} N（{1} kg）",
   "lift {0} N ({1} kg)": "上提 {0} N（{1} kg）",
   "Language": "语言",
+  "About the translations": "关于翻译",
+  "The translations are AI-generated and may contain awkward wording or technical errors. If something is unclear, please check the English version.": "翻译由 AI 生成，可能存在表达生硬或技术错误。如有不清楚的地方，请查看英文版。",
   "Rev floor": "最低转速",
   "Lower rev floor by 100 rpm": "将最低转速降低 100 rpm",
   "Raise rev floor by 100 rpm": "将最低转速提高 100 rpm",

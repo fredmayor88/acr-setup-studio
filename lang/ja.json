@@ -718,6 +718,8 @@
   "press {0} N ({1} kg)": "押し下げ {0} N（{1} kg）",
   "lift {0} N ({1} kg)": "持ち上げ {0} N（{1} kg）",
   "Language": "言語",
+  "About the translations": "翻訳について",
+  "The translations are AI-generated and may contain awkward wording or technical errors. If something is unclear, please check the English version.": "翻訳はAIによるもので、不自然な表現や技術的な誤りが含まれている場合があります。わかりにくいところは、英語版を確認してください。",
   "Rev floor": "下限回転数",
   "Lower rev floor by 100 rpm": "下限回転数を100 rpm下げる",
   "Raise rev floor by 100 rpm": "下限回転数を100 rpm上げる",

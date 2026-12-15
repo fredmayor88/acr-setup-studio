@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { LANGS, LOAD_TIMEOUT, STORAGE_KEY, _useGameTable, _useTable, boot, dateLocale, gameText, isWide, lang, parts, pickLang, wideFonts,
   sentences, setLang, tr, translatePage, withNodes, withoutLang } from '../js/i18n.js';
-import { buildLangSwitcher } from '../js/sitefooter.js';
+import { buildLangNote, buildLangSwitcher } from '../js/sitefooter.js';
 import { KEEP, ROOT, checkEntries, duplicateKeys, formatEntries, jsFiles, langFiles, main, pageTexts,
   rawSites, scanSource, siteMismatches, sourceProblems, usedKeys } from '../tools/langKeys.mjs';
 
@@ -924,9 +924,25 @@ test('the switcher draws each flag at 20 x 14: the Union Jack, Spain\'s red and 
   assert.equal(4.2 * 2, 14 * 3 / 5);
 });
 
+test('the "i" beside the switcher: a named button, and the note about the translations it describes itself with', () => {
+  const note = buildLangNote(fakeDoc());
+  const [b, text] = note.children;
+  assert.equal(note.className, 'langnote');
+  assert.deepEqual([b.tag, b.type, b.className, b.textContent, b.attrs['aria-label']],
+    ['button', 'button', 'qtip', 'i', 'About the translations']);
+  assert.deepEqual([text.className, text.attrs.role, text.id], ['tipbox', 'tooltip', b.attrs['aria-describedby']]);
+  assert.equal(text.textContent, 'The translations are AI-generated and may contain awkward wording or technical errors. '
+    + 'If something is unclear, please check the English version.');
+});
+
+test('css: the note is hidden until the mouse is over the "i" or it has the focus', () => {
+  assert.match(css, /\.langnote \.tipbox\{display:none;position:absolute;right:0;/);
+  assert.match(css, /\.langnote:hover \.tipbox,\.langnote:focus-within \.tipbox\{display:block\}/);
+});
+
 test('the footer element puts the switcher after its line, and the switcher counts nothing', () => {
   const src = read('js/sitefooter.js');
-  assert.match(src, /this\.append\(p, buildLangSwitcher\(document\)\);/);
+  assert.match(src, /row\.append\(buildLangSwitcher\(document\), buildLangNote\(document\)\);\s+this\.append\(p, row\);/);
   const fn = src.slice(src.indexOf('export function buildLangSwitcher'), src.indexOf('if (globalThis.customElements'));
   assert.doesNotMatch(fn, /track/);
 });
@@ -938,7 +954,7 @@ const css = read('app.css').replace(/\/\*[\s\S]*?\*\//g, '');
 test('css: the footer is a row, the switcher at its right end; flags bordered; the pressed one ringed', () => {
   assert.match(css, /site-footer\{display:flex;flex-wrap:wrap;align-items:center;[^}]*flex-basis:100%\}/);
   assert.match(css, /\.promo\{flex:0 1 auto;/);
-  assert.match(css, /\.langs\{display:flex;[^}]*margin-left:auto\}/);
+  assert.match(css, /\.langrow\{display:flex;[^}]*margin-left:auto\}/);
   assert.match(css, /\.langs \.flag\{[^}]*box-sizing:content-box;width:20px;height:14px;border:1px solid var\(--line\)\}/);
   assert.match(css, /\.langs button\{[^}]*opacity:\.6\}/);
   assert.match(css, /\.langs button:hover,\.langs button:focus-visible\{opacity:1\}/);

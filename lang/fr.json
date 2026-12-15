@@ -718,6 +718,8 @@
   "press {0} N ({1} kg)": "appui {0} N ({1} kg)",
   "lift {0} N ({1} kg)": "levage {0} N ({1} kg)",
   "Language": "Langue",
+  "About the translations": "À propos des traductions",
+  "The translations are AI-generated and may contain awkward wording or technical errors. If something is unclear, please check the English version.": "Les traductions sont générées par IA et peuvent contenir des formulations maladroites ou des erreurs techniques. Si quelque chose n'est pas clair, consultez la version anglaise.",
   "Rev floor": "Régime minimal",
   "Lower rev floor by 100 rpm": "Baisser le régime minimal de 100 rpm",
   "Raise rev floor by 100 rpm": "Augmenter le régime minimal de 100 rpm",
