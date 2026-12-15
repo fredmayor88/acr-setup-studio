@@ -518,104 +518,115 @@ test('drive round 137: a later status() answer replaces the version; one without
   assert.equal(c.version(), null);
 });
 
-// ------------------------------------------------------------------ the drives folder
+// ------------------------------------------------------------------ the runs folder
 
 const NAME = 'Lap & stage #1 · fast.acrdrive';
 
-test('drivesDir: null before find and without drives in the status, the path with it, and follows status()', async () => {
+test('runsDir: null before find and without runs in the status, the path with it, and follows status()', async () => {
   let status = goodStatus();
   const fetch = async () => json(200, status);
   const c = createCompanion({ fetch, timeoutMs: 50 });
-  assert.equal(c.drivesDir(), null);
+  assert.equal(c.runsDir(), null);
   await c.find();
-  assert.equal(c.drivesDir(), null);
-  status = goodStatus({ drives: { dir: 'C:\\drives' } });
+  assert.equal(c.runsDir(), null);
+  status = goodStatus({ runs: { dir: 'C:\\Runs' } });
   await c.status();
-  assert.equal(c.drivesDir(), 'C:\\drives');
-  status = goodStatus({ drives: { dir: '' } });
+  assert.equal(c.runsDir(), 'C:\\Runs');
+  status = goodStatus({ runs: { dir: '' } });
   await c.status();
-  assert.equal(c.drivesDir(), null);
-  status = goodStatus({ drives: { dir: 5 } });
+  assert.equal(c.runsDir(), null);
+  status = goodStatus({ runs: { dir: 5 } });
   await c.status();
-  assert.equal(c.drivesDir(), null);
-  status = goodStatus({ drives: { dir: '/d' } });
+  assert.equal(c.runsDir(), null);
+  status = goodStatus({ runs: { dir: '/d' } });
   await c.status();
-  assert.equal(c.drivesDir(), '/d');
+  assert.equal(c.runsDir(), '/d');
   status = goodStatus();
   await c.status();
-  assert.equal(c.drivesDir(), null);
-  const found = createCompanion({ fetch: async () => json(200, goodStatus({ drives: { dir: 'D:\\x' } })), timeoutMs: 50 });
+  assert.equal(c.runsDir(), null);
+  status = goodStatus({ drives: { dir: 'C:\\Runs' } }); // the key of before is gone: no folder
+  await c.status();
+  assert.equal(c.runsDir(), null);
+  const found = createCompanion({ fetch: async () => json(200, goodStatus({ runs: { dir: 'D:\\x' } })), timeoutMs: 50 });
   await found.find();
-  assert.equal(found.drivesDir(), 'D:\\x');
+  assert.equal(found.runsDir(), 'D:\\x');
 });
 
-test('listDrives returns the folder and its files; 404 is no-drives; before find, unreachable', async () => {
-  const listing = { dir: 'C:\\drives', files: [{ name: 'a.acrdrive', size: 3, modified: '2026-12-15T10:00:00Z' }] };
-  const app = telemetryApp(u => (u.pathname === '/v1/drives' ? json(200, listing) : json(404, {})));
+test('the client asks only the runs paths: the drives paths and names of before are gone, with no fallback', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../js/setups/companion.js', import.meta.url), 'utf8');
+  for (const old of ['/v1/drives', 'no-drives', 'drivesDir', 'listDrives', 'readDrive', 'writeDrive', '.drives']) assert.ok(!src.includes(old), old);
+  const c = createCompanion({ fetch: async () => json(200, goodStatus()), timeoutMs: 50 });
+  assert.equal(['runsDir', 'listRuns', 'readRun', 'writeRun'].filter(k => typeof c[k] === 'function').length, 4);
+  assert.equal(['drivesDir', 'listDrives', 'readDrive', 'writeDrive'].filter(k => k in c).length, 0);
+});
+
+test('listRuns returns the folder and its files; 404 is no-runs; before find, unreachable', async () => {
+  const listing = { dir: 'C:\\Runs', files: [{ name: 'a.acrdrive', size: 3, modified: '2026-12-15T10:00:00Z' }] };
+  const app = telemetryApp(u => (u.pathname === '/v1/runs' ? json(200, listing) : json(404, {})));
   const c = await connected(app);
-  assert.deepEqual(await c.listDrives(), listing);
-  assert.equal(app.calls.at(-1).url, 'http://127.0.0.1:48620/v1/drives');
+  assert.deepEqual(await c.listRuns(), listing);
+  assert.equal(app.calls.at(-1).url, 'http://127.0.0.1:48620/v1/runs');
   const none = await connected(telemetryApp(() => json(404, { error: 'not-found' })));
-  await assert.rejects(none.listDrives(), code('no-drives'));
+  await assert.rejects(none.listRuns(), code('no-runs'));
   const broken = await connected(telemetryApp(() => json(500, { error: 'failed', reason: 'disk gone' })));
-  await assert.rejects(broken.listDrives(), e => e.code === 'failed' && e.reason === 'disk gone');
+  await assert.rejects(broken.listRuns(), e => e.code === 'failed' && e.reason === 'disk gone');
   const odd = await connected(telemetryApp(() => new Response('bad gateway', { status: 502 })));
-  await assert.rejects(odd.listDrives(), code('failed'));
+  await assert.rejects(odd.listRuns(), code('failed'));
   const fresh = createCompanion({ fetch: app.fetch, timeoutMs: 50 });
-  await assert.rejects(fresh.listDrives(), code('unreachable'));
+  await assert.rejects(fresh.listRuns(), code('unreachable'));
 });
 
-test('readDrive sends the name encoded, joins the pieces and reports progress', async () => {
+test('readRun sends the name encoded, joins the pieces and reports progress', async () => {
   let seen;
   const app = telemetryApp(u => {
-    if (u.pathname !== '/v1/drives/file') return json(404, {});
+    if (u.pathname !== '/v1/runs/file') return json(404, {});
     seen = u.searchParams.get('name');
     return chunked([[1, 2], [3]]);
   });
   const c = await connected(app);
   const progress = [];
-  const bytes = await c.readDrive(NAME, { onProgress: (r, t) => progress.push([r, t]) });
+  const bytes = await c.readRun(NAME, { onProgress: (r, t) => progress.push([r, t]) });
   assert.deepEqual([...bytes], [1, 2, 3]);
   assert.equal(seen, NAME);
-  assert.ok(app.calls.at(-1).url.endsWith(`/v1/drives/file?name=${encodeURIComponent(NAME)}`));
+  assert.ok(app.calls.at(-1).url.endsWith(`/v1/runs/file?name=${encodeURIComponent(NAME)}`));
   assert.deepEqual(progress, [[2, 3], [3, 3]]);
-  assert.deepEqual([...await c.readDrive('b.acrdrive')], [1, 2, 3]);
+  assert.deepEqual([...await c.readRun('b.acrdrive')], [1, 2, 3]);
 });
 
-test('readDrive: no-file, no-drives, bad-name, failed, and unreachable before find', async () => {
+test('readRun: no-file, no-runs, bad-name, failed, and unreachable before find', async () => {
   const of = (res) => connected(telemetryApp(() => res()));
-  await assert.rejects((await of(() => json(404, { error: 'no-file' }))).readDrive('a.acrdrive'), code('no-file'));
-  await assert.rejects((await of(() => json(404, { error: 'not-found' }))).readDrive('a.acrdrive'), code('no-drives'));
-  await assert.rejects((await of(() => new Response('', { status: 404 }))).readDrive('a.acrdrive'), code('no-drives'));
-  await assert.rejects((await of(() => json(400, { error: 'bad-name' }))).readDrive('a'), code('bad-name'));
-  await assert.rejects((await of(() => json(500, { error: 'failed', reason: 'locked' }))).readDrive('a.acrdrive'), e => e.code === 'failed' && e.reason === 'locked');
-  await assert.rejects((await of(() => new Response('x', { status: 502 }))).readDrive('a.acrdrive'), code('failed'));
+  await assert.rejects((await of(() => json(404, { error: 'no-file' }))).readRun('a.acrdrive'), code('no-file'));
+  await assert.rejects((await of(() => json(404, { error: 'not-found' }))).readRun('a.acrdrive'), code('no-runs'));
+  await assert.rejects((await of(() => new Response('', { status: 404 }))).readRun('a.acrdrive'), code('no-runs'));
+  await assert.rejects((await of(() => json(400, { error: 'bad-name' }))).readRun('a'), code('bad-name'));
+  await assert.rejects((await of(() => json(500, { error: 'failed', reason: 'locked' }))).readRun('a.acrdrive'), e => e.code === 'failed' && e.reason === 'locked');
+  await assert.rejects((await of(() => new Response('x', { status: 502 }))).readRun('a.acrdrive'), code('failed'));
   const fresh = createCompanion({ fetch: telemetryApp(() => chunked([[1]])).fetch, timeoutMs: 50 });
-  await assert.rejects(fresh.readDrive('a.acrdrive'), code('unreachable'));
+  await assert.rejects(fresh.readRun('a.acrdrive'), code('unreachable'));
 });
 
-test('writeDrive PUTs the bytes as octet-stream with the name encoded and returns what the app wrote', async () => {
+test('writeRun PUTs the bytes as octet-stream with the name encoded and returns what the app wrote', async () => {
   let seen;
   const app = telemetryApp((u, init) => {
     seen = { name: u.searchParams.get('name'), method: init.method, type: init.headers['Content-Type'], body: init.body };
-    return json(201, { name: 'x (2).acrdrive', path: 'C:\\drives\\x (2).acrdrive' });
+    return json(201, { name: 'x (2).acrdrive', path: 'C:\\Runs\\x (2).acrdrive' });
   });
   const c = await connected(app);
   const bytes = new Uint8Array([9, 8, 7]);
-  assert.deepEqual(await c.writeDrive(NAME, bytes), { name: 'x (2).acrdrive', path: 'C:\\drives\\x (2).acrdrive' });
+  assert.deepEqual(await c.writeRun(NAME, bytes), { name: 'x (2).acrdrive', path: 'C:\\Runs\\x (2).acrdrive' });
   assert.equal(seen.name, NAME);
   assert.equal(seen.method, 'PUT');
   assert.equal(seen.type, 'application/octet-stream');
   assert.equal(seen.body, bytes);
-  assert.ok(app.calls.at(-1).url.endsWith(`/v1/drives/file?name=${encodeURIComponent(NAME)}`));
+  assert.ok(app.calls.at(-1).url.endsWith(`/v1/runs/file?name=${encodeURIComponent(NAME)}`));
 });
 
-test('writeDrive maps each refusal to its code', async () => {
+test('writeRun maps each refusal to its code', async () => {
   const of = (res) => connected(telemetryApp(() => res()));
-  const put = (c) => c.writeDrive('a.acrdrive', new Uint8Array([1]));
+  const put = (c) => c.writeRun('a.acrdrive', new Uint8Array([1]));
   await assert.rejects(put(await of(() => json(400, { error: 'bad-name' }))), code('bad-name'));
   await assert.rejects(put(await of(() => json(413, { error: 'too-large' }))), code('too-large'));
-  await assert.rejects(put(await of(() => json(404, { error: 'not-found' }))), code('no-drives'));
+  await assert.rejects(put(await of(() => json(404, { error: 'not-found' }))), code('no-runs'));
   await assert.rejects(put(await of(() => json(500, { error: 'failed', reason: 'disk is full' }))), e => e.code === 'failed' && e.reason === 'disk is full');
   await assert.rejects(put(await of(() => json(201, { path: 'p' }))), code('failed'));
   await assert.rejects(put(await of(() => new Response('x', { status: 502 }))), code('failed'));

@@ -93,7 +93,7 @@ test('the bar on a car page: exact text, then the link, then the close button', 
   const a = els.find(e => e.tag === 'a');
   const x = els.find(e => e.tag === 'button');
   assert.equal(text.textContent,
-    'New: every car now has a Setups tab. See the suspension in 3D, edit your setups and replay a drive.');
+    'New: every car now has a Setups tab. See the suspension in 3D, edit your setups and replay a run.');
   assert.equal(a.textContent, 'Open Setups');
   assert.equal(a.href, '../setups/');
   assert.equal(x.type, 'button');
@@ -143,7 +143,7 @@ test('the default counter is the tracking module, once per page', () => {
 
 test('the copy is the approved wording', () => {
   assert.equal(NEWS.text,
-    'New: every car now has a Setups tab. See the suspension in 3D, edit your setups and replay a drive.');
+    'New: every car now has a Setups tab. See the suspension in 3D, edit your setups and replay a run.');
   assert.equal(NEWS.link, 'Open Setups');
   assert.equal(NEWS.close, 'Close');
 });

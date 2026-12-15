@@ -8,7 +8,7 @@ Each car has a gearing page at **`<slug>/gears/`**: the power and torque curve, 
 final drive, where each gear tops out, shift points, and speed against revs. And a Setups page
 at **`<slug>/setups/`**: the suspension in 3D, what each setting does to the car, the player's
 own setups from the game, saved straight into the game through a small
-[companion app](#companion-app), and a recorded drive played back in slow motion on the car's
+[companion app](#companion-app), and a recorded run played back in slow motion on the car's
 suspension (see *Setups tab* below). The site is in English, Spanish and Japanese (see
 *Languages*).
 
@@ -20,7 +20,7 @@ factor is fitted, not read — see below.
 ## Setups tab
 
 **`<slug>/setups/`**, reached by the **Gearing · Setups** tabs under the car's name. All 20 cars
-have one. The Lancia Stratos is the car it was built on; each car that offers the replay of a drive was
+have one. The Lancia Stratos is the car it was built on; each car that offers the replay of a run was
 checked against the running game; what differs on the other cars is listed under "What differs from car to car".
 
 - **Left:** a collapsible list: the game's default setups, and the player's own, from the game
@@ -30,11 +30,11 @@ checked against the running game; what differs on the other cars is listed under
   bump stops above the damper body and droop stops inside it (the game's rubber sizes),
   uprights, tyres at their real width and radius, rims, discs at their real size. Drag to turn,
   right-drag to move the view, scroll or pinch to zoom, double-click to reset. While a recorded
-  drive is loaded, one click on an empty place of the view (not over the panels drawn on it) plays
+  run is loaded, one click on an empty place of the view (not over the panels drawn on it) plays
   or pauses it, as Space does. There a double-click must be quick (two presses within 0.3 s), and
-  it leaves the drive as it was; two slower clicks are not a double-click. The keys W, A, S and D
+  it leaves the run as it was; two slower clicks are not a double-click. The keys W, A, S and D
   turn the view, Q zooms out and E zooms in (not while typing in a field).
-- **Press and lift:** on whenever no recorded drive is loaded (see **Replay a drive**). Grab a dot over a wheel, or
+- **Press and lift:** on whenever no recorded run is loaded (see **Replay a run**). Grab a dot over a wheel, or
   anywhere on a dashed line (the centre line between the axles, or across an axle from wheel to
   wheel), and drag: down presses, up lifts (on a dashed line, left and right slides the hand along
   it). Each dashed line has a centre-of-mass point (the circle with two filled quarters), which
@@ -103,7 +103,7 @@ checked against the running game; what differs on the other cars is listed under
   their own damping), to see the springs alone. **Float** (off at first) pins the 3D view to
   the top of the window (and to the visible part when zoomed) while the editor scrolls under it, at
   the same size unless it would not fit. The bar under the view drags it taller or shorter: down to
-  300 px, or 380 px while a drive is loaded (on a narrow window, where the default is smaller, down
+  300 px, or 380 px while a run is loaded (on a narrow window, where the default is smaller, down
   to the default); double-click the bar for the default size. The left and right edges of the view
   are handles too: each moves its own edge, and the other edge stays. The right edge can go past
   the column, out to 12 px before the right edge of the window; the left edge never goes left of
@@ -126,7 +126,7 @@ checked against the running game; what differs on the other cars is listed under
   bump stop, droop stop, wheel rate, motion ratio and ride frequency explains them on hover.
 - **Editor:** every setup value, by − / + (Shift: ten steps), arrow keys, or typing. Values are
   checked against the car's legal range and step; options that depend on another choice (disc,
-  then calipers, then pads) follow it. While a drive is loaded the values are locked; **Close** the drive to change them.
+  then calipers, then pads) follow it. While a run is loaded the values are locked; **Close** the run to change them.
 - **Save setup…:** a button on the right of the save-file line (of the companion line while the
   companion app is connected), whenever a setup is shown. Saving goes only through the
   [companion app](#companion-app); without it connected, the button says so beside it and opens
@@ -143,24 +143,24 @@ checked against the running game; what differs on the other cars is listed under
   takes the first surface of the setup's stage in the game's data, for its tyres, ranges, default values and the list.
   The save file itself is never changed by this.
 - **Share setup:** a button beside **Save setup…**, whenever a setup is shown; it needs no companion app and works
-  while a drive is loaded. It copies a link that holds the setup on screen: its name, surface, tyres and every value,
+  while a run is loaded. It copies a link that holds the setup on screen: its name, surface, tyres and every value,
   unsaved changes included. All of it is after the `#`, so none of it is sent to the server. Opening the link shows that
   setup first in the list, marked "From a link", for as long as the page is open; it can be edited and saved into the
   game like your own setups, and after a reload it is there if it was the setup on screen. A visit that opens on a link
-  does not load the drive kept from last time (it is there again on the next visit). The link is read like a drive
+  does not load the run kept from last time (it is there again on the next visit). The link is read like a run
   file's setup: a value the car would not take on that surface becomes the default's, tyres the car does not have
   become the surface's own, and a link that holds no setup for this car says so. Each setting has a short key in the
   link, from a table in `js/setups/sharelink.js` that only grows: a key is never changed or given to another setting,
   so links already shared keep working; a setting with no key yet is written under its full id. Where the browser does
   not allow the clipboard, the link is put into the address bar.
-- **Replay a drive**: a row under the 3D view, part of its panel. While the game runs, the
+- **Replay a run**: a row under the 3D view, part of its panel. While the game is open, the
   [companion app](#companion-app) keeps the newest of the game's driving data: the
   minutes the player set in the app (15 to 60, 25 by default); with the app connected,
-  **Replay a drive** lists the drives in it, newest first: the stage, when the drive started, how
-  long it took and how far it went (a pause in the game is left out; a drive of another car is
+  **Replay a run** lists the runs in it, newest first: the stage, when the run started, how
+  long it took and how far it went (a pause in the game is left out; a run of another car is
   listed with a link to that car's page), and the stage time when the whole stage was driven in it
-  (from a companion app that hands over the game's stage clock; never while the drive goes on). A
-  loaded drive plays, forward or backwards, in the 3D view in
+  (from a companion app that hands over the game's stage clock; never while the run goes on). A
+  loaded run plays, forward or backwards, in the 3D view in
   slow motion (0.5% to 100%, 10% at first): each wheel's travel, the front wheels' steering, the
   body's pitch and roll, the ground each wheel ran on (coloured where a wheel was in the air or on
   its bump stop, pink where the bump stop of the wheel was fully pressed in, and both tracks yellow where the body of
@@ -175,7 +175,7 @@ checked against the running game; what differs on the other cars is listed under
   panel of values in the top left at that moment (the tyre's load as recorded; the weight's dot and bars are the
   shares over the half second around the moment shown, so that bumps do not make them jump), the gear, speed and revs in a box bottom
   right, the lateral and longitudinal g on the G chart, in a row over the chart, and on its tab while it is collapsed
-  (open **G chart** at the left for a chart of the g over the part played so far; double-click it to clear), a chart where the dot leaves the car when it slides, on the left in a left turn and on the right in a right turn, as far from the car as how fast the car moves sideways, with one sideways score for the whole drive: every slide adds to it, more for a bigger slide angle and a higher speed, and a smooth slide counts in full (the angle goes up once and comes down once; a slide whose angle goes up and down more than that loses part of its score); a slide counts when its angle is over 5° for at least 0.3 s, and scores nothing when the car is standing (under 5 km/h) within 1 s of its end (open **Sideways chart** at the left), and a map of the line driven around the car top right (bottom left on a narrow view; scroll over
+  (open **G chart** at the left for a chart of the g over the part played so far; double-click it to clear), a chart where the dot leaves the car when it slides, on the left in a left turn and on the right in a right turn, as far from the car as how fast the car moves sideways, with one sideways score for the whole run: every slide adds to it, more for a bigger slide angle and a higher speed, and a smooth slide counts in full (the angle goes up once and comes down once; a slide whose angle goes up and down more than that loses part of its score); a slide counts when its angle is over 5° for at least 0.3 s, and scores nothing when the car is standing (under 5 km/h) within 1 s of its end (open **Sideways chart** at the left), and a map of the line driven around the car top right (bottom left on a narrow view; scroll over
   it to zoom it, drag with the right mouse button to move it, double-click an empty place to put the car back in the middle; its line is
   red where the car slows down and green where it speeds up, and unticking **Colours** on the map
   turns that off). A click on the line jumps there; a point on the line shows where. The **+** in the map's top right corner makes it 300 px square (the choice kept; smaller when the room under it, or the view's width, is less, and always small on a narrow view); the **−** makes it small again. The wheels turn with each wheel's own recorded speed, so a spinning or a locked
@@ -186,18 +186,18 @@ checked against the running game; what differs on the other cars is listed under
   fast as the ground under it moves. The details show it as a number in their last column, Slip: how much
   faster (spin, written +35% in green) or slower (lock, written −35% in red) the wheel turns than the ground under it moves, in percent of the ground's speed
   (below 20 km/h, a spin is in percent of 20 km/h). The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump, and a wheel in the air shows a dash. The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
-  makes the weight's dot leave a dot at each place it has been while the drive plays, and **Whole drive** beside it
-  shows the dot's places over the whole drive, faint (both off at first, the choices kept); double-click the car to
+  makes the weight's dot leave a dot at each place it has been while the run plays, and **Whole run** beside it
+  shows the dot's places over the whole run, faint (both off at first, the choices kept); double-click the car to
   clear the trail. With the mouse over a part of the panel of values (a bar, its number, one of its two small lights, the car, a
   weight bar, the pedal bars, a column head of the details, the anti-roll bars' line) and held there for half a second, a small box at the
   mouse explains it, with the same sentences as the panel's **?**. The **+** in the bar of the G chart and of the sideways chart makes it big (300 px, the choice kept); both can be big at once when the view is tall enough for both, and if it is not, the other one goes small.
   Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g, from 0.5 to 4 g; **Auto** in its top
-  left corner goes back to the scale that fits the drive. The scale set by hand is not kept: each drive loaded starts
+  left corner goes back to the scale that fits the run. The scale set by hand is not kept: each run loaded starts
   with its own. The **Suspension chart**, opened from its tab under the map, shows how much of its travel each
-  wheel uses in the part of the drive played so far: a standing bar for each wheel, seen from above with the front of
+  wheel uses in the part of the run played so far: a standing bar for each wheel, seen from above with the front of
   the car at the top, the bump stop's zone at the top and the droop stop's at the bottom, and a row of dots at each
-  height, wider where the wheel is more often; the time the car stands still is not counted. Its **Whole drive** (on at
-  first, the choice kept) adds the whole drive, faint; double-click the chart to clear the part played. Over the G
+  height, wider where the wheel is more often; the time the car stands still is not counted. Its **Whole run** (on at
+  first, the choice kept) adds the whole run, faint; double-click the chart to clear the part played. Over the G
   chart, the sideways chart and the suspension chart the mouse shows the value under it: the lateral and longitudinal
   g, the slide angle and the speed, or the wheel and its travel from rest. **Road**, first in the row of options in the
   bottom right (on at first, the choice kept), shows or hides the ground drawn under and beside the car: unticked, there
@@ -206,7 +206,7 @@ checked against the running game; what differs on the other cars is listed under
   labels. **Ride height**, next to it (off at first, the choice kept), shows the ride height at each axle at the moment
   played, measured square to the ground under the car; outside a replay the labels are always shown. The recording holds
   how far each spring is
-  compressed, not the setup, so the drive is drawn with the setup and tyres selected on the page,
+  compressed, not the setup, so the run is drawn with the setup and tyres selected on the page,
   and a line under it warns when that is most likely not the setup that was driven (the check sees
   the adjuster ring, the spring rate and the anti-roll bars only), judged from the springs at the settled end of a standstill; the panel of values says it too and greys the values worked out from the setup. The warning also says that the replay may not be exact and to select the setup that was driven in the list on the left, and it is always shown whole: where it does not fit on one line it wraps onto more. A changed setup draws the same recorded motion with
   other geometry; it is not a prediction. Step one sample (3 ms) back or forward (held, it repeats),
@@ -222,32 +222,32 @@ checked against the running game; what differs on the other cars is listed under
   **Stops** (on the bump stop) and **Air** (in the air), both off at first, and **Bottoming out** and **Body hits**, both on at
   first; the choices are kept. Each has a small bar in the colour of its marks. A click on a track in the 3D view jumps to the moment its wheel was at that place, and a dot shows the place while the pointer is within 10 px of a track; playing goes on, or stays paused. Every checkbox of the 3D view has a tooltip that says what it does. Keys
   anywhere on the page, except in a field or on a control reached with Tab: Space pauses and plays in the direction set, Shift+Space turns the direction around and plays,
-  Left and Right step, with Shift 0.1 s, - and + make it slower and faster. The -1 s and +1 s buttons jump 1 second back and forward, and so do Ctrl+Left and Ctrl+Right. Next to the stage's name the row shows how long the drive is, in km. From a companion app that hands over the game's stage clock, the row also shows the stage time at the moment shown, right after the drive's own time, as "Stage 1:02.345", and the final time after a slash ("Stage 1:02.345 / 2:40.127") when the drive holds the finish; a drive without the clock shows nothing there. Press and lift is off while a drive is loaded; **Close** forgets the drive
-  and brings it back. The page keeps the drive loaded last in the browser (IndexedDB,
-  `js/setups/store.js`), so it is there after a reload and without the app. Each browser tab keeps its own drive, and a
-  new tab shows the newest drive of its car that a closed tab left behind. A drive left by a tab that is gone stays for a
-  later visit, and is removed once it is more than 14 days old. **Save…** opens a small dialog that saves the drive
-  into the companion app's drives folder (version 0.4.0 or newer, connected): the file's name can be changed there,
+  Left and Right step, with Shift 0.1 s, - and + make it slower and faster. The -1 s and +1 s buttons jump 1 second back and forward, and so do Ctrl+Left and Ctrl+Right. Next to the stage's name the row shows how long the run is, in km. From a companion app that hands over the game's stage clock, the row also shows the stage time at the moment shown, right after the run's own time, as "Stage 1:02.345", and the final time after a slash ("Stage 1:02.345 / 2:40.127") when the run holds the finish; a run without the clock shows nothing there. Press and lift is off while a run is loaded; **Close** forgets the run
+  and brings it back. The page keeps the run loaded last in the browser (IndexedDB,
+  `js/setups/store.js`), so it is there after a reload and without the app. Each browser tab keeps its own run, and a
+  new tab shows the newest run of its car that a closed tab left behind. A run left by a tab that is gone stays for a
+  later visit, and is removed once it is more than 14 days old. **Save…** opens a small dialog that saves the run
+  into the companion app's runs folder (version 0.4.0 or newer, connected): the file's name can be changed there,
   `.acrdrive` is added, and the folder is shown. The app never overwrites a file: it adds " (2)" to a name that is
   taken, and the line under the timeline says the name it was saved as. Without the app the line says what is
-  needed. **Open a drive file…** reads it again: with the app connected (version 0.4.0 or newer), it lists the drive
-  files in the app's drives folder, newest first, each with its date and time, and a click opens one; without the app,
-  the browser's file dialog opens. With a drive open, **Open a file…** opens another drive file in its place. The page
+  needed. **Open a run file…** reads it again: with the app connected (version 0.4.0 or newer), it lists the run
+  files in the app's runs folder, newest first, each with its date and time, and a click opens one; without the app,
+  the browser's file dialog opens. With a run open, **Open a file…** opens another run file in its place. The page
   asks the app for the list each time and keeps none of it. The file also holds the setup
   selected on the page when it was saved (its name, surface, values with any unsaved changes, and the tyres), and the
-  file's name holds the setup's name after the stage; when the line under the drive says it is most likely not the
-  setup that was driven, the file holds no setup. A file saved from a drive that came from the app, or from a file
-  that had it, also holds the version of the companion app that recorded the drive; nothing on the page shows it.
-  A drive that has the stage clock also holds it as one more column (`stageMs`, whole milliseconds, -1 where it was not known; an older page skips it), and when the drive holds the finish the file's name ends with the final stage time after the start, such as `2m40.127s`.
+  file's name holds the setup's name after the stage; when the line under the run says it is most likely not the
+  setup that was driven, the file holds no setup. A file saved from a run that came from the app, or from a file
+  that had it, also holds the version of the companion app that recorded the run; nothing on the page shows it.
+  A run that has the stage clock also holds it as one more column (`stageMs`, whole milliseconds, -1 where it was not known; an older page skips it), and when the run holds the finish the file's name ends with the final stage time after the start, such as `2m40.127s`.
   Opening a file that holds a setup selects the setup in the list that is the same (name, surface and values), with
   the file's tyres; if there is none, the file's setup is one more entry,
-  first in the list, marked "From the drive file", which can be edited and saved into the game like your own setups.
+  first in the list, marked "From the run file", which can be edited and saved into the game like your own setups.
   A file saved with an empty surface for its setup (older files) is not dropped: its surface is the one of the first
-  setup in the list with the same name, else the first surface of the stage named in the drive, else the one of the
+  setup in the list with the same name, else the first surface of the stage named in the run, else the one of the
   car's first default setup, and its tyres are that surface's own.
   The code:
-  `js/setups/telemetry.js` (the records, the drives, the marks, the ground), `js/setups/drivefile.js` (the drive file),
-  `js/setups/drivesetup.js` (the drive file's setup on the page),
+  `js/setups/telemetry.js` (the records, the runs, the marks, the ground), `js/setups/drivefile.js` (the run file),
+  `js/setups/drivesetup.js` (the run file's setup on the page),
   `js/setups/replay.js`
   (a moment drawn with the setup, the check), the "replay" section of `js/setups/page.js`.
 
@@ -344,9 +344,9 @@ or touch on the 3D view), `setups-companion-connect` (a click on **Connect** tha
 `setups-companion-auto` (a visit that connected to the app by itself, having connected before),
 `setups-save-direct` (a setup saved into the game through the companion app),
 `setups-companion-get` (a click on **Get the app**), `setups-save-no-app` (a click on
-**Save setup…** while the app is not connected), `setups-replay-load` (a recorded drive loaded
-from the companion app), `setups-replay-play` (**Play** pressed on a loaded drive),
-`setups-replay-open-file` (a recorded drive opened from a file),
+**Save setup…** while the app is not connected), `setups-replay-load` (a recorded run loaded
+from the companion app), `setups-replay-play` (**Play** pressed on a loaded run),
+`setups-replay-open-file` (a recorded run opened from a file),
 `setups-slide-list-open` (the list of the slides opened with its arrow),
 `setups-slide-jump` (a slide clicked in that list),
 `setups-gchart-on` (the G chart opened),
@@ -354,35 +354,35 @@ from the companion app), `setups-replay-play` (**Play** pressed on a loaded driv
 `setups-suspension-chart-on` (the suspension chart opened),
 `setups-map-slides-on` (**Slides** ticked on the map), `setups-share` (a click on **Share setup**) and
 `setups-open-link` (a link's setup put on screen),
-`setups-demo-click` (a demo drive's link clicked), `setups-demo-open` (a demo drive put on the page),
-`setups-demo-error` (a demo drive that could not be loaded) and `setups-demo-open-<id>` (which demo drive was put on the page:
+`setups-demo-click` (a demo run's link clicked), `setups-demo-open` (a demo run put on the page),
+`setups-demo-error` (a demo run that could not be loaded) and `setups-demo-open-<id>` (which demo run was put on the page:
 the name ends with the demo's id from the site's own list, `demo-drives/index.json`). Nothing of the
 player's, no value, name or file content, is sent, only the event's name.
 
-### Demo drives
+### Demo runs
 
-The site can ship a few drives to try the replay with. They are in `demo-drives/`: `index.json` (the list, in the order
-shown: id, car model, stage, length, seconds and size of each) and one `<id>.acrdrive.gz` per entry, a drive file
-gzipped. With no drive open, the row under the 3D view shows the demos of the page's car at its right end, with or without
+The site can ship a few runs to try the replay with. They are in `demo-drives/`: `index.json` (the list, in the order
+shown: id, car model, stage, length, seconds and size of each) and one `<id>.acrdrive.gz` per entry, a run file
+gzipped. With no run open, the row under the 3D view shows the demos of the page's car at its right end, with or without
 the app. A demo is fetched only when its link is clicked, never before, and it opens as a picked file does. It sends the
 demo events named under "What the page counts" above. The list is empty until a demo is added.
 
 `node tools/demo_drives.mjs` keeps the folder (no dependencies; `--dir <folder>` uses another folder):
 
-- `node tools/demo_drives.mjs add my.acrdrive --id stratos-alsace --setup-name "Demo setup"` adds a drive, or replaces the
-  one with that id in the same place of the list. The drive file is only read.
+- `node tools/demo_drives.mjs add my.acrdrive --id stratos-alsace --setup-name "Demo setup"` adds a run, or replaces the
+  one with that id in the same place of the list. The run file is only read.
 - `node tools/demo_drives.mjs remove stratos-alsace`
 - `node tools/demo_drives.mjs move stratos-alsace 1` (1 is the first place)
 - `node tools/demo_drives.mjs list`
 - `node tools/demo_drives.mjs check` (exit 0 when the folder and the index agree: every file is there, has the size the
-  index says, gunzips, opens as a drive, and holds the car and stage the entry says; no other file is in the folder)
+  index says, gunzips, opens as a run, and holds the car and stage the entry says; no other file is in the folder)
 
 `add` changes two things in the file's header, because the file would otherwise publish them: the setup's name (it is the
-name from the player's own save file, so `--setup-name` is required when the drive holds a setup) and the time of day of
+name from the player's own save file, so `--setup-name` is required when the run holds a setup) and the time of day of
 the start (it becomes 12:00:00 UTC on the same date, or the time given with `--started <ISO time>`). The columns are copied as
 they are. The car model must be one the site replays (`setups-data/replay-cars.json`).
 
-A drive is about 110 KB per second of driving, about 70 KB once gzipped, so a 3 minute demo is about 12 MB. GitHub refuses
+A run is about 110 KB per second of driving, about 70 KB once gzipped, so a 3 minute demo is about 12 MB. GitHub refuses
 files over 100 MB.
 
 ### Companion app
@@ -390,8 +390,8 @@ files over 100 MB.
 A small Windows program that reads and writes the game's save file for the page, over HTTP on
 `127.0.0.1` (ports 48620 to 48622), so a setup goes straight into the game: no file picker. It is
 the only way the page saves a setup. The app keeps a backup of the file before each write and refuses to
-write while the game runs. The page also saves a drive into the app's drives folder, and lists and
-opens the drives in it. Its repository is
+write while the game runs. The page also saves a run into the app's runs folder, and lists and
+opens the runs in it. Its repository is
 [fredmayor88/acr-car-lab-companion](https://github.com/fredmayor88/acr-car-lab-companion); the
 page's client is `js/setups/companion.js`, the wiring the "companion app" section of
 `js/setups/page.js`.
@@ -489,7 +489,7 @@ Both data files are built on a machine with the game installed, in this order:
    same reader the tests check against the Python decode. `test/setupsGame.test.js` fails when
    the install no longer matches the shipped file.
    It also writes `setups-data/replay-cars.json` (each `carModel` of its replay table, with the
-   pages that take it, for the link in the list of drives); `--replay-cars` writes only that file,
+   pages that take it, for the link in the list of runs); `--replay-cars` writes only that file,
    without the game.
 3. `python tools/car-lab/export_car_data.py --pages`: each car's `<slug>/setups/index.html` and
    the Setups tab on its gearing page.
@@ -819,7 +819,7 @@ your own setups or with the companion app: see the end of *Setups tab* and *Comp
 
 Tests cover the pure modules — the maths, the URL state, touch and hover gestures, tracking,
 the theme, each chart's layout, and the Setups tab's (the kinematics, press and lift, the save
-file, the replay of a drive) — and the generated pages: every drivetrain page's
+file, the replay of a run) — and the generated pages: every drivetrain page's
 formulas against the gears page note, that nothing links to the drivetrain pages yet, and the
 copy rules (formulas written out, no personal names).
 
@@ -943,7 +943,7 @@ Rules for wrapping texts:
   `gear set {0}`, which Japanese writes `Gear set {0}` and Spanish `conjunto de cambios {0}`, so a
   translation is never lower-cased; a name the data spells any other way is shown as it is, in
   both places (`setName`, and `setInSentence` in `js/charts/finalDrive.js`).
-- Not wrapped: anything a program reads (drive files, share links, storage keys, tracking event
+- Not wrapped: anything a program reads (run files, share links, storage keys, tracking event
   names, CSS classes, `console` messages).
 - A name that must stay as it is, written in a page's HTML, carries `translate="no"` (on the
   element that holds it): `translatePage()` and the key scanner leave that element, its
@@ -1019,18 +1019,18 @@ a language of `LANGS`.
 | `js/gearing.js` | Core maths. Pure. |
 | `js/state.js` | Page state and the URL hash. Pure. |
 | `js/setups/sharelink.js` | The Setups tab's Share setup link: writing and reading a link that holds a setup, and the table of the settings' keys in it, which only grows. Pure. |
-| `js/setups/page.js` | Setups tab wiring: the list of setups, the editor, the measurements, the 3D view's panels, the companion line, the replay of a drive. |
+| `js/setups/page.js` | Setups tab wiring: the list of setups, the editor, the measurements, the 3D view's panels, the companion line, the replay of a run. |
 | `js/setups/model.js` | Setup values: formatting, parsing, the check against the car's legal values, and the options that depend on another choice. No DOM. |
 | `js/setups/kinematics.js` | The suspension's kinematics, from the game's own joint list. Pure. |
 | `js/setups/derived.js` | The measurements a setup turns into: where the car rests, ride height, the floor, the bump stops' force. Pure. |
 | `js/setups/dynamics.js` | Press and lift: the body on its four suspensions, with the setup's springs, stops, dampers and anti-roll bars. Pure. |
 | `js/setups/view3d.js` | The wireframe: 3D line segments projected onto a canvas by a camera that orbits the car. No library. |
 | `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it, adds one (or adds one in place of another), removes one, renames one. Pure. |
-| `js/setups/companion.js` | The client of the companion app: the save file, the recorded driving and the drives folder (`drivesDir`, `listDrives`, `readDrive`, `writeDrive`) over HTTP on `127.0.0.1`. `fetch` is handed in, so the tests run it against a fake app. |
-| `js/setups/store.js` | The browser's own storage (IndexedDB) for the Setups tab: the save file opened by hand, and the drive each tab loaded last. |
-| `js/setups/telemetry.js` | Recorded driving: the app's records read into columns, the drives the page lists, the timeline's marks, the ground under the wheels. Pure. |
-| `js/setups/replay.js` | A moment of a recorded drive drawn with the setup selected on the page, and the check that tells whether that setup was the one driven. Pure. |
-| `js/setups/drivefile.js`, `js/setups/drivesetup.js` | A drive as a file (`.acrdrive`), and the setup such a file holds, on the page. Pure. |
+| `js/setups/companion.js` | The client of the companion app: the save file, the recorded driving and the runs folder (`runsDir`, `listRuns`, `readRun`, `writeRun`) over HTTP on `127.0.0.1`. `fetch` is handed in, so the tests run it against a fake app. |
+| `js/setups/store.js` | The browser's own storage (IndexedDB) for the Setups tab: the save file opened by hand, and the run each tab loaded last. |
+| `js/setups/telemetry.js` | Recorded driving: the app's records read into columns, the runs the page lists, the timeline's marks, the ground under the wheels. Pure. |
+| `js/setups/replay.js` | A moment of a recorded run drawn with the setup selected on the page, and the check that tells whether that setup was the one driven. Pure. |
+| `js/setups/drivefile.js`, `js/setups/drivesetup.js` | A run as a file (`.acrdrive`), and the setup such a file holds, on the page. Pure. |
 | `js/game/` | The reader of the game's files: IoStore containers, cooked packages, properties without names (`schemas.json`, read out of `acr.exe`). Run at build time by `tools/build_setups_game.mjs`; the page does not load it. |
 | `vendor/ooz-wasm` | The Oodle decoder the reader uses (GPL-3.0). |
 | `js/hover.js` | When a mouse, pen or finger draws or clears a chart readout. Pure. |
@@ -1061,10 +1061,10 @@ a language of `LANGS`.
 | `tools/build_setups_game.mjs` | The car itself for the Setups tab, `setups-data/<slug>.game.json`, and `setups-data/replay-cars.json`. |
 | `setups-data/` | The Setups tab's data: per car `<slug>.json` (ranges, steps, options, the game's default setups, the body) and `<slug>.game.json` (geometry, tyres, discs, stages), and `replay-cars.json`. Generated. Never edit by hand. |
 | `tools/devserver.mjs` | Local server for the Setups tab (port 8123): this repo, and the local save file, read only. Never used by the deployed site. |
-| `js/setups/demodrives.js` | The demo drives of the site: which entries of `demo-drives/index.json` are for a car, and fetching and gunzipping a demo. Pure. |
-| `demo-drives/` | The demo drives the site ships: `index.json` and one `<id>.acrdrive.gz` per entry. Kept with `tools/demo_drives.mjs`, never by hand. |
-| `tools/demo_drives.mjs` | Adds, replaces, removes, moves, lists and checks the demo drives; `tools/demo_drives_lib.mjs` is its pure part. |
-| `tools/make_replay_fixture.mjs` | Cuts the replay tests' fixtures out of recordings of a drive. |
+| `js/setups/demodrives.js` | The demo runs of the site: which entries of `demo-drives/index.json` are for a car, and fetching and gunzipping a demo. Pure. |
+| `demo-drives/` | The demo runs the site ships: `index.json` and one `<id>.acrdrive.gz` per entry. Kept with `tools/demo_drives.mjs`, never by hand. |
+| `tools/demo_drives.mjs` | Adds, replaces, removes, moves, lists and checks the demo runs; `tools/demo_drives_lib.mjs` is its pure part. |
+| `tools/make_replay_fixture.mjs` | Cuts the replay tests' fixtures out of recordings of a run. |
 | `research/` | `game-assumptions.md`: everything the site takes from the game, and the check after a game update. `game-files/`: how the game's files and `acr.exe` were read (`FINDINGS.md`). `telemetry/`: the tools of that check: a recorder of the game's live data, and the checks of what the game sent and of how well the page's model fits it. |
 | `data/` | Generated. Never edit by hand. |
 | `index.html` | The car picker. Generated. Never edit by hand. |

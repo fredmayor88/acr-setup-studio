@@ -135,5 +135,5 @@ if (pathN.length > 100 && crossN.length > 100) {
   console.log(`   along each wheel's path, the slope from its normal against the slope of its points: ${against(pathN, pathP)}`);
   console.log(`   across an axle, the mean side slope of its two normals against the slope between its two points: ${against(crossN, crossP)}`);
   console.log(`   the side slope under the left wheel against that under the right one: ${rmsDeg(sides)} deg rms apart`);
-  console.log('   (ACR 0.7, five drives of one stage: along the path 0.92 to 0.99, 0.98 to 1.00, 0.4 to 0.9 deg; across 0.97 to 0.99, 0.97 to 1.02, 0.7 to 1.4 deg; left against right 2 to 4.6 deg: the ground is not one plane across the car)');
+  console.log('   (ACR 0.7, five runs of one stage: along the path 0.92 to 0.99, 0.98 to 1.00, 0.4 to 0.9 deg; across 0.97 to 0.99, 0.97 to 1.02, 0.7 to 1.4 deg; left against right 2 to 4.6 deg: the ground is not one plane across the car)');
 } else console.log('\n8. too few records with four loaded wheels above 5 km/h to compare the ground\'s normal');

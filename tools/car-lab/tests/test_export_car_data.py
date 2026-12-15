@@ -505,7 +505,7 @@ class RenderPages(unittest.TestCase):
                       html)
         self.assertIn('<p class="sub">Gearing calculator and setup studio, based on real game data.</p>',
                       html)
-        self.assertIn('a replay of your drive, read from the game files.">', html)
+        self.assertIn('a replay of your run, read from the game files.">', html)
         self.assertNotRegex(html.split('<ul')[0], '[0-9]+ cars')
         self.assertNotIn('every car', html.lower())
 

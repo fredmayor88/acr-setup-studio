@@ -221,13 +221,13 @@ test('driveFileName', () => {
   assert.equal(driveFileName({ carModel: 'Lancia Stratos HF', track: '', started: at(2026, 12, 7, 17, 5) }), 'Lancia Stratos HF 2026-12-07 17-05.acrdrive');
   assert.equal(driveFileName({ carModel: 'Lancia Stratos HF', started: at(2026, 12, 7, 17, 5) }), 'Lancia Stratos HF 2026-12-07 17-05.acrdrive');
   // neither
-  assert.equal(driveFileName({ track: '', started: at(2026, 12, 7, 17, 5) }), 'drive 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ carModel: '', track: '', started: at(2026, 12, 7, 17, 5) }), 'drive 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ started: at(2026, 12, 7, 17, 5) }), 'drive 2026-12-07 17-05.acrdrive');
+  assert.equal(driveFileName({ track: '', started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
+  assert.equal(driveFileName({ carModel: '', track: '', started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
+  assert.equal(driveFileName({ started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
   // the track's cleaning
   assert.equal(driveFileName({ track: 'a\\b/c:d*e?f"g<h>i|j\u0001k', started: at(2026, 12, 7, 17, 5) }), 'a-b-c-d-e-f-g-h-i-j-k 2026-12-07 17-05.acrdrive');
   assert.equal(driveFileName({ track: ' . x . ', started: at(2026, 1, 2, 3, 4) }), 'x 2026-01-02 03-04.acrdrive');
-  assert.equal(driveFileName({ track: ' .. ', started: at(2026, 1, 2, 3, 4) }), 'drive 2026-01-02 03-04.acrdrive');
+  assert.equal(driveFileName({ track: ' .. ', started: at(2026, 1, 2, 3, 4) }), 'run 2026-01-02 03-04.acrdrive');
   assert.equal(driveFileName({ track: 'T', started: at(2026, 9, 3, 0, 0) }), 'T 2026-09-03 00-00.acrdrive');
 });
 

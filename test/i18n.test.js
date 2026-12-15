@@ -1415,17 +1415,17 @@ test('Shift points sizes its readout and chips, and Final drive its rows, by the
 
 const SETUPS = {
   '{0}: replay is not available for this car yet.': '{0}：リプレイなし。',
-  '{0}: open this drive on {1}': '{1}で{0}を開く',
+  '{0}: open this run on {1}': '{1}で{0}を開く',
   "that car's page": 'その車のページ',
-  "{0}: open this drive on that car's page: {1} or {2}": '{1}か{2}で{0}を開く',
-  "{0}: open this drive on that car's page: {1}, {2} or {3}": '{0}を開く：{1}・{2}か{3}',
+  "{0}: open this run on that car's page: {1} or {2}": '{1}か{2}で{0}を開く',
+  "{0}: open this run on that car's page: {1}, {2} or {3}": '{0}を開く：{1}・{2}か{3}',
   'Allowed: {0} to {1}': '範囲：{0}～{1}', 'Not a number': '数値でない',
   'Rounded to {0}: the game moves in steps of {1}': '{0}に丸め：{1}刻み',
   '{0} to {1} {2}.': '{0}～{1} {2}。', '{0} to {1}.': '{0}～{1}。', 'Click or drag to set.': 'クリックで設定。',
   'Not saved: {0}': '未保存：{0}', 'Not saved: the game is running.': '未保存：起動中。',
   'Close the game and press Save again.': '終了して保存。',
   'Save file size field does not match the file': 'サイズ不一致',
-  'No drive recorded yet.': '走行なし。', 'The companion app keeps the last {0} minutes of driving while the game runs.': '直近{0}分。',
+  'No run recorded yet.': '走行なし。', 'The companion app keeps the last {0} minutes of driving while the game runs.': '直近{0}分。',
   'started {0} ({1})': '{0}開始（{1}）', '{0} min ago': '{0}分前', 'still driving': '走行中',
 };
 const withSetups = fn => async () => {
@@ -1447,7 +1447,7 @@ test('otherCarLine: one key for one page, two and three or more, the links where
   assert.deepEqual(otherCarLine('Car', index(4), 'me').map(p => p.text).join('|'), 'Carを開く：|N1|・|N2|・|N3|か|N4');
   _useTable(null);
   assert.equal(otherCarLine('Car', index(4), 'me').map(p => p.text).join(''),
-    "Car: open this drive on that car's page: N1, N2, N3 or N4");
+    "Car: open this run on that car's page: N1, N2, N3 or N4");
 }));
 
 test('model.js: its errors and notes, and the range sentence with and without its unit and its second sentence', withSetups(async () => {
@@ -1499,14 +1499,14 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['That recording is no longer kept', 'told by code'],
   ['The companion app could not hand over the recording', 'told by code'],
   ['The game is running', 'told by code'],
-  ['The companion app keeps no drives', 'told by code'],
-  ['The companion app could not list the drives', 'told by code'],
-  ['There is no such drive', 'told by code'],
+  ['The companion app keeps no runs', 'told by code'],
+  ['The companion app could not list the runs', 'told by code'],
+  ['There is no such run', 'told by code'],
   ['The companion app did not accept the file name', 'told by code'],
-  ['The companion app could not hand over the drive', 'told by code'],
-  ['The companion app could not write the drive', 'told by code'],
+  ['The companion app could not hand over the run', 'told by code'],
+  ['The companion app could not write the run', 'told by code'],
   ['too short', 'told by code'],
-  ['not a drive file', 'told by code'],
+  ['not a run file', 'told by code'],
   ['the header reaches past the end', 'told by code'],
   ['the header is not JSON', 'told by code'],
   ['the header is not an object', 'told by code'],
@@ -1529,20 +1529,20 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['12px "SF Mono",Menlo,Consolas,"Hiragino Sans","Yu Gothic UI","Meiryo",monospace', 'canvas font names'],
   // page.js (round 88)
   ['10px -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif', 'canvas font names'],
-  ['The kept setup from a drive file or a link could not be restored:', 'console warning text'],
+  ['The kept setup from a run file or a link could not be restored:', 'console warning text'],
   ['The save file could not be kept in the browser:', 'console warning text'],
   ['The link could not be read:', 'console warning text'],
   ['The saved setup could not be shown:', 'console warning text'],
-  ['The drive could not be kept in the browser:', 'console warning text'],
-  ['The kept drive could not be shown:', 'console warning text'],
-  ['The drives could not be listed:', 'console warning text'],
-  ['The drive could not be loaded:', 'console warning text'],
-  ['The demo drive could not be loaded:', 'console warning text'], // drive round 160
-  ['The drive file could not be read:', 'console warning text'],
-  ['The companion app could not hand over the drive file:', 'console warning text'],
-  ['The drive files could not be listed:', 'console warning text'],
-  ['The drive could not be saved:', 'console warning text'],
-  ['The drive could not be drawn with this setup:', 'console warning text'],
+  ['The run could not be kept in the browser:', 'console warning text'],
+  ['The kept run could not be shown:', 'console warning text'],
+  ['The runs could not be listed:', 'console warning text'],
+  ['The run could not be loaded:', 'console warning text'],
+  ['The demo run could not be loaded:', 'console warning text'], // drive round 160
+  ['The run file could not be read:', 'console warning text'],
+  ['The companion app could not hand over the run file:', 'console warning text'],
+  ['The run files could not be listed:', 'console warning text'],
+  ['The run could not be saved:', 'console warning text'],
+  ['The run could not be drawn with this setup:', 'console warning text'],
   ['Snow', 'game surface id'],
   ['Front', 'game axle name'],
   ['Rear', 'game axle name'],
@@ -1628,8 +1628,8 @@ test('drive round 154: the new texts\' Spanish and Japanese are the approved one
     ['The checkboxes under the timeline show or hide these colours.', 'Las casillas bajo la línea de tiempo muestran u ocultan estos colores.', 'タイムラインの下のチェックボックスで、これらの色を表示・非表示にします。'],
     ['Shows the forces in kilonewtons instead of kilograms.', 'Muestra las fuerzas en kilonewtons en lugar de kilogramos.', '力をキログラムではなくキロニュートンで表示します。'],
     ['Leaves the dampers out, to see the springs alone.', 'Quita los amortiguadores, para ver solo los muelles.', 'ダンパーを外して、スプリングだけの動きを見ます。'],
-    ['Adds the whole drive to the chart, faint.', 'Añade toda la pasada al gráfico, atenuada.', '走行全体をチャートに薄く加えます。'],
-    ["The weight dot's places over the whole drive, faint.", 'Las posiciones del punto del peso en toda la pasada, atenuadas.', '走行全体での荷重の点の位置を、薄く表示します。'],
+    ['Adds the whole run to the chart, faint.', 'Añade toda la pasada al gráfico, atenuada.', '走行全体をチャートに薄く加えます。'],
+    ["The weight dot's places over the whole run, faint.", 'Las posiciones del punto del peso en toda la pasada, atenuadas.', '走行全体での荷重の点の位置を、薄く表示します。'],
     ['The ground under and beside the car, with the tracks of the wheels.', 'El suelo bajo el coche y a sus lados, con las rodadas de las ruedas.', '車の下と横の路面と、ホイールの軌跡を表示します。'],
     ["Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (yellow).", 'Dos flechas en el suelo: la dirección en la que se mueve el coche (azul) y la aceleración total del coche (amarilla).', '路面上の2本の矢印：車が進む方向（青）と、車の加速度全体（黄）。'],
     ['The ride height at each axle at the moment shown, measured square to the ground under the car.', 'La altura de la suspensión en cada eje en el momento mostrado, medida en perpendicular al suelo bajo el coche.', '表示中の瞬間の各アクスルの車高を、車の下の路面に対して垂直に測って表示します。'],

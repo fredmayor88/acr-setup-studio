@@ -362,7 +362,7 @@ INDEX_PAGE = """<!doctype html>
 {theme_head}
 <title>{tagline} — ACR Car Lab</title>
 <meta name="description" content="Gearing calculator and setup editor for Assetto Corsa \
-Rally: gear ratios, power, suspension and a replay of your drive, read from the game files.">
+Rally: gear ratios, power, suspension and a replay of your run, read from the game files.">
 <link rel="canonical" href="./">
 <link rel="stylesheet" href="app.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">

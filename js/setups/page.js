@@ -188,7 +188,7 @@ function restoreCurrent(kept) {
     try {
       own = driveSetupAsOwn(driveSetupOwn(readDriveSetup(kept.setup), driveCar()));
     } catch (e) {
-      console.warn('The kept setup from a drive file or a link could not be restored:', e);
+      console.warn('The kept setup from a run file or a link could not be restored:', e);
       own = null;
     }
     if (!own) return;
@@ -1056,7 +1056,7 @@ function companionLine(saveAs) {
     return h('div', { class: 'conn' }, h('span', { class: 'ok' }, '●'), text,
       h('button', { type: 'button', class: 'linkbtn', onclick: disconnectCompanion }, tr('Disconnect')), saveAs);
   }
-  const intro = sentences(tr('The companion app saves your setups straight into the game and records your drives, so you can replay and analyse them here.'),
+  const intro = sentences(tr('The companion app saves your setups straight into the game and records your runs, so you can replay and analyse them here.'),
     tr('It is free.'));
   const text = {
     idle: intro,
@@ -1584,7 +1584,7 @@ function readoutTexts() {
   const exact = tr("The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.");
   const weight = sentences(dot, under, beside, thin, braking, leftTurn, smoothed, exact);
   // round 100: the two checkboxes over the car and the double-click on it
-  const trailOnly = tr('Trail: while the drive plays, the weight dot leaves a dot at each place it has been.'), whole = tr("Whole drive: the dot's places over the whole drive, faint.");
+  const trailOnly = tr('Trail: while the run plays, the weight dot leaves a dot at each place it has been.'), whole = tr("Whole run: the dot's places over the whole run, faint.");
   const clear = tr('Double-click the car to clear the trail.');
   const trail = sentences(trailOnly, whole, clear);
   // round 103: each wheel's spin and lock on the car
@@ -1817,8 +1817,8 @@ function panelWords() {
     car: tr("Weight: the dot in the car shows where the car's weight is."),
     // round 100: the car's words while a drive is loaded, when a double-click on it clears the weight trail
     carDrive: sentences(tr("Weight: the dot in the car shows where the car's weight is."), tr('Double-click to clear.')),
-    trail: tr('Trail'), trailTip: tr('The weight dot leaves a dot at each place it has been.'), whole: tr('Whole drive'),
-    wholeTip: tr("The weight dot's places over the whole drive, faint."),
+    trail: tr('Trail'), trailTip: tr('The weight dot leaves a dot at each place it has been.'), whole: tr('Whole run'),
+    wholeTip: tr("The weight dot's places over the whole run, faint."),
     longTip: sentences(tr("Share of the car's weight on the rear tyres and on the front tyres."), atRest),
     latTip: sentences(tr("Share of the car's weight on the left tyres and on the right tyres."), atRest),
   };
@@ -2308,7 +2308,7 @@ function drawReadout(snap, arb, front, left) {
 //
 // While a drive is loaded, the weight dot can leave a point at each of ggPoints' pieces (0.05 s) in
 // the car of the main panel: where the dot stands at that piece, by its own rule (weightPoints, carAt, dotInCar). Built
-// like the G chart: the whole drive faint (Whole drive), the pieces the playback has passed since the trail was cleared or
+// like the G chart: the whole drive faint (Whole run), the pieces the playback has passed since the trail was cleared or
 // switched on bright (Trail), the same marking of pieces (ggSpan), each layer on an offscreen canvas drawn again only when
 // its content, the size or the theme changes, so a frame draws two images onto the panel's canvas (readoutParts' trail,
 // under the dot). Both checkboxes are off at first; while both are, nothing of it is worked out, marked or drawn.
@@ -2328,7 +2328,7 @@ function setSpringOnly(on) {
   drawReadout(...lastReadout);
 }
 
-/** Round 100: the two checkboxes over the car, as kept: Trail (the bright points, and the marking) and Whole drive (the
+/** Round 100: the two checkboxes over the car, as kept: Trail (the bright points, and the marking) and Whole run (the
  *  faint points). Set by setTrailShow. */
 const TRAIL_SHOW = { trail: localStorage.getItem(TRAIL_KEY) === 'shown', whole: localStorage.getItem(TRAIL_WHOLE_KEY) === 'shown' };
 
@@ -2918,7 +2918,7 @@ let tabDriveKey = Promise.resolve(store.REPLAY_KEY);
 let stepTimer = 0;
 const stopStepRepeat = () => { clearTimeout(stepTimer); stepTimer = 0; };
 
-// The list under "Replay a drive": state 'closed' | 'loading' | 'ready' | 'old' (an app without
+// The list under "Replay a run": state 'closed' | 'loading' | 'ready' | 'old' (an app without
 // the recorder) | 'failed'; drives as telemetry.drives gives them; stretches: the index's, for
 // the progress of a load; progress: while a drive loads, 0..1, else null.
 const RL = { state: 'closed', drives: [], stretches: [], graphicsBytes: 0, keepSeconds: undefined, progress: null };
@@ -3415,7 +3415,7 @@ function keepReplay() {
   const value = { version: REPLAY_KEPT_VERSION, carModel: S.game.replay.carModel, track: R.drive.track, started: R.drive.started.getTime(), cols: R.cols,
     setup: R.setup, app: R.drive.app, keptAt: Date.now() };
   tabDriveKey.then(key => store.put(key, value))
-    .catch(e => console.warn('The drive could not be kept in the browser:', e));
+    .catch(e => console.warn('The run could not be kept in the browser:', e));
 }
 
 /** The drive kept for this tab goes (Close, and a drive that cannot be shown); another tab's stays. */
@@ -3441,7 +3441,7 @@ async function restoreReplay() {
     // its setup comes back too (a drive kept before setups were saved has none); the setup on screen stays
     useReplay({ cols: kept.cols, drive: { track: kept.track, started: new Date(kept.started), app: appVersionText(kept.app) }, setup: readDriveSetup(kept.setup) });
   } catch (e) {
-    console.warn('The kept drive could not be shown:', e);
+    console.warn('The kept run could not be shown:', e);
     S.replay = null;
     store.remove(key).catch(() => {});
     renderAll();
@@ -3560,7 +3560,7 @@ async function openReplayList() {
       return;
     }
     RL.state = e.code === 'no-telemetry' ? 'old' : 'failed';
-    if (RL.state === 'failed') console.warn('The drives could not be listed:', e);
+    if (RL.state === 'failed') console.warn('The runs could not be listed:', e);
   }
   renderReplayBar();
 }
@@ -3643,7 +3643,7 @@ async function loadDrive(d) {
     // gone from the app since the list was made: the list again, as it is now
     if (e.code === 'no-stretch') { openReplayList(); return; }
     RL.state = e.code === 'no-telemetry' ? 'old' : 'failed';
-    if (RL.state === 'failed') console.warn('The drive could not be loaded:', e);
+    if (RL.state === 'failed') console.warn('The run could not be loaded:', e);
     renderReplayBar();
   }
 }
@@ -3659,7 +3659,7 @@ const DF = { loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '
  *  files' names hold the Windows user name and setups' names: shown in the dialog, never logged or counted. */
 async function openDriveFile() {
   if (!S.game?.replay) return;
-  const dir = COMPANION && S.comp.state === 'connected' ? companion.drivesDir() : null;
+  const dir = COMPANION && S.comp.state === 'connected' ? companion.runsDir() : null;
   if (!dir) {
     const [file] = await pickFiles(DRIVE_FILE_EXT, false);
     if (!file) return;
@@ -3669,7 +3669,7 @@ async function openDriveFile() {
   const status = h('p', { class: 'hint', role: 'status' }, tr('Loading…'));
   const box = h('div', {}, status);
   // the heading holds the focus (not Close, the last control): Tab goes on to the first file, and Enter there does nothing
-  const title = h('h2', { id: 'drivefilesdlg-title', tabindex: '-1' }, tr('Drive files'));
+  const title = h('h2', { id: 'drivefilesdlg-title', tabindex: '-1' }, tr('Run files'));
   // the folder of the last status until the list comes: then the one the app listed (it may have been changed in the app)
   const folder = h('p', { class: 'drivedir' }, tr('Folder: {0}', dir));
   const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'drivefilesdlg-title' },
@@ -3683,22 +3683,22 @@ async function openDriveFile() {
   title.focus();
   let listed, files;
   try {
-    ({ dir: listed, files } = await companion.listDrives());
+    ({ dir: listed, files } = await companion.listRuns());
   } catch (e) {
-    console.warn('The drive files could not be listed:', e?.code ?? e?.name); // never the error: its reason can hold the folder's path
+    console.warn('The run files could not be listed:', e?.code ?? e?.name); // never the error: its reason can hold the folder's path
     if (e?.code === 'unreachable') { // as everywhere on the page: it closes this dialog, the status line says the app stopped
       await loseCompanion();
       renderAll();
       return;
     }
     if (dlg.open) box.replaceChildren(h('p', { class: 'savemsg bad', role: 'status' },
-      sentences(tr('The companion app could not list the drive files.'), tr('Try again, or restart the app.'))));
+      sentences(tr('The companion app could not list the run files.'), tr('Try again, or restart the app.'))));
     return;
   }
   if (!dlg.open) return; // closed while the app answered
   if (listed) folder.replaceChildren(tr('Folder: {0}', listed));
   if (!files.length) {
-    box.replaceChildren(h('p', { class: 'hint', role: 'status' }, tr('No drives in this folder yet.')));
+    box.replaceChildren(h('p', { class: 'hint', role: 'status' }, tr('No runs in this folder yet.')));
     return;
   }
   // the date and time as the status line shows the save file's
@@ -3708,7 +3708,7 @@ async function openDriveFile() {
   };
   const buttons = files.map(f => h('button', { type: 'button', onclick: () => {
     dlg.close();
-    openDriveBytes(onProgress => companion.readDrive(f.name, { onProgress }));
+    openDriveBytes(onProgress => companion.readRun(f.name, { onProgress }));
   } }, h('span', { class: 't' }, f.name.toLowerCase().endsWith(DRIVE_FILE_EXT) ? f.name.slice(0, -DRIVE_FILE_EXT.length) : f.name),
   h('span', { class: 's' }, when(f.modified))));
   // the focus stays where it is (on the heading, or where the player moved it): Enter as the list arrives must not open a drive
@@ -3746,7 +3746,7 @@ async function openDriveBytes(read) {
     DF.loading = 0;
     DF.progress = null;
     if (drive.carModel !== S.game.replay.carModel) {
-      DF.error = tr('This drive was recorded with another car: {0}.', drive.carModel);
+      DF.error = tr('This run was recorded with another car: {0}.', drive.carModel);
       showFileLine();
       return;
     }
@@ -3760,8 +3760,8 @@ async function openDriveBytes(read) {
     DF.progress = null;
     // the app's failures by their code only: the reason it gives can hold the file's path, so its name
     if (e instanceof CompanionError) {
-      if (e.code !== 'no-file') console.warn('The companion app could not hand over the drive file:', e.code);
-    } else if (!(e instanceof DriveFileError)) console.warn('The drive file could not be read:', e);
+      if (e.code !== 'no-file') console.warn('The companion app could not hand over the run file:', e.code);
+    } else if (!(e instanceof DriveFileError)) console.warn('The run file could not be read:', e);
     // as everywhere on the page: the status line says the app stopped, and no line of its own is left here
     if (e instanceof CompanionError && e.code === 'unreachable') {
       await loseCompanion();
@@ -3774,7 +3774,7 @@ async function openDriveBytes(read) {
         : sentences(tr('The companion app could not hand over the file.'), tr('Try again, or restart the app.')))
       : e instanceof DriveFileError && e.code === 'newer'
         ? sentences(tr('This file was saved by a newer version of this page.'), tr('Reload the page, then open the file again.'))
-        : tr('This file is not a saved drive.');
+        : tr('This file is not a saved run.');
     if (taken) { // a drive that cannot be shown: nothing of it stays
       S.replay = null;
       forgetKeptReplay();
@@ -3823,8 +3823,8 @@ async function openDemoDrive(d) {
     DF.loading = 0;
     DF.progress = null;
     trackEvent('setups-demo-error');
-    console.warn('The demo drive could not be loaded:', e);
-    DF.error = tr('The demo drive could not be loaded.');
+    console.warn('The demo run could not be loaded:', e);
+    DF.error = tr('The demo run could not be loaded.');
     if (taken) { // a drive that cannot be shown: nothing of it stays
       S.replay = null;
       forgetKeptReplay();
@@ -3860,9 +3860,9 @@ function saveDrive() {
   drive.stageMs = R.stage?.result ?? null; // the final stage time goes into the file's name (the column goes with cols)
   DF.saveError = '';
   DF.saved = '';
-  const dir = COMPANION && S.comp.state === 'connected' ? companion.drivesDir() : null;
+  const dir = COMPANION && S.comp.state === 'connected' ? companion.runsDir() : null;
   DF.saveNeedsApp = !dir; // the line gets the companion line's Get the app link
-  if (!dir) DF.saveError = tr('Saving a drive needs the ACR Car Lab Companion app, version 0.4.0 or newer.');
+  if (!dir) DF.saveError = tr('Saving a run needs the ACR Car Lab Companion app, version 0.4.0 or newer.');
   showSaveError();
   if (!dir) return;
   const name = h('input', { type: 'text', id: 'drivedlg-name', autocomplete: 'off', value: driveFileName(drive).slice(0, -DRIVE_FILE_EXT.length) });
@@ -3876,7 +3876,7 @@ function saveDrive() {
       if (!typed) return say(err, tr('This name cannot be used as a file name.'), true);
       submit.disabled = true;
       try {
-        const done = await companion.writeDrive(typed + DRIVE_FILE_EXT, encodeDrive(drive));
+        const done = await companion.writeRun(typed + DRIVE_FILE_EXT, encodeDrive(drive));
         dlg.close();
         if (S.replay !== R) return; // closed or replaced meanwhile: nothing to say on this page
         DF.saved = done.name;
@@ -3885,18 +3885,18 @@ function saveDrive() {
         if (e?.code === 'bad-name') return say(err, tr('This name cannot be used as a file name.'), true);
         dlg.close();
         // the code only: the app's reason (and the message made with it) can hold the folder and the file's name
-        console.warn('The drive could not be saved:', e?.code ?? e?.name);
+        console.warn('The run could not be saved:', e?.code ?? e?.name);
         // the app no longer answering, as everywhere on the page: the status line says it stopped, the page is drawn again
         const lost = e?.code === 'unreachable';
         if (lost) await loseCompanion();
-        if (S.replay === R) DF.saveError = e?.reason ? tr('The drive could not be saved: {0}', e.reason) : tr('The drive could not be saved.');
+        if (S.replay === R) DF.saveError = e?.reason ? tr('The run could not be saved: {0}', e.reason) : tr('The run could not be saved.');
         if (lost) renderAll();
         else if (S.replay === R) showSaveError();
       } finally {
         submit.disabled = false;
       }
     } },
-    h('h2', { id: 'drivedlg-title' }, tr('Save this drive')),
+    h('h2', { id: 'drivedlg-title' }, tr('Save this run')),
     h('label', { class: 'drivelabel' }, h('span', {}, tr('File name')), h('span', { class: 'drivename' }, name, h('span', {}, DRIVE_FILE_EXT))),
     h('p', { class: 'drivedir' }, tr('Folder: {0}', dir)),
     err,
@@ -4021,10 +4021,10 @@ function askDemos() {
 /** The demo drives of this car, as one span at the right end of the row under the 3D view: [] when there are none. */
 function demoLinks() {
   if (!DEMOS.list.length) return [];
-  return [h('span', { class: 'demodrives', id: 'replay-demos' }, h('span', { class: 'demolabel' }, tr('Demo drives:')),
+  return [h('span', { class: 'demodrives', id: 'replay-demos' }, h('span', { class: 'demolabel' }, tr('Demo runs:')),
     ...DEMOS.list.map(d => {
       const name = gameText('stage', d.track), length = distanceText(d.lengthM);
-      return h('button', { type: 'button', class: 'linkbtn', 'data-demo': d.id, title: tr('Replay this demo drive'), onclick: () => openDemoDrive(d) },
+      return h('button', { type: 'button', class: 'linkbtn', 'data-demo': d.id, title: tr('Replay this demo run'), onclick: () => openDemoDrive(d) },
         length ? `${name}, ${length}` : name);
     }))];
 }
@@ -4037,7 +4037,7 @@ function replayList() {
   if (RL.state === 'old') return h('p', { class: 'replayline bad' }, sentences(tr('This companion app is too old for replays.'), tr('Get the current one.')));
   if (RL.state === 'failed') {
     return h('p', { class: 'replayline bad' },
-      sentences(tr('The companion app could not hand over the drives.'), tr('Try again, or restart the app.')));
+      sentences(tr('The companion app could not hand over the runs.'), tr('Try again, or restart the app.')));
   }
   if (!RL.drives.length) {
     return h('p', { class: 'replayline hint' }, noDriveText(RL.keepSeconds));
@@ -4059,7 +4059,7 @@ function replayList() {
 
 /**
  * The row under the 3D view. On a car without replay, one line saying so. With no run loaded:
- * "Replay a drive" while the app is connected (it opens the list), else what is missing. With a
+ * "Replay a run" while the app is connected (it opens the list), else what is missing. With a
  * run: the controls, the timeline and the two lines.
  */
 function renderReplayBar() {
@@ -4076,7 +4076,7 @@ function renderReplayBar() {
   const R = S.replay;
   if (!R) {
     askDemos();
-    const openFile = h('button', { type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openDriveFile }, tr('Open a drive file…'));
+    const openFile = h('button', { type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openDriveFile }, tr('Open a run file…'));
     // about the file: being read, or why it was not opened
     const fileLine = DF.loading && DF.loading === replayRun
       ? h('p', { class: 'replayline hint', id: 'replayfileline', role: 'status' }, typeof DF.progress === 'number' ? fileProgressText() : tr('Loading…'))
@@ -4084,9 +4084,9 @@ function renderReplayBar() {
     bar.replaceChildren(
       h('div', { class: 'replayrow' },
         ...(connected ? [h('button', { type: 'button', class: 'pushbtn', id: 'replay-open', 'aria-expanded': String(RL.state !== 'closed'),
-          onclick: toggleReplayList }, tr('Replay a drive'))] : []),
+          onclick: toggleReplayList }, tr('Replay a run'))] : []),
         openFile, ...demoLinks()),
-      ...(connected ? [] : [h('p', { class: 'replayline hint' }, tr('Replay a drive from the game: needs the companion app connected.'))]),
+      ...(connected ? [] : [h('p', { class: 'replayline hint' }, tr('Replay a run from the game: needs the companion app connected.'))]),
       ...[fileLine].filter(Boolean),
       ...[connected && replayList()].filter(Boolean));
   } else {
@@ -4142,12 +4142,12 @@ function renderReplayBar() {
           h('span', { class: 'replayclock', id: 'replayclock', title: tr("Stage time (the game's clock)"), hidden: true }),
           connected
             ? h('button', { type: 'button', class: 'linkbtn', id: 'replay-stage', 'aria-expanded': String(RL.state !== 'closed'),
-              title: tr('Replay another drive'), onclick: toggleReplayList }, `${gameText('stage', R.drive.track)} ▾`)
+              title: tr('Replay another run'), onclick: toggleReplayList }, `${gameText('stage', R.drive.track)} ▾`)
             : h('span', { class: 'replaystage' }, gameText('stage', R.drive.track)),
-          ...(distanceText(R.lengthM) ? [h('span', { class: 'replaylen', id: 'replay-length', title: tr('Length of this drive') }, distanceText(R.lengthM))] : []),
-          h('button', { type: 'button', class: 'linkbtn', id: 'replay-openother', title: tr('Open another drive from a file'), onclick: openDriveFile }, tr('Open a file…')),
-          h('button', { type: 'button', class: 'linkbtn', id: 'replay-save', title: tr('Save this drive to a file'), onclick: saveDrive }, tr('Save…')),
-          h('button', { type: 'button', class: 'linkbtn', id: 'replay-close', title: tr('Close this drive'),
+          ...(distanceText(R.lengthM) ? [h('span', { class: 'replaylen', id: 'replay-length', title: tr('Length of this run') }, distanceText(R.lengthM))] : []),
+          h('button', { type: 'button', class: 'linkbtn', id: 'replay-openother', title: tr('Open another run from a file'), onclick: openDriveFile }, tr('Open a file…')),
+          h('button', { type: 'button', class: 'linkbtn', id: 'replay-save', title: tr('Save this run to a file'), onclick: saveDrive }, tr('Save…')),
+          h('button', { type: 'button', class: 'linkbtn', id: 'replay-close', title: tr('Close this run'),
             onclick: closeReplay }, tr('Close'))),
         timeline),
       h('div', { id: 'replaylines' }, ...replayLines().filter(Boolean)),
@@ -4155,7 +4155,7 @@ function renderReplayBar() {
       h('button', { type: 'button', class: 'helpbtn', id: 'replay-helpbtn', 'aria-expanded': String(RP.help),
         'aria-controls': 'replay-help', 'aria-label': tr('What the timeline shows'), onclick: toggleReplayHelp }, '?'),
       h('div', { class: 'simhelp', id: 'replay-help', hidden: !RP.help },
-        h('p', {}, sentences(tr('The timeline is the whole drive, from start to end.'), tr('The vertical line is the time shown now.'))),
+        h('p', {}, sentences(tr('The timeline is the whole run, from start to end.'), tr('The vertical line is the time shown now.'))),
         h('p', {}, sentences(tr('Grey shape: how far the suspension is pressed in, for the wheel that is pressed in the most.'),
           tr('Higher means further in.'))),
         h('p', {}, h('span', { class: 'swatch air' }), tr('Along the top: a wheel is in the air.')),
@@ -4166,7 +4166,7 @@ function renderReplayBar() {
         h('p', {}, h('span', { class: 'swatch hit' }), sentences(tr('Above the bottom row: the body of the car hits something, the ground or an obstacle.'),
           tr('The page finds it from a push up on the car that does not come through the tyres.'))),
         h('p', {}, tr('The Bottoming out and Body hits checkboxes turn these marks off.')),
-        h('p', {}, h('span', { class: 'swatch slide' }), sentences(tr('Orange: the best slides of the drive, the same as on the map.'),
+        h('p', {}, h('span', { class: 'swatch slide' }), sentences(tr('Orange: the best slides of the run, the same as on the map.'),
           tr('The Slides checkbox on the map turns them on.'))),
         h('p', {}, sentences(tr('Scroll over the timeline to zoom in and out.'),
           tr('Shift and scroll moves it, and so does a drag with the right mouse button.')))),
@@ -4762,7 +4762,7 @@ function replayFrame(ts) {
     // this setup cannot be built or drawn: paused, said once, tried again when the setup changes
     RP.failed = key;
     R.playing = false;
-    console.warn('The drive could not be drawn with this setup:', e);
+    console.warn('The run could not be drawn with this setup:', e);
   }
   updateReplayControls();
 }
@@ -5424,7 +5424,7 @@ function fillSlideList(cols) {
       const [place, start, score] = slideRowTexts(k, cols.t[s.from] - cols.t[0], s.score);
       return h('button', { type: 'button', class: 'sliderow', title: tr('Jump to the start of this slide'), onclick: () => { trackEvent('setups-slide-jump'); jumpToSlide(cols.t[s.from]); } },
         h('span', { class: 'place' }, place), h('span', {}, start), h('span', { class: 'score' }, score));
-    }) : [h('div', { class: 'slidenone' }, tr('No slides in this drive.'))]));
+    }) : [h('div', { class: 'slidenone' }, tr('No slides in this run.'))]));
 }
 
 /** A row of the list: the replay time goes to time t, within the drive, as a click on the map's line does.
@@ -5589,7 +5589,7 @@ function drawSusp() {
     x.fillText(tr('R'), W - 6, cy);
     st.baseStale = false;
   }
-  // the two layers of dots, each with its own unit: the whole drive (only while Whole drive is ticked) and the part
+  // the two layers of dots, each with its own unit: the whole drive (only while Whole run is ticked) and the part
   // played, each row's count kept
   const layer = (k, colour, alpha, times, unit, kept) => {
     const x = fresh(k);
@@ -6134,7 +6134,7 @@ function layout() {
                       h('input', { type: 'checkbox', id: 'mapcol', checked: localStorage.getItem(MAPCOL_KEY) !== '0',
                         onchange: e => { localStorage.setItem(MAPCOL_KEY, e.target.checked ? '1' : '0'); drawMap(); } }), tr('Colours')),
                     h('label', { class: 'mapcolwrap', id: 'mapslidewrap',
-                      title: sentences(tr('Orange edge: the best slides of the drive.'), tr("The stronger the colour, the higher the slide's score.")) },
+                      title: sentences(tr('Orange edge: the best slides of the run.'), tr("The stronger the colour, the higher the slide's score.")) },
                       h('input', { type: 'checkbox', id: 'mapslides', checked: localStorage.getItem(MAPSLIDES_KEY) === '1',
                         onchange: e => { localStorage.setItem(MAPSLIDES_KEY, e.target.checked ? '1' : '0'); drawMap(); drawTimeline(); if (e.target.checked) trackEvent('setups-map-slides-on'); } }), tr('Slides'))),
                   h('button', { type: 'button', class: 'ggsize', id: 'mapsize', title: tr('Make the map bigger'), 'aria-label': tr('Make the map bigger'),
@@ -6143,7 +6143,7 @@ function layout() {
                     'aria-controls': 'map-help', 'aria-label': tr('What the map shows'), onclick: () => toggleBoxHelp('map-helpbtn', 'map-help') }, '?'),
                   h('div', { class: 'boxhelp', id: 'map-help', hidden: true },
                     h('p', {}, tr('Map colours: red where the car slows down, green where it speeds up.')),
-                    h('p', {}, sentences(tr('Orange edge on the line: the best slides of the drive, 7 at most.'),
+                    h('p', {}, sentences(tr('Orange edge on the line: the best slides of the run, 7 at most.'),
                       tr("The stronger the colour, the higher that slide's score."))),
                     h('p', {}, tr('Slides: this checkbox shows or hides the orange edge.')),
                     h('p', {}, tr('Click the line on the map to jump to that place.')),
@@ -6151,7 +6151,7 @@ function layout() {
                     h('p', {}, tr('Drag with the right mouse button to move the map.')),
                     h('p', {}, tr('Double-click an empty place on the map to put the car back in the middle.')))),
                 // round 99: the suspension chart, under the map in its column, right edges level: the G chart's kind of
-                // box (its tab, the strip that collapses it, Whole drive, ?, the size button, the canvas), shown only
+                // box (its tab, the strip that collapses it, Whole run, ?, the size button, the canvas), shown only
                 // with a drive (showCharts)
                 h('button', { type: 'button', class: 'charttab', id: 'susptab', hidden: true, 'aria-expanded': 'false', 'aria-controls': 'replaysuspbox',
                   title: tr('Show the suspension chart'), 'aria-label': tr('Show the suspension chart'), onclick: () => { setChartOpen('susp', true); trackEvent('setups-suspension-chart-on'); } },
@@ -6160,18 +6160,18 @@ function layout() {
                   h('button', { type: 'button', class: 'chartstrip', id: 'suspstrip', 'aria-expanded': 'true', 'aria-controls': 'replaysuspbox',
                     title: tr('Hide the suspension chart'), 'aria-label': tr('Hide the suspension chart'), onclick: () => setChartOpen('susp', false) }, '◂'),
                   h('div', { class: 'ggbar' },
-                    h('label', { title: tr('Adds the whole drive to the chart, faint.') }, h('input', { type: 'checkbox', id: 'suspwhole', checked: localStorage.getItem(SUSP_WHOLE_KEY) !== 'hidden',
+                    h('label', { title: tr('Adds the whole run to the chart, faint.') }, h('input', { type: 'checkbox', id: 'suspwhole', checked: localStorage.getItem(SUSP_WHOLE_KEY) !== 'hidden',
                       onchange: e => {
                         localStorage.setItem(SUSP_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                         if (RP.susp) RP.susp.cloudStale = true;
                         drawSusp();
-                      } }), tr('Whole drive')),
+                      } }), tr('Whole run')),
                     h('span', { class: 'ggright' },
                       h('button', { type: 'button', class: 'minihelp', id: 'susp-helpbtn', 'aria-expanded': 'false',
                         'aria-controls': 'susp-help', 'aria-label': tr('What the suspension chart shows'), onclick: () => toggleBoxHelp('susp-helpbtn', 'susp-help') }, '?'),
                       h('button', { type: 'button', class: 'ggsize', id: 'suspsize', onclick: () => setSuspSize(!$('#replaysuspbox').classList.contains('big')) }))),
                   h('canvas', { class: 'replaysusp', id: 'replaysusp', role: 'img',
-                    'aria-label': tr('Chart of the suspension travel used in the part of the drive played so far') }),
+                    'aria-label': tr('Chart of the suspension travel used in the part of the run played so far') }),
                   h('div', { class: 'boxhelp', id: 'susp-help', hidden: true },
                     h('p', {}, tr('The chart shows how much of its travel each wheel uses.')),
                     h('p', {}, tr('Each bar is one wheel, seen from above with the front of the car at the top.')),
@@ -6197,12 +6197,12 @@ function layout() {
                 h('button', { type: 'button', class: 'chartstrip', id: 'ggstrip', 'aria-expanded': 'true', 'aria-controls': 'replayggbox',
                   title: tr('Hide the G chart'), 'aria-label': tr('Hide the G chart'), onclick: () => setChartOpen('gg', false) }, '◂'),
                 h('div', { class: 'ggbar' },
-                  h('label', { title: tr('Adds the whole drive to the chart, faint.') }, h('input', { type: 'checkbox', id: 'ggwhole', checked: localStorage.getItem(GG_WHOLE_KEY) !== 'hidden',
+                  h('label', { title: tr('Adds the whole run to the chart, faint.') }, h('input', { type: 'checkbox', id: 'ggwhole', checked: localStorage.getItem(GG_WHOLE_KEY) !== 'hidden',
                     onchange: e => {
                       localStorage.setItem(GG_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                       if (RP.gg) RP.gg.cloudStale = true;
                       drawGG();
-                    } }), tr('Whole drive')),
+                    } }), tr('Whole run')),
                   h('span', { class: 'ggright' },
                     h('button', { type: 'button', class: 'minihelp', id: 'gg-helpbtn', 'aria-expanded': 'false',
                       'aria-controls': 'gg-help', 'aria-label': tr('What the G chart shows'), onclick: () => toggleBoxHelp('gg-helpbtn', 'gg-help') }, '?'),
@@ -6216,15 +6216,15 @@ function layout() {
                 // (the chart is round: the corner is free), shown only while a scale set by hand is in force
                 h('div', { class: 'ggplot' },
                   h('canvas', { class: 'replaygg', id: 'replaygg', role: 'img',
-                    'aria-label': tr('G-G chart of the part of the drive played so far') }),
-                  h('button', { type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: tr('Use the scale that fits this drive'),
-                    'aria-label': tr('Use the scale that fits this drive'), onclick: ggAuto }, tr('Auto'))),
+                    'aria-label': tr('G-G chart of the part of the run played so far') }),
+                  h('button', { type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: tr('Use the scale that fits this run'),
+                    'aria-label': tr('Use the scale that fits this run'), onclick: ggAuto }, tr('Auto'))),
                 h('div', { class: 'boxhelp', id: 'gg-help', hidden: true },
                   h('p', {}, sentences(tr('The chart shows the g on the car.'),
                     tr('Left and right is sideways g, up is speeding up, down is braking.'))),
                   h('p', {}, tr('Double-click the G chart to clear the part you have played.')),
                   h('p', {}, sentences(tr('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g.'),
-                    tr('Auto goes back to the scale that fits the drive.'))))),
+                    tr('Auto goes back to the scale that fits the run.'))))),
               // the sideways chart: the same kind of box, under the G chart's
               h('button', { type: 'button', class: 'charttab', id: 'slidetab', hidden: true, 'aria-expanded': 'false', 'aria-controls': 'replayslidebox',
                 title: tr('Show the sideways chart'), 'aria-label': tr('Show the sideways chart'), onclick: () => { setChartOpen('slide', true); trackEvent('setups-sideways-chart-on'); } },
@@ -6233,18 +6233,18 @@ function layout() {
                 h('button', { type: 'button', class: 'chartstrip', id: 'slidestrip', 'aria-expanded': 'true', 'aria-controls': 'replayslidebox',
                   title: tr('Hide the sideways chart'), 'aria-label': tr('Hide the sideways chart'), onclick: () => setChartOpen('slide', false) }, '◂'),
                 h('div', { class: 'ggbar' },
-                  h('label', { title: tr('Adds the whole drive to the chart, faint.') }, h('input', { type: 'checkbox', id: 'slidewhole', checked: localStorage.getItem(SLIDE_WHOLE_KEY) !== 'hidden',
+                  h('label', { title: tr('Adds the whole run to the chart, faint.') }, h('input', { type: 'checkbox', id: 'slidewhole', checked: localStorage.getItem(SLIDE_WHOLE_KEY) !== 'hidden',
                     onchange: e => {
                       localStorage.setItem(SLIDE_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                       if (RP.slide) RP.slide.cloudStale = true;
                       drawSlide();
-                    } }), tr('Whole drive')),
+                    } }), tr('Whole run')),
                   h('span', { class: 'ggright' },
                     h('button', { type: 'button', class: 'minihelp', id: 'slide-helpbtn', 'aria-expanded': 'false',
                       'aria-controls': 'slide-help', 'aria-label': tr('What the sideways chart shows'), onclick: () => toggleBoxHelp('slide-helpbtn', 'slide-help') }, '?'),
                     h('button', { type: 'button', class: 'ggsize', id: 'slidesize', onclick: () => setSlideSize(!$('#replayslidebox').classList.contains('big')) }))),
                 h('canvas', { class: 'replayslide', id: 'replayslide', role: 'img',
-                  'aria-label': tr('Sideways chart of the part of the drive played so far') }),
+                  'aria-label': tr('Sideways chart of the part of the run played so far') }),
                 h('div', { class: 'slidescore', id: 'slidescore' }, ...withNodes(tr('Sideways score: {0}'), h('span', { id: 'slidescoreval' }, '–')),
                   h('button', { type: 'button', class: 'ggsize', id: 'slidelistbtn', 'aria-controls': 'slidelist', 'aria-expanded': 'false',
                     'aria-label': tr('List of the slides'), title: tr('List of the slides'), onclick: () => { const open = $('#slidelist').hidden; setSlideList(open); if (open) trackEvent('setups-slide-list-open'); } }, '▸')),
@@ -6254,13 +6254,13 @@ function layout() {
                   h('p', {}, sentences(tr('The triangle at the bottom is the car.'),
                     tr('The dot moves away from it when the car slides: to the left in a left turn, to the right in a right turn.'),
                     tr("The dot's angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h."))),
-                  h('p', {}, sentences(tr('Sideways score: one number for the whole drive.'),
+                  h('p', {}, sentences(tr('Sideways score: one number for the whole run.'),
                     tr('Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds.'),
                     tr('A smooth slide counts in full: the angle goes up once and comes down once.'),
                     tr('If the angle goes up and down more than that, the slide loses part of its score.'),
                     tr('A slide counts when its angle is over 5° for at least 0.3 s.'),
                     tr('A slide that ends with the car stopped scores nothing.'))),
-                  h('p', {}, sentences(tr('The arrow next to the score opens the list of all the slides of the drive, the best first.'),
+                  h('p', {}, sentences(tr('The arrow next to the score opens the list of all the slides of the run, the best first.'),
                     tr('Click a slide to jump to its start.'))),
                   h('p', {}, tr('Double-click the sideways chart to clear the part you have played.'))))),
               h('div', { class: 'viewctl viewopts' },
@@ -6517,7 +6517,7 @@ function renderList() {
   // a link's setup: first, for as long as the page is open
   const fromLink = S.links.map(e => item({ kind: 'link', key: e.key }, e.name, tr('From a link')));
   // a drive file's setup: next, while its drive is loaded and while it is on screen
-  const fromDrive = driveEntries().map(e => item({ kind: 'drive', key: e.key }, e.name, tr('From the drive file')));
+  const fromDrive = driveEntries().map(e => item({ kind: 'drive', key: e.key }, e.name, tr('From the run file')));
   const defaults = S.data.setups.map(s => item({ kind: 'default', key: s.name }, shownName({ kind: 'default', key: s.name, name: s.name }),
     `${tr('Game default')} · ACR ${S.data.gameVersion}`));
   // one key per form: made in an older game or not, one value not legal or several
@@ -6979,14 +6979,14 @@ function renderEditor() {
         onclick: () => { delete S.errors[p.id]; delete S.notes[p.id]; setValue(p.id, S.current.base[p.id]); } }, tr('reset')) : h('span')));
   }
   const from = S.current.kind === 'default' ? tr("The game's default setup, ACR {0}.", S.data.gameVersion)
-    : S.current.kind === 'drive' ? tr('From the drive file.')
+    : S.current.kind === 'drive' ? tr('From the run file.')
       : S.current.kind === 'link' ? tr('From a link.')
         : tr('Your setup for {0}, made in ACR {1}.', S.current.track, S.current.version);
   el.replaceChildren(
     h('div', { class: 'edhead' },
       h('h2', {}, shownName(S.current)),
       h('p', { class: 'cap' }, sentences(from, !locked && tr('Type a value or use − and + (Shift for ten steps, arrow keys in a field).'))),
-      ...(locked ? [h('p', { class: 'cap lockline' }, sentences(tr('The setup is locked while a drive is loaded.'), tr('Close the drive to change it.')))] : []),
+      ...(locked ? [h('p', { class: 'cap lockline' }, sentences(tr('The setup is locked while a run is loaded.'), tr('Close the run to change it.')))] : []),
       // its own line, always there (empty while nothing changed), so the header keeps its height
       h('p', { class: 'cap changedline' }, !diff.size ? '' : diff.size > 1 ? tr('{0} values changed.', diff.size) : tr('{0} value changed.', diff.size))),
     tyrePicker(),

@@ -180,7 +180,7 @@ test('patchDrive: a setup needs a name, a drive without a setup refuses one, a b
   assert.throws(() => patchDrive(drive(), { setupName: 'x' }), /holds none/);
   assert.equal(patchDrive(drive()).head.setup, undefined);
   assert.throws(() => patchDrive(drive(), { started: 'yesterday' }), /--started/);
-  assert.throws(() => patchDrive(new Uint8Array(20)), /not a drive file/);
+  assert.throws(() => patchDrive(new Uint8Array(20)), /not a run file/);
 });
 
 test('entryFor: track, car model, length rounded to 0.1, seconds to 0.01, the size of the gz file', () => {
@@ -197,12 +197,12 @@ test('the index helpers: replace in place, add at the end, remove, move', () => 
   assert.deepEqual(withEntry(idx, good('b', { track: 'New' })).drives.map(e => [e.id, e.track]), [['a', 'Stage'], ['b', 'New'], ['c', 'Stage']]);
   assert.deepEqual(withEntry(idx, good('d')).drives.map(e => e.id), ['a', 'b', 'c', 'd']);
   assert.deepEqual(withoutEntry(idx, 'b').drives.map(e => e.id), ['a', 'c']);
-  assert.throws(() => withoutEntry(idx, 'z'), /no demo drive/);
+  assert.throws(() => withoutEntry(idx, 'z'), /no demo run/);
   assert.deepEqual(withMoved(idx, 'c', 1).drives.map(e => e.id), ['c', 'a', 'b']);
   assert.deepEqual(withMoved(idx, 'a', 3).drives.map(e => e.id), ['b', 'c', 'a']);
   assert.throws(() => withMoved(idx, 'a', 0), /1 to 3/);
   assert.throws(() => withMoved(idx, 'a', 4), /1 to 3/);
-  assert.throws(() => withMoved(idx, 'z', 1), /no demo drive/);
+  assert.throws(() => withMoved(idx, 'z', 1), /no demo run/);
   assert.equal(idx.drives.length, 3, 'the index given is not changed');
 });
 
@@ -267,7 +267,7 @@ test('the tool: add refuses, with a sentence and exit 1 and nothing written, a d
     [drive(), ['--id', 'a', '--setup-name', 'x'], /holds none/],
     [drive(), ['--id', 'A b'], /id/],
     [drive(), [], /--id/],
-    [new Uint8Array(30), ['--id', 'a'], /not a drive file/],
+    [new Uint8Array(30), ['--id', 'a'], /not a run file/],
     [drive(), ['--id', 'a', '--started', 'nope'], /--started/],
   ];
   for (const [bytes, args, message] of cases) {
@@ -300,7 +300,7 @@ test('the tool: remove takes the entry and its file; an unknown id is an error; 
   assert.deepEqual(readdirSync(dir).sort(), ['index.json', 'three.acrdrive.gz', 'two.acrdrive.gz']);
   r = tool(dir, 'remove', 'one');
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /no demo drive/);
+  assert.match(r.stderr, /no demo run/);
   assert.equal(tool(dir, 'check').status, 0);
 }));
 
@@ -338,7 +338,7 @@ test('the tool: check fails with a line for a missing file, a wrong size, a stra
   rmSync(join(dir, 'sub'), { recursive: true });
   writeFileSync(join(dir, 'two.acrdrive.gz'), gzipSync(Buffer.from('not a drive')));
   edit(i => { i.drives[1].bytes = readFileSync(join(dir, 'two.acrdrive.gz')).length; });
-  fails(/two: the file is not a gzipped drive/);
+  fails(/two: the file is not a gzipped run/);
   rmSync(join(dir, 'two.acrdrive.gz'));
   fails(/two: the file two\.acrdrive\.gz is missing/);
   rmSync(join(dir, 'index.json'));
@@ -349,7 +349,7 @@ test('the tool: no command or --help gives the usage; a wrong command gives it w
   for (const args of [[], ['--help']]) {
     const r = spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8' });
     assert.equal(r.status, 0);
-    assert.match(r.stdout, /node tools\/demo_drives\.mjs add <drive\.acrdrive> --id <id>/);
+    assert.match(r.stdout, /node tools\/demo_drives\.mjs add <run\.acrdrive> --id <id>/);
   }
   const r = spawnSync(process.execPath, [TOOL, 'frobnicate'], { encoding: 'utf8', cwd: tmpdir() });
   assert.equal(r.status, 1);
@@ -381,7 +381,7 @@ test('the tool and its parts hold no carriage return', () => {
 
 test('the README describes the demo drives: the folder, the commands, the renamed setup and the start time, fetched on click, the size guide', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8').replace(/\s+/g, ' ');
-  for (const text of ['### Demo drives', 'A demo is fetched only when its link is clicked', 'node tools/demo_drives.mjs add', 'node tools/demo_drives.mjs remove',
+  for (const text of ['### Demo runs', 'A demo is fetched only when its link is clicked', 'node tools/demo_drives.mjs add', 'node tools/demo_drives.mjs remove',
     'node tools/demo_drives.mjs move', 'node tools/demo_drives.mjs list', 'node tools/demo_drives.mjs check', '--setup-name', '12:00:00 UTC',
     'about 70 KB once gzipped', 'GitHub refuses files over 100 MB']) assert.ok(readme.includes(text), text);
 });

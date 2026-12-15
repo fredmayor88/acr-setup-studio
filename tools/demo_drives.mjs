@@ -10,11 +10,11 @@ import { distanceText } from '../js/setups/telemetry.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPLAY_CARS = resolve(HERE, '../setups-data/replay-cars.json');
 
-const USAGE = `Demo drives shipped with the site (the demo-drives folder).
+const USAGE = `Demo runs shipped with the site (the demo-drives folder).
 
-  node tools/demo_drives.mjs add <drive.acrdrive> --id <id> [--setup-name "<name>"] [--started <ISO time>]
-      Adds the drive as <id>.acrdrive.gz and its entry in index.json; an id that is there is replaced in place.
-      The drive file is only read. --setup-name is required when the drive holds a setup (it replaces the name
+  node tools/demo_drives.mjs add <run.acrdrive> --id <id> [--setup-name "<name>"] [--started <ISO time>]
+      Adds the run as <id>.acrdrive.gz and its entry in index.json; an id that is there is replaced in place.
+      The run file is only read. --setup-name is required when the run holds a setup (it replaces the name
       from the player's save). The time of day of the start becomes 12:00:00 UTC unless --started gives a time.
   node tools/demo_drives.mjs remove <id>
   node tools/demo_drives.mjs move <id> <position>      (1 = first)
@@ -55,7 +55,7 @@ const writeIndex = (dir, index) => writeFileSync(join(dir, 'index.json'), indexT
 const carModels = () => new Set(Object.keys(JSON.parse(readFileSync(REPLAY_CARS, 'utf8'))));
 
 function add(dir, args, opts, log) {
-  if (args.length !== 1) throw new Usage('add needs one drive file.');
+  if (args.length !== 1) throw new Usage('add needs one run file.');
   if (opts.id === undefined) throw new Usage('add needs --id <id>.');
   if (!validId(opts.id)) throw new Error(`The id is not valid: ${ID_RULE}.`);
   const source = readFileSync(args[0]);

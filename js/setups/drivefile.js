@@ -33,7 +33,7 @@ const NAME_MAX = 100;
 const MAX_SPAN_S = 6 * 3600;
 const LITTLE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1; // the machine's own byte order
 
-/** code: 'not-a-drive' (not a drive file, or damaged) | 'newer' (saved by a newer version of the page) */
+/** code: 'not-a-drive' (not a run file, or damaged) | 'newer' (saved by a newer version of the page) */
 export class DriveFileError extends Error {
   constructor(code, message) {
     super(message ?? code);
@@ -117,7 +117,7 @@ export function readDriveSetup(v) {
 export function decodeDrive(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   if (u8.length < 12) throw bad('too short');
-  if (new TextDecoder().decode(u8.subarray(0, 8)) !== MAGIC) throw bad('not a drive file');
+  if (new TextDecoder().decode(u8.subarray(0, 8)) !== MAGIC) throw bad('not a run file');
   const H = new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(8, true);
   if (12 + H > u8.length) throw bad('the header reaches past the end');
   let head;
@@ -181,11 +181,11 @@ const FILE_SETUP_MAX = 60;
  *  'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05.acrdrive' (the start in local time).
  *  With `stageMs` (a whole number over 0: the final stage time) the stage time follows the start, as
  *  <minutes>m<seconds, two digits>.<thousandths, three digits>s: '... 2026-12-07 17-05 2m40.127s.acrdrive'.
- *  A car, a track or a setup name that is empty after cleaning (or not given) is left out, with its ' - '; with none, 'drive'.
+ *  A car, a track or a setup name that is empty after cleaning (or not given) is left out, with its ' - '; with none, 'run'.
  *  The setup's name is cut to 60 characters after cleaning, and its ends cleaned again. */
 export function driveFileName({ carModel, track, started, setupName, stageMs }) {
   const setup = cleanName(cleanName(setupName).slice(0, FILE_SETUP_MAX));
-  const name = [cleanName(carModel), cleanName(track), setup].filter(Boolean).join(' - ') || 'drive';
+  const name = [cleanName(carModel), cleanName(track), setup].filter(Boolean).join(' - ') || 'run';
   const p = n => String(n).padStart(2, '0');
   const stage = Number.isInteger(stageMs) && stageMs > 0
     ? ` ${Math.floor(stageMs / 60000)}m${p(Math.floor(stageMs / 1000) % 60)}.${String(stageMs % 1000).padStart(3, '0')}s` : '';

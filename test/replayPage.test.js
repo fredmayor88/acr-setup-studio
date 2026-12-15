@@ -66,15 +66,15 @@ const panelLook = () => pageFunction('charUnits', `${PANEL_WORDS()}return panelW
 
 test('every text of the replay is the approved wording, exactly', () => {
   for (const text of [
-    'Replay a drive from the game: needs the companion app connected.',
+    'Replay a run from the game: needs the companion app connected.',
     'This companion app is too old for replays. Get the current one.',
     'Replay is not available for this car yet.',
     // round 96: the check's warning, three keys joined by sentences
     'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.',
     'This is the recorded motion drawn with your edited setup, not a prediction of how the car would drive.',
-    'The companion app could not hand over the drives. Try again, or restart the app.',
-    'Close this drive',
-    'Replay a drive',
+    'The companion app could not hand over the runs. Try again, or restart the app.',
+    'Close this run',
+    'Replay a run',
     'Close',
   ]) assert.ok(shown(src).includes(`'${text}'`), text);
   // the ones with a value in them
@@ -103,7 +103,7 @@ test('the README says the check line warns, not whether the setup fits', () => {
 test('a list or a load that fails shows one fixed line; the detail goes to the console', () => {
   assert.doesNotMatch(src, /RL\.error/);
   const list = shown(body('replayList'));
-  assert.match(list, /RL\.state === 'failed'\) \{\s*return h\('p', \{ class: 'replayline bad' \},\s*'The companion app could not hand over the drives\. Try again, or restart the app\.'\)/);
+  assert.match(list, /RL\.state === 'failed'\) \{\s*return h\('p', \{ class: 'replayline bad' \},\s*'The companion app could not hand over the runs\. Try again, or restart the app\.'\)/);
   for (const name of ['openReplayList', 'loadDrive']) {
     const b = body(name);
     const failed = b.indexOf("'failed'");
@@ -174,7 +174,7 @@ test('the car\'s replay switch is checked before any replay control, and the not
   const b = shown(body('renderReplayBar'));
   const sw = b.indexOf('S.game?.replay');
   const line = b.indexOf("'Replay is not available for this car yet.'");
-  const button = b.indexOf("'Replay a drive'");
+  const button = b.indexOf("'Replay a run'");
   assert.ok(sw > 0 && line > sw && button > line, 'switch, then the line, then the controls');
   assert.match(b.slice(sw, button), /return;/);
   // the list and the load, and the kept run, ask for it too
@@ -535,7 +535,7 @@ test('drive round 7: the five titles of the two play buttons, and the direction 
 
 test('drive round 2: the help of the timeline, its four lines and its label exactly', () => {
   for (const text of [
-    'The timeline is the whole drive, from start to end. The vertical line is the time shown now.',
+    'The timeline is the whole run, from start to end. The vertical line is the time shown now.',
     'Grey shape: how far the suspension is pressed in, for the wheel that is pressed in the most. Higher means further in.',
     'Along the top: a wheel is in the air.',
     'Along the bottom: a wheel is on its bump stop, with the setup selected here.',
@@ -758,14 +758,14 @@ return { longText, latText };`)(
 
 test('drive round 7: the chart box is built in layout with its exact titles and labels, hidden at first', () => {
   const l = shown(body('layout'));
-  assert.ok(srcShown.includes("'G-G chart of the part of the drive played so far'"));
+  assert.ok(srcShown.includes("'G-G chart of the part of the run played so far'"));
   assert.ok(srcShown.includes("'Make the chart bigger'"));
   assert.ok(srcShown.includes("'Make the chart smaller'"));
   assert.match(l, /h\('div', \{ class: 'replayggbox', id: 'replayggbox', hidden: true \}/);
-  assert.match(l, /id: 'ggwhole'[^]*'Whole drive'/);
+  assert.match(l, /id: 'ggwhole'[^]*'Whole run'/);
   assert.match(l, /id: 'ggsize'/);
   // round 101: no title (the tooltip shows the value under the mouse), its label stays
-  assert.match(l, /h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the part of the drive played so far' \}\)/);
+  assert.match(l, /h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the part of the run played so far' \}\)/);
   // header first (checkbox left, button right), the canvas under it; the box is in the stage, not in the column that lets the pointer through
   assert.ok(l.indexOf("id: 'ggwhole'") < l.indexOf("id: 'ggsize'") && l.indexOf("id: 'ggsize'") < l.indexOf("id: 'replaygg'"));
   assert.ok(l.indexOf("id: 'replayggbox'") < l.indexOf("class: 'viewctl viewopts'"));
@@ -824,7 +824,7 @@ test('drive round 7: drawMoment marks the pieces shown with ggSpan, drawn or not
   for (const v of ['--accent', '--muted-text', '--line', '--fg-strong']) assert.ok(g.includes(`'${v}'`), v);
   assert.match(g, /devicePixelRatio/);
   assert.match(g, /stale/);
-  assert.match(g, /\.checked/); // the cloud only when Whole drive is ticked
+  assert.match(g, /\.checked/); // the cloud only when Whole run is ticked
   assert.doesNotMatch(src.slice(src.indexOf('function drawGG'), src.indexOf('function drawGG') + 4000), /for \(let p = 0; p < [^)]*\.n\b[^)]*\) \{\s*if \(g\.seen/);
 });
 
@@ -1157,7 +1157,7 @@ test('drive round 26: the map and the G chart have their own help panels', () =>
   const mapPanel = mapSrc.slice(mapSrc.indexOf("id: 'map-help'"));
   assert.equal([...mapPanel.matchAll(/h\('p', \{\}/g)].length, 7); // round 31: a fifth line, round 43: a sixth, round 84c follow-up 1: the Slides line
   const m1 = mapPanel.indexOf("'Map colours: red where the car slows down, green where it speeds up.'");
-  const m1b = mapPanel.indexOf("'Orange edge on the line: the best slides of the drive, 7 at most. The stronger the colour, the higher that slide\\'s score.'");
+  const m1b = mapPanel.indexOf("'Orange edge on the line: the best slides of the run, 7 at most. The stronger the colour, the higher that slide\\'s score.'");
   assert.ok(m1b > m1 && m1b < mapPanel.indexOf("'Click the line"), 'round 43: the slides line straight after the colours line');
   const m2 = mapPanel.indexOf("'Click the line on the map to jump to that place.'");
   const m3 = mapPanel.indexOf("'Scroll over the map to zoom in and out.'");
@@ -1979,26 +1979,26 @@ test('drive round 37: the 3D view\'s help is there in a replay too, without the 
 
 test('drive round 38: a drive is saved to a file and opened again, all in the page', () => {
   const bar = shown(body('renderReplayBar'));
-  // the open button in both no-drive rows (one row, the connected one adds Replay a drive before it)
+  // the open button in both no-drive rows (one row, the connected one adds Replay a run before it)
   const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
-  assert.match(noDrive, /h\('button', \{ type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openDriveFile \}, 'Open a drive file…'\)/);
-  assert.match(noDrive, /h\('div', \{ class: 'replayrow' \},\s*\.\.\.\(connected \? \[h\('button'[^]*?'Replay a drive'\)\] : \[\]\),\s*openFile, \.\.\.demoLinks\(\)\)/, 'the open button in the row, with or without the app; drive round 160: the demo links follow it');
-  assert.match(noDrive, /\.\.\.\(connected \? \[\] : \[h\('p', \{ class: 'replayline hint' \}, 'Replay a drive from the game: needs the companion app connected\.'\)\]\)/);
-  assert.equal(src.split("'Replay a drive from the game: needs the companion app connected.'").length, 2);
-  assert.ok(!src.includes("'Replay a drive: needs the companion app connected.'"), 'the old hint is gone');
+  assert.match(noDrive, /h\('button', \{ type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openDriveFile \}, 'Open a run file…'\)/);
+  assert.match(noDrive, /h\('div', \{ class: 'replayrow' \},\s*\.\.\.\(connected \? \[h\('button'[^]*?'Replay a run'\)\] : \[\]\),\s*openFile, \.\.\.demoLinks\(\)\)/, 'the open button in the row, with or without the app; drive round 160: the demo links follow it');
+  assert.match(noDrive, /\.\.\.\(connected \? \[\] : \[h\('p', \{ class: 'replayline hint' \}, 'Replay a run from the game: needs the companion app connected\.'\)\]\)/);
+  assert.equal(src.split("'Replay a run from the game: needs the companion app connected.'").length, 2);
+  assert.ok(!src.includes("'Replay a run: needs the companion app connected.'"), 'the old hint is gone');
   // drive round 160: the line has an id and says the share of a demo being downloaded (a file read from disk has none)
   assert.match(noDrive, /DF\.loading && DF\.loading === replayRun\s*\? h\('p', \{ class: 'replayline hint', id: 'replayfileline', role: 'status' \}, typeof DF\.progress === 'number' \? fileProgressText\(\) : 'Loading…'\)/);
   assert.match(noDrive, /DF\.error \? h\('p', \{ class: 'replayline bad' \}, DF\.error\)/);
   // the save button directly before Close, in the control row; the open button is not there
   const ctl = bar.slice(bar.indexOf('} else {'));
   // task 7 (S2): the button reads Save…, its title as before
-  assert.match(ctl, /h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-save', title: 'Save this drive to a file', onclick: saveDrive \}, 'Save…'\),\s*h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-close'/);
+  assert.match(ctl, /h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-save', title: 'Save this run to a file', onclick: saveDrive \}, 'Save…'\),\s*h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-close'/);
   assert.ok(!ctl.includes('replay-openfile'), 'not shown with a drive');
   // the sentences and the labels, each once
   // round 88: read in English (shown); the one with the car is a key with its value
-  for (const s of ["'This file is not a saved drive.'", "'This file was saved by a newer version of this page. Reload the page, then open the file again.'",
-    "tr('This drive was recorded with another car: {0}.', drive.carModel)", "'The drive could not be saved.'", "'Open a drive file…'", "'Save…'",
-    "'Save this drive to a file'"]) assert.equal(srcShown.split(s).length, 2, s);
+  for (const s of ["'This file is not a saved run.'", "'This file was saved by a newer version of this page. Reload the page, then open the file again.'",
+    "tr('This run was recorded with another car: {0}.', drive.carModel)", "'The run could not be saved.'", "'Open a run file…'", "'Save…'",
+    "'Save this run to a file'"]) assert.equal(srcShown.split(s).length, 2, s);
   // task 7 (S2): the browser's Save as dialog, the download and their texts are gone
   for (const s of ['showSaveFilePicker', 'URL.createObjectURL', "'Save to a file…'", "'The drive could not be saved to that file.'", "'ACR Car Lab drive'"]) {
     assert.ok(!srcShown.includes(s), s);
@@ -2021,9 +2021,9 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   const save = shown(body('saveDrive'));
   assert.match(save, /const drive = \{ cols: R\.cols, carModel: S\.game\.replay\.carModel, track: R\.drive\.track, started: R\.drive\.started, setup, setupName: setup\?\.name, app: R\.drive\.app \};/);
   assert.ok(save.indexOf('const drive = ') < save.indexOf("h('dialog'"), 'the drive is built before the dialog opens');
-  assert.match(save, /companion\.writeDrive\(typed \+ DRIVE_FILE_EXT, encodeDrive\(drive\)\)/);
+  assert.match(save, /companion\.writeRun\(typed \+ DRIVE_FILE_EXT, encodeDrive\(drive\)\)/);
   assert.match(save, /value: driveFileName\(drive\)\.slice\(0, -DRIVE_FILE_EXT\.length\)/);
-  assert.match(save, /console\.warn\('The drive could not be saved:', e\?\.code \?\? e\?\.name\);/);
+  assert.match(save, /console\.warn\('The run could not be saved:', e\?\.code \?\? e\?\.name\);/);
   assert.ok(!/window\.|URL\.|Blob/.test(save), 'no Save as dialog of the browser and no download');
   // no file handle or anything of the save is kept in the page's state or storage
   assert.ok(!/(?:S|RL|RP)\.[a-zA-Z]*(?:handle|file|save)[a-zA-Z]* =/i.test(save + open + take), 'nothing stored in S, RL or RP');
@@ -2061,8 +2061,8 @@ async function driveState({ replay = {}, ...rest } = {}) {
 }
 
 /**
- * saveDrive run on stand-ins, with the real file module: the page's state S, the app (`on`: COMPANION; drivesDir answers
- * `dir`, writeDrive answers `write(name, bytes)`), a DOM of plain objects. -> { saveDrive, DF, log, dialog(): the dialog
+ * saveDrive run on stand-ins, with the real file module: the page's state S, the app (`on`: COMPANION; runsDir answers
+ * `dir`, writeRun answers `write(name, bytes)`), a DOM of plain objects. -> { saveDrive, DF, log, dialog(): the dialog
  * in the page (null when none), parts(): its pieces, with press() (the form submitted) }
  */
 async function driveSaveRun(S, { on = true, dir = DRIVE_DIR, write = async name => ({ name, path: `${DRIVE_DIR}\\${name}` }) } = {}) {
@@ -2098,8 +2098,8 @@ async function driveSaveRun(S, { on = true, dir = DRIVE_DIR, write = async name 
   };
   const DF = { loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '', progress: null };
   const companion = {
-    drivesDir: () => dir,
-    writeDrive: async (name, bytes) => { log.sent.push({ name, bytes, disabled: parts()?.submit.disabled }); return write(name, bytes); },
+    runsDir: () => dir,
+    writeRun: async (name, bytes) => { log.sent.push({ name, bytes, disabled: parts()?.submit.disabled }); return write(name, bytes); },
   };
   const saveDrive = pageFunction('S', 'DF', 'COMPANION', 'companion', 'showSaveError', 'driveFileName', 'encodeDrive', 'DRIVE_FILE_EXT',
     'h', 'document', 'console', 'say', 'loseCompanion', 'renderAll', `${body('saveDrive')}\nreturn saveDrive;`)(S, DF, on, on ? companion : null, () => { log.lines++; },
@@ -2118,7 +2118,7 @@ test('task 7 (S2): Save… opens the dialog: heading, the file name without .acr
   assert.equal(d.dlg.tag, 'dialog');
   assert.deepEqual(d.dlg.attrs, { class: 'savedlg', 'aria-labelledby': 'drivedlg-title' });
   assert.ok(d.dlg.open && r.log.shown === 1, 'shown with showModal');
-  assert.deepEqual([d.title.attrs.id, d.text(d.title)], ['drivedlg-title', 'Save this drive']);
+  assert.deepEqual([d.title.attrs.id, d.text(d.title)], ['drivedlg-title', 'Save this run']);
   assert.equal(d.text(d.label.kids[0]), 'File name');
   assert.equal(d.input.attrs.id, 'drivedlg-name');
   assert.equal(d.input.attrs.type, 'text');
@@ -2215,26 +2215,26 @@ test('task 7 (S2): any other failure closes the dialog; the line says the app\'s
   // review fix 1: the app's reason is the raw OS error, which holds the folder (the Windows user name) and the file's
   // name (the setup's name); the client builds the error as it does for a 500 (appFailure: message, then the reason)
   const osError = name => `open ${DRIVE_DIR}\\${name}: Access is denied.`;
-  const reason = await fail(name => new CompanionError('failed', `The companion app could not write the drive: ${osError(name)}`, osError(name)));
+  const reason = await fail(name => new CompanionError('failed', `The companion app could not write the run: ${osError(name)}`, osError(name)));
   const sentName = reason.log.sent[0].name;
   assert.equal(sentName, 'Lancia Stratos HF - T - Mine 2026-12-07 17-05.acrdrive');
   assert.equal(reason.dialog(), null, 'the dialog closes');
-  assert.equal(reason.DF.saveError, `The drive could not be saved: ${osError(sentName)}`, 'the page shows the reason');
+  assert.equal(reason.DF.saveError, `The run could not be saved: ${osError(sentName)}`, 'the page shows the reason');
   assert.equal(reason.DF.saved, '');
   assert.equal(reason.log.warned.length, 1);
-  assert.equal(reason.log.warned[0][0], 'The drive could not be saved:');
+  assert.equal(reason.log.warned[0][0], 'The run could not be saved:');
   // nothing warned holds the folder or the name: not as text, not in an error's message, reason or stack
   const said = reason.log.warned.flat().map(a => [String(a), a?.message, a?.reason, a?.stack].join('\n')).join('\n');
   for (const secret of [DRIVE_DIR, sentName, 'Mine', 'Someone']) assert.ok(!said.includes(secret), secret);
-  assert.deepEqual(reason.log.warned[0], ['The drive could not be saved:', 'failed'], 'only the code');
-  for (const e of [new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('too-large'), new CompanionError('no-drives'),
+  assert.deepEqual(reason.log.warned[0], ['The run could not be saved:', 'failed'], 'only the code');
+  for (const e of [new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('too-large'), new CompanionError('no-runs'),
     new CompanionError('failed', 'x'), new Error('boom')]) {
     const r = await fail(e);
     assert.equal(r.dialog(), null, e.code);
-    assert.equal(r.DF.saveError, 'The drive could not be saved.', e.code);
+    assert.equal(r.DF.saveError, 'The run could not be saved.', e.code);
     assert.equal(r.DF.saveNeedsApp, false, `${e.code}: no Get the app link`);
     assert.equal(r.log.warned.length, 1, e.code);
-    assert.deepEqual(r.log.warned[0], ['The drive could not be saved:', e.code ?? 'Error'], 'the code, or the error\'s kind');
+    assert.deepEqual(r.log.warned[0], ['The run could not be saved:', e.code ?? 'Error'], 'the code, or the error\'s kind');
     // fix wave: the app no longer answering is as everywhere on the page: loseCompanion and the whole page drawn again
     // (the status line says the app stopped; the line under the timeline stays); the other failures leave the connection alone
     assert.deepEqual([r.log.lost, r.log.all], e.code === 'unreachable' ? [1, 1] : [0, 0], e.code);
@@ -2258,7 +2258,7 @@ test('task 7 (S2): any other failure closes the dialog; the line says the app\'s
 });
 
 test('task 7 (S2): without the app connected, or an app that keeps no drives, no dialog: the line says what is needed', async () => {
-  const NEED = 'Saving a drive needs the ACR Car Lab Companion app, version 0.4.0 or newer.';
+  const NEED = 'Saving a run needs the ACR Car Lab Companion app, version 0.4.0 or newer.';
   for (const [what, S, opts] of [
     ['not connected', await driveState({ comp: { state: 'lost' } }), {}],
     ['never connected', await driveState({ comp: { state: 'idle' } }), {}],
@@ -2291,7 +2291,7 @@ test('task 7 (S2): without the app connected, or an app that keeps no drives, no
   assert.deepEqual([link.attrs.class, link.attrs.href, link.attrs.target, link.attrs.rel], ['act', GET, '_blank', 'noopener']);
   assert.deepEqual(link.kids, ['Get the app']);
   assert.deepEqual(need.kids.slice(1, -1), [' '], 'a space between the sentence and the link');
-  for (const other of ['The drive could not be saved.', 'The drive could not be saved: disk full']) {
+  for (const other of ['The run could not be saved.', 'The run could not be saved: disk full']) {
     const p = lines({ saveError: other });
     assert.deepEqual(p.kids, [other], `${other}: plain text`);
   }
@@ -2299,26 +2299,26 @@ test('task 7 (S2): without the app connected, or an app that keeps no drives, no
   assert.match(body('companionLine'), /getAppLink\(\),/);
   assert.equal([...src.matchAll(/tr\('Get the app'\)/g)].length, 1);
   const save = body('saveDrive');
-  assert.match(save, /COMPANION && S\.comp\.state === 'connected' \? companion\.drivesDir\(\) : null/);
+  assert.match(save, /COMPANION && S\.comp\.state === 'connected' \? companion\.runsDir\(\) : null/);
   // no event and no console line carries the file's name or the folder
   assert.doesNotMatch(save, /trackEvent/);
   assert.doesNotMatch(save, /console\.[a-z]+\([^)]*(?:\bdir\b|\btyped\b|\bname\.value\b|\bdone\b)/);
   // review fix 1: never the whole error (its message and reason can hold the folder and the name)
   assert.doesNotMatch(save, /console\.[a-z]+\([^)]*\be\)/);
-  assert.match(save, /console\.warn\('The drive could not be saved:', e\?\.code \?\? e\?\.name\);/);
+  assert.match(save, /console\.warn\('The run could not be saved:', e\?\.code \?\? e\?\.name\);/);
 });
 
 test('task 7 (S2): the new texts\' Spanish and Japanese are the approved ones; the keys of the old save are gone', () => {
   const want = {
     'Save…': ['Guardar…', '保存…'],
-    'Save this drive': ['Guardar esta pasada', 'この走行を保存'],
+    'Save this run': ['Guardar esta pasada', 'この走行を保存'],
     'File name': ['Nombre del archivo', 'ファイル名'],
     'Folder: {0}': ['Carpeta: {0}', 'フォルダー：{0}'], // fix wave: the full-width colon of the rest of ja.json
     'This name cannot be used as a file name.': ['Este nombre no se puede usar como nombre de archivo.', 'この名前はファイル名として使えません。'],
     'Saved as {0}.': ['Guardada como {0}.', '{0} として保存しました。'],
-    'The drive could not be saved.': ['No se ha podido guardar la pasada.', '走行を保存できませんでした。'],
-    'The drive could not be saved: {0}': ['No se ha podido guardar la pasada: {0}', '走行を保存できませんでした：{0}'],
-    'Saving a drive needs the ACR Car Lab Companion app, version 0.4.0 or newer.': ['Para guardar una pasada hace falta la app ACR Car Lab Companion, versión 0.4.0 o posterior.',
+    'The run could not be saved.': ['No se ha podido guardar la pasada.', '走行を保存できませんでした。'],
+    'The run could not be saved: {0}': ['No se ha podido guardar la pasada: {0}', '走行を保存できませんでした：{0}'],
+    'Saving a run needs the ACR Car Lab Companion app, version 0.4.0 or newer.': ['Para guardar una pasada hace falta la app ACR Car Lab Companion, versión 0.4.0 o posterior.',
       '走行を保存するには、ACR Car Lab Companion アプリのバージョン 0.4.0 以降が必要です。'],
   };
   for (const [i, lang] of ['es', 'ja'].entries()) {
@@ -2330,7 +2330,7 @@ test('task 7 (S2): the new texts\' Spanish and Japanese are the approved ones; t
 
 test('task 7 (S2): the README says Save… writes into the companion app\'s drives folder, with no Save as dialog and no download', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('**Save…** opens a small dialog that saves the drive into the companion app\'s drives folder (version 0.4.0 or newer, connected)'));
+  assert.ok(readme.includes('**Save…** opens a small dialog that saves the run into the companion app\'s runs folder (version 0.4.0 or newer, connected)'));
   assert.ok(readme.includes('the line under the timeline says the name it was saved as'));
   assert.ok(!readme.includes('**Save to a file…**') && !readme.includes('Save as dialog where it has one'));
 });
@@ -2354,8 +2354,8 @@ async function driveFileBytes(carModel = 'Lancia Stratos HF') {
 
 /**
  * openDriveFile run on stand-ins, with the real file module and the page's own openDriveBytes, showFileLine and
- * fileProgressText: the page's state S (driveState's; `noDrive`: none open), the app (`on`: COMPANION; drivesDir answers
- * `dir`, listDrives `list()`, readDrive `read(name, { onProgress })`), the picker answering `picked`, a DOM of plain objects.
+ * fileProgressText: the page's state S (driveState's; `noDrive`: none open), the app (`on`: COMPANION; runsDir answers
+ * `dir`, listRuns `list()`, readRun `read(name, { onProgress })`), the picker answering `picked`, a DOM of plain objects.
  * -> { openDriveFile, DF, RL, log, dialog(): the dialog in the page (null when none), parts(): its pieces, run(), bump() }
  */
 async function driveOpenRun(S, { on = true, dir = DRIVE_DIR, list = async () => ({ dir: DRIVE_DIR, files: DRIVE_FILES }),
@@ -2390,9 +2390,9 @@ async function driveOpenRun(S, { on = true, dir = DRIVE_DIR, list = async () => 
   const DF = { loading: 0, error: '', saveError: '', saved: '', progress: null };
   const RL = { state: 'closed', progress: null };
   const companion = {
-    drivesDir: () => dir,
-    listDrives: async () => { log.listed++; return list(); },
-    readDrive: (name, opts) => { log.read.push(name); return read(name, opts); },
+    runsDir: () => dir,
+    listRuns: async () => { log.listed++; return list(); },
+    readRun: (name, opts) => { log.read.push(name); return read(name, opts); },
   };
   const code = `let replayRun = 0, listRun = 0;\n${DEMO_PRELUDE()}${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('showFileLine')}\n`
     + `${body('openDriveBytes')}\n${body('openDriveFile')}\nreturn { openDriveFile, run: () => replayRun, bump: () => ++replayRun };`;
@@ -2424,7 +2424,7 @@ test('task 8 (S3): with the app keeping drives, the open buttons show the drives
   assert.equal(d.dlg.tag, 'dialog');
   assert.deepEqual(d.dlg.attrs, { class: 'savedlg', 'aria-labelledby': 'drivefilesdlg-title' });
   assert.ok(d.dlg.open && r.log.shown === 1, 'shown with showModal');
-  assert.deepEqual([d.title.attrs.id, d.text(d.title)], ['drivefilesdlg-title', 'Drive files']);
+  assert.deepEqual([d.title.attrs.id, d.text(d.title)], ['drivefilesdlg-title', 'Run files']);
   assert.equal(d.text(d.folder), `Folder: ${DRIVE_DIR}`);
   assert.equal(d.text(d.status), 'Loading…', 'until the app answers');
   assert.equal(d.status.attrs.role, 'status');
@@ -2466,19 +2466,19 @@ test('task 8 (S3): the folder\'s list: empty, the app\'s failure, and an answer 
   const { CompanionError } = await import('../js/setups/companion.js');
   const empty = await driveOpenRun(await driveState(), { list: async () => ({ dir: DRIVE_DIR, files: [] }) });
   await empty.openDriveFile();
-  assert.equal(empty.parts().text(empty.parts().status), 'No drives in this folder yet.');
+  assert.equal(empty.parts().text(empty.parts().status), 'No runs in this folder yet.');
   assert.equal(empty.parts().list, undefined);
-  for (const err of [new CompanionError('failed', 'The companion app could not list the drives', `C:\\Users\\Someone\\x`),
-    new CompanionError('no-drives'), new Error('boom')]) {
+  for (const err of [new CompanionError('failed', 'The companion app could not list the runs', `C:\\Users\\Someone\\x`),
+    new CompanionError('no-runs'), new Error('boom')]) {
     const r = await driveOpenRun(await driveState(), { list: async () => { throw err; } });
     await r.openDriveFile();
     const d = r.parts();
-    assert.equal(d.text(d.status), 'The companion app could not list the drive files. Try again, or restart the app.', err.code);
+    assert.equal(d.text(d.status), 'The companion app could not list the run files. Try again, or restart the app.', err.code);
     assert.ok(d.dlg.open, 'the dialog stays, with its Close');
     assert.equal(d.list, undefined);
     assert.ok(!r.log.warned.flat().some(a => String(a).includes('Someone')), 'no folder in the console');
     // fix round 1: the failure is logged, by its code only (the reason can hold the folder's path)
-    assert.deepEqual(r.log.warned, [['The drive files could not be listed:', err.code ?? 'Error']], err.code);
+    assert.deepEqual(r.log.warned, [['The run files could not be listed:', err.code ?? 'Error']], err.code);
     assert.deepEqual([r.DF.error, r.log.bars.length, r.log.lines], ['', 0, 0], 'nothing on the page');
     assert.deepEqual([r.log.lost, r.log.all], [0, 0], 'the app is still there');
   }
@@ -2488,7 +2488,7 @@ test('task 8 (S3): the folder\'s list: empty, the app\'s failure, and an answer 
   await gone.openDriveFile();
   assert.deepEqual([gone.log.lost, gone.log.all], [1, 1]);
   assert.equal(gone.dialog(), null, 'the dialog is closed');
-  assert.deepEqual(gone.log.warned, [['The drive files could not be listed:', 'unreachable']]);
+  assert.deepEqual(gone.log.warned, [['The run files could not be listed:', 'unreachable']]);
   assert.deepEqual([gone.DF.error, gone.log.bars.length, gone.log.lines], ['', 0, 0]);
   // fix wave: the folder line names the folder the app listed (changed in the app since the last status), once it answers
   let listed;
@@ -2517,7 +2517,7 @@ test('task 8 (S3): the folder\'s list: empty, the app\'s failure, and an answer 
   function all(n) { return [n, ...n.kids.filter(k => typeof k === 'object').flatMap(all)]; }
 });
 
-test('task 8 (S3): a click on a file closes the dialog and loads it through readDrive, with the share line, to the same state as the same file picked', async () => {
+test('task 8 (S3): a click on a file closes the dialog and loads it through readRun, with the share line, to the same state as the same file picked', async () => {
   const bytes = await driveFileBytes();
   // the picked file, with the app not there
   const P = await driveState();
@@ -2575,16 +2575,16 @@ test('task 8 (S3): from the folder, another car\'s drive is refused as a picked 
     return { ...r, open };
   };
   const car = await pick(async () => other);
-  assert.equal(car.DF.error, 'This drive was recorded with another car: Alpine A110.');
+  assert.equal(car.DF.error, 'This run was recorded with another car: Alpine A110.');
   assert.equal(car.S.replay, car.open, 'the open drive stays');
   assert.deepEqual([car.log.used.length, car.log.kept, car.log.events.length], [0, 0, 0]);
-  const gone = await pick(async () => { throw new CompanionError('no-file', 'There is no such drive'); });
+  const gone = await pick(async () => { throw new CompanionError('no-file', 'There is no such run'); });
   assert.equal(gone.DF.error, 'That file is no longer in the folder.');
   assert.equal(gone.S.replay, gone.open);
   assert.equal(gone.log.warned.length, 0);
   // fix round 1: the app's other failures blame the app, not the file
-  for (const err of [new CompanionError('failed', 'The companion app could not hand over the drive', `open C:\\Users\\Someone\\${DRIVE_FILES[0].name}: denied`),
-    new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('no-drives'), new CompanionError('bad-name')]) {
+  for (const err of [new CompanionError('failed', 'The companion app could not hand over the run', `open C:\\Users\\Someone\\${DRIVE_FILES[0].name}: denied`),
+    new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('no-runs'), new CompanionError('bad-name')]) {
     const r = await pick(async () => { throw err; });
     const lost = err.code === 'unreachable';
     // the app no longer answering leaves no line of its own: the status line says the app stopped, as for a list or a drive
@@ -2604,10 +2604,10 @@ test('task 8 (S3): from the folder, another car\'s drive is refused as a picked 
   assert.equal(none.log.bars.at(-1).error, 'That file is no longer in the folder.');
   // bytes from the app that are not a drive, and a picked file that cannot be read, keep their texts
   const junk = await pick(async () => new Uint8Array([1, 2, 3]));
-  assert.equal(junk.DF.error, 'This file is not a saved drive.');
+  assert.equal(junk.DF.error, 'This file is not a saved run.');
   const unreadable = await driveOpenRun(await driveState(), { on: false, picked: [{ arrayBuffer: async () => { throw new Error('NotReadableError'); } }] });
   await unreadable.openDriveFile();
-  assert.equal(unreadable.DF.error, 'This file is not a saved drive.');
+  assert.equal(unreadable.DF.error, 'This file is not a saved run.');
 });
 
 test('task 8 (S3): without the app connected, or an app that keeps no drives, the file picker as before; the folder is never asked', async () => {
@@ -2623,11 +2623,11 @@ test('task 8 (S3): without the app connected, or an app that keeps no drives, th
     assert.deepEqual([r.log.listed, r.log.read.length, r.log.shown], [0, 0, 0], what);
   }
   const open = body('openDriveFile');
-  assert.match(open, /COMPANION && S\.comp\.state === 'connected' \? companion\.drivesDir\(\) : null/);
+  assert.match(open, /COMPANION && S\.comp\.state === 'connected' \? companion\.runsDir\(\) : null/);
   // no event in the dialog's code, and its one console line (fix round 1) holds the error's code only: the names and
   // the folder stay on the page
   assert.doesNotMatch(open, /trackEvent/);
-  assert.deepEqual([...open.matchAll(/console\.[a-z]+\(([^;]*)\);/g)].map(m => m[1]), ["'The drive files could not be listed:', e?.code ?? e?.name"]);
+  assert.deepEqual([...open.matchAll(/console\.[a-z]+\(([^;]*)\);/g)].map(m => m[1]), ["'The run files could not be listed:', e?.code ?? e?.name"]);
   assert.doesNotMatch(body('openDriveBytes'), /trackEvent\([^)]*(?:name|dir)/);
 });
 
@@ -2664,16 +2664,16 @@ test('task 8 (S3): a newer load makes a file still coming from the folder stale:
   // the shared path is the one each source takes: the picked file and the folder's both call it, and it asks the app nothing
   const take = body('openDriveBytes');
   assert.match(body('openDriveFile'), /openDriveBytes\(\(\) => file\.arrayBuffer\(\)\)/);
-  assert.match(body('openDriveFile'), /openDriveBytes\(onProgress => companion\.readDrive\(f\.name, \{ onProgress \}\)\)/);
+  assert.match(body('openDriveFile'), /openDriveBytes\(onProgress => companion\.readRun\(f\.name, \{ onProgress \}\)\)/);
   assert.doesNotMatch(take, /companion\.|pickFiles/);
   assert.match(take, /const run = \+\+replayRun;/);
 });
 
 test('task 8 (S3): the new texts\' Spanish and Japanese are the approved ones', () => {
   const want = {
-    'Drive files': ['Archivos de pasadas', '走行ファイル'],
-    'No drives in this folder yet.': ['Todavía no hay pasadas en esta carpeta.', 'このフォルダーにはまだ走行がありません。'],
-    'The companion app could not list the drive files.': ['La app complementaria no ha podido listar los archivos de pasadas.',
+    'Run files': ['Archivos de pasadas', '走行ファイル'],
+    'No runs in this folder yet.': ['Todavía no hay pasadas en esta carpeta.', 'このフォルダーにはまだ走行がありません。'],
+    'The companion app could not list the run files.': ['La app complementaria no ha podido listar los archivos de pasadas.',
       'コンパニオンアプリが走行ファイルの一覧を取得できませんでした。'],
     'That file is no longer in the folder.': ['Ese archivo ya no está en la carpeta.', 'そのファイルはもうフォルダーにありません。'],
     // fix round 1
@@ -2683,21 +2683,21 @@ test('task 8 (S3): the new texts\' Spanish and Japanese are the approved ones', 
     const table = JSON.parse(readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8'));
     for (const [en, t] of Object.entries(want)) assert.equal(table[en], t[i], `${lang}: ${en}`);
   }
-  for (const s of ["'Drive files'", "'No drives in this folder yet.'", "'That file is no longer in the folder.'",
-    "'The companion app could not list the drive files. Try again, or restart the app.'",
+  for (const s of ["'Run files'", "'No runs in this folder yet.'", "'That file is no longer in the folder.'",
+    "'The companion app could not list the run files. Try again, or restart the app.'",
     "'The companion app could not hand over the file. Try again, or restart the app.'"]) assert.equal(srcShown.split(s).length, 2, s);
 });
 
 test('task 8 (S3): the README and the page\'s comment say the open buttons list the app\'s drives folder; no "keeps no list" is left', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('**Open a drive file…** reads it again: with the app connected (version 0.4.0 or newer), it lists the drive files in the app\'s drives folder, newest first, each with its date and time, and a click opens one; without the app, the browser\'s file dialog opens.'));
+  assert.ok(readme.includes('**Open a run file…** reads it again: with the app connected (version 0.4.0 or newer), it lists the run files in the app\'s runs folder, newest first, each with its date and time, and a click opens one; without the app, the browser\'s file dialog opens.'));
   assert.ok(!readme.includes('The page keeps no list of those files.'));
   assert.ok(!src.includes('the page keeps no list'));
   assert.match(src, /opened again later from a list of the app's drives folder/);
   // fix wave: the companion app's section and the client's row name the drives folder; loseCompanion's comment says
   // it closes the two drive dialogs too
-  assert.ok(readme.includes('The page also saves a drive into the app\'s drives folder, and lists and opens the drives in it.'));
-  assert.ok(readme.includes('the drives folder (`drivesDir`, `listDrives`, `readDrive`, `writeDrive`)'));
+  assert.ok(readme.includes('The page also saves a run into the app\'s runs folder, and lists and opens the runs in it.'));
+  assert.ok(readme.includes('the runs folder (`runsDir`, `listRuns`, `readRun`, `writeRun`)'));
   const lose = src.slice(src.lastIndexOf('/**', src.indexOf('\nasync function loseCompanion(')), src.indexOf('\nasync function loseCompanion('));
   assert.match(lose.replace(/\s*\n\s*\*\s*/g, ' '), /the two drive dialogs/);
   assert.doesNotMatch(lose, /was for saving into the game/);
@@ -2750,7 +2750,7 @@ test('drive round 42: the sideways box is built in layout beside the G chart box
   const box = row.slice(row.indexOf("id: 'replayslidebox'"));
   assert.match(box, /^id: 'replayslidebox', hidden: true/);
   assert.match(row, /h\('div', \{ class: 'replayslidebox', id: 'replayslidebox', hidden: true \}/);
-  assert.match(box, /id: 'slidewhole'[^]*'Whole drive'/);
+  assert.match(box, /id: 'slidewhole'[^]*'Whole run'/);
   assert.match(box, /checked: localStorage\.getItem\(SLIDE_WHOLE_KEY\) !== 'hidden'/);
   assert.match(box, /localStorage\.setItem\(SLIDE_WHOLE_KEY/);
   const bar = box.slice(box.indexOf("class: 'ggbar'"), box.indexOf("h('canvas'"));
@@ -2759,7 +2759,7 @@ test('drive round 42: the sideways box is built in layout beside the G chart box
   assert.match(bar, /onclick: \(\) => toggleBoxHelp\('slide-helpbtn', 'slide-help'\)/);
   assert.match(bar, /onclick: \(\) => setSlideSize\(!\$\('#replayslidebox'\)\.classList\.contains\('big'\)\)/);
   // round 101: no title (the tooltip shows the value under the mouse), its label stays
-  assert.match(box, /h\('canvas', \{ class: 'replayslide', id: 'replayslide', role: 'img',\s*'aria-label': 'Sideways chart of the part of the drive played so far' \}\)/);
+  assert.match(box, /h\('canvas', \{ class: 'replayslide', id: 'replayslide', role: 'img',\s*'aria-label': 'Sideways chart of the part of the run played so far' \}\)/);
   assert.ok(box.indexOf("id: 'replayslide'") < box.indexOf("id: 'slidescore'"), 'the score line under the canvas');
   // round 88: the words and the value's span are one key, put together by withNodes
   assert.match(box, /h\('div', \{ class: 'slidescore', id: 'slidescore' \}, \.\.\.withNodes\('Sideways score: \{0\}', h\('span', \{ id: 'slidescoreval' \}, '–'\)\),/);
@@ -2769,9 +2769,9 @@ test('drive round 42: the sideways box is built in layout beside the G chart box
   assert.match(panel, /^id: 'slide-help', hidden: true/);
   assert.equal([...panel.matchAll(/h\('p', \{\}/g)].length, 4); // round 50: a paragraph on the list of the best slides
   const p1 = panel.indexOf("'The triangle at the bottom is the car. The dot moves away from it when the car slides: to the left in a left turn, to the right in a right turn. The dot\\'s angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h.'");
-  const p2 = panel.indexOf("'Sideways score: one number for the whole drive. Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds. A smooth slide counts in full: the angle goes up once and comes down once. If the angle goes up and down more than that, the slide loses part of its score. A slide counts when its angle is over 5° for at least 0.3 s. A slide that ends with the car stopped scores nothing.'");
+  const p2 = panel.indexOf("'Sideways score: one number for the whole run. Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds. A smooth slide counts in full: the angle goes up once and comes down once. If the angle goes up and down more than that, the slide loses part of its score. A slide counts when its angle is over 5° for at least 0.3 s. A slide that ends with the car stopped scores nothing.'");
   // round 52: the list holds every slide of the drive
-  const p2b = panel.indexOf("h('p', {}, 'The arrow next to the score opens the list of all the slides of the drive, the best first. Click a slide to jump to its start.')");
+  const p2b = panel.indexOf("h('p', {}, 'The arrow next to the score opens the list of all the slides of the run, the best first. Click a slide to jump to its start.')");
   const p3 = panel.indexOf("'Double-click the sideways chart to clear the part you have played.'");
   assert.ok(p1 > 0 && p2 > p1 && p2b > p2 && p3 > p2b, 'four paragraphs in order, the list one between the score and the double-click');
   assert.ok(!l.includes("class: 'simhelp', id: 'slide-help'"));
@@ -2941,7 +2941,7 @@ test('drive round 42 fix 1: the column of boxes lets the pointer through; the tw
 test('drive round 43: the best slides are an orange band under the line of the map, with a Slides checkbox beside Colours and a line in the help', () => {
   const l = shown(body('layout'));
   // the checkbox: directly after Colours, the same look, its key and its title
-  assert.match(l, /h\('label', \{ class: 'mapcolwrap', id: 'mapslidewrap',\s*title: 'Orange edge: the best slides of the drive\. The stronger the colour, the higher the slide\\'s score\.' \},\s*h\('input', \{ type: 'checkbox', id: 'mapslides'[^]*'Slides'\)/);
+  assert.match(l, /h\('label', \{ class: 'mapcolwrap', id: 'mapslidewrap',\s*title: 'Orange edge: the best slides of the run\. The stronger the colour, the higher the slide\\'s score\.' \},\s*h\('input', \{ type: 'checkbox', id: 'mapslides'[^]*'Slides'\)/);
   assert.ok(l.indexOf("'Colours'") >= 0 && l.indexOf("id: 'mapslidewrap'") > l.indexOf("'Colours'") &&l.indexOf("id: 'mapslidewrap'") < l.indexOf("id: 'map-helpbtn'"), 'between Colours and the ?');
   assert.ok(src.includes("const MAPSLIDES_KEY = 'acr-car-lab-mapslides';"));
   assert.match(l, /checked: localStorage\.getItem\(MAPSLIDES_KEY\) === '1'/);
@@ -2951,7 +2951,7 @@ test('drive round 43: the best slides are an orange band under the line of the m
   // the help: one more paragraph straight after the colours one (round 84c follow-up 1: then the Slides checkbox's line)
   const mapSrc = l.slice(l.indexOf("id: 'replaymapbox'"), l.indexOf("id: 'replayggbox'"));
   const panel = mapSrc.slice(mapSrc.indexOf("id: 'map-help'"));
-  assert.match(panel, /'Map colours: red where the car slows down, green where it speeds up\.'\),\s*h\('p', \{\}, 'Orange edge on the line: the best slides of the drive, 7 at most\. The stronger the colour, the higher that slide\\'s score\.'\),\s*h\('p', \{\}, 'Slides: this checkbox shows or hides the orange edge\.'\),\s*h\('p', \{\}, 'Click the line/);
+  assert.match(panel, /'Map colours: red where the car slows down, green where it speeds up\.'\),\s*h\('p', \{\}, 'Orange edge on the line: the best slides of the run, 7 at most\. The stronger the colour, the higher that slide\\'s score\.'\),\s*h\('p', \{\}, 'Slides: this checkbox shows or hides the orange edge\.'\),\s*h\('p', \{\}, 'Click the line/);
   assert.ok(!src.includes('the more the car moved sideways'), 'round 50: the old texts are gone');
   // the drawing: before the line; --slide, 9.5 px, round joins and caps; alpha 0.4 + 0.55 v on both parts
   const m = body('drawMap');
@@ -3102,7 +3102,7 @@ test('drive round 50: the rows are built from slides() once per drive, not when 
   assert.match(f, /h\('button', \{ type: 'button', class: 'sliderow', title: 'Jump to the start of this slide', onclick: \(\) => \{ trackEvent\('setups-slide-jump'\); jumpToSlide\(cols\.t\[s\.from\]\); \} \}/);
   assert.match(f, /slideRowTexts\(k, cols\.t\[s\.from\] - cols\.t\[0\], s\.score\)/);
   assert.match(f, /h\('span', \{ class: 'place' \}, place\), h\('span', \{\}, start\), h\('span', \{ class: 'score' \}, score\)/);
-  assert.match(f, /best\.length \?[^]*: \[h\('div', \{ class: 'slidenone' \}, 'No slides in this drive\.'\)\]/);
+  assert.match(f, /best\.length \?[^]*: \[h\('div', \{ class: 'slidenone' \}, 'No slides in this run\.'\)\]/);
   assert.match(f, /list\.replaceChildren\(/);
   // once per loaded drive: when the drive is taken on, and nowhere else
   assert.match(body('useReplay'), /fillSlideList\(cols\);/);
@@ -3202,7 +3202,7 @@ test('drive round 51: the help of the timeline has a line for the orange blocks,
   const b = shown(body('renderReplayBar'));
   const help = b.slice(b.indexOf("id: 'replay-help'"));
   const bump = "h('p', {}, h('span', { class: 'swatch bump' }), 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'),";
-  const slide = "h('p', {}, h('span', { class: 'swatch slide' }), 'Orange: the best slides of the drive, the same as on the map. The Slides checkbox on the map turns them on.'),";
+  const slide = "h('p', {}, h('span', { class: 'swatch slide' }), 'Orange: the best slides of the run, the same as on the map. The Slides checkbox on the map turns them on.'),";
   // drive round 154: the lines of the new marks and their checkboxes come between them; the slides line after those
   const off = "h('p', {}, 'The Bottoming out and Body hits checkboxes turn these marks off.'),";
   assert.ok(help.includes(off + '\n        ' + slide), 'directly after the line of the checkboxes');
@@ -3417,10 +3417,10 @@ test('drive round 52: the list holds every ranked slide, the map and the timelin
   assert.match(map, /list = slides\(cols\);/);
   assert.match(tel, /export function slides\(cols, most = 7\)/);
   // the help says so; the old line is gone
-  assert.ok(srcShown.includes("h('p', {}, 'The arrow next to the score opens the list of all the slides of the drive, the best first. Click a slide to jump to its start.')"));
+  assert.ok(srcShown.includes("h('p', {}, 'The arrow next to the score opens the list of all the slides of the run, the best first. Click a slide to jump to its start.')"));
   assert.ok(!srcShown.includes('7 at most. Click a slide'), 'round 88 fix 1: read as it shows, its sentences joined');
   // the row's title and the empty line stay
-  assert.ok(srcShown.includes("title: 'Jump to the start of this slide'") && srcShown.includes("'No slides in this drive.'"));
+  assert.ok(srcShown.includes("title: 'Jump to the start of this slide'") && srcShown.includes("'No slides in this run.'"));
 });
 
 test('drive round 52: the list scrolls under a sticky, opaque heading; the place is a right-aligned column three digits wide', () => {
@@ -3467,7 +3467,7 @@ test('drive round 163: openDemoDrive sends setups-demo-click, setups-demo-open, 
   assert.match(f, /keepReplay\(\);\n\s*trackEvent\('setups-demo-open'\);\n\s*trackEvent\('setups-demo-open-' \+ d\.id\);\n\s*\} catch \(e\) \{/);
   // the failure: in the catch, after the newer-load return, on the path of the error text
   const c = f.slice(f.indexOf('} catch (e) {'), f.indexOf('} finally {'));
-  const newer = c.indexOf('if (run !== replayRun) return;'), ev = c.indexOf("trackEvent('setups-demo-error');"), text = c.indexOf("tr('The demo drive could not be loaded.')");
+  const newer = c.indexOf('if (run !== replayRun) return;'), ev = c.indexOf("trackEvent('setups-demo-error');"), text = c.indexOf("tr('The demo run could not be loaded.')");
   assert.ok(newer >= 0 && ev > newer, 'never for a load that a newer action ended');
   assert.ok(text > 0 && Math.abs(ev - text) < 120, 'on the path that shows the error text');
   // openDriveBytes (task 8: the path openDriveFile's files take) still sends exactly one event
@@ -3801,15 +3801,15 @@ test('drive round 61: a saved drive holds the setup on screen when Save is press
 
 test('drive round 61: the drive file\'s setup is an entry first in the list, with its one line, picked as an own setup', () => {
   const list = body('renderList');
-  assert.match(list, /const fromDrive = driveEntries\(\)\.map\(e => item\(\{ kind: 'drive', key: e\.key \}, e\.name, tr\('From the drive file'\)\)\);/);
+  assert.match(list, /const fromDrive = driveEntries\(\)\.map\(e => item\(\{ kind: 'drive', key: e\.key \}, e\.name, tr\('From the run file'\)\)\);/);
   // round 79: a link's setups come before it; the drive file's still before the defaults
   assert.match(list, /h\('div', \{ class: 'listbody' \},\s*fromLink\.length \? h\('ul', \{\}, \.\.\.fromLink\) : null,\s*fromDrive\.length \? h\('ul', \{\}, \.\.\.fromDrive\) : null,\s*h\('h3', \{\}, tr\('Game defaults'\)\)/, 'first in the list, before the defaults');
-  assert.equal(src.split("'From the drive file'").length, 2, 'the line under it, once');
+  assert.equal(src.split("'From the run file'").length, 2, 'the line under it, once');
   // marked like the others; a click counts as setups-pick-own and goes through pick (the same question)
   assert.match(list, /const on = S\.current && S\.current\.kind === src\.kind && S\.current\.key === src\.key;/);
   assert.match(list, /trackEvent\(src\.kind === 'default' \? 'setups-pick-default' : 'setups-pick-own'\); pick\(src\);/);
   // the one new visible text, also as the editor's line for such a setup
-  assert.match(body('renderEditor'), /S\.current\.kind === 'drive' \? tr\('From the drive file\.'\)/);
+  assert.match(body('renderEditor'), /S\.current\.kind === 'drive' \? tr\('From the run file\.'\)/);
 });
 
 test('drive round 61: the entries: the loaded drive\'s (unless the list has it) and the one on screen, once each, loaded first', () => {
@@ -4091,7 +4091,7 @@ test('drive round 102: the README describes the panel of values on every car: th
     'The mouse over the car shows the two shares at that place.',
     'The four wheels of the car in the panel are spin and lock meters: a wheel fills toward the front of the car in green when it spins, and toward the rear in red when it locks.',
     'A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.',
-    '**Trail**, over the car, makes the weight\'s dot leave a dot at each place it has been while the drive plays,',
+    '**Trail**, over the car, makes the weight\'s dot leave a dot at each place it has been while the run plays,',
     'The **Suspension chart**, opened from its tab under the map, shows how much of its travel each wheel uses',
     'Over the G chart, the sideways chart and the suspension chart the mouse shows the value under it:',
     '**Road**, first in the row of options in the bottom right (on at first, the choice kept),',
@@ -4159,17 +4159,17 @@ test('drive round 65: the controls get disabled from the question; the bar keeps
 
 test('drive round 65: the editor\'s head while locked: the locked line replaces the how-to sentence, the rest stays', () => {
   const e = body('renderEditor');
-  const LOCKED = 'The setup is locked while a drive is loaded. Close the drive to change it.';
+  const LOCKED = 'The setup is locked while a run is loaded. Close the run to change it.';
   // one key per sentence, joined by sentences (a space between them in English)
-  const LOCKED_KEYS = "sentences(tr('The setup is locked while a drive is loaded.'), tr('Close the drive to change it.'))";
-  assert.equal(`${'The setup is locked while a drive is loaded.'} ${'Close the drive to change it.'}`, LOCKED);
+  const LOCKED_KEYS = "sentences(tr('The setup is locked while a run is loaded.'), tr('Close the run to change it.'))";
+  assert.equal(`${'The setup is locked while a run is loaded.'} ${'Close the run to change it.'}`, LOCKED);
   assert.equal(src.split(LOCKED_KEYS).length, 2, 'the exact text, once');
   assert.ok(e.includes("!locked && tr('Type a value or use − and + (Shift for ten steps, arrow keys in a field).')"), 'the how-to only while not locked');
   assert.ok(e.includes(`...(locked ? [h('p', { class: 'cap lockline' }, ${LOCKED_KEYS})] : [])`), 'a line of its own');
   const head = e.indexOf("S.current.kind === 'default' ? tr(\"The game's default setup, ACR {0}.\", S.data.gameVersion)");
   const lock = e.indexOf(LOCKED_KEYS), changedLine = e.indexOf("h('p', { class: 'cap changedline' }");
   assert.ok(head > 0 && lock > head && changedLine > lock, 'the first sentence, the locked line, then the changed line');
-  assert.match(e, /S\.current\.kind === 'drive' \? tr\('From the drive file\.'\)/);
+  assert.match(e, /S\.current\.kind === 'drive' \? tr\('From the run file\.'\)/);
   assert.match(e, /!diff\.size \? '' : diff\.size > 1 \? tr\('\{0\} values changed\.', diff\.size\) : tr\('\{0\} value changed\.', diff\.size\)/);
   // a small notice box in the page's orange (--slide), not the colour of errors
   const rule = css.match(/\.cap\.lockline\{([^}]*)\}/);
@@ -4233,7 +4233,7 @@ test('drive round 65: a locked field looks locked but reads as before; the chang
 
 test('drive round 65: the README says the values are locked while a drive is loaded', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('then calipers, then pads) follow it. While a drive is loaded the values are locked; **Close** the drive to change them.'));
+  assert.ok(readme.includes('then calipers, then pads) follow it. While a run is loaded the values are locked; **Close** the run to change them.'));
 });
 
 test('drive round 145: every download of records passes the seconds the index said the app keeps', () => {
@@ -4251,7 +4251,7 @@ test('the sentence of an empty list comes from what the app says it keeps, not f
   assert.match(src, /import \{[^}]*\bnoDriveText\b[^}]*\} from '\.\/telemetry\.js'/);
   assert.match(src, /RL\.keepSeconds = index\.keepSeconds/);
   assert.ok(!src.includes('keeps the last 15 minutes'));
-  assert.ok(!src.includes('No drive recorded yet.'), 'the sentence lives in telemetry.js');
+  assert.ok(!src.includes('No run recorded yet.'), 'the sentence lives in telemetry.js');
 });
 
 test('drive round 77: a drive of another car links to that cars page, from an index fetched once', () => {
@@ -4280,20 +4280,20 @@ test('drive round 77: a drive of another car links to that cars page, from an in
   assert.match(css, /\.replaylist li\.other a\{color:var\(--link-text\);text-decoration:underline;text-decoration-color:var\(--link-line\)\}/);
   // the two lines that stay
   // round 88: the first a key with its value
-  assert.ok(src.includes("tr('This drive was recorded with another car: {0}.', drive.carModel)"));
+  assert.ok(src.includes("tr('This run was recorded with another car: {0}.', drive.carModel)"));
   assert.ok(srcShown.includes("'Replay is not available for this car yet.'"));
 });
 
 test('drive round 77: the README says a drive of another car is listed with a link to that car\'s page', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes("a drive of another car is listed with a link to that car's page)"));
+  assert.ok(readme.includes("a run of another car is listed with a link to that car's page)"));
   assert.ok(!readme.includes('listed but cannot be loaded here'));
   assert.ok(readme.includes('`setups-data/replay-cars.json`'));
 });
 
 test('round 81: the player shows the length of the drive after the stage name, worked out once per drive', () => {
   const bar = shown(body('renderReplayBar'));
-  assert.match(bar, /h\('span', \{ class: 'replaylen', id: 'replay-length', title: 'Length of this drive' \}, distanceText\(R\.lengthM\)\)/);
+  assert.match(bar, /h\('span', \{ class: 'replaylen', id: 'replay-length', title: 'Length of this run' \}, distanceText\(R\.lengthM\)\)/);
   assert.match(bar, /distanceText\(R\.lengthM\) \? \[h\('span', \{ class: 'replaylen'/); // no element when there is no length
   assert.ok(bar.indexOf("class: 'replaystage'") < bar.indexOf("class: 'replaylen'") && bar.indexOf("class: 'replaylen'") < bar.indexOf("id: 'replay-save'"));
   assert.ok(bar.indexOf("id: 'replay-stage'") < bar.indexOf("class: 'replaylen'"));
@@ -4302,7 +4302,7 @@ test('round 81: the player shows the length of the drive after the stage name, w
   assert.match(css, /\.replaylen\{color:var\(--fg\);white-space:nowrap\}/);
   assert.doesNotMatch(tele.slice(tele.indexOf('export function sidewaysScore')), /dt <= SLIDE_HOLE_S/);
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes("Next to the stage's name the row shows how long the drive is, in km."));
+  assert.ok(readme.includes("Next to the stage's name the row shows how long the run is, in km."));
 });
 
 // ------------------------------------------------------------------ round 84: the weight bar (round 102: the panel's two)
@@ -4450,7 +4450,7 @@ test('drive round 84c: the timeline\'s help is its six lines (drive round 154: t
   const help = b.slice(b.indexOf("id: 'replay-help'"), b.indexOf('updateReplayControls();'));
   const lines = [...help.matchAll(/h\('p', \{\}, (?:h\('span', \{ class: 'swatch (\w+)' \}\), )?'((?:[^'\\]|\\.)*)'\)/g)].map(m => [m[1] ?? '', m[2]]);
   assert.deepEqual(lines, [
-    ['', 'The timeline is the whole drive, from start to end. The vertical line is the time shown now.'],
+    ['', 'The timeline is the whole run, from start to end. The vertical line is the time shown now.'],
     ['', 'Grey shape: how far the suspension is pressed in, for the wheel that is pressed in the most. Higher means further in.'],
     ['air', 'Along the top: a wheel is in the air.'],
     ['bump', 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'],
@@ -4459,7 +4459,7 @@ test('drive round 84c: the timeline\'s help is its six lines (drive round 154: t
     ['end', 'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.'],
     ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.'],
     ['', 'The Bottoming out and Body hits checkboxes turn these marks off.'],
-    ['slide', 'Orange: the best slides of the drive, the same as on the map. The Slides checkbox on the map turns them on.'],
+    ['slide', 'Orange: the best slides of the run, the same as on the map. The Slides checkbox on the map turns them on.'],
     ['', 'Scroll over the timeline to zoom in and out. Shift and scroll moves it, and so does a drag with the right mouse button.'],
   ]);
   assert.equal([...help.matchAll(/h\('p'/g)].length, 10, 'no other line');
@@ -4530,7 +4530,7 @@ function boxHelpLines(id, until) {
 test('drive round 84c follow-up 1: the map\'s help is its seven lines, the Slides checkbox\'s straight after the orange edge\'s', () => {
   assert.deepEqual(boxHelpLines('map-help', "id: 'susptab'"), [ // round 99: the suspension chart's tab comes next
     'Map colours: red where the car slows down, green where it speeds up.',
-    'Orange edge on the line: the best slides of the drive, 7 at most. The stronger the colour, the higher that slide\'s score.',
+    'Orange edge on the line: the best slides of the run, 7 at most. The stronger the colour, the higher that slide\'s score.',
     'Slides: this checkbox shows or hides the orange edge.',
     'Click the line on the map to jump to that place.',
     'Scroll over the map to zoom in and out.',
@@ -4547,7 +4547,7 @@ test('drive round 84c follow-up 1: the G chart\'s help is its two lines, the axe
     'The chart shows the g on the car. Left and right is sideways g, up is speeding up, down is braking.',
     'Double-click the G chart to clear the part you have played.',
     // drive round 147: the scale set with the mouse wheel, and Auto
-    'Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the drive.',
+    'Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the run.',
   ]);
   // round 101: the canvas's own title is gone (the tooltip shows the value under the mouse); the help holds what it said
   assert.ok(!shown(body('layout')).includes("'Sideways g across, forward g up (braking is down). Double-click to clear.'"));
@@ -4699,15 +4699,15 @@ test('drive round 99: the suspension chart\'s box is built in layout under the m
                   title: 'Show the suspension chart', 'aria-label': 'Show the suspension chart', onclick: () => { setChartOpen('susp', true); trackEvent('setups-suspension-chart-on'); } },
                   h('span', { class: 'sign' }, '▸'), ' Suspension chart'),`));
   assert.equal([...src.matchAll(/'setups-suspension-chart-on'/g)].length, 1, 'in the page once');
-  // the box: the strip first, then the bar (Whole drive, ?, size), the canvas, the help
+  // the box: the strip first, then the bar (Whole run, ?, size), the canvas, the help
   assert.match(box, /h\('div', \{ class: 'replaysuspbox', id: 'replaysuspbox', hidden: true \},\s*h\('button', \{ type: 'button', class: 'chartstrip', id: 'suspstrip', 'aria-expanded': 'true', 'aria-controls': 'replaysuspbox',\s*title: 'Hide the suspension chart', 'aria-label': 'Hide the suspension chart', onclick: \(\) => setChartOpen\('susp', false\) \}, '◂'\),\s*h\('div', \{ class: 'ggbar' \}/);
   const bar = box.slice(box.indexOf("class: 'ggbar'"), box.indexOf("h('canvas'"));
-  assert.ok(bar.indexOf("id: 'suspwhole'") < bar.indexOf("'Whole drive'") && bar.indexOf("'Whole drive'") < bar.indexOf("id: 'susp-helpbtn'") && bar.indexOf("id: 'susp-helpbtn'") < bar.indexOf("id: 'suspsize'"));
+  assert.ok(bar.indexOf("id: 'suspwhole'") < bar.indexOf("'Whole run'") && bar.indexOf("'Whole run'") < bar.indexOf("id: 'susp-helpbtn'") && bar.indexOf("id: 'susp-helpbtn'") < bar.indexOf("id: 'suspsize'"));
   assert.match(bar, /checked: localStorage\.getItem\(SUSP_WHOLE_KEY\) !== 'hidden',\s*onchange: e => \{\s*localStorage\.setItem\(SUSP_WHOLE_KEY, e\.target\.checked \? 'shown' : 'hidden'\);\s*if \(RP\.susp\) RP\.susp\.cloudStale = true;\s*drawSusp\(\);/);
   assert.ok(bar.includes("'aria-controls': 'susp-help', 'aria-label': 'What the suspension chart shows', onclick: () => toggleBoxHelp('susp-helpbtn', 'susp-help') }, '?')"));
   assert.match(bar, /onclick: \(\) => setSuspSize\(!\$\('#replaysuspbox'\)\.classList\.contains\('big'\)\)/);
   // round 101: no title (the tooltip shows the value under the mouse), its label stays
-  assert.match(box, /h\('canvas', \{ class: 'replaysusp', id: 'replaysusp', role: 'img',\s*'aria-label': 'Chart of the suspension travel used in the part of the drive played so far' \}\)/);
+  assert.match(box, /h\('canvas', \{ class: 'replaysusp', id: 'replaysusp', role: 'img',\s*'aria-label': 'Chart of the suspension travel used in the part of the run played so far' \}\)/);
   assert.deepEqual(boxHelpLines('susp-help', "class: 'replayboxes'"), [
     'The chart shows how much of its travel each wheel uses.',
     'Each bar is one wheel, seen from above with the front of the car at the top.',
@@ -4717,7 +4717,7 @@ test('drive round 99: the suspension chart\'s box is built in layout under the m
     'Double-click the chart to clear the part you have played.',
   ]);
   assert.ok(!/average/i.test(box), 'no visible text says average');
-  // the three keys, the open state read with the others' rule (collapsed at first), Whole drive ticked at first
+  // the three keys, the open state read with the others' rule (collapsed at first), Whole run ticked at first
   for (const k of ["SUSP_KEY = 'acr-car-lab-suspchart'", "SUSP_WHOLE_KEY = 'acr-car-lab-suspwhole'", "SUSP_SIZE_KEY = 'acr-car-lab-suspsize'"]) assert.ok(src.includes(`const ${k};`), k);
   assert.match(src, /susp: \['susptab', 'suspstrip', SUSP_KEY, \(\) => drawSusp\(\)\]/);
   assert.match(l, /setSuspSize\(localStorage\.getItem\(SUSP_SIZE_KEY\) === 'big', false\);/);
@@ -4960,7 +4960,7 @@ test('drive round 99: drawSusp: the whole drive counted at the first draw, three
   assert.ok(off.log.length > sizes[2]);
   assert.equal(st.unit, unitBefore, 'the whole drive\'s unit is left');
   assert.equal(st.playedUnit, p.tele.travelDotUnit(st.played, 19));
-  // Whole drive unticked: the faint layer is not drawn; ticked again: drawn from the kept canvas
+  // Whole run unticked: the faint layer is not drawn; ticked again: drawn from the kept canvas
   p.whole.checked = false;
   const at2 = main.length;
   p.drawSusp();
@@ -6426,7 +6426,7 @@ test('drive round 139: the new key is in both language files, in source order (t
     const lang = JSON.parse(raw);
     assert.equal(lang[STAGE_TEXT], text, code);
     const keys = Object.keys(lang);
-    assert.equal(keys.indexOf(STAGE_TEXT) + 1, keys.indexOf('Replay another drive'), `${code}: where tools/langKeys.mjs puts it, just before Replay another drive`);
+    assert.equal(keys.indexOf(STAGE_TEXT) + 1, keys.indexOf('Replay another run'), `${code}: where tools/langKeys.mjs puts it, just before Replay another run`);
     assert.ok(lang.Stage, `${code}: Stage exists`);
     assert.ok(!raw.includes('\r'), `${code}: LF`);
   }
@@ -6811,7 +6811,7 @@ test('drive round 142 part C: the three new keys are in both language files, in 
   const want = {
     'The companion app keeps the last {0} minutes of driving.': ['La app complementaria guarda los últimos {0} minutos de conducción.', 'コンパニオンアプリは直近{0}分間の走行を保持します。'],
     'The companion app keeps the newest driving.': ['La app complementaria guarda la conducción más reciente.', 'コンパニオンアプリは最新の走行を保持します。'],
-    'Only driving counts: a drive stays until newer driving takes its place, or until the app is closed.': [
+    'Only driving counts: a run stays until newer driving takes its place, or until the app is closed.': [
       'Solo cuenta el tiempo de conducción: una pasada se conserva hasta que conducción más reciente ocupa su lugar o hasta que se cierra la app.',
       'カウントされるのは走行時間だけです。走行は、新しい走行に置き換えられるか、アプリを閉じるまで残ります。'],
   };
@@ -6835,7 +6835,7 @@ test('drive round 142, round 148: the README says the side edges of the view are
   assert.ok(readme.includes('double-click the bar for the default size. The left and right edges of the view are handles too: each moves its own edge, and the other edge stays. The right edge can go past the column, out to 12 px before the right edge of the window; the left edge never goes left of the column; the view is never narrower than 804 px. A view dragged wider than its column keeps its distance from the right edge of the window when the window\'s width changes. Double-click either one to put both edges back on the column. The handles are not shown when there is no room to drag, nor on a phone.'));
   assert.ok(!readme.includes('it stays centred'));
   assert.ok(readme.includes("A small dot beside each stop's end of the bar lights up while the wheel is on that stop."));
-  assert.ok(readme.includes("listed with a link to that car's page), and the stage time when the whole stage was driven in it (from a companion app that hands over the game's stage clock; never while the drive goes on)."));
+  assert.ok(readme.includes("listed with a link to that car's page), and the stage time when the whole stage was driven in it (from a companion app that hands over the game's stage clock; never while the run goes on)."));
 });
 
 // ------------------------------------------------------------------ drive round 148 part E: the map under the panel of values
@@ -7492,9 +7492,9 @@ async function handPage() {
 test('drive round 147: the button Auto in the G chart\'s box, over the canvas\'s top left corner, with its text, title and label, hidden at first', () => {
   const l = shown(body('layout'));
   const gg = l.slice(l.indexOf("id: 'replayggbox'"), l.indexOf("id: 'slidetab'"));
-  assert.match(gg, /h\('div', \{ class: 'ggplot' \},\s*h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the part of the drive played so far' \}\),\s*h\('button', \{ type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: 'Use the scale that fits this drive',\s*'aria-label': 'Use the scale that fits this drive', onclick: ggAuto \}, 'Auto'\)\)/);
+  assert.match(gg, /h\('div', \{ class: 'ggplot' \},\s*h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the part of the run played so far' \}\),\s*h\('button', \{ type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: 'Use the scale that fits this run',\s*'aria-label': 'Use the scale that fits this run', onclick: ggAuto \}, 'Auto'\)\)/);
   assert.ok(gg.indexOf("id: 'ggauto'") > gg.indexOf("id: 'replaygg'") && gg.indexOf("id: 'ggauto'") < gg.indexOf("id: 'gg-help'"), 'after the canvas, before the help');
-  for (const text of ['Auto', 'Use the scale that fits this drive']) assert.ok(srcShown.includes(`'${text}'`), text);
+  for (const text of ['Auto', 'Use the scale that fits this run']) assert.ok(srcShown.includes(`'${text}'`), text);
   // the box the button is placed in: the canvas's own size; the button in its top left corner, over the canvas, in the look of
   // the boxes' other small buttons, a visible keyboard focus, hidden by [hidden]
   assert.match(css, /\.ggplot\{position:relative\}/);
@@ -7511,18 +7511,18 @@ test('drive round 147: the button Auto in the G chart\'s box, over the canvas\'s
 
 test('drive round 147: the G chart\'s help has the wheel and Auto, a paragraph after the double-click\'s; the four texts in Spanish and Japanese', () => {
   const lines = boxHelpLines('gg-help', "id: 'slidetab'");
-  assert.equal(lines.indexOf('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the drive.'),
+  assert.equal(lines.indexOf('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the run.'),
     lines.indexOf('Double-click the G chart to clear the part you have played.') + 1);
   assert.ok(body('layout').includes("h('p', {}, sentences(tr('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g.'),\n"
-    + "                    tr('Auto goes back to the scale that fits the drive.')))"));
+    + "                    tr('Auto goes back to the scale that fits the run.')))"));
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8'));
   const ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   for (const [key, esText, jaText] of [
     ['Auto', 'Auto', '自動'],
-    ['Use the scale that fits this drive', 'Usar la escala que se ajusta a esta pasada', 'この走行に合うスケールを使う'],
+    ['Use the scale that fits this run', 'Usar la escala que se ajusta a esta pasada', 'この走行に合うスケールを使う'],
     ['Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g.', 'Gira la rueda del ratón sobre el gráfico G para cambiar su escala en pasos de 0,5 g.',
       'Gチャートの上でマウスホイールを回すと、スケールを0.5 g刻みで変更できます。'],
-    ['Auto goes back to the scale that fits the drive.', 'Auto vuelve a la escala que se ajusta a la pasada.', '「自動」を押すと、走行に合うスケールに戻ります。'],
+    ['Auto goes back to the scale that fits the run.', 'Auto vuelve a la escala que se ajusta a la pasada.', '「自動」を押すと、走行に合うスケールに戻ります。'],
   ]) {
     assert.equal(es[key], esText, key);
     assert.equal(ja[key], jaText, key);
@@ -7663,7 +7663,7 @@ test('drive round 147: the rule lives in telemetry.js, exported, read by the pag
   assert.match(tele, /\nexport const GG_SCALE_STEP = 0\.5;/);
   assert.match(tele, /MAP_PIXEL_BOOST/);
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g, from 0.5 to 4 g; **Auto** in its top left corner goes back to the scale that fits the drive. The scale set by hand is not kept: each drive loaded starts with its own.'));
+  assert.ok(readme.includes('Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g, from 0.5 to 4 g; **Auto** in its top left corner goes back to the scale that fits the run. The scale set by hand is not kept: each run loaded starts with its own.'));
 });
 
 // ------------------------------------------------------------------ drive round 154 (B, C): the marks' checkboxes; tooltips
@@ -7874,7 +7874,7 @@ test('drive round 154 (C): every checkbox of the page sits in a label with a tit
   assert.match(parts, /const check = \(id, key, label, title\) => h\('label', \{ title \},/);
   const calls = [...parts.matchAll(/check\('(\w+)', '(\w+)', ([^)]*)\)/g)].map(m => [m[1], m[3].split(', ').length]);
   assert.deepEqual(calls, [['weighttrail', 2], ['weightwhole', 2]]);
-  assert.ok(srcShown.includes("wholeTip: 'The weight dot\\'s places over the whole drive, faint.'"));
+  assert.ok(srcShown.includes("wholeTip: 'The weight dot\\'s places over the whole run, faint.'"));
 });
 
 test('drive round 154 (B): the timeline\'s help and the 3D view\'s say the new marks and the checkboxes, in order', () => {
@@ -7918,7 +7918,7 @@ test('drive round 154: the README says the new marks, the three checkboxes with 
 
 test('drive round 156: the README says the snapping to a mark in the replay\'s part', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save…**'));
+  const replay = readme.slice(readme.indexOf('- **Replay a run**'), readme.indexOf('**Save…**'));
   assert.ok(replay.includes('A click or a drag on the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to the start of that mark'));
   // drive round 157 (C): two checkboxes
   assert.ok(replay.includes('not to the marks of **Stops** or **Air**, nor to marks that are hidden'));
@@ -8161,7 +8161,7 @@ test('drive round 157: the translations of the two sentences', () => {
 
 test('drive round 157: the README says the click on a track, the dot within 10 px, and that playing goes on, in the replay\'s part', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save…**'));
+  const replay = readme.slice(readme.indexOf('- **Replay a run**'), readme.indexOf('**Save…**'));
   assert.ok(replay.includes('A click on a track in the 3D view jumps to the moment its wheel was at that place, and a dot shows the place while the pointer is within 10 px of a track; playing goes on, or stays paused.'));
   assert.ok(!replay.includes('4 m'));
 });
@@ -8223,12 +8223,12 @@ test('drive round 159: the open drive\'s row has Open a file… directly before 
   const bar = shown(body('renderReplayBar'));
   const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
   const ctl = bar.slice(bar.indexOf('} else {'));
-  assert.match(ctl, /h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-openother', title: 'Open another drive from a file', onclick: openDriveFile \}, 'Open a file…'\),\s*h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-save'/);
+  assert.match(ctl, /h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-openother', title: 'Open another run from a file', onclick: openDriveFile \}, 'Open a file…'\),\s*h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-save'/);
   assert.equal(srcShown.split("'Open a file…'").length, 2, 'the label once');
-  assert.equal(srcShown.split("'Open another drive from a file'").length, 2, 'the title once');
+  assert.equal(srcShown.split("'Open another run from a file'").length, 2, 'the title once');
   assert.ok(!noDrive.includes('replay-openother'), 'only with a drive');
   assert.ok(!ctl.includes('replay-openfile'), 'the no-drive button stays in the no-drive branch');
-  assert.match(noDrive, /id: 'replay-openfile', onclick: openDriveFile \}, 'Open a drive file…'\)/);
+  assert.match(noDrive, /id: 'replay-openfile', onclick: openDriveFile \}, 'Open a run file…'\)/);
   // css: the first of the three takes the free space, the other two follow it
   assert.match(css, /#replay-openother\{margin-left:auto\}/);
   assert.ok(!css.includes('#replay-save{margin-left:auto}'), 'Save no longer pushes alone');
@@ -8287,7 +8287,7 @@ test('drive round 159: opening a file with a drive open: refusals leave the driv
   assert.equal(t.S.replay, t.open, 'the same drive');
   assert.deepEqual([t.open.playing, t.open.time], [true, 12.5]);
   assert.ok(!t.calls.includes('forgetKeptReplay') && !t.calls.includes('renderAll') && !t.calls.includes('renderReplayBar'));
-  assert.ok(t.lineText().includes('replayline bad||This file is not a saved drive.'), t.lineText().join('\n'));
+  assert.ok(t.lineText().includes('replayline bad||This file is not a saved run.'), t.lineText().join('\n'));
   // saved by a newer page
   t = make({ picked: file(1), decode: () => { throw new DriveFileError('newer'); } });
   await t.page.openDriveFile();
@@ -8298,7 +8298,7 @@ test('drive round 159: opening a file with a drive open: refusals leave the driv
   await t.page.openDriveFile();
   assert.equal(t.S.replay, t.open);
   assert.ok(!t.calls.some(c => Array.isArray(c) && c[0] === 'useReplay') && !t.calls.includes('forgetKeptReplay') && !t.calls.includes('keepReplay'));
-  assert.ok(t.lineText().includes('replayline bad||This drive was recorded with another car: Car B.'));
+  assert.ok(t.lineText().includes('replayline bad||This run was recorded with another car: Car B.'));
   // fix round 1: a list or a drive of the app being loaded is dropped by the pick, so the whole bar is drawn again (no
   // frozen "Loading… 40%" or list line left); the open drive is the same object
   t = make({ picked: file(1), decode: () => { throw new DriveFileError('bad'); }, list: { progress: 0.4 } });
@@ -8321,7 +8321,7 @@ test('drive round 159: opening a file with a drive open: refusals leave the driv
   t = make({ picked: file(1), decode: () => { throw new DriveFileError('bad'); }, noDrive: true });
   await t.page.openDriveFile();
   assert.equal(t.S.replay, null);
-  assert.ok(t.bars.length >= 2 && t.bars.at(-1).error === 'This file is not a saved drive.', JSON.stringify(t.bars));
+  assert.ok(t.bars.length >= 2 && t.bars.at(-1).error === 'This file is not a saved run.', JSON.stringify(t.bars));
   assert.ok(!t.calls.includes('forgetKeptReplay') && !t.calls.includes('renderAll'));
   // loading: the line is among the lines while the file is read, and the drive is untouched
   let release;
@@ -8349,7 +8349,7 @@ test('drive round 159: opening a file with a drive open: refusals leave the driv
   await t.page.openDriveFile();
   assert.equal(t.S.replay, null);
   assert.deepEqual(t.calls.slice(-2), ['forgetKeptReplay', 'renderAll']);
-  assert.equal(t.DF.error, 'This file is not a saved drive.');
+  assert.equal(t.DF.error, 'This file is not a saved run.');
   assert.ok(!t.calls.includes('keepReplay'));
 });
 
@@ -8370,15 +8370,15 @@ test('drive round 159: the two new texts are in both language files, in the sour
     const text = readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8');
     const json = JSON.parse(text);
     assert.equal(json['Open a file…'], a, lang);
-    assert.equal(json['Open another drive from a file'], b, lang);
+    assert.equal(json['Open another run from a file'], b, lang);
     // in the order the page's source first uses them (the key check wants source order): the title, then the label
-    assert.ok(text.indexOf('"Open another drive from a file"') < text.indexOf('"Open a file…"'), lang);
+    assert.ok(text.indexOf('"Open another run from a file"') < text.indexOf('"Open a file…"'), lang);
   }
 });
 
 test('drive round 159: the README says what Open a file… does with a drive open', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('With a drive open, **Open a file…** opens another drive file in its place.'));
+  assert.ok(readme.includes('With a run open, **Open a file…** opens another run file in its place.'));
 });
 
 // ------------------------------------------------------------------ drive round 160: demo drives shipped with the site
@@ -8430,12 +8430,12 @@ test('drive round 160: the no-drive row holds #replay-demos after #replay-openfi
   const bar = shown(body('renderReplayBar'));
   const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
   const ctl = bar.slice(bar.indexOf('} else {'));
-  assert.match(noDrive, /h\('div', \{ class: 'replayrow' \},\s*\.\.\.\(connected \? \[h\('button'[^]*?'Replay a drive'\)\] : \[\]\),\s*openFile,\s*\.\.\.demoLinks\(\)\)/, 'after the open button, with or without the app');
+  assert.match(noDrive, /h\('div', \{ class: 'replayrow' \},\s*\.\.\.\(connected \? \[h\('button'[^]*?'Replay a run'\)\] : \[\]\),\s*openFile,\s*\.\.\.demoLinks\(\)\)/, 'after the open button, with or without the app');
   assert.ok(!ctl.includes('demoLinks') && !ctl.includes('replay-demos'), 'none with a drive open');
   const fn = shown(body('demoLinks'));
   assert.match(fn, /if \(!DEMOS\.list\.length\) return \[\];/);
-  assert.match(fn, /h\('span', \{ class: 'demodrives', id: 'replay-demos' \}, h\('span', \{ class: 'demolabel' \}, 'Demo drives:'\),/);
-  assert.match(fn, /h\('button', \{ type: 'button', class: 'linkbtn', 'data-demo': d\.id, title: 'Replay this demo drive', onclick: \(\) => openDemoDrive\(d\) \},\s*length \? `\$\{name\}, \$\{length\}` : name\)/);
+  assert.match(fn, /h\('span', \{ class: 'demodrives', id: 'replay-demos' \}, h\('span', \{ class: 'demolabel' \}, 'Demo runs:'\),/);
+  assert.match(fn, /h\('button', \{ type: 'button', class: 'linkbtn', 'data-demo': d\.id, title: 'Replay this demo run', onclick: \(\) => openDemoDrive\(d\) \},\s*length \? `\$\{name\}, \$\{length\}` : name\)/);
   const make = list => {
     const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
     return pageFunction('DEMOS', 'h', 'gameText', 'distanceText', 'openDemoDrive', `${body('demoLinks')}\nreturn demoLinks();`)(
@@ -8446,11 +8446,11 @@ test('drive round 160: the no-drive row holds #replay-demos after #replay-openfi
   assert.equal(row.attrs.id, 'replay-demos');
   assert.equal(row.attrs.class, 'demodrives');
   assert.equal(row.kids[0].attrs.class, 'demolabel');
-  assert.deepEqual(row.kids[0].kids, ['Demo drives:']);
+  assert.deepEqual(row.kids[0].kids, ['Demo runs:']);
   const buttons = row.kids.slice(1);
   assert.deepEqual(buttons.map(b => [b.tag, b.attrs.type, b.attrs.class, b.attrs['data-demo'], b.attrs.title, b.kids.join('')]), [
-    ['button', 'button', 'linkbtn', 'a', 'Replay this demo drive', 'stage:Stage A, 4.1 km'],
-    ['button', 'button', 'linkbtn', 'b', 'Replay this demo drive', 'stage:Stage B, 0.9 km']]);
+    ['button', 'button', 'linkbtn', 'a', 'Replay this demo run', 'stage:Stage A, 4.1 km'],
+    ['button', 'button', 'linkbtn', 'b', 'Replay this demo run', 'stage:Stage B, 0.9 km']]);
   // a length that gives no text: the name alone
   const [odd] = make([{ id: 'c', track: 'Stage C', lengthM: NaN }]);
   assert.equal(odd.kids[1].kids.join(''), 'stage:Stage C');
@@ -8493,7 +8493,7 @@ test('drive round 160: openDemoDrive: the good path, each failure with the one s
     return { page, S, DF, RL, calls, bars, texts, events };
   };
   const entry = { id: 'a', file: 'a.acrdrive.gz', carModel: 'Car A', track: 'Stage A', lengthM: 1000, seconds: 60, bytes: 10 };
-  const SENTENCE = 'The demo drive could not be loaded.';
+  const SENTENCE = 'The demo run could not be loaded.';
   const goodDrive = { carModel: 'Car A', cols: { n: 3 }, track: 'Stage A', started: new Date(0), app: 'v', setup: { name: 'Demo' } };
   // the good path
   let t = make({ fetched: async (d, o) => { o.onProgress(0.25); o.onProgress(0.5); return new Uint8Array(3); }, decode: () => goodDrive });
@@ -8592,13 +8592,13 @@ test('drive round 160: the three new texts are in both language files, in the so
     ['ja', ['デモ走行：', 'このデモ走行をリプレイ', 'デモ走行を読み込めませんでした。']]]) {
     const text = readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8');
     const json = JSON.parse(text);
-    const keys = ['Demo drives:', 'Replay this demo drive', 'The demo drive could not be loaded.'];
+    const keys = ['Demo runs:', 'Replay this demo run', 'The demo run could not be loaded.'];
     keys.forEach((k, i) => assert.equal(json[k], texts[i], `${lang} ${k}`));
     // the failure sentence is first used by openDemoDrive, which comes before the links in the source
-    const order = ['The demo drive could not be loaded.', 'Demo drives:', 'Replay this demo drive'];
+    const order = ['The demo run could not be loaded.', 'Demo runs:', 'Replay this demo run'];
     assert.deepEqual(order.map(k => text.indexOf(`"${k}"`)), order.map(k => text.indexOf(`"${k}"`)).sort((a, b) => a - b), `${lang} order`);
   }
-  for (const s of ["tr('Demo drives:')", "tr('Replay this demo drive')", "tr('The demo drive could not be loaded.')"]) assert.equal(src.split(s).length, 2, s);
+  for (const s of ["tr('Demo runs:')", "tr('Replay this demo run')", "tr('The demo run could not be loaded.')"]) assert.equal(src.split(s).length, 2, s);
 });
 
 // ------------------------------------------------------------------ drive round 160, fix 1: every new load ends a demo's fetch
@@ -9068,7 +9068,7 @@ test('drive round 163: the wait: 500 ms on the same element, a move inside it ne
 });
 
 test('drive round 163: one source of the sentences: the help panel\'s lines are as they were, and the tooltips take the same strings', async () => {
-  const before = JSON.parse(String.raw`{"rest":["These values are worked out from the car's data and the setup selected here, for the car at rest or as you drag its suspension.",{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the drive plays, the weight dot leaves a dot at each place it has been. Whole drive: the dot's places over the whole drive, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio. With Spring only ticked it is the force in the spring itself.","Wheel rate: how stiff the suspension is at the wheel at this moment. It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it. Tick Spring only to see the stiffness of the spring itself.","Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops. It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.","Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. + in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. Red is the bump stop, cyan is the droop stop. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."],"drive":["In a replay the game recorded two of these values: how far each spring is compressed, and the load on each tyre.",["The rest is worked out from them with the setup selected here: the travel from rest, the spring force, the stops and the anti-roll bars. They are right only with the setup you drove. ",{"strong":"That is why it is very important to select the correct setup."}],{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the drive plays, the weight dot leaves a dot at each place it has been. Whole drive: the dot's places over the whole drive, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio. With Spring only ticked it is the force in the spring itself.","Wheel rate: how stiff the suspension is at the wheel at this moment. It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it. Tick Spring only to see the stiffness of the spring itself.","Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops. It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.","Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. + in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. Red is the bump stop, cyan is the droop stop. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."]}`);
+  const before = JSON.parse(String.raw`{"rest":["These values are worked out from the car's data and the setup selected here, for the car at rest or as you drag its suspension.",{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the run plays, the weight dot leaves a dot at each place it has been. Whole run: the dot's places over the whole run, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio. With Spring only ticked it is the force in the spring itself.","Wheel rate: how stiff the suspension is at the wheel at this moment. It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it. Tick Spring only to see the stiffness of the spring itself.","Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops. It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.","Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. + in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. Red is the bump stop, cyan is the droop stop. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."],"drive":["In a replay the game recorded two of these values: how far each spring is compressed, and the load on each tyre.",["The rest is worked out from them with the setup selected here: the travel from rest, the spring force, the stops and the anti-roll bars. They are right only with the setup you drove. ",{"strong":"That is why it is very important to select the correct setup."}],{"head":"Main panel"},"Suspension: how far the wheel has moved from where it rests. + means compressed, − means extended.","The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. The bright line is the wheel now, the thin mark is where it rests.","The inner part of the bar is the stiffness of the spring at the wheel at that height, levers included. Where it gets wider, the spring gets stiffer. The outer part, in the colour of the stops, is the stiffness that a bump stop or a droop stop adds. The two parts have different scales: a stop is many times stiffer than a spring.","Weight: the dot in the car shows where the car's weight is. The bar under the car is the share on the rear tyres and on the front tyres. The bar beside the car is the share on the left tyres and on the right tyres. The thin marks are the shares at rest. Braking moves it to the front, accelerating to the rear. A left turn moves it to the right, a right turn to the left. In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.","Trail: while the run plays, the weight dot leaves a dot at each place it has been. Whole run: the dot's places over the whole run, faint. Double-click the car to clear the trail.","Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.","Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green). A full bar is a pedal pressed all the way.",{"head":"Details panel"},"Spring: the force of the spring at the wheel. The suspension's levers are taken into account: it is the force in the spring itself × the motion ratio. With Spring only ticked it is the force in the spring itself.","Wheel rate: how stiff the suspension is at the wheel at this moment. It is the stiffness of the spring × the motion ratio², plus a stop when the wheel is on it. Tick Spring only to see the stiffness of the spring itself.","Spring rate: the stiffness of the spring itself at this moment, without the levers and without the stops. It is the Spring Stiffness value of the setup, or more where a spring gets stiffer as it is compressed.","Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. + in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.","Tyre: the load on the tyre, and how far that load squashes it.","Stops: the force of a rubber bump stop or droop stop at the wheel. Red is the bump stop, cyan is the droop stop. The levers are taken into account as for the spring force.","Anti-roll bars: what each bar pushes with. It comes from the difference between the left and the right wheel.","kg is the weight of that many kilograms. Tick kN for kilonewtons.","The dampers' forces are not shown."]}`);
   for (const mode of ['rest', 'drive']) assert.deepEqual(JSON.parse(JSON.stringify(readoutHelp(mode))), before[mode], mode);
   const p = await tipPage(), T = p.readoutTexts(), lines = readoutHelp('drive').map(helpText);
   for (const t of [T.suspension, T.travelBar, T.stiffBar, T.weight, T.trail, T.wheels, T.pedals, T.spring, T.wheelRate, T.springStiff, T.slip, T.tyre, T.stops, T.arbs]) {

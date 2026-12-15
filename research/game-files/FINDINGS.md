@@ -328,5 +328,5 @@ A value equal to its class default is not stored in an asset. Read out of the co
   setup engineer found by driving (0.6). What the tyre code does with the value is not read, and
   only the Stratos's tyres were looked at.
 - 2026-12-07: the tyre's vertical stiffness (`VerticalStiffnessDeflated` + `PressureStiffnessGain`
-  per psi) and its damping (`DamperRate0`) fit a recorded drive of the Stratos; see "The tyres" in
+  per psi) and its damping (`DamperRate0`) fit a recorded run of the Stratos; see "The tyres" in
   [`../game-assumptions.md`](../game-assumptions.md).

@@ -53,7 +53,7 @@ test('every indexed page says what it is for the game', () => {
   assert.ok(home.includes(`<title>${HOME} — ACR Car Lab</title>`));
   assert.ok(home.includes('<p class="sub">Gearing calculator and setup studio, based on real game data.</p>'));
   assert.equal(description(home), 'Gearing calculator and setup editor for Assetto Corsa Rally: '
-    + 'gear ratios, power, suspension and a replay of your drive, read from the game files.');
+    + 'gear ratios, power, suspension and a replay of your run, read from the game files.');
   assert.ok(description(home).length <= 155);
   // no number of cars in the home page's copy: the list under it is the count
   assert.doesNotMatch(home.slice(0, home.indexOf('<ul')), /[0-9]+ cars/);

@@ -298,8 +298,8 @@ test('driveLine', () => {
 });
 
 test('noDriveText: the minutes come from what the app keeps', () => {
-  const text = m => `No drive recorded yet. The companion app keeps the last ${m} minutes of driving while the game runs.`;
-  const none = 'No drive recorded yet. The companion app keeps the newest driving while the game runs.';
+  const text = m => `No run recorded yet. The companion app keeps the last ${m} minutes of driving while the game runs.`;
+  const none = 'No run recorded yet. The companion app keeps the newest driving while the game runs.';
   assert.equal(noDriveText(900), text(15));
   assert.equal(noDriveText(1200), text(20));
   assert.equal(noDriveText(undefined), none);
@@ -2314,9 +2314,9 @@ const OLD = m => `${m}: replay is not available for this car yet.`;
 test('otherCarLine: one page that takes the carModel gives the line with one link', () => {
   const index = { 'Audi Quattro Gr4': [{ slug: 'audi-quattro-gr4-1981', name: 'Audi Quattro Gr4 1981' }] };
   const line = otherCarLine('Audi Quattro Gr4', index, 'skoda-fabia-rs-rally2-2022');
-  assert.equal(flat(line), "Audi Quattro Gr4: open this drive on that car's page");
+  assert.equal(flat(line), "Audi Quattro Gr4: open this run on that car's page");
   assert.deepEqual(line, [
-    { text: 'Audi Quattro Gr4: open this drive on ' },
+    { text: 'Audi Quattro Gr4: open this run on ' },
     { text: "that car's page", slug: 'audi-quattro-gr4-1981' },
   ]);
 });
@@ -2327,7 +2327,7 @@ test('otherCarLine: two pages share the carModel: each name is a link, the words
     { slug: 'lancia-delta-s4-evo2-italtecnica-2021', name: 'Lancia Delta S4 Evo2 Italtecnica 2021' },
   ] };
   const line = otherCarLine('Lancia Delta S4', index, 'audi-quattro-gr4-1981');
-  assert.equal(flat(line), "Lancia Delta S4: open this drive on that car's page: Lancia Delta S4 1986 or Lancia Delta S4 Evo2 Italtecnica 2021");
+  assert.equal(flat(line), "Lancia Delta S4: open this run on that car's page: Lancia Delta S4 1986 or Lancia Delta S4 Evo2 Italtecnica 2021");
   assert.deepEqual(line.filter(p => p.slug).map(p => [p.text, p.slug]), [
     ['Lancia Delta S4 1986', 'lancia-delta-s4-1986'],
     ['Lancia Delta S4 Evo2 Italtecnica 2021', 'lancia-delta-s4-evo2-italtecnica-2021'],
@@ -2336,7 +2336,7 @@ test('otherCarLine: two pages share the carModel: each name is a link, the words
 
 test('otherCarLine: three pages are joined by ", " and a last " or "', () => {
   const index = { X: [{ slug: 'a', name: 'A' }, { slug: 'b', name: 'B' }, { slug: 'c', name: 'C' }] };
-  assert.equal(flat(otherCarLine('X', index, 'z')), "X: open this drive on that car's page: A, B or C");
+  assert.equal(flat(otherCarLine('X', index, 'z')), "X: open this run on that car's page: A, B or C");
 });
 
 test('otherCarLine: an unknown carModel or a missing index gives the old line, unlinked', () => {
@@ -2356,7 +2356,7 @@ test('otherCarLine: this page is never linked', () => {
   ] };
   const line = otherCarLine('Lancia Delta S4', index, 'lancia-delta-s4-1986');
   assert.ok(!line.some(p => p.slug === 'lancia-delta-s4-1986'));
-  assert.equal(flat(line), "Lancia Delta S4: open this drive on that car's page");
+  assert.equal(flat(line), "Lancia Delta S4: open this run on that car's page");
   assert.deepEqual(line.filter(p => p.slug).map(p => p.slug), ['lancia-delta-s4-evo2-italtecnica-2021']);
   // only itself: nothing to point to
   const own = { A: [{ slug: 'me', name: 'Me' }] };
@@ -3109,7 +3109,7 @@ test('pinRoom (part B): to the window\'s visible bottom while the columns go on 
 });
 
 test('keptDrivesText (part C): the app\'s minutes as noDriveText reads them, then the sentence that only driving counts', () => {
-  const tail = 'Only driving counts: a drive stays until newer driving takes its place, or until the app is closed.';
+  const tail = 'Only driving counts: a run stays until newer driving takes its place, or until the app is closed.';
   const text = m => `The companion app keeps the last ${m} minutes of driving. ${tail}`;
   const none = `The companion app keeps the newest driving. ${tail}`;
   assert.equal(keptDrivesText(1500), text(25));
@@ -3119,7 +3119,7 @@ test('keptDrivesText (part C): the app\'s minutes as noDriveText reads them, the
   assert.equal(keptDrivesText(59), none, 'never "0 minutes"');
   for (const v of [NaN, undefined, null, 0, -60, Infinity, '1200']) assert.equal(keptDrivesText(v), none, String(v));
   // noDriveText stays as it is
-  assert.equal(noDriveText(1500), 'No drive recorded yet. The companion app keeps the last 25 minutes of driving while the game runs.');
+  assert.equal(noDriveText(1500), 'No run recorded yet. The companion app keeps the last 25 minutes of driving while the game runs.');
 });
 
 // ------------------------------------------------------------------ drive round 148

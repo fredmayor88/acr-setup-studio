@@ -29,6 +29,13 @@
   </header>
 <section class="changelog">
 <p class="cap">Changes to the site. What changed in a car's own data is on that car's changelog, linked at the bottom of its page.</p>
+<h2>2026-12-15</h2>
+<ul>
+<li>Setups: what the companion app records and the page replays is now called a run, on the page and in the app. The buttons read Replay a run, Save this run and Open a run file…. The files still end in .acrdrive.</li>
+<li>Setups: Save… now saves a run into the runs folder of the companion app. You can change the file name before saving. This needs companion app 0.4.0 or newer.</li>
+<li>Setups: Open a run file… lists the runs in the runs folder. Move run files you saved earlier into that folder to see them: Documents\ACR Car Lab\Runs, unless you chose another folder in the app.</li>
+<li>Setups: the companion app 0.4.0 has two new lines in its tray menu: Start with Windows, and Select runs folder… to choose where runs are saved.</li>
+</ul>
 <h2>2026-12-13</h2>
 <ul>
 <li>Setups: a replay marks in pink where the bump stop of a wheel is fully pressed in, with the setup selected. The marks are on the timeline and on the tracks of the wheels.</li>
@@ -45,7 +52,7 @@
 <li>Setups: in a replay the slip of a wheel is smoothed over half a second, so the Slip number and the wheel's fill no longer flicker.</li>
 <li>Setups: in a replay, click a wheel's track in the 3D view to jump to the moment the wheel was at that place. A dot shows the place.</li>
 <li>Setups: a replay draws the road twice as far ahead of the car and behind it.</li>
-<li>Setups: with a drive open, "Open a file…" opens another drive from a file. You do not have to close the open drive first.</li>
+<li>Setups: with a run open, "Open a file…" opens another run from a file. You do not have to close the open run first.</li>
 <li>Setups: when you press or lift the car, a new Speed list slows the simulation down, from 100% to 0.5%. The - and + keys change it.</li>
 <li>Setups: a replay has a new 0.5% speed.</li>
 <li>Setups: every checkbox of the 3D view has a tooltip.</li>
@@ -54,11 +61,11 @@
 </ul>
 <h2>2026-12-12</h2>
 <ul>
-<li>Setups: a replay shows the stage time from the game's clock, in the replay bar and in the list of drives. Drives recorded with companion app 0.3.0 or newer have it.</li>
+<li>Setups: a replay shows the stage time from the game's clock, in the replay bar and in the list of runs. Runs recorded with companion app 0.3.0 or newer have it.</li>
 <li>Setups: saving a setup under a name the game already has replaces that setup, after you press Replace.</li>
 <li>Setups: you can rename and delete your own setups from their tiles. The companion app keeps a backup of the file.</li>
 <li>Setups: the companion app lets you choose how many minutes of driving it keeps, from 15 to 60.</li>
-<li>Setups: each browser tab keeps its own loaded drive when you reload the page.</li>
+<li>Setups: each browser tab keeps its own loaded run when you reload the page.</li>
 <li>Setups: drag the left or right edge of the 3D view to make it narrower or wider.</li>
 <li>Setups: the map in a replay has a size button, and both charts can be big at the same time when the view is tall enough.</li>
 <li>Setups: the warning box over the 3D view closes with its x.</li>
@@ -83,15 +90,15 @@
 <li>Setups: the force of your hand now grows more slowly at first, so a small force is easier to set. The arrow of the force is now easy to see at a small force.</li>
 <li>Setups: the Tyres fitted box is now at the top of the setup values, above Gearbox.</li>
 <li>Setups: a setup from your save file that has no surface now uses the surface of its stage, so it opens with the right tyres.</li>
-<li>Setups: a drive file saved with such a setup now opens with its setup. Before, the setup was not loaded.</li>
+<li>Setups: a run file saved with such a setup now opens with its setup. Before, the setup was not loaded.</li>
 <li>Setups: in a replay, one click on an empty place of the 3D view plays or pauses, like the Space key. A double-click there resets the view only when its two clicks are quick.</li>
 <li>Setups: in a replay, the brake lights are at the real rear end of the body, and the lines across the road follow the slope of the ground under each tyre.</li>
 </ul>
 <h2>2026-12-10</h2>
 <ul>
 <li>The table of suspension values is now a panel with a drawing. It shows the car from above with a dot where the car's weight is, and a bar for each wheel. The width of a bar shows the stiffness, and the part added by a bump stop or a droop stop has its own colour. The numbers are in a details part that opens to the right.</li>
-<li>A new suspension chart in a replay shows how long each wheel spent at each height, for the part you played and for the whole drive.</li>
-<li>The weight dot can leave a trail on the car while a drive plays. Tick Trail to see it, or Whole drive to see every place of the drive.</li>
+<li>A new suspension chart in a replay shows how long each wheel spent at each height, for the part you played and for the whole run.</li>
+<li>The weight dot can leave a trail on the car while a run plays. Tick Trail to see it, or Whole run to see every place of the run.</li>
 <li>In a replay, each wheel of the car in the panel fills with green when it spins and with red when it locks. The details show the spin or the lock in percent.</li>
 <li>The two pedal bars are now in the bottom right corner of the panel, not next to the car. The Pedals checkbox is removed.</li>
 <li>Hold the mouse over a chart to see the value under it.</li>
@@ -116,7 +123,7 @@
 <li>Each car's Gearing page shows the engine under the car's name.</li>
 <li>A bar in the suspension table shows how much of the car's weight is on the front tyres.</li>
 <li>In a replay, fainter lines continue the ground 0.75 m to each side of the wheel tracks, so banked turns and crests are easier to see. The Road checkbox hides the road.</li>
-<li>The replay player shows the length of the drive in km.</li>
+<li>The replay player shows the length of the run in km.</li>
 <li>The 3D view can be dragged shorter, and its checkboxes sit in a row of their own under the view buttons.</li>
 <li>The skip buttons and Ctrl+Left / Ctrl+Right now jump 1 second.</li>
 <li>The setup warning in a replay now says the replay may not be exact and tells you to select the setup you drove.</li>
@@ -125,26 +132,26 @@
 </ul>
 <h2>2026-12-08</h2>
 <ul>
-<li>The replay of a drive now has a sideways chart and a sideways score: one number for the whole drive. Every slide adds to it, and a smooth slide at a big angle and a high speed adds the most.</li>
-<li>The map and the timeline mark the 7 best slides of the drive in orange. A list next to the score shows every slide, the best first. Click a slide to jump to its start.</li>
-<li>Two bars next to the car show the brake and throttle pedals while a drive plays.</li>
-<li>The map now zooms out to the whole drive, and the skip buttons jump 2 seconds.</li>
+<li>The replay of a run now has a sideways chart and a sideways score: one number for the whole run. Every slide adds to it, and a smooth slide at a big angle and a high speed adds the most.</li>
+<li>The map and the timeline mark the 7 best slides of the run in orange. A list next to the score shows every slide, the best first. Click a slide to jump to its start.</li>
+<li>Two bars next to the car show the brake and throttle pedals while a run plays.</li>
+<li>The map now zooms out to the whole run, and the skip buttons jump 2 seconds.</li>
 <li>The suspension table is narrower and shows the travel as one signed number: + means compressed, − means extended. A button folds the table into a small bar.</li>
 <li>The G chart and the sideways chart now sit one above the other on the left of the view. Each one opens and closes with its own tab.</li>
-<li>A saved drive now holds the setup you had on screen, and the setup's name is in the file name. Opening the file selects that setup again.</li>
+<li>A saved run now holds the setup you had on screen, and the setup's name is in the file name. Opening the file selects that setup again.</li>
 <li>Keys for the 3D view: W A S D turn it, Q zooms out, E zooms in.</li>
 <li>In a replay, Ctrl+Left and Ctrl+Right jump 2 seconds back and forward.</li>
 <li>The travel bars now lie in the table's rows, next to the number, with a thin mark where the wheel rests. The column "Spring force" is headed "Spring".</li>
-<li>While a drive is loaded the setup's values are locked: a replay shows the drive as it was recorded. Close the drive to change them.</li>
-<li>The replay of a drive now works for the Skoda Fabia RS Rally2 too.</li>
-<li>The replay of a drive now works for every car.</li>
+<li>While a run is loaded the setup's values are locked: a replay shows the run as it was recorded. Close the run to change them.</li>
+<li>The replay of a run now works for the Skoda Fabia RS Rally2 too.</li>
+<li>The replay of a run now works for every car.</li>
 <li>Companion app 0.2.1 keeps the last 20 minutes of driving, up from 15.</li>
 <li>The Setups tab has a Share setup button. It copies a link that opens the same setup, with every value, in any browser.</li>
 <li>A slide that ends with the car stopped no longer adds to the sideways score.</li>
 </ul>
 <h2>2026-12-07</h2>
 <ul>
-<li>The Setups tab can now replay a drive (Lancia Stratos only, for now). Drive with companion app 0.2.0 running, then press Replay a drive: the 3D view plays the drive back in slow motion, with the suspension, the ground under the wheels, a map and the g on the car.</li>
+<li>The Setups tab can now replay a run (Lancia Stratos only, for now). Drive with companion app 0.2.0 open, then press Replay a run: the 3D view plays the run back in slow motion, with the suspension, the ground under the wheels, a map and the g on the car.</li>
 <li>On the Setups tab the tyre selector is now under Brakes, and the column "Spring holds" is named "Spring force".</li>
 <li>The Setups tab now saves setups straight into the game through the companion app, a small free Windows program. The page no longer downloads a save file.</li>
 </ul>

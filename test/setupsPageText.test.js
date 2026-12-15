@@ -149,7 +149,7 @@ function companionLineRun(comp, saveAs = null) {
 
 test('companionLine: every state\'s sentence, its style, and the buttons', () => {
   const line = comp => ser(companionLineRun(comp));
-  const intro = 'The companion app saves your setups straight into the game and records your drives, so you can replay and analyse them here. It is free.';
+  const intro = 'The companion app saves your setups straight into the game and records your runs, so you can replay and analyse them here. It is free.';
   const tail = '<a.act>Get the app</a><span.hint>·</span><button.linkbtn>Connect</button></div>';
   assert.equal(line({ state: 'idle' }), `<div.conn><span>${intro}</span>${tail}`);
   assert.equal(line({ state: 'connecting' }), `<div.conn><span>${intro}</span>${tail}`);
@@ -654,12 +654,12 @@ test('renderEditor: the head for each kind of setup, locked and not, the changed
   const head = (current, opts) => editorRun({ name: 'N', base, values: base, ...current }, { params, ...opts })[0].kids.map(ser);
   const how = ' Type a value or use − and + (Shift for ten steps, arrow keys in a field).';
   assert.deepEqual(head({ kind: 'default' }), ['<h2>N</h2>', `<p.cap>The game's default setup, ACR 0.7.${how}</p>`, '<p.cap.changedline></p>']);
-  assert.deepEqual(head({ kind: 'drive' }).slice(1, 2), [`<p.cap>From the drive file.${how}</p>`]);
+  assert.deepEqual(head({ kind: 'drive' }).slice(1, 2), [`<p.cap>From the run file.${how}</p>`]);
   assert.deepEqual(head({ kind: 'link' }).slice(1, 2), [`<p.cap>From a link.${how}</p>`]);
   assert.deepEqual(head({ kind: 'save', track: 'Hafren', version: '0.7.1.0' }).slice(1, 2),
     [`<p.cap>Your setup for Hafren, made in ACR 0.7.1.0.${how}</p>`]);
   assert.deepEqual(head({ kind: 'default' }, { locked: true }), ['<h2>N</h2>', '<p.cap>The game\'s default setup, ACR 0.7.</p>',
-    '<p.cap.lockline>The setup is locked while a drive is loaded. Close the drive to change it.</p>', '<p.cap.changedline></p>']);
+    '<p.cap.lockline>The setup is locked while a run is loaded. Close the run to change it.</p>', '<p.cap.changedline></p>']);
   assert.equal(head({ kind: 'default', values: { ...base, r: 0.12 } }).at(-1), '<p.cap.changedline>1 value changed.</p>');
   assert.equal(head({ kind: 'default', values: { ...base, r: 0.12, g: 'G2' } }).at(-1), '<p.cap.changedline>2 values changed.</p>');
   // the ranges in the labels' tooltips, and reset's
@@ -902,8 +902,8 @@ test('in another language: each axle\'s own sentence, the notes after a value an
   '{0} N, {1} mm into the rubber': '{0} N／{1} mm',
   '… mm of wheel travel free:': '余裕 … mm：',
   'how far the wheel can still go up from ride height before it touches the rubber.': '上がれる量。',
-  'The setup is locked while a drive is loaded.': 'ロック中。',
-  'Close the drive to change it.': '走行を閉じる。',
+  'The setup is locked while a run is loaded.': 'ロック中。',
+  'Close the run to change it.': '走行を閉じる。',
 }, () => {
   const bump = { m: { bump: { compression: 0.002, share: 0.31, force: 1234, freeAtWheel: 0 } } };
   const droop = { m: { droop: { compression: 0.001, force: 1 } } };
@@ -1293,7 +1293,7 @@ const hListening = (...args) => Object.assign(h(...args), { addEventListener() {
 
 test('in another language: the map\'s help panel, built by layout, its sentences joined as Japanese writes them', () => withTable({
   'Map colours: red where the car slows down, green where it speeds up.': '色：減速は赤、加速は緑。',
-  'Orange edge on the line: the best slides of the drive, 7 at most.': 'オレンジの縁：ベストスライド。',
+  'Orange edge on the line: the best slides of the run, 7 at most.': 'オレンジの縁：ベストスライド。',
   "The stronger the colour, the higher that slide's score.": '濃いほど高得点。',
   'Slides: this checkbox shows or hides the orange edge.': 'スライド：縁の表示。',
   'Click the line on the map to jump to that place.': 'クリックで移動。',
@@ -1310,13 +1310,13 @@ test('in another language: the map\'s help panel, built by layout, its sentences
 }));
 
 test('in another language: the timeline\'s help panel, its sentences joined as Japanese writes them, the swatches kept', () => withTable({
-  'The timeline is the whole drive, from start to end.': 'タイムラインは走行全体。',
+  'The timeline is the whole run, from start to end.': 'タイムラインは走行全体。',
   'The vertical line is the time shown now.': '縦線は現在。',
   'Grey shape: how far the suspension is pressed in, for the wheel that is pressed in the most.': '灰色：縮み量。',
   'Higher means further in.': '高いほど縮む。',
   'Along the top: a wheel is in the air.': '上端：浮いている。',
   'Along the bottom: a wheel is on its bump stop, with the setup selected here.': '下端：バンプストップ。',
-  'Orange: the best slides of the drive, the same as on the map.': 'オレンジ：ベストスライド。',
+  'Orange: the best slides of the run, the same as on the map.': 'オレンジ：ベストスライド。',
   'The Slides checkbox on the map turns them on.': 'マップで表示。',
   'Scroll over the timeline to zoom in and out.': 'スクロールでズーム。',
   'Shift and scroll moves it, and so does a drag with the right mouse button.': 'Shift+スクロールで移動。',
@@ -2099,7 +2099,7 @@ test('drive round 98 fix 1: the panel\'s help: the intro, then the main panel\'s
   const rest = items();
   assert.deepEqual(rest.map(l => l.slice(0, 22)), [
     'These values are worke', '# Main panel', 'Suspension: how far th', 'The bar next to the nu', 'The inner part of the ', "Weight: the dot in the",
-    'Trail: while the drive', 'Wheels: in a replay, a', 'Pedals: in a replay, t', '# Details panel', 'Spring: the force of t', 'Wheel rate: how stiff ', 'Spring rate: the stiff', 'Slip: how much faster ', 'Tyre: the load on the ', 'Stops: the force of a ', 'Anti-roll bars: what e',
+    'Trail: while the run p', 'Wheels: in a replay, a', 'Pedals: in a replay, t', '# Details panel', 'Spring: the force of t', 'Wheel rate: how stiff ', 'Spring rate: the stiff', 'Slip: how much faster ', 'Tyre: the load on the ', 'Stops: the force of a ', 'Anti-roll bars: what e',
     'kg is the weight of th', "The dampers' forces ar"]);
   for (const k of page.help.kids.filter(k => k.tag === 'h4')) assert.equal(k.attrs.class, 'helphead', 'its own element and class');
   assert.ok(rest.includes('The bar next to the number: where the wheel is in its whole travel, droop stop at the bottom, bump stop at the top. '
@@ -2169,11 +2169,11 @@ test('drive round 100: the two checkboxes over the Stratos car: off at first, ke
   assert.ok(room[0] >= P.rearX + P.barW + 4 && room[0] + room[2] <= P.frontX - 4, 'between the two pairs of bars');
   assert.ok(room[0] + room[2] <= P.latX + P.latW / 2 - 2 * 6.6, 'clear of the left share\'s number');
   assert.equal(checks.attrs.display, 'none', 'no drive: hidden');
-  // Trail, with its title, then Whole drive; both off at first
+  // Trail, with its title, then Whole run; both off at first
   assert.equal(checks.kids[0].attrs.class, 'readchecks');
   const labels = checks.kids[0].kids;
   assert.deepEqual(labels.map(l => [l.tag, text(l), l.attrs.title ?? null]),
-    [['label', 'Trail', 'The weight dot leaves a dot at each place it has been.'], ['label', 'Whole drive', "The weight dot's places over the whole drive, faint."]]); // drive round 154: Whole drive's title
+    [['label', 'Trail', 'The weight dot leaves a dot at each place it has been.'], ['label', 'Whole run', "The weight dot's places over the whole run, faint."]]); // drive round 154: Whole run's title
   const [trail, whole] = labels.map(l => l.kids[0]);
   assert.deepEqual([trail.attrs.type, trail.attrs.id, Boolean(trail.attrs.checked)], ['checkbox', 'weighttrail', false]);
   assert.deepEqual([whole.attrs.type, whole.attrs.id, Boolean(whole.attrs.checked)], ['checkbox', 'weightwhole', false]);
@@ -2207,7 +2207,7 @@ test('drive round 100: the two checkboxes over the Stratos car: off at first, ke
   assert.equal(cssOf('.readsvg .readchecks', 'height'), '100%');
 });
 
-test('drive round 100: the weight trail: nothing worked out while both are off; Trail marks the pieces played as the G chart does, from empty when ticked; Whole drive the faint layer alone; a double-click clears the trail only', async () => {
+test('drive round 100: the weight trail: nothing worked out while both are off; Trail marks the pieces played as the G chart does, from empty when ticked; Whole run the faint layer alone; a double-click clears the trail only', async () => {
   const tele = await import('../js/setups/telemetry.js');
   const { WEIGHT_WINDOW_S } = await import('../js/setups/derived.js');
   const P = panelConst();
@@ -2237,7 +2237,7 @@ test('drive round 100: the weight trail: nothing worked out while both are off; 
   assert.equal(car.attrs['aria-label'], plain);
   assert.equal(text(car.kids[0]), plain);
   assert.equal(dbl('view', 150, 80), 0, 'both off: left to the view');
-  // Whole drive alone: the dot's places worked out once, with the dot's window; nothing marked while playing; one faint
+  // Whole run alone: the dot's places worked out once, with the dot's window; nothing marked while playing; one faint
   // point per piece that has a place, in the G chart's faint colour
   tick(whole, true);
   for (let t = 1; t < 2; t += 0.02) frame(t);
@@ -2296,7 +2296,7 @@ test('drive round 100: the weight trail: nothing worked out while both are off; 
   at = parts.trail.log.length;
   frame(0.6);
   assert.deepEqual(logged(parts.trail.log, 'drawImage', at).map(([, im]) => im), [st.cloud]);
-  // fix 1: Whole drive alone, the same: the plain words, the double-click the view's, the marks and both layers left
+  // fix 1: Whole run alone, the same: the plain words, the double-click the view's, the marks and both layers left
   const logsAt = [st.cloud.log.length, st.off.log.length];
   assert.equal(car.attrs['aria-label'], plain);
   assert.equal(dbl('view', 150, 80), 0, 'Trail off: left to the view');
@@ -2307,7 +2307,7 @@ test('drive round 100: the weight trail: nothing worked out while both are off; 
   assert.deepEqual(marked(), [12]);
   // Trail on: the words tell the double-click, in the title too
   assert.deepEqual([car.attrs['aria-label'], text(car.kids[0])], [told, told]);
-  // Whole drive off: the bright layer alone
+  // Whole run off: the bright layer alone
   tick(whole, false);
   at = parts.trail.log.length;
   frame(0.62);
@@ -2653,7 +2653,7 @@ test('drive round 104: open, the G chart has a row between its bar and its canva
   // drive round 147: the canvas in a box of its own size, with Auto over it
   assert.deepEqual(box.kids.slice(0, 4).map(k => k.attrs.class), ['chartstrip', 'ggbar', 'ggnow', 'ggplot'], 'strip, bar, row, canvas');
   assert.equal(box.kids[3].kids[0].attrs.id, 'replaygg');
-  // the bar as it was: Whole drive, ?, the size button
+  // the bar as it was: Whole run, ?, the size button
   assert.deepEqual(find(box.kids[1], n => n.attrs?.id).map(n => n.attrs.id), ['ggwhole', 'gg-helpbtn', 'ggsize']);
   const row = box.kids[2];
   assert.equal(ser(row), '<div.ggnow><span><span>Lat g</span><span.glat></span></span><span><span>Long g</span><span.glong></span></span></div>');
@@ -2665,11 +2665,11 @@ test('drive round 147: the G chart\'s Auto, as layout builds it: a button over t
   assert.equal(ser(plot), '<div.ggplot><canvas.replaygg></canvas><button.ggauto>Auto</button></div>');
   const btn = byId(plot, 'ggauto');
   assert.deepEqual([btn.attrs.type, btn.attrs.hidden, btn.attrs.title, btn.attrs['aria-label'], typeof btn.attrs.onclick],
-    ['button', true, 'Use the scale that fits this drive', 'Use the scale that fits this drive', 'function']);
+    ['button', true, 'Use the scale that fits this run', 'Use the scale that fits this run', 'function']);
   // the help's new paragraph, after the double-click's
   const help = byId(gLayout(), 'gg-help').kids.map(text);
   assert.deepEqual(help.slice(1), ['Double-click the G chart to clear the part you have played.',
-    'Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the drive.']);
+    'Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g. Auto goes back to the scale that fits the run.']);
 });
 
 test('drive round 104: collapsed, the G chart\'s tab shows the two numbers after its name, lat, a dot, long; its title and label stay', () => {
@@ -4256,7 +4256,7 @@ test('drive round 142 part C: under a list with drives, a hint line says what ke
     RL: { progress: null, state: 'open', keepSeconds: 1500, drives, ...rl }, S: { game: { replay: { carModel: 'm' } } }, driveLine: () => 'now',
     keptDrivesText, noDriveText, progressText: () => 'Loading the drive', askReplayCars: () => {}, otherCarLine: () => [{ text: 'elsewhere' }],
   }, 'replayList()');
-  const tail = 'Only driving counts: a drive stays until newer driving takes its place, or until the app is closed.';
+  const tail = 'Only driving counts: a run stays until newer driving takes its place, or until the app is closed.';
   const shown = list({});
   assert.equal(shown.kids.length, 2, 'the list, then the line');
   assert.equal(shown.kids[0].tag, 'ul');
@@ -4808,9 +4808,9 @@ test('drive round 154 (C): every checkbox of the 3D view\'s panel and of the rep
     units: 'Shows the forces in kilonewtons instead of kilograms.',
     springonly: 'Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension.',
     nodamp: 'Leaves the dampers out, to see the springs alone.',
-    suspwhole: 'Adds the whole drive to the chart, faint.',
-    ggwhole: 'Adds the whole drive to the chart, faint.',
-    slidewhole: 'Adds the whole drive to the chart, faint.',
+    suspwhole: 'Adds the whole run to the chart, faint.',
+    ggwhole: 'Adds the whole run to the chart, faint.',
+    slidewhole: 'Adds the whole run to the chart, faint.',
     roadbox: 'The ground under and beside the car, with the tracks of the wheels.',
     arrowsbox: 'Two arrows on the ground: the direction the car moves in (blue) and the car\'s total acceleration (yellow).',
     ridebox: 'The ride height at each axle at the moment shown, measured square to the ground under the car.',
@@ -4824,7 +4824,7 @@ test('drive round 154 (C): every checkbox of the 3D view\'s panel and of the rep
   assert.equal(titles.float, 'Keep the 3D view at the top of the window while the page scrolls');
   assert.equal(titles.parts, 'The engine, the gearbox and the fuel tank');
   assert.equal(titles.mapcol, 'Red: the car slows down. Green: it speeds up.');
-  assert.equal(titles.mapslides, "Orange edge: the best slides of the drive. The stronger the colour, the higher the slide's score.");
+  assert.equal(titles.mapslides, "Orange edge: the best slides of the run. The stronger the colour, the higher the slide's score.");
 });
 
 test('in another language: the new marks\' lines of both help panels and the checkboxes\' words, through the table', () => withTable({
@@ -5311,7 +5311,7 @@ test('task 8 (S3): the drives folder\'s dialog: its heading, the folder, each li
     };
     const done = scoped(body('openDriveFile'), {
       h: el, S: { game: { replay: {} }, comp: { state: 'connected' } }, COMPANION: true, DRIVE_FILE_EXT: '.acrdrive',
-      companion: { drivesDir: () => 'D:\\Drives', listDrives: list }, document: { body: { append: d => { dlg = d; } } }, console: { warn() {} },
+      companion: { runsDir: () => 'D:\\Drives', listRuns: list }, document: { body: { append: d => { dlg = d; } } }, console: { warn() {} },
     }, 'openDriveFile()');
     await (wait ? done : new Promise(r => setImmediate(r)));
     return dlg;
@@ -5319,17 +5319,17 @@ test('task 8 (S3): the drives folder\'s dialog: its heading, the folder, each li
   const files = [{ name: 'Mine 2026-12-14 21-05.acrdrive', size: 1, modified: '2026-12-14T21:07:00Z' }];
   const ok = await dlgRun(async () => ({ dir: 'D:\\Drives', files }));
   const when = new Date(files[0].modified).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  assert.equal(ser(ok), `<dialog.savedlg><h2>Drive files</h2><p.drivedir>Folder: D:\\Drives</p><div><ul.replaylist><li><button><span.t>Mine 2026-12-14 21-05</span>`
+  assert.equal(ser(ok), `<dialog.savedlg><h2>Run files</h2><p.drivedir>Folder: D:\\Drives</p><div><ul.replaylist><li><button><span.t>Mine 2026-12-14 21-05</span>`
     + `<span.s> · ${when}</span></button></li></ul></div><div.dlgbtns><button.linkbtn>Close</button></div></dialog>`);
   const lineOf = dlg => text(find(dlg, n => n.tag === 'p')[1]);
-  assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Drives', files: [] }))), 'No drives in this folder yet.');
-  assert.equal(lineOf(await dlgRun(async () => { throw new CompanionError('failed'); })), 'The companion app could not list the drive files. Try again, or restart the app.');
+  assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Drives', files: [] }))), 'No runs in this folder yet.');
+  assert.equal(lineOf(await dlgRun(async () => { throw new CompanionError('failed'); })), 'The companion app could not list the run files. Try again, or restart the app.');
   assert.equal(lineOf(await dlgRun(() => new Promise(() => {}), false)), 'Loading…');
   return withTable({
-    'Drive files': '走行ファイル',
+    'Run files': '走行ファイル',
     'Folder: {0}': 'フォルダー：{0}',
-    'No drives in this folder yet.': 'まだない。',
-    'The companion app could not list the drive files.': '一覧なし。',
+    'No runs in this folder yet.': 'まだない。',
+    'The companion app could not list the run files.': '一覧なし。',
     'Try again, or restart the app.': '再起動。',
     'Close': '閉じる',
   }, async () => {

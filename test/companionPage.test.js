@@ -21,7 +21,7 @@ function section() {
 }
 
 /** Anything that touches the companion: its state, its functions, the client. */
-const USE = /S\.comp\b|\b(?:connectCompanion|connectOnLoad|refreshOnFocus|disconnectCompanion|companionLine|saveDirect)\(|\bcompanion\.(?:find|status|readSave|writeSave|telemetryIndex|telemetryRecords|drivesDir|writeDrive|listDrives|readDrive)\(|\bsaveThrough\(/;
+const USE = /S\.comp\b|\b(?:connectCompanion|connectOnLoad|refreshOnFocus|disconnectCompanion|companionLine|saveDirect)\(|\bcompanion\.(?:find|status|readSave|writeSave|telemetryIndex|telemetryRecords|runsDir|writeRun|listRuns|readRun)\(|\bsaveThrough\(/;
 const SWITCH = /\bCOMPANION\b/;
 
 // and the replay's: its row, the list of drives, loading one
@@ -186,7 +186,7 @@ test('saving goes only through the companion app: the page never downloads the s
   }
   // task 7 (S2): a saved drive goes through the app as well, into its drives folder: nothing is a download
   assert.ok(!src.includes('URL.createObjectURL'), 'no download anywhere');
-  assert.ok(body('saveDrive').includes('companion.writeDrive('), 'the drive file is written by the app');
+  assert.ok(body('saveDrive').includes('companion.writeRun('), 'the drive file is written by the app');
   assert.match(body('saveToGame'), /return saveDirect\(/);
   assert.match(body('openSaveDialog'), /h\('button', \{ type: 'submit', class: 'act' \}, tr\('Save'\)\)/);
   assert.match(src, /const STOPPED = sentences\(tr\('The companion app stopped answering\.'\), tr\('Start it again, then press Connect\.'\)\);/);
@@ -222,7 +222,7 @@ test('Save setup… is there whenever a setup is, and without the app says why i
 
 test('not connected, the companion line offers Get the app first and Connect second', () => {
   const b = body('companionLine');
-  assert.match(b, /const intro = sentences\(tr\('The companion app saves your setups straight into the game and records your drives, so you can replay and analyse them here\.'\),\n\s*tr\('It is free\.'\)\);/);
+  assert.match(b, /const intro = sentences\(tr\('The companion app saves your setups straight into the game and records your runs, so you can replay and analyse them here\.'\),\n\s*tr\('It is free\.'\)\);/);
   // the link is made in one place (the line under a drive's timeline uses it too)
   assert.ok(body('getAppLink').includes("h('a', { class: 'act', href: GET_APP, target: '_blank', rel: 'noopener'," +
     " onclick: () => trackEvent('setups-companion-get') }, tr('Get the app'))"));
@@ -244,7 +244,7 @@ test('drive round 143: the tiles of Your setups get a rename and a delete button
   assert.match(list, /const editable = canEditList\(\);/);
   assert.match(list, /const mine = S\.mine\.map\(s => \{[\s\S]*editable \? \[rowAction\('rename'[\s\S]*rowAction\('delete'/);
   assert.match(list, /const fromLink = S\.links\.map\(e => item\(\{ kind: 'link', key: e\.key \}, e\.name, tr\('From a link'\)\)\);/);
-  assert.match(list, /const fromDrive = driveEntries\(\)\.map\(e => item\(\{ kind: 'drive', key: e\.key \}, e\.name, tr\('From the drive file'\)\)\);/);
+  assert.match(list, /const fromDrive = driveEntries\(\)\.map\(e => item\(\{ kind: 'drive', key: e\.key \}, e\.name, tr\('From the run file'\)\)\);/);
   assert.match(list, /const defaults = S\.data\.setups\.map\(s => item\(\{ kind: 'default', key: s\.name \}, shownName\([^\n]*\n\s*`\$\{tr\('Game default'\)\} · ACR \$\{S\.data\.gameVersion\}`\)\);/);
   // a sibling of the tile's button inside the li, never a button inside a button
   assert.match(list, /h\('li', \{ class: actions\.length \? 'editable' : null \}, h\('button', \{ type: 'button'[\s\S]*warn && h\('span', \{ class: 'w' \}, warn\)\), \.\.\.actions\)/);

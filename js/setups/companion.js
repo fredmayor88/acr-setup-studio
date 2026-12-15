@@ -16,13 +16,13 @@ export const APP_NAME = 'acr-car-lab-companion';
 
 /** Reads and writes are not the search for the app, so they get a generous fixed limit. */
 const TRANSFER_TIMEOUT_MS = 10000;
-/** A drive's records: one drive can be as long as all the driving the app keeps, the minutes the player set in the
+/** A run's records: one run can be as long as all the driving the app keeps, the minutes the player set in the
  *  app (15 to 60, 25 by default; 20 before that setting, 15 with app 0.2.0). The limit covers the whole transfer, so
  *  it grows with what is kept: 7 minutes for up to 20 minutes kept. */
 const RECORDS_TIMEOUT_MS = 7 * 60 * 1000;
 const RECORDS_TIMEOUT_KEPT_S = 1200;
-/** Writing a drive to the drives folder: a generous fixed limit of 10 minutes for the whole transfer. */
-const DRIVE_WRITE_TIMEOUT_MS = 10 * 60 * 1000;
+/** Writing a run to the runs folder: a generous fixed limit of 10 minutes for the whole transfer. */
+const RUN_WRITE_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** The time limit of one download of records, for the seconds the app says it keeps (`keepSeconds` of its index):
  *  7 minutes up to 1200 s and for anything that is not a finite positive number; beyond, in proportion (3600 s:
@@ -41,8 +41,8 @@ const PERMISSION = 'loopback-network';
 /**
  * code: 'unreachable' | 'too-old' | 'game-running' | 'changed' | 'no-if-match' | 'no-save' |
  * 'not-a-setups-save' | 'no-telemetry' (an app without the recorder) | 'no-stretch' (the
- * recording asked for is no longer kept) | 'no-drives' (an app that keeps no drives) | 'no-file' (no such drive
- * in the drives folder) | 'bad-name' (the app refused the file name) | 'too-large' (the app refused the size) |
+ * recording asked for is no longer kept) | 'no-runs' (an app that keeps no runs) | 'no-file' (no such run
+ * in the runs folder) | 'bad-name' (the app refused the file name) | 'too-large' (the app refused the size) |
  * 'failed'. reason: for 'failed', what the app said went
  * wrong, when it said.
  */
@@ -94,7 +94,7 @@ async function download(fetch, port, path, ms, onProgress) {
     const res = await fetch(`http://127.0.0.1:${port}${path}`, { signal: ctl.signal });
     if (res.status !== 200 || !res.body) return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
     const total = Number(res.headers.get('Content-Length')) || 0;
-    // into one buffer of the announced size: a large drive is never held twice
+    // into one buffer of the announced size: a large run is never held twice
     let out = new Uint8Array(total), received = 0;
     const reader = res.body.getReader();
     for (;;) {
@@ -138,9 +138,9 @@ function appStatus(res) {
   return body && body.name === APP_NAME ? body : null;
 }
 
-/** The drives folder a status answer names, when it is a non-empty string; else null. */
-function drivesDirOf(status) {
-  const dir = status.drives?.dir;
+/** The runs folder a status answer names, when it is a non-empty string; else null. */
+function runsDirOf(status) {
+  const dir = status.runs?.dir;
   return typeof dir === 'string' && dir ? dir : null;
 }
 
@@ -148,7 +148,7 @@ function drivesDirOf(status) {
 export function createCompanion({ fetch, timeoutMs = 1000 }) {
   let port = null;
   let appVersion = null; // the version in the latest status answer
-  let drivesPath = null; // the drives folder in the latest status answer; null when the app keeps no drives
+  let runsPath = null; // the runs folder in the latest status answer; null when the app keeps no runs
 
   const kept = () => {
     if (port === null) throw new CompanionError('unreachable', 'Not connected to the companion app');
@@ -185,7 +185,7 @@ export function createCompanion({ fetch, timeoutMs = 1000 }) {
       }
       port = candidate;
       appVersion = appVersionText(status.version);
-      drivesPath = drivesDirOf(status);
+      runsPath = runsDirOf(status);
       return status;
     }
     throw new CompanionError('unreachable', 'The companion app was not found');
@@ -196,7 +196,7 @@ export function createCompanion({ fetch, timeoutMs = 1000 }) {
     const body = appStatus(res);
     if (body) {
       appVersion = appVersionText(body.version);
-      drivesPath = drivesDirOf(body);
+      runsPath = runsDirOf(body);
       return body;
     }
     throw appFailure(res, tr('The companion app could not report its status'))
@@ -271,24 +271,24 @@ export function createCompanion({ fetch, timeoutMs = 1000 }) {
       ?? new CompanionError('failed', `Unexpected answer ${res.status}`);
   }
 
-  /** The drives folder the latest status answer named, else null (the app cannot keep drives). */
-  const drivesDir = () => drivesPath;
+  /** The runs folder the latest status answer named, else null (the app cannot keep runs). */
+  const runsDir = () => runsPath;
 
-  /** The drive files in the app's drives folder: { dir, files: [{ name, size, modified }] }. */
-  async function listDrives() {
-    const res = await request('/v1/drives', {}, TRANSFER_TIMEOUT_MS);
-    if (res.status === 404) throw new CompanionError('no-drives', 'The companion app keeps no drives');
+  /** The run files in the app's runs folder: { dir, files: [{ name, size, modified }] }. */
+  async function listRuns() {
+    const res = await request('/v1/runs', {}, TRANSFER_TIMEOUT_MS);
+    if (res.status === 404) throw new CompanionError('no-runs', 'The companion app keeps no runs');
     const body = res.status === 200 ? parseJson(res.bytes) : null;
     if (body && typeof body.dir === 'string' && Array.isArray(body.files)) return body;
-    throw appFailure(res, 'The companion app could not list the drives')
+    throw appFailure(res, 'The companion app could not list the runs')
       ?? new CompanionError('failed', `Unexpected answer ${res.status}`);
   }
 
-  /** One drive file's bytes. onProgress(received, total) while they arrive. -> Uint8Array */
-  async function readDrive(name, { onProgress } = {}) {
+  /** One run file's bytes. onProgress(received, total) while they arrive. -> Uint8Array */
+  async function readRun(name, { onProgress } = {}) {
     let res;
     try {
-      res = await download(fetch, kept(), `/v1/drives/file?name=${encodeURIComponent(name)}`, RECORDS_TIMEOUT_MS, onProgress);
+      res = await download(fetch, kept(), `/v1/runs/file?name=${encodeURIComponent(name)}`, RECORDS_TIMEOUT_MS, onProgress);
     } catch (e) {
       if (e instanceof CompanionError) throw e;
       throw new CompanionError('unreachable', 'The companion app did not answer');
@@ -296,28 +296,28 @@ export function createCompanion({ fetch, timeoutMs = 1000 }) {
     if (res.status === 200) return res.bytes;
     if (res.status === 404) {
       throw parseJson(res.bytes)?.error === 'no-file'
-        ? new CompanionError('no-file', 'There is no such drive')
-        : new CompanionError('no-drives', 'The companion app keeps no drives');
+        ? new CompanionError('no-file', 'There is no such run')
+        : new CompanionError('no-runs', 'The companion app keeps no runs');
     }
     if (res.status === 400) throw new CompanionError('bad-name', 'The companion app did not accept the file name');
-    throw appFailure(res, 'The companion app could not hand over the drive')
+    throw appFailure(res, 'The companion app could not hand over the run')
       ?? new CompanionError('failed', `Unexpected answer ${res.status}`);
   }
 
-  /** Writes a drive file into the drives folder. The app may change the name (it never overwrites); the one really
+  /** Writes a run file into the runs folder. The app may change the name (it never overwrites); the one really
    *  written comes back. -> { name, path } */
-  async function writeDrive(name, bytes) {
-    const res = await request(`/v1/drives/file?name=${encodeURIComponent(name)}`,
-      { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes }, DRIVE_WRITE_TIMEOUT_MS);
+  async function writeRun(name, bytes) {
+    const res = await request(`/v1/runs/file?name=${encodeURIComponent(name)}`,
+      { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes }, RUN_WRITE_TIMEOUT_MS);
     const body = parseJson(res.bytes);
     if (res.status === 201 && body && typeof body.name === 'string') return body;
-    const refusal = { 400: 'bad-name', 413: 'too-large', 404: 'no-drives' }[res.status];
+    const refusal = { 400: 'bad-name', 413: 'too-large', 404: 'no-runs' }[res.status];
     if (refusal) throw new CompanionError(refusal);
-    throw appFailure(res, 'The companion app could not write the drive')
-      ?? new CompanionError('failed', 'The companion app could not write the drive');
+    throw appFailure(res, 'The companion app could not write the run')
+      ?? new CompanionError('failed', 'The companion app could not write the run');
   }
 
-  return { find, status, readSave, writeSave, telemetryIndex, telemetryRecords, drivesDir, listDrives, readDrive, writeDrive, version: () => appVersion, get port() { return port; } };
+  return { find, status, readSave, writeSave, telemetryIndex, telemetryRecords, runsDir, listRuns, readRun, writeRun, version: () => appVersion, get port() { return port; } };
 }
 
 /**

@@ -353,7 +353,7 @@ export function drives(stretches, recording, now, clockNow) {
  *  down; without a usable number (not a finite number of at least 60), the sentence names no length. */
 export function noDriveText(keepSeconds) {
   const minutes = typeof keepSeconds === 'number' && Number.isFinite(keepSeconds) ? Math.floor(keepSeconds / 60) : 0;
-  return sentences(tr('No drive recorded yet.'), minutes >= 1
+  return sentences(tr('No run recorded yet.'), minutes >= 1
     ? tr('The companion app keeps the last {0} minutes of driving while the game runs.', minutes)
     : tr('The companion app keeps the newest driving while the game runs.'));
 }
@@ -366,7 +366,7 @@ export function keptDrivesText(keepSeconds) {
   return sentences(minutes >= 1
     ? tr('The companion app keeps the last {0} minutes of driving.', minutes)
     : tr('The companion app keeps the newest driving.'),
-  tr('Only driving counts: a drive stays until newer driving takes its place, or until the app is closed.'));
+  tr('Only driving counts: a run stays until newer driving takes its place, or until the app is closed.'));
 }
 
 /** The line after a drive of another car in the list. index: setups-data/replay-cars.json (carModel -> the pages
@@ -382,12 +382,12 @@ export function otherCarLine(carModel, index, ownSlug) {
   const links = pages.map(c => ({ text: c.name, slug: c.slug }));
   let line;
   if (links.length === 1) {
-    line = withNodes(tr('{0}: open this drive on {1}'), carModel, { text: tr("that car's page"), slug: pages[0].slug });
+    line = withNodes(tr('{0}: open this run on {1}'), carModel, { text: tr("that car's page"), slug: pages[0].slug });
   } else if (links.length === 2) {
-    line = withNodes(tr("{0}: open this drive on that car's page: {1} or {2}"), carModel, ...links);
+    line = withNodes(tr("{0}: open this run on that car's page: {1} or {2}"), carModel, ...links);
   } else {
     // {1} is every name but the last two, joined by what the translation puts between {1} and {2}
-    const text = tr("{0}: open this drive on that car's page: {1}, {2} or {3}");
+    const text = tr("{0}: open this run on that car's page: {1}, {2} or {3}");
     const [one, two] = [text.indexOf('{1}'), text.indexOf('{2}')];
     const comma = one >= 0 && two > one ? text.slice(one + 3, two) : ', ';
     const head = links.slice(0, -2).flatMap((l, i) => (i ? [comma, l] : [l]));

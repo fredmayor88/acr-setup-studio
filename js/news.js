@@ -7,7 +7,7 @@ import { tr } from './i18n.js';
 import { track } from './tracking.js';
 
 export const NEWS = {
-  text: tr('New: every car now has a Setups tab. See the suspension in 3D, edit your setups and replay a drive.'),
+  text: tr('New: every car now has a Setups tab. See the suspension in 3D, edit your setups and replay a run.'),
   link: tr('Open Setups'),
   close: tr('Close'),
 };

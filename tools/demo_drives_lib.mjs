@@ -24,20 +24,20 @@ const headerOf = bytes => {
 export function patchDrive(bytes, { setupName, started } = {}) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let before;
-  try { before = decodeDrive(u8); } catch (e) { throw new Error(`This is not a drive file the page accepts (${e.message}).`); }
+  try { before = decodeDrive(u8); } catch (e) { throw new Error(`This is not a run file the page accepts (${e.message}).`); }
   const { H, head } = headerOf(u8);
   const hasSetup = head.setup !== undefined && head.setup !== null;
-  if (hasSetup && !readDriveSetup(head.setup)) throw new Error('The setup in this drive is not well formed, so it cannot be renamed.');
+  if (hasSetup && !readDriveSetup(head.setup)) throw new Error('The setup in this run is not well formed, so it cannot be renamed.');
   if (hasSetup) {
     const name = typeof setupName === 'string' ? setupName.trim() : '';
     if (!name) {
-      throw new Error('This drive holds a setup, and its name comes from the player\'s own save file. '
+      throw new Error('This run holds a setup, and its name comes from the player\'s own save file. '
         + 'Give it a name that is safe to publish with --setup-name "<name>".');
     }
     if (name.length > NAME_MAX) throw new Error(`The setup name is longer than ${NAME_MAX} characters.`);
     head.setup.name = name;
   } else if (setupName !== undefined) {
-    throw new Error('--setup-name is for a drive that holds a setup, and this one holds none.');
+    throw new Error('--setup-name is for a run that holds a setup, and this one holds none.');
   }
   if (started !== undefined) {
     const ms = typeof started === 'string' ? Date.parse(started) : NaN;
@@ -74,7 +74,7 @@ export function entryFor(id, drive, gzBytes) {
   const t = drive.cols.t;
   const entry = { id, file: `${id}.acrdrive.gz`, carModel: drive.carModel, track: drive.track,
     lengthM: Math.round(driveLengthM(drive.cols) * 10) / 10, seconds: Math.round((t[drive.cols.n - 1] - t[0]) * 100) / 100, bytes: gzBytes };
-  if (!demoEntry(entry)) throw new Error('This drive does not make a well-formed entry (its track or car model is empty or over 100 characters, or it has no length in time).');
+  if (!demoEntry(entry)) throw new Error('This run does not make a well-formed entry (its track or car model is empty or over 100 characters, or it has no length in time).');
   return entry;
 }
 
@@ -90,14 +90,14 @@ export function withEntry(index, entry) {
 }
 
 export function withoutEntry(index, id) {
-  if (!index.drives.some(d => d.id === id)) throw new Error(`There is no demo drive with the id ${id}.`);
+  if (!index.drives.some(d => d.id === id)) throw new Error(`There is no demo run with the id ${id}.`);
   return { ...index, drives: index.drives.filter(d => d.id !== id) };
 }
 
 /** Move an entry to a place of the list (1 = first). */
 export function withMoved(index, id, position) {
   const at = index.drives.findIndex(d => d.id === id);
-  if (at < 0) throw new Error(`There is no demo drive with the id ${id}.`);
+  if (at < 0) throw new Error(`There is no demo run with the id ${id}.`);
   const n = index.drives.length;
   if (!Number.isInteger(position) || position < 1 || position > n) throw new Error(`The position must be a whole number from 1 to ${n}.`);
   const drives = index.drives.slice();
@@ -135,7 +135,7 @@ export function checkFolder({ indexSource, names, read, cars }) {
     const gz = read(e.file);
     if (gz.length !== e.bytes) problems.push(`${e.id}: the file has ${gz.length} bytes, the index says ${e.bytes}.`);
     let drive;
-    try { drive = decodeDrive(gunzipSync(gz)); } catch (err) { problems.push(`${e.id}: the file is not a gzipped drive the page accepts (${err.message}).`); return; }
+    try { drive = decodeDrive(gunzipSync(gz)); } catch (err) { problems.push(`${e.id}: the file is not a gzipped run the page accepts (${err.message}).`); return; }
     const t = drive.cols.t;
     const now = { carModel: drive.carModel, track: drive.track, lengthM: Math.round(driveLengthM(drive.cols) * 10) / 10,
       seconds: Math.round((t[drive.cols.n - 1] - t[0]) * 100) / 100 };
