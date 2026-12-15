@@ -380,7 +380,7 @@ Rally: gear ratios, power, suspension and a replay of your run, read from the ga
       {theme_button}
     </div>
     <h1>{tagline}</h1>
-    <p class="sub">Gearing calculator and setup studio, based on real game data.</p>
+    <p class="sub">Setup studio and gearing calculator, based on real game data.</p>
   </header>
   <ul class="carlist">
 {items}
