@@ -5176,7 +5176,7 @@ test('drive round 164 (fix round 1): the heads are broken by the page, at a spac
     es: [lang('es'), [['Muelle en', 'la rueda'], ['Rigidez en', 'la rueda']], [['Fuerza', 'del muelle'], ['Rigidez', 'del muelle']], 74.5],
     ja: [lang('ja'), [['ホイール位置の', 'スプリング'], ['ホイール', 'レート']], [['スプリングの力'], ['スプリング', 'レート']], 75.5],
     fr: [lang('fr'), [['Ressort', 'à la roue'], ['Rigidité', 'à la roue']], [['Force du', 'ressort'], ['Rigidité', 'du ressort']], 70.5],
-    de: [lang('de'), [['Federkraft', 'am Rad'], ['Federrate', 'am Rad']], [['Kraft', 'der Feder'], ['Rate der', 'Feder']], 71.5],
+    de: [lang('de'), [['Federkraft', 'am Rad'], ['Federrate', 'am Rad']], [['Reine', 'Federkraft'], ['Reine', 'Federrate']], 71.5],
     it: [lang('it'), [['Molla', 'alla ruota'], ['Rigidità', 'alla ruota']], [['Forza', 'della molla'], ['Rigidità', 'della molla']], 74.5],
     zh: [lang('zh'), [['车轮处弹簧力'], ['车轮刚度']], [['弹簧力'], ['弹簧刚度']], 64.5],
   };

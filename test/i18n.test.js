@@ -954,7 +954,7 @@ test('css: a page marked data-lang stays hidden until data-lang-ready, at most 1
   assert.match(css, /@keyframes lang-wait\{to\{visibility:visible\}\}/);
   // the other rules that look at the language name the Chinese fonts: English pages are untouched
   assert.deepEqual(css.replace(/\/\*[^]*?\*\//g, '').match(/[^\n{]*data-lang[^{]*(?=\{)/g),
-    [':root[data-lang="zh"]', ':root[data-lang="zh"] :is(select,.mono,.formula,.simtable,.arbline,.glat,.glong)',
+    [':root[data-lang="zh"]', ':root[data-lang="zh"] :is(select,.val,.fdread,.barsum,.mono,.formula,.simtable,.arbline,.glat,.glong)',
       'html[data-lang]:not([data-lang-ready]) body']);
 });
 

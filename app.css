@@ -35,7 +35,7 @@
 }
 :root[data-lang="zh"]{--wide-fonts:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei"}
 /* the monospace lists that hold words: without this Windows draws the Chinese ones in SimSun, made for paper */
-:root[data-lang="zh"] :is(select,.mono,.formula,.simtable,.arbline,.glat,.glong){font-family:"SF Mono",Menlo,Consolas,var(--wide-fonts),monospace}
+:root[data-lang="zh"] :is(select,.val,.fdread,.barsum,.mono,.formula,.simtable,.arbline,.glat,.glong){font-family:"SF Mono",Menlo,Consolas,var(--wide-fonts),monospace}
 
 /* Night. Walnut is too dark on graphite, so data is Light Oak; Deep Cyan becomes Signal
    Cyan; muted text is Steel lightened 35% toward Warm White to clear 4.5:1 on a panel.
