@@ -2586,14 +2586,16 @@ test('task 8 (S3): from the folder, another car\'s drive is refused as a picked 
   for (const err of [new CompanionError('failed', 'The companion app could not hand over the drive', `open C:\\Users\\Someone\\${DRIVE_FILES[0].name}: denied`),
     new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('no-drives'), new CompanionError('bad-name')]) {
     const r = await pick(async () => { throw err; });
-    assert.equal(r.DF.error, 'The companion app could not hand over the file. Try again, or restart the app.', err.code);
+    const lost = err.code === 'unreachable';
+    // the app no longer answering leaves no line of its own: the status line says the app stopped, as for a list or a drive
+    // loaded from the app ("try again" is wrong once the app is gone)
+    assert.equal(r.DF.error, lost ? '' : 'The companion app could not hand over the file. Try again, or restart the app.', err.code);
     assert.equal(r.S.replay, r.open, err.code);
     // the console never holds the file's name or the folder (the app's reason can hold both)
     assert.ok(!r.log.warned.flat().some(a => /Someone|Loutraki - Mine/.test(String(a))), err.code);
     assert.deepEqual(r.log.events, [], err.code);
     // fix wave: the app no longer answering is as everywhere on the page: loseCompanion and the whole page drawn again
-    // (the status line says the app stopped; the line above stays); the other failures leave the connection alone
-    const lost = err.code === 'unreachable';
+    // (the status line says the app stopped); the other failures leave the connection alone
     assert.deepEqual([r.log.lost, r.log.all], lost ? [1, 1] : [0, 0], err.code);
   }
   assert.equal(gone.log.lost, 0, 'a file gone from the folder is not the app gone');
@@ -2726,7 +2728,8 @@ test('drive round 38 fix 1: a chosen file takes over cleanly, a drive that canno
   // C: useReplay throwing ends as a refused file
   const caught = open.slice(open.indexOf('} catch (e) {'));
   assert.match(caught, /if \(taken\) \{[\s\S]*?S\.replay = null;[\s\S]*?forgetKeptReplay\(\);[\s\S]*?renderAll\(\);[\s\S]*?\} else showFileLine\(\);/);
-  assert.ok(caught.indexOf('DF.error =') < caught.indexOf('renderAll()'), 'the line is set before the page is drawn again');
+  // (the app no longer answering returns earlier, with no line of its own: the line here is the refused file's)
+  assert.ok(caught.indexOf('DF.error =') < caught.indexOf('if (taken)'), 'the line is set before the page is drawn again');
   assert.ok(open.indexOf('useReplay(') < open.indexOf('keepReplay()'), 'kept only after it was shown');
   // E and F
   assert.match(css, /\.replayline\.bad\{[^}]*color:var\(--warn-text\)/);

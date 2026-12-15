@@ -3762,6 +3762,12 @@ async function openDriveBytes(read) {
     if (e instanceof CompanionError) {
       if (e.code !== 'no-file') console.warn('The companion app could not hand over the drive file:', e.code);
     } else if (!(e instanceof DriveFileError)) console.warn('The drive file could not be read:', e);
+    // as everywhere on the page: the status line says the app stopped, and no line of its own is left here
+    if (e instanceof CompanionError && e.code === 'unreachable') {
+      await loseCompanion();
+      renderAll();
+      return;
+    }
     // an app that could not hand the file over is the app's failure, not the file's
     DF.error = e instanceof CompanionError
       ? (e.code === 'no-file' ? tr('That file is no longer in the folder.')
@@ -3769,11 +3775,6 @@ async function openDriveBytes(read) {
       : e instanceof DriveFileError && e.code === 'newer'
         ? sentences(tr('This file was saved by a newer version of this page.'), tr('Reload the page, then open the file again.'))
         : tr('This file is not a saved drive.');
-    if (e instanceof CompanionError && e.code === 'unreachable') { // as everywhere on the page: the status line says the app stopped
-      await loseCompanion();
-      renderAll();
-      return;
-    }
     if (taken) { // a drive that cannot be shown: nothing of it stays
       S.replay = null;
       forgetKeptReplay();
