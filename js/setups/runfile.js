@@ -1,4 +1,4 @@
-// A recorded drive as a file the player keeps: the page's own columns (telemetry.js `columns()`), with the car
+// A recorded run as a file the player keeps: the page's own columns (telemetry.js `columns()`), with the car
 // model, the track and the start, so the page can open it again later. Pure: no DOM, no page state.
 //
 // Layout: the text ACRDRIVE (bytes 0 to 7); H, an unsigned 32-bit little-endian number (bytes 8 to 11): the
@@ -6,49 +6,49 @@
 // columns: [{ name, type: f64 | f32 | i32, per }], setup?, app? }; then every column's values, little endian, in the
 // order of `columns`, n x per values each. Nothing after the last column. Not compressed.
 //
-// `stageMs` (optional, the last column, and only in drives that have it; drive round 139): the game's stage clock at each
+// `stageMs` (optional, the last column, and only in runs that have it; drive round 139): the game's stage clock at each
 // record as whole milliseconds (i32, 1 per record), -1 where it was not known. A page that does not know the column skips
 // it, as it skips any column it does not know; a `stageMs` column of another type or size is skipped too.
 //
-// `setup` (optional, and only in files saved with a setup): the setup selected on the page when the drive was saved,
+// `setup` (optional, and only in files saved with a setup): the setup selected on the page when the run was saved,
 // { name, surface, values: { <parameter id>: value }, compound: the tyres' id }. A page that does not know it opens the
 // file all the same; a `setup` that is not well formed is read as none. Files saved before the page knew the surface of
 // a setup from the save file hold the empty text as `surface` (and the tyres the page picked without one): the page then
-// finds the surface (drivesetup.js `driveSetupSurface`: the same-named setup in its list, else the stage in `track`,
+// finds the surface (runsetup.js `runSetupSurface`: the same-named setup in its list, else the stage in `track`,
 // else the first default setup's) and uses that surface's own tyres.
 //
-// `app` (optional, and only in files saved with it): the version of the companion app that recorded the drive, as the
+// `app` (optional, and only in files saved with it): the version of the companion app that recorded the run, as the
 // text the app reports (such as 0.2.1), 1 to 40 characters. A page that does not know it opens the file all the same;
 // an `app` that is not well formed is read as none.
 
 import { FIELDS } from './telemetry.js';
 
-export const DRIVE_FILE_VERSION = 1;
-export const DRIVE_FILE_EXT = '.acrdrive';
+export const RUN_FILE_VERSION = 1;
+export const RUN_FILE_EXT = '.acrdrive';
 
 const MAGIC = 'ACRDRIVE';
 const TYPES = { f64: Float64Array, f32: Float32Array, i32: Int32Array };
 const NAME_MAX = 100;
-// the longest drive a file may hold, in seconds (the app keeps the minutes the player set in it, 15 to 60); stops a made-up time span from asking the page for gigabytes
+// the longest run a file may hold, in seconds (the app keeps the minutes the player set in it, 15 to 60); stops a made-up time span from asking the page for gigabytes
 const MAX_SPAN_S = 6 * 3600;
 const LITTLE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1; // the machine's own byte order
 
-/** code: 'not-a-drive' (not a run file, or damaged) | 'newer' (saved by a newer version of the page) */
-export class DriveFileError extends Error {
+/** code: 'not-a-run' (not a run file, or damaged) | 'newer' (saved by a newer version of the page) */
+export class RunFileError extends Error {
   constructor(code, message) {
     super(message ?? code);
-    this.name = 'DriveFileError';
+    this.name = 'RunFileError';
     this.code = code;
   }
 }
 
-const bad = why => new DriveFileError('not-a-drive', why);
+const bad = why => new RunFileError('not-a-run', why);
 
-// the columns of a drive, in file order, as { name, type, per }
+// the columns of a run, in file order, as { name, type, per }
 const columnList = () => [{ name: 'clock', type: 'f64', per: 1 }, { name: 't', type: 'f64', per: 1 },
   ...Object.entries(FIELDS).map(([name, { type, n }]) => ({ name, type, per: n }))];
 
-/** The companion app's version as a drive file holds it: `v` trimmed when it is a text of 1 to 40 characters once
+/** The companion app's version as a run file holds it: `v` trimmed when it is a text of 1 to 40 characters once
  *  trimmed, else null. */
 export function appVersionText(v) {
   if (typeof v !== 'string') return null;
@@ -58,10 +58,10 @@ export function appVersionText(v) {
 
 /** { cols, carModel, track, started: Date, setup?: { name, surface, values, compound } | null, app?: text } -> Uint8Array.
  *  Without a setup, and without an app version, the header is as it was before either was saved. */
-export function encodeDrive({ cols, carModel, track, started, setup, app }) {
+export function encodeRun({ cols, carModel, track, started, setup, app }) {
   const list = columnList();
-  if (cols.stageMs) list.push({ name: 'stageMs', type: 'i32', per: 1 }); // the stage clock, when the drive has it
-  const head = { version: DRIVE_FILE_VERSION, carModel, track, started: started.getTime(), n: cols.n, step: cols.step, columns: list };
+  if (cols.stageMs) list.push({ name: 'stageMs', type: 'i32', per: 1 }); // the stage clock, when the run has it
+  const head = { version: RUN_FILE_VERSION, carModel, track, started: started.getTime(), n: cols.n, step: cols.step, columns: list };
   if (setup) head.setup = { name: setup.name, surface: setup.surface, values: setup.values, compound: setup.compound };
   const appText = appVersionText(app);
   if (appText !== null) head.app = appText;
@@ -97,12 +97,12 @@ const shortText = v => typeof v === 'string' && v.length <= NAME_MAX;
 const setupValue = v => shortText(v) || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
 
 /**
- * A drive file's setup, checked: { name (cut to 100 characters), surface, values, compound } as new objects, or null
+ * A run file's setup, checked: { name (cut to 100 characters), surface, values, compound } as new objects, or null
  * when `v` is not a well-formed setup (not a plain object, a field missing or of another type, a surface, tyres id or
  * text value longer than 100 characters, a value that is not a text, a finite number or true/false, more than 200
- * values). Whether a value is legal for the car is drivesetup.js's to decide.
+ * values). Whether a value is legal for the car is runsetup.js's to decide.
  */
-export function readDriveSetup(v) {
+export function readRunSetup(v) {
   if (!plain(v)) return null;
   const { name, surface, values, compound } = v;
   if (typeof name !== 'string' || !shortText(surface) || !shortText(compound) || !plain(values)) return null;
@@ -113,8 +113,8 @@ export function readDriveSetup(v) {
 }
 
 /** bytes: ArrayBuffer | Uint8Array -> { cols, carModel, track, started: Date, setup: { name, surface, values, compound } | null, app: text | null };
- *  throws DriveFileError. A header whose setup or app version is not well formed still gives the drive, with that one null. */
-export function decodeDrive(bytes) {
+ *  throws RunFileError. A header whose setup or app version is not well formed still gives the run, with that one null. */
+export function decodeRun(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   if (u8.length < 12) throw bad('too short');
   if (new TextDecoder().decode(u8.subarray(0, 8)) !== MAGIC) throw bad('not a run file');
@@ -124,7 +124,7 @@ export function decodeDrive(bytes) {
   try { head = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(u8.subarray(12, 12 + H))); } catch { throw bad('the header is not JSON'); }
   if (!head || typeof head !== 'object' || Array.isArray(head)) throw bad('the header is not an object');
   if (!whole(head.version) || head.version < 1) throw bad('no version');
-  if (head.version > DRIVE_FILE_VERSION) throw new DriveFileError('newer', 'saved by a newer version');
+  if (head.version > RUN_FILE_VERSION) throw new RunFileError('newer', 'saved by a newer version');
   if (!whole(head.n) || head.n < 1) throw bad('n');
   if (typeof head.step !== 'number' || !Number.isFinite(head.step) || head.step < 0) throw bad('step');
   if (typeof head.started !== 'number' || !Number.isFinite(new Date(head.started).getTime())) throw bad('started');
@@ -163,12 +163,12 @@ export function decodeDrive(bytes) {
     }
     at += bytes;
   }
-  // the time: finite, never going back, and not longer than a drive can be
+  // the time: finite, never going back, and not longer than a run can be
   const t = cols.t;
   for (let k = 0; k < t.length; k++) if (!Number.isFinite(t[k]) || (k > 0 && t[k] < t[k - 1])) throw bad('the time');
   if (t[t.length - 1] - t[0] > MAX_SPAN_S) throw bad('the time is too long');
   return { cols, carModel: head.carModel.slice(0, NAME_MAX), track: head.track.slice(0, NAME_MAX), started: new Date(head.started),
-    setup: readDriveSetup(head.setup), app: appVersionText(head.app) };
+    setup: readRunSetup(head.setup), app: appVersionText(head.app) };
 }
 
 /** a name made safe for a file name: the characters Windows does not allow become '-', spaces and dots at both ends go;
@@ -183,11 +183,11 @@ const FILE_SETUP_MAX = 60;
  *  <minutes>m<seconds, two digits>.<thousandths, three digits>s: '... 2026-12-07 17-05 2m40.127s.acrdrive'.
  *  A car, a track or a setup name that is empty after cleaning (or not given) is left out, with its ' - '; with none, 'run'.
  *  The setup's name is cut to 60 characters after cleaning, and its ends cleaned again. */
-export function driveFileName({ carModel, track, started, setupName, stageMs }) {
+export function runFileName({ carModel, track, started, setupName, stageMs }) {
   const setup = cleanName(cleanName(setupName).slice(0, FILE_SETUP_MAX));
   const name = [cleanName(carModel), cleanName(track), setup].filter(Boolean).join(' - ') || 'run';
   const p = n => String(n).padStart(2, '0');
   const stage = Number.isInteger(stageMs) && stageMs > 0
     ? ` ${Math.floor(stageMs / 60000)}m${p(Math.floor(stageMs / 1000) % 60)}.${String(stageMs % 1000).padStart(3, '0')}s` : '';
-  return `${name} ${started.getFullYear()}-${p(started.getMonth() + 1)}-${p(started.getDate())} ${p(started.getHours())}-${p(started.getMinutes())}${stage}${DRIVE_FILE_EXT}`;
+  return `${name} ${started.getFullYear()}-${p(started.getMonth() + 1)}-${p(started.getDate())} ${p(started.getHours())}-${p(started.getMinutes())}${stage}${RUN_FILE_EXT}`;
 }

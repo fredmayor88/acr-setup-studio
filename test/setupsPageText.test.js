@@ -10,7 +10,7 @@ import { rangeTip, check, decimals, isNumeric, format, options, step, parse } fr
 import { CompanionError, refusalText, saveThrough } from '../js/setups/companion.js';
 import * as sfile from '../js/setups/savefile.js';
 import { bumpFullOn, rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
-import { warningBox, keptDrivesText, noDriveText } from '../js/setups/telemetry.js';
+import { warningBox, keptRunsText, noRunText } from '../js/setups/telemetry.js';
 import * as T from '../js/setups/telemetry.js';
 import { charUnits } from '../js/svg.js';
 
@@ -239,7 +239,7 @@ function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`
     mine: mine.map(m => ({ name: m.name, version: m.version, track: 'st', surface: 'Gravel', time, raw: m.bad ?? 0 })), ...S0 };
   const collapsed = S0.collapsed ?? false;
   const $ = sel => (sel === '#grid' ? { classList: { contains: () => collapsed } } : { replaceChildren: (...k) => { out = k; } });
-  run(['$', 'h', 'S', 'driveEntries', 'pick', 'trackEvent', 'settle', 'paramsFor', 'problems', 'valuesFromSave', 'stageName',
+  run(['$', 'h', 'S', 'runEntries', 'pick', 'trackEvent', 'settle', 'paramsFor', 'problems', 'valuesFromSave', 'stageName',
     'COMPANION', 'localStorage', 'canEditList', 'openRenameDialog', 'deleteClicked', 'PENCIL_ICON', 'TRASH_ICON'],
   [$, h, S, () => [], pick, () => {}, (p, v) => v, () => [], (ps, v) => Array(v.bad ?? 0).fill({}),
     (ps, raw) => ({ bad: raw }), stage, companion, null,
@@ -654,7 +654,7 @@ test('renderEditor: the head for each kind of setup, locked and not, the changed
   const head = (current, opts) => editorRun({ name: 'N', base, values: base, ...current }, { params, ...opts })[0].kids.map(ser);
   const how = ' Type a value or use − and + (Shift for ten steps, arrow keys in a field).';
   assert.deepEqual(head({ kind: 'default' }), ['<h2>N</h2>', `<p.cap>The game's default setup, ACR 0.7.${how}</p>`, '<p.cap.changedline></p>']);
-  assert.deepEqual(head({ kind: 'drive' }).slice(1, 2), [`<p.cap>From the run file.${how}</p>`]);
+  assert.deepEqual(head({ kind: 'run' }).slice(1, 2), [`<p.cap>From the run file.${how}</p>`]);
   assert.deepEqual(head({ kind: 'link' }).slice(1, 2), [`<p.cap>From a link.${how}</p>`]);
   assert.deepEqual(head({ kind: 'save', track: 'Hafren', version: '0.7.1.0' }).slice(1, 2),
     [`<p.cap>Your setup for Hafren, made in ACR 0.7.1.0.${how}</p>`]);
@@ -715,7 +715,7 @@ test('drive round 102 (the old table\'s cases on the details): a wheel on its bu
   for (const r of rest.rows) {
     assert.match(r[1], /^\d+ kg$/);
     assert.match(r[3], /^\d+ kg, \d+\.\d mm$/);
-    assert.equal(r[5], '—', 'no drive: the dash');
+    assert.equal(r[5], '—', 'no run: the dash');
   }
   // press and lift: one wheel on its bump stop, one topped out, one with a few N that touch nothing
   const pushed = [corner('front', 1, { fromRest: 0.048, tyre: 5200, squash: 0.0121, bump: 1180 }),
@@ -833,7 +833,7 @@ async function detailsFit(draws) {
   return cells;
 }
 
-test('the details\' table: no value makes a column wider, so it does not jump while a drive plays', async () => {
+test('the details\' table: no value makes a column wider, so it does not jump while a run plays', async () => {
   const cells = await detailsFit(await everyDetail());
   assert.ok(cells > 1000, `${cells} cells`);
 });
@@ -984,7 +984,7 @@ function scoped(code, given, ret) {
 }
 
 /**
- * Drive round 94: drawMoment run on stand-ins, a drive of one record loaded. checked: the checkboxes the page looks up
+ * Drive round 94: drawMoment called on stand-ins, a run of one record loaded. checked: the checkboxes the page looks up
  * by id, { id: ticked } (any other id is not on the page). -> { scenes: what the view was given, grounds: the
  * arguments of each ground() call }
  */
@@ -1057,7 +1057,7 @@ test('drive round 94: a Road checkbox first in the row (round 102: the Pedals ch
   assert.equal(roadLayout({ 'acr-car-lab-road': 'x' }).box.attrs.checked, true);
 });
 
-test('drive round 94: Road is shown only while a drive is loaded, by renderAll, and app.css lets `hidden` hide it (round 102: no Pedals checkbox)', () => {
+test('drive round 94: Road is shown only while a run is loaded, by renderAll, and app.css lets `hidden` hide it (round 102: no Pedals checkbox)', () => {
   const shownWith = replay => {
     const p = keepers();
     scoped(body('renderAll'), { S: { data: {}, measures: {}, replay }, $: sel => p.get(sel.slice(1)) }, 'renderAll()');
@@ -1124,7 +1124,7 @@ test('drive round 117: an Arrows checkbox right after Road, hidden outside a rep
   // only 'shown' kept is ticked
   assert.equal(arrowsLayout({ 'acr-car-lab-arrows': 'x' }).box.attrs.checked, false);
   assert.ok(src.includes("const ARROWS_KEY = 'acr-car-lab-arrows';"));
-  // shown and hidden with the mode as Road is: by renderAll, while a drive is loaded; app.css lets `hidden` hide it
+  // shown and hidden with the mode as Road is: by renderAll, while a run is loaded; app.css lets `hidden` hide it
   const shownWith = replay => {
     const p = keepers();
     scoped(body('renderAll'), { S: { data: {}, measures: {}, replay }, $: sel => p.get(sel.slice(1)) }, 'renderAll()');
@@ -1197,7 +1197,7 @@ test('drive round 151 (B): a Ride height checkbox right after Arrows, hidden out
   const l = body('layout'), at = l.indexOf("id: 'ridewrap'");
   assert.ok(at > l.indexOf("id: 'arrowswrap'"), 'after Arrows');
   assert.ok(!/track/i.test(l.slice(at, l.indexOf("tr('Ride height')", at))), 'no tracking event');
-  // shown and hidden with Arrows: by renderAll, while a drive is loaded; app.css lets `hidden` hide it
+  // shown and hidden with Arrows: by renderAll, while a run is loaded; app.css lets `hidden` hide it
   const shownWith = replay => {
     const p = keepers();
     scoped(body('renderAll'), { S: { data: {}, measures: {}, replay }, $: sel => p.get(sel.slice(1)) }, 'renderAll()');
@@ -1322,7 +1322,7 @@ test('in another language: the timeline\'s help panel, its sentences joined as J
   'Shift and scroll moves it, and so does a drag with the right mouse button.': 'Shift+スクロールで移動。',
 }, () => {
   const bar = Object.assign(keeper(), { contains: () => false });
-  const R = { dir: 1, playing: false, time: 0, speed: 1, cols: { t: [0] }, replay: { duration: 1 }, drive: { track: 'Stage' } };
+  const R = { dir: 1, playing: false, time: 0, speed: 1, cols: { t: [0] }, replay: { duration: 1 }, run: { track: 'Stage' } };
   scoped(body('renderReplayBar'), {
     $: sel => (sel === '#replaybar' ? bar : null), h: hListening, COMPANION: false, REPLAY_SPEEDS: [1], RP: { help: true }, RL: {},
     S: { data: {}, game: { replay: {} }, comp: {}, replay: R }, replayLines: () => [], distanceText: () => '', document: { activeElement: null },
@@ -1989,7 +1989,7 @@ test('drive round 98: the details button opens the table\'s numbers beside the p
   assert.doesNotMatch(body('panelWords'), /readoutWords|slice\(|units\[\d\]|heads\[\d\]/);
 });
 
-test('drive round 98: the panel collapsed is the table\'s short line; a drive that does not fit the setup greys the panel under its warning', async () => {
+test('drive round 98: the panel collapsed is the table\'s short line; a run that does not fit the setup greys the panel under its warning', async () => {
   const page = await panelPage();
   page.set({ open: false, S: page.pageS({ replay: { check: 'the check' } }) });
   page.now.warn = 'Not the setup you drove.';
@@ -2115,12 +2115,12 @@ test('drive round 98 fix 1: the panel\'s help: the intro, then the main panel\'s
     + 'In a replay the weight is smoothed: it is the share over the half second around the moment shown, so that bumps do not make it jump. '
     + "The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment."), weight);
   assert.ok(!/average/i.test(rest.join(' ')));
-  // a drive: the two first lines, the second's last sentence in bold; the same headings and order after them
+  // a run: the two first lines, the second's last sentence in bold; the same headings and order after them
   page.set({ S: page.pageS({ replay: { check: null } }) });
   page.draw();
-  const drive = items();
-  assert.deepEqual(drive.slice(2), rest.slice(1));
-  assert.ok(drive[1].endsWith('They are right only with the setup you drove. That is why it is very important to select the correct setup.'));
+  const run = items();
+  assert.deepEqual(run.slice(2), rest.slice(1));
+  assert.ok(run[1].endsWith('They are right only with the setup you drove. That is why it is very important to select the correct setup.'));
   assert.deepEqual(find(page.help.kids[1], k => k.tag === 'strong').map(text), ['That is why it is very important to select the correct setup.']);
   // set once per mode: the same lines are not set again
   const kids = page.help.kids;
@@ -2132,9 +2132,9 @@ test('drive round 98 fix 1: the panel\'s help: the intro, then the main panel\'s
 
 // ------------------------------------------------------------------ round 100: the weight trail on the Stratos panel
 
-/** Round 100: a made-up drive for the panel: 3 s, records 3 ms apart (60 pieces), the four loads moving apart, all four in
- *  the air from 1.8 to 2.7 s (pieces 41 to 48 have no share). `scale` the loads, for another drive. -> R as S.replay holds it */
-const trailDrive = (scale = 1) => {
+/** Round 100: a made-up run for the panel: 3 s, records 3 ms apart (60 pieces), the four loads moving apart, all four in
+ *  the air from 1.8 to 2.7 s (pieces 41 to 48 have no share). `scale` the loads, for another run. -> R as S.replay holds it */
+const trailRun = (scale = 1) => {
   const n = 1000, t = new Float64Array(n), wheelLoad = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
     t[i] = i * 0.003;
@@ -2147,7 +2147,7 @@ const logged = (log, name, from = 0) => log.slice(from).filter(([k]) => k === na
 /** Round 100: a checkbox over the car ticked or not, as the browser's change event hands it over. */
 const tick = (input, on) => input.onchange({ target: { checked: on } });
 
-test('drive round 100: the two checkboxes over the Stratos car: off at first, kept under their keys, in the room over the car between the bars; shown only with a drive, the drawing and the box the same size with or without them', async () => {
+test('drive round 100: the two checkboxes over the Stratos car: off at first, kept under their keys, in the room over the car between the bars; shown only with a run, the drawing and the box the same size with or without them', async () => {
   const P = panelConst();
   const page = await panelPage();
   page.draw(panelSnap(), { front: 0, rear: 0 });
@@ -2168,7 +2168,7 @@ test('drive round 100: the two checkboxes over the Stratos car: off at first, ke
   assert.equal(decls('.readout .readsvg', 'overflow').at(-1), 'visible', 'shown over the top edge of the drawing, not cut');
   assert.ok(room[0] >= P.rearX + P.barW + 4 && room[0] + room[2] <= P.frontX - 4, 'between the two pairs of bars');
   assert.ok(room[0] + room[2] <= P.latX + P.latW / 2 - 2 * 6.6, 'clear of the left share\'s number');
-  assert.equal(checks.attrs.display, 'none', 'no drive: hidden');
+  assert.equal(checks.attrs.display, 'none', 'no run: hidden');
   // Trail, with its title, then Whole run; both off at first
   assert.equal(checks.kids[0].attrs.class, 'readchecks');
   const labels = checks.kids[0].kids;
@@ -2177,8 +2177,8 @@ test('drive round 100: the two checkboxes over the Stratos car: off at first, ke
   const [trail, whole] = labels.map(l => l.kids[0]);
   assert.deepEqual([trail.attrs.type, trail.attrs.id, Boolean(trail.attrs.checked)], ['checkbox', 'weighttrail', false]);
   assert.deepEqual([whole.attrs.type, whole.attrs.id, Boolean(whole.attrs.checked)], ['checkbox', 'weightwhole', false]);
-  // a drive: shown; the drawing, the row and the box exactly as without them
-  page.set({ S: page.pageS({ replay: trailDrive() }) });
+  // a run: shown; the drawing, the row and the box exactly as without them
+  page.set({ S: page.pageS({ replay: trailRun() }) });
   page.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5);
   assert.equal(checks.attrs.display, 'inline');
   assert.equal(sizes(), atRest, 'the same size with the checkboxes');
@@ -2193,7 +2193,7 @@ test('drive round 100: the two checkboxes over the Stratos car: off at first, ke
   const back = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'yes' });
   back.draw();
   assert.deepEqual(back.parts().checks.kids[0].kids.map(l => Boolean(l.kids[0].attrs.checked)), [true, false]);
-  // the drive closed: hidden again, the same size
+  // the run closed: hidden again, the same size
   page.set({ S: page.pageS() });
   page.draw();
   assert.equal(checks.attrs.display, 'none');
@@ -2211,13 +2211,13 @@ test('drive round 100: the weight trail: nothing worked out while both are off; 
   const tele = await import('../js/setups/telemetry.js');
   const { WEIGHT_WINDOW_S } = await import('../js/setups/derived.js');
   const P = panelConst();
-  const R = trailDrive(), page = await panelPage();
+  const R = trailRun(), page = await panelPage();
   page.set({ S: page.pageS({ replay: R }) });
   // a frame of the replay: the moment's pieces marked (drawMoment's trailMoment), then the panel drawn
   const frame = time => { R.time = time; page.moment(R); page.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); };
   frame(0);
   const parts = page.parts(), [trail, whole] = parts.checks.kids[0].kids.map(l => l.kids[0]);
-  // both off: nothing worked out, marked or drawn, however the drive plays
+  // both off: nothing worked out, marked or drawn, however the run plays
   for (let t = 0; t < 1; t += 0.02) frame(t);
   assert.equal(page.state(), null);
   assert.deepEqual(page.worked, []);
@@ -2324,7 +2324,7 @@ test('drive round 100: the weight trail: nothing worked out while both are off; 
   assert.equal(logged(st.off.log, 'arc', offAt).length, 0);
   assert.equal(logged(st.off.log, 'clearRect', offAt).length, 1, 'its layer drawn again, empty');
   assert.equal(st.cloud.log.length, cloudAt, 'the faint layer left');
-  // folded, or no drive: no car to double-click
+  // folded, or no run: no car to double-click
   frame(0.64);
   page.set({ open: false });
   page.draw();
@@ -2342,7 +2342,7 @@ test('drive round 100: the weight trail: nothing worked out while both are off; 
   const [[, ex, ey]] = logged(st.off.log, 'arc', edgeAt);
   assert.ok(Math.abs(ex + P.carX - 224.7) < 0.05 && Math.abs(ey + P.carY - 28.3) < 0.05, `${ex},${ey}`);
   assert.ok(insideBody(P, ex + P.carX, ey + P.carY, P.dotR));
-  // greyed with the drawing for a drive that does not fit the setup: the checkboxes inside it, the canvas and the layer
+  // greyed with the drawing for a run that does not fit the setup: the checkboxes inside it, the canvas and the layer
   // over it by their own rules
   assert.ok(find(page.svg(), () => true).includes(parts.checks));
   for (const sel of ['.readout.offsetup .rtrail', '.readout.offsetup .readsvg']) {
@@ -2354,8 +2354,8 @@ test('drive round 100: the weight trail: nothing worked out while both are off; 
   assert.match(body('layout'), /if \(RP\.weight\) RP\.weight\.stale = RP\.weight\.cloudStale = true;[^\n]*\n\s*if \(readoutKept\) drawTrail\(readoutKept\);/);
 });
 
-test('drive round 100: the weight trail is the drive\'s: kept through a change of setup, made again for another drive; round 102: the same on another car', async () => {
-  const R = trailDrive(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
+test('drive round 100: the weight trail is the run\'s: kept through a change of setup, made again for another run; round 102: the same on another car', async () => {
+  const R = trailRun(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
   const frame = time => { R.time = time; page.moment(R); page.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); };
   page.set({ S: page.pageS({ replay: R }) });
   for (const t of [0.5, 0.55, 0.6]) frame(t);
@@ -2374,20 +2374,20 @@ test('drive round 100: the weight trail is the drive\'s: kept through a change o
   assert.equal(page.state(), st, 'the same trail');
   assert.deepEqual(marked(), [10, 11, 12, 13]);
   assert.deepEqual(page.worked.length, 1, 'the places not worked out again');
-  // another drive: its own trail, empty, its places worked out
-  const R2 = trailDrive(0.5);
+  // another run: its own trail, empty, its places worked out
+  const R2 = trailRun(0.5);
   page.set({ S: page.pageS({ replay: R2 }) });
   R2.time = 0.7;
   page.moment(R2);
   assert.notEqual(page.state(), st);
   assert.deepEqual([...page.state().seen.keys()].filter(p => page.state().seen[p]), [14]);
   assert.equal(page.worked.length, 2);
-  // useReplay and closeReplay drop it (a new drive, or none); building the replay again for another setup does not
+  // useReplay and closeReplay drop it (a new run, or none); building the replay again for another setup does not
   for (const f of ['useReplay', 'closeReplay']) assert.match(body(f), /\n {2}RP\.weight = null;/, f);
   assert.ok(!body('rebuildReplay').includes('RP.weight'));
-  // round 102: another car, both ticked and a drive loaded: its trail worked out, marked and drawn as the Stratos's
+  // round 102: another car, both ticked and a run loaded: its trail worked out, marked and drawn as the Stratos's
   const other = await panelPage(carS('alfa-romeo-gta-1300-junior-1972'), { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
-  const R3 = trailDrive();
+  const R3 = trailRun();
   other.set({ S: other.pageS({ replay: R3 }) });
   for (const t of [0.5, 0.55]) { R3.time = t; other.moment(R3); other.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); }
   assert.notEqual(other.state(), null);
@@ -2397,9 +2397,9 @@ test('drive round 100: the weight trail is the drive\'s: kept through a change o
   assert.equal(find(other.box, k => k.tag === 'table').length, 0, 'no table');
 });
 
-test('drive round 100: the stacking, bottom to top: the drawing with the car\'s body, the faint whole drive, the bright trail, then the cross at rest, the dashed lines and the dot; all against the drawing\'s own box', async () => {
+test('drive round 100: the stacking, bottom to top: the drawing with the car\'s body, the faint whole run, the bright trail, then the cross at rest, the dashed lines and the dot; all against the drawing\'s own box', async () => {
   const P = panelConst();
-  const R = trailDrive(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
+  const R = trailRun(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
   page.set({ S: page.pageS({ replay: R }) });
   for (const t of [0.5, 0.55]) { R.time = t; page.moment(R); page.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); }
   const parts = page.parts(), st = page.state();
@@ -2435,7 +2435,7 @@ test('drive round 100: the stacking, bottom to top: the drawing with the car\'s 
 });
 
 test('drive round 100 fix 1: a theme changed while the panel is folded: nothing drawn out of the page, the layers left stale and drawn in the new colours when it opens', async () => {
-  const R = trailDrive(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
+  const R = trailRun(), page = await panelPage(undefined, { 'acr-car-lab-weighttrail': 'shown', 'acr-car-lab-weightwhole': 'shown' });
   page.set({ S: page.pageS({ replay: R }) });
   const frame = time => { R.time = time; page.moment(R); page.draw(panelSnap(), { front: 0, rear: 0 }, 0.5, 0.5); };
   for (const t of [0.5, 0.55, 0.6]) frame(t);
@@ -2459,7 +2459,7 @@ test('drive round 100 fix 1: a theme changed while the panel is folded: nothing 
   assert.deepEqual(lengths(), before, 'nothing drawn out of the page, colours or not');
   assert.ok(st.stale && st.cloudStale);
   page.now.outReads = false;
-  // still folded, the drive plays on: marked, not drawn
+  // still folded, the run plays on: marked, not drawn
   frame(0.65);
   assert.ok(st.seen[13], 'marked');
   assert.deepEqual(lengths().slice(0, 2), before.slice(0, 2));
@@ -2515,7 +2515,7 @@ test('drive round 100 fix 1 (amendments 3, 4): the cross at rest is one path in 
 /** Round 103: the four corners of a moment with each wheel's spin or lock (WHEELS' order: FL, FR, RL, RR). */
 const slipSnap = slips => panelSnap().map((c, k) => ({ ...c, slip: slips[k] }));
 
-test('drive round 103: each wheel a meter: a fill from its middle, toward the nose for a spin, the rear for a lock, half the wheel at 100%, softened by the theme opacity --slip-fill, clipped to the wheel; none for no value, 0 or no drive', async () => {
+test('drive round 103: each wheel a meter: a fill from its middle, toward the nose for a spin, the rear for a lock, half the wheel at 100%, softened by the theme opacity --slip-fill, clipped to the wheel; none for no value, 0 or no run', async () => {
   const P = panelConst(), page = await panelPage();
   page.set({ S: page.pageS({ replay: { check: null } }) });
   page.draw(slipSnap([0.35, -1, 2.5, 0]), { front: 0, rear: 0 });
@@ -2560,7 +2560,7 @@ test('drive round 103: each wheel a meter: a fill from its middle, toward the no
   const writes = () => fills.reduce((n, f) => n + f.writes, 0), written = writes();
   page.draw(slipSnap([Number.NaN, -0.4, 0.001, 0]), { front: 0, rear: 0 });
   assert.equal(writes(), written);
-  // no drive (the car at rest, press and lift): no fill
+  // no run (the car at rest, press and lift): no fill
   page.set({ S: page.pageS() });
   page.draw();
   assert.ok(fills.every(f => f.attrs.display === 'none'));
@@ -2577,13 +2577,13 @@ test('drive round 103: each wheel a meter: a fill from its middle, toward the no
   assert.equal(top.attrs.class, 'readsvg readtop');
 });
 
-test('drive round 103: the details\' Spin / lock column, last: the wheel\'s value, the dash without a drive, as wide as its longest text in each language', async () => {
+test('drive round 103: the details\' Spin / lock column, last: the wheel\'s value, the dash without a run, as wide as its longest text in each language', async () => {
   const page = await panelPage();
   page.details(true);
   page.draw(slipSnap([0.35, -1, 0.004, Number.NaN]), { front: 0, rear: 0 });
   const table = page.parts().details.kids[0], rows = find(table, k => k.tag === 'tbody')[0].kids;
   assert.equal(text(find(table, k => k.tag === 'thead')[0].kids[0].kids.at(-1)), 'Slip');
-  assert.deepEqual(rows.map(r => text(r.kids.at(-1))), ['—', '—', '—', '—'], 'no drive: the dash');
+  assert.deepEqual(rows.map(r => text(r.kids.at(-1))), ['—', '—', '—', '—'], 'no run: the dash');
   page.set({ S: page.pageS({ replay: { check: null } }) });
   page.draw(slipSnap([0.35, -1, 0.004, Number.NaN]), { front: 0, rear: 0 });
   assert.deepEqual(rows.map(r => text(r.kids.at(-1))), ['+35%', '−100%', '0%', '—']);
@@ -2614,7 +2614,7 @@ test('drive round 103: the help: the wheels\' paragraph after the Trail one, the
   assert.equal(lines[stiff + 1], "Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. "
     + '+ in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h. '
     + 'The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.');
-  assert.ok(!/average|two thin marks|largest spin/i.test(lines.join(' ')), 'no average; no marks of the whole drive (A4)');
+  assert.ok(!/average|two thin marks|largest spin/i.test(lines.join(' ')), 'no average; no marks of the whole run (A4)');
   const ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   for (const [k, v] of [['Slip', 'スリップ'], ['Tyre: load, squash', '荷重、つぶれ量'], ['spin {0}%', 'スピン {0}%'], ['lock {0}%', 'ロック {0}%'], ['in the air', '浮いている'],
     ['Wheels: in a replay, a wheel fills toward the front of the car when it spins, and toward the rear when it locks.', 'ホイール：リプレイでは、ホイールが空転すると車の前へ、ロックすると後ろへ塗りが伸びます。'],
@@ -2836,12 +2836,12 @@ test('drive round 107: two lying bars in the panel\'s bottom right corner, under
   assert.ok(!/rpedal/.test(css));
 });
 
-test('drive round 107: the fills from the bars\' left end: none at 0, 32 px at 0.5, 64 px at 1 and above, only with a drive', async () => {
+test('drive round 107: the fills from the bars\' left end: none at 0, 32 px at 0.5, 64 px at 1 and above, only with a run', async () => {
   const page = await panelPage();
   const snap = pedals => Object.assign(panelSnap(), { pedals });
   const drawn = (S, pedals) => { page.set({ S }); page.draw(snap(pedals), { front: 0, rear: 0 }); const l = page.parts().pedals; return { layer: l.group.attrs.display, brake: l.brake.attrs, gas: l.gas.attrs }; };
-  const drive = page.pageS({ replay: {} });
-  const at = (b, g) => drawn(drive, { brake: b, gas: g });
+  const run = page.pageS({ replay: {} });
+  const at = (b, g) => drawn(run, { brake: b, gas: g });
   assert.equal(at(0, 0).layer, 'inline');
   assert.equal(at(0, 0).brake.display, 'none');
   assert.equal(at(0, 0).gas.display, 'none');
@@ -2853,9 +2853,9 @@ test('drive round 107: the fills from the bars\' left end: none at 0, 32 px at 0
   assert.equal(at(-0.3, Number.NaN).gas.display, 'none');
   assert.equal(at(0.007, 0.007).brake.display, 'none', 'under half a px: not drawn');
   assert.equal(at(0.008, 0).brake.display, 'inline');
-  // no drive: neither tracks nor fills; no values with a drive: the same
+  // no run: neither tracks nor fills; no values with a run: the same
   assert.equal(drawn(page.pageS({ replay: null }), { brake: 1, gas: 1 }).layer, 'none');
-  assert.equal(drawn(drive, null).layer, 'none');
+  assert.equal(drawn(run, null).layer, 'none');
   assert.equal(at(1, 1).layer, 'inline', 'drawn again');
   // each attribute written only when it changed
   const w = page.parts().pedals.brake.writes;
@@ -2863,7 +2863,7 @@ test('drive round 107: the fills from the bars\' left end: none at 0, 32 px at 0
   assert.equal(page.parts().pedals.brake.writes, w);
 });
 
-test('drive round 107: the layer is not a .readsvg, so the grey of a drive that does not fit the setup does not reach it, and it takes no mouse events', async () => {
+test('drive round 107: the layer is not a .readsvg, so the grey of a run that does not fit the setup does not reach it, and it takes no mouse events', async () => {
   const page = await panelPage();
   page.set({ S: page.pageS({ replay: {} }) });
   page.draw(Object.assign(panelSnap(), { pedals: { brake: 1, gas: 1 } }), { front: 0, rear: 0 });
@@ -2899,10 +2899,10 @@ test('drive round 107: the panel\'s help gets the pedals\' line right after the 
   assert.equal(lines[wheels + 2], 'Details panel');
   const ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(ja['Pedals: in a replay, the two bars in the bottom right corner show the brake (red) and the throttle (green).'], 'ペダル：リプレイでは、右下の2本のバーがブレーキ（赤）とアクセル（緑）を示します。');
-  assert.equal(ja['The brake and throttle pedals as two bars in the Suspension panel, while a drive is played'], undefined, 'no title of its own: there is no checkbox');
+  assert.equal(ja['The brake and throttle pedals as two bars in the Suspension panel, while a run is played'], undefined, 'no title of its own: there is no checkbox');
   assert.ok(!src.includes('as two bars in the Suspension panel'));
   // round 102: the Pedals checkbox's title and the 3D view's pedals paragraph are gone with it, and their Japanese
-  for (const gone of ['The brake and throttle pedals as two bars next to the car, while a drive is played',
+  for (const gone of ['The brake and throttle pedals as two bars next to the car, while a run is played',
     'The two bars next to the car are the pedals: red is the brake, green is the throttle.']) {
     assert.ok(!src.includes(gone), gone);
     assert.equal(ja[gone], undefined, gone);
@@ -3055,7 +3055,7 @@ test('drive round 108: only the shown value changes: the simulation\'s snapshot 
   assert.match(body('drawMoment'), /snap\.push\(\{ w, side: wh\.side, fromRest: wh\.travel - M\.m\.travel, tyre: wh\.load,/);
 });
 
-test('drive round 107 fix 1: the bars are hidden by an element no rule of app.css gives a display to, with everything of them inside; none without a drive or after one is closed', async () => {
+test('drive round 107 fix 1: the bars are hidden by an element no rule of app.css gives a display to, with everything of them inside; none without a run or after one is closed', async () => {
   const page = await panelPage();
   const rules = cssRules();
   const displayed = tag => rules.some(([sel, b]) => sel.split(',').some(s => s.trim() === tag) && /(^|;)display:/.test(b));
@@ -3068,14 +3068,14 @@ test('drive round 107 fix 1: the bars are hidden by an element no rule of app.cs
   assert.equal(find(p.layer, k => k.tag === 'rect' && k.attrs.class === 'rtrack').length, 2);
   assert.deepEqual(find(p.group, k => k.attrs?.class === 'rtrack' || k.attrs?.class === 'rpedal').map(k => k.attrs.class), ['rtrack', 'rpedal', 'rtrack', 'rpedal'], 'tracks and fills inside the group');
   const shown = () => p.group.attrs.display === 'inline';
-  assert.equal(shown(), false, 'no drive');
+  assert.equal(shown(), false, 'no run');
   draw({}, { brake: 0.5, gas: 1 });
-  assert.equal(shown(), true, 'a drive');
+  assert.equal(shown(), true, 'a run');
   draw(null, { brake: 0.5, gas: 1 });
-  assert.equal(shown(), false, 'a drive closed: values left over or not');
+  assert.equal(shown(), false, 'a run closed: values left over or not');
   draw({}, { brake: 0.5, gas: 1 });
   draw({}, null);
-  assert.equal(shown(), false, 'a drive without values');
+  assert.equal(shown(), false, 'a run without values');
   draw({}, { brake: 1, gas: 1 });
   assert.equal(shown(), true);
 });
@@ -3083,12 +3083,12 @@ test('drive round 107 fix 1: the bars are hidden by an element no rule of app.cs
 // ------------------------------------------------------------------ drive round 102: every car draws right
 
 /** Drive round 102: a car's page state as the page's compute() makes it (each axle's tyre, its squash and the loaded
- *  radius), over the panel page's axles, on the car's first stored setup, no drive loaded. -> S, and S.withDrive(): the
- *  same with a drive loaded */
+ *  radius), over the panel page's axles, on the car's first stored setup, no run loaded. -> S, and S.withRun(): the
+ *  same with a run loaded */
 function computedS(page, given) {
   const S = { game: given.game, current: { values: given.values }, axles: page.axles, replay: null, measures: null };
   run(['S'], [S], `${constant('cap')}${body('axleValues')}\n${body('tyreStiffness')}\n${body('compute')}\ncompute();`);
-  return Object.assign(S, { withDrive: () => ({ ...S, replay: { check: { state: 'fits' }, cols: {} } }) });
+  return Object.assign(S, { withRun: () => ({ ...S, replay: { check: { state: 'fits' }, cols: {} } }) });
 }
 
 /** Drive round 102: the cars by their driven wheels (the gearing pages' driven axle says Front for the four FWD cars). */
@@ -3200,7 +3200,7 @@ function drawnProblems(box, P) {
 
 /**
  * Drive round 102: the suspension chart drawn for the car on `page`: its bars (standingBar, the page's own) on a canvas of
- * 150 x 150 px, after a made-up drive of 1200 records in which each wheel sweeps its whole bar, droop end to bump end,
+ * 150 x 150 px, after a made-up run of 1200 records in which each wheel sweeps its whole bar, droop end to bump end,
  * after 0.3 s standing; then the line of each wheel now at its droop end, then at its bump end. Every 2D context records
  * its calls. -> the problems, as lines: a number that is not one, a fill drawn with a width of 0 or less, or a height
  * under 0, a dot or a line of now outside its bar
@@ -3260,7 +3260,7 @@ async function suspProblems(page) {
     // the chart's rows are the same on every car: its layout is the canvas's, not the car's
     if (L.rows !== api.suspLayout(150, 150).rows) bad.push('rows');
   }
-  // every row of every bar was reached by the sweep: the whole drive's layer has dots in each
+  // every row of every bar was reached by the sweep: the whole run's layer has dots in each
   if (st.whole.some(rows => rows.some(v => !(v > 0)))) bad.push('a row of a bar the sweep never reached');
   return bad;
 }
@@ -3287,7 +3287,7 @@ test('drive round 102: every car draws right: the main panel, the details and th
   let boxSize = null, draws = 0;
   for (const slug of ALL_CARS) {
     const given = carS(slug), page = await panelPage(given);
-    // at rest, no drive, the details closed: the box every car shows first
+    // at rest, no run, the details closed: the box every car shows first
     const atRest = computedS(page, given);
     page.set({ S: atRest });
     const box = page.draw();
@@ -3297,8 +3297,8 @@ test('drive round 102: every car draws right: the main panel, the details and th
       main: box.kids[0].kids[0].kids.map(k => [k.tag, k.attrs.class]) };
     boxSize ??= size;
     assert.deepEqual(size, boxSize, `${slug}: the same box as ${ALL_CARS[0]}`);
-    // a drive loaded, the details open: every moment of the ends, in kg and in kN
-    const S = atRest.withDrive();
+    // a run loaded, the details open: every moment of the ends, in kg and in kN
+    const S = atRest.withRun();
     page.set({ S });
     page.details(true);
     const moments = await endMoments(slug, page, S), shown = [];
@@ -3382,7 +3382,7 @@ test('drive round 102: every car draws right with a stop missing (no car\'s data
     assert.ok(ends.hi - ends.lo > 0.05 && rest > ends.lo && rest < ends.hi, label);
     if (gone.includes('BpUpDef')) assert.ok(Math.abs(ends.hi - (rest + 0.07)) < 1e-9, `${label}: its bump end`);
     if (gone.includes('BpDnDef')) assert.ok(Math.abs(ends.lo - (rest - 0.07)) < 1e-9, `${label}: its droop end`);
-    const S = atRest.withDrive();
+    const S = atRest.withRun();
     page.set({ S });
     page.details(true);
     const shown = [];
@@ -3410,7 +3410,7 @@ test('drive round 102: every car draws right with a stop missing (no car\'s data
 test('drive round 102: every car draws right in Japanese: the details\' texts inside their columns at both ends of the travel', () => withTable(TABLE_WORDS, async () => {
   for (const slug of ['lancia-fulvia-coupe-hf-1970', 'mini-cooper-s-1964', 'peugeot-306-ii-maxi-1997', 'skoda-fabia-rs-rally2-2022']) {
     const given = carS(slug), page = await panelPage(given);
-    const S = computedS(page, given).withDrive();
+    const S = computedS(page, given).withRun();
     page.set({ S });
     page.details(true);
     const shown = [];
@@ -3432,7 +3432,7 @@ test('round 91: every car draws right in Spanish (the language file): the detail
   withTable(JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), async () => {
     for (const slug of ['lancia-fulvia-coupe-hf-1970', 'mini-cooper-s-1964', 'peugeot-306-ii-maxi-1997', 'skoda-fabia-rs-rally2-2022']) {
       const given = carS(slug), page = await panelPage(given);
-      const S = computedS(page, given).withDrive();
+      const S = computedS(page, given).withRun();
       page.set({ S });
       page.details(true);
       const shown = [];
@@ -3594,14 +3594,14 @@ test('drive round 140: a save with the line showing leaves one setup of that nam
   assert.deepEqual(added.map(x => x.name), ['Mine', 'Keep', 'Mine'], 'without the line, as today: added, also under a name in the file');
 });
 
-test('drive round 92: the replay\'s list of drives names each stage in the game\'s words', () => withGame(() => {
+test('drive round 92: the replay\'s list of runs names each stage in the game\'s words', () => withGame(() => {
   const list = scoped(body('replayList'), {
-    RL: { progress: null, state: 'open', keepSeconds: 0, drives: [{ track: 'Ice Track', carModel: 'm' }, { track: 'Loutraki', carModel: 'm' }] },
-    S: { game: { replay: { carModel: 'm' } } }, driveLine: () => 'now',
+    RL: { progress: null, state: 'open', keepSeconds: 0, runs: [{ track: 'Ice Track', carModel: 'm' }, { track: 'Loutraki', carModel: 'm' }] },
+    S: { game: { replay: { carModel: 'm' } } }, runLine: () => 'now',
   }, 'replayList()');
   assert.deepEqual(find(list, n => n.attrs?.class === 't').map(text), ['Pista de hielo', 'Loutraki']);
-  // the bar of the drive loaded names it the same way, as a button and as a plain line
-  assert.equal([...body('renderReplayBar').matchAll(/gameText\('stage', R\.drive\.track\)/g)].length, 2);
+  // the bar of the run loaded names it the same way, as a button and as a plain line
+  assert.equal([...body('renderReplayBar').matchAll(/gameText\('stage', R\.run\.track\)/g)].length, 2);
 }));
 
 /** openSaveDialog run on stand-ins: -> { dlg, stageSel, surfSel } as the page would show them. */
@@ -3688,7 +3688,7 @@ test('drive round 92: what is stored, shared and saved stays the data\'s English
   const S = { data: { setups: [TARMAC_DEFAULT], params: [] }, current: { kind: 'default', key: TARMAC_DEFAULT.name, name: TARMAC_DEFAULT.name,
     surface: 'Tarmac', values: { a: 1 } }, compound: 'TS', mine: [] };
   // a default picked: its name is the data's
-  const setupOf = run(['S', 'driveEntries', 'driveSetupAsOwn', 'settle', 'paramsFor', 'valuesFromSave'],
+  const setupOf = run(['S', 'runEntries', 'runSetupAsOwn', 'settle', 'paramsFor', 'valuesFromSave'],
     [S, () => [], () => null, (p, v) => v, () => [], () => ({})], `${body('setupOf')}\nreturn setupOf;`);
   assert.equal(setupOf({ kind: 'default', key: TARMAC_DEFAULT.name }).name, 'Tarmac · Balanced');
   assert.equal(setupOf({ kind: 'default', key: TARMAC_DEFAULT.name }).surface, 'Tarmac');
@@ -3720,7 +3720,7 @@ test('drive round 130: a saved setup that names no surface opens on its stage\'s
   run(['S', 'parseSave', 'listSetups', 'setupSurface'], [S, parseSave, listSetups, setupSurface], `${body('useSave')}\nuseSave(S.bytes, {});`);
   const compoundFor = run(['S'], [S], `${constant('compoundFor')}return compoundFor;`);
   const asked = [];
-  const setupOf = run(['S', 'driveEntries', 'driveSetupAsOwn', 'settle', 'paramsFor', 'valuesFromSave'],
+  const setupOf = run(['S', 'runEntries', 'runSetupAsOwn', 'settle', 'paramsFor', 'valuesFromSave'],
     [S, () => [], () => null, (p, v) => v, surface => { asked.push(surface); return []; }, () => ({})], `${body('setupOf')}\nreturn setupOf;`);
   const open = name => setupOf({ kind: 'save', key: S.mine.find(x => x.name === name).time.getTime() + name });
   const gravel = data.setups.find(d => d.surface === 'Gravel');
@@ -4248,32 +4248,32 @@ test('drive round 141 part A: the box\'s button: a × of type button with the la
   assert.match(src, /const VIEW_BOXES = '[^']*\.warnbox';/);
 });
 
-// ------------------------------------------------------------------ drive round 142 part C: what keeps a drive
+// ------------------------------------------------------------------ drive round 142 part C: what keeps a run
 
-test('drive round 142 part C: under a list with drives, a hint line says what keeps a drive; not while the list loads, failed, is too old or is empty, nor while a drive loads', () => {
-  const drives = [{ track: 'Ice Track', carModel: 'm' }, { track: 'Loutraki', carModel: 'other' }];
+test('drive round 142 part C: under a list with runs, a hint line says what keeps a run; not while the list loads, failed, is too old or is empty, nor while a run loads', () => {
+  const runs = [{ track: 'Ice Track', carModel: 'm' }, { track: 'Loutraki', carModel: 'other' }];
   const list = rl => scoped(body('replayList'), {
-    RL: { progress: null, state: 'open', keepSeconds: 1500, drives, ...rl }, S: { game: { replay: { carModel: 'm' } } }, driveLine: () => 'now',
-    keptDrivesText, noDriveText, progressText: () => 'Loading the drive', askReplayCars: () => {}, otherCarLine: () => [{ text: 'elsewhere' }],
+    RL: { progress: null, state: 'open', keepSeconds: 1500, runs, ...rl }, S: { game: { replay: { carModel: 'm' } } }, runLine: () => 'now',
+    keptRunsText, noRunText, progressText: () => 'Loading the run', askReplayCars: () => {}, otherCarLine: () => [{ text: 'elsewhere' }],
   }, 'replayList()');
   const tail = 'Only driving counts: a run stays until newer driving takes its place, or until the app is closed.';
   const shown = list({});
   assert.equal(shown.kids.length, 2, 'the list, then the line');
   assert.equal(shown.kids[0].tag, 'ul');
   assert.equal(shown.kids[0].attrs.class, 'replaylist');
-  assert.equal(shown.kids[0].kids.length, 2, 'both drives listed');
+  assert.equal(shown.kids[0].kids.length, 2, 'both runs listed');
   assert.equal(ser(shown.kids[1]), `<p.replayline.hint>The companion app keeps the last 25 minutes of driving. ${tail}</p>`);
   assert.equal(text(list({ keepSeconds: 1200 }).kids[1]), `The companion app keeps the last 20 minutes of driving. ${tail}`);
   assert.equal(text(list({ keepSeconds: undefined }).kids[1]), `The companion app keeps the newest driving. ${tail}`);
-  assert.equal(text(list({ drives: drives.slice(0, 1) }).kids[1]), `The companion app keeps the last 25 minutes of driving. ${tail}`, 'one drive');
+  assert.equal(text(list({ runs: runs.slice(0, 1) }).kids[1]), `The companion app keeps the last 25 minutes of driving. ${tail}`, 'one run');
   // the other states keep their own lines
   for (const [name, rl] of [['loading', { state: 'loading' }], ['failed', { state: 'failed' }], ['old', { state: 'old' }],
-    ['empty', { drives: [] }], ['a drive loading', { progress: 0.4 }]]) {
+    ['empty', { runs: [] }], ['a run loading', { progress: 0.4 }]]) {
     const node = list(rl);
     assert.equal(node.tag, 'p', name);
     assert.ok(!text(node).includes(tail), name);
   }
-  assert.equal(text(list({ drives: [] })), noDriveText(1500), 'the empty list\'s sentence as it was');
+  assert.equal(text(list({ runs: [] })), noRunText(1500), 'the empty list\'s sentence as it was');
   assert.equal(list({ state: 'closed' }), null);
 });
 
@@ -4376,7 +4376,7 @@ test('drive round 148 part B: the lights are driven by the bar\'s onbump / ondro
   assert.equal(rule('.readsvg .bumpzone'), 'fill:var(--warn-text);opacity:.18');
   assert.equal(rule('.readsvg .rdroopadd'), 'fill:var(--accent-text);opacity:.75');
   assert.equal(rule('.readsvg .rbumpadd'), 'fill:var(--warn-text);opacity:.75');
-  // greyed with the drawing on a drive that does not fit the setup (the lights are in the .readsvg)
+  // greyed with the drawing on a run that does not fit the setup (the lights are in the .readsvg)
   assert.match(css, /\n\.readout\.offsetup \.readsvg\{opacity:\.55;filter:grayscale\(1\)\}/);
   assert.match(body('updatePanel'), /travel = bar\.rest \+ c\.fromRest, on = stopOn\(bar\.stops, travel\)/);
 });
@@ -4654,12 +4654,12 @@ test('drive round 149: the README says how the spring is drawn and what the Spri
 
 // ------------------------------------------------------------------ drive round 154 (B, C): the marks' checkboxes; tooltips
 
-/** Drive round 154: renderReplayBar run on stand-ins, a drive loaded, with this storage: the bar, the run, RP and what was
+/** Drive round 154: renderReplayBar called on stand-ins, a run loaded, with this storage: the bar, the run, RP and what was
  *  called (wheelStates with its arguments, drawTimeline, sizeView), in order. */
 function markBar(kept, { help = false } = {}) {
   const keys = ['STOPS_KEY', 'AIR_KEY', 'BOTTOM_KEY', 'HITS_KEY'].map(n => src.match(new RegExp(`\\nconst ${n} = [^\\n]*\\n`))?.[0] ?? '').join('');
   const bar = Object.assign(keeper(), { contains: () => false });
-  const R = { dir: 1, playing: false, time: 0, speed: 1, cols: { t: [0] }, replay: { duration: 1 }, drive: { track: 'Stage' }, marks: ['the marks'] };
+  const R = { dir: 1, playing: false, time: 0, speed: 1, cols: { t: [0] }, replay: { duration: 1 }, run: { track: 'Stage' }, marks: ['the marks'] };
   const RP = { help }, calls = [];
   const localStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = String(v); } };
   scoped(`${keys}${body('shownMarkKinds')}\n${body('setMarksShown')}\n${body('renderReplayBar')}`, {
@@ -4700,7 +4700,7 @@ test('drive round 154 (B): a row of three checkboxes, the last thing in the repl
   const ticks = kept => markBar(kept).boxes.map(b => b.attrs.checked);
   assert.deepEqual(ticks({ 'acr-car-lab-marks-stops': 'shown', 'acr-car-lab-marks-bottom': 'hidden', 'acr-car-lab-marks-hits': 'x' }), [true, false, false, true]);
   assert.deepEqual(ticks({ 'acr-car-lab-marks-stops': 'x', 'acr-car-lab-marks-air': 'shown', 'acr-car-lab-marks-bottom': 'shown', 'acr-car-lab-marks-hits': 'hidden' }), [false, true, true, false]);
-  // no drive loaded: no row
+  // no run loaded: no row
   const empty = Object.assign(keeper(), { contains: () => false });
   scoped(body('renderReplayBar'), { $: sel => (sel === '#replaybar' ? empty : null), h: hListening, COMPANION: false, RL: {}, DF: {},
     S: { data: {}, game: { replay: {} }, comp: {}, replay: null }, document: { activeElement: null } }, 'renderReplayBar()');
@@ -4962,7 +4962,7 @@ function simKeysPage({ replay = null } = {}) {
   return { SIM, S, log, press };
 }
 
-test('drive round 162: with no drive, - and + step the simulation\'s speed one place and stop at the ends; the replay\'s keys are not touched', () => {
+test('drive round 162: with no run, - and + step the simulation\'s speed one place and stop at the ends; the replay\'s keys are not touched', () => {
   const p = simKeysPage();
   const down = [];
   for (let i = 0; i < 9; i++) { assert.equal(p.press('-').prevented, true); down.push(p.SIM.speed); }
@@ -4995,7 +4995,7 @@ test('drive round 162: the same rules as the replay\'s keys: in a field, a dialo
   assert.equal(p.SIM.speed, 0.5, 'a browser shortcut or a taken key: untouched');
 });
 
-test('drive round 162: with a drive loaded the keys are the replay\'s: its speed changes, the simulation\'s does not', () => {
+test('drive round 162: with a run loaded the keys are the replay\'s: its speed changes, the simulation\'s does not', () => {
   const R = { speed: 0.5 };
   const p = simKeysPage({ replay: R });
   p.press('-'); assert.equal(R.speed, 0.25); assert.equal(p.SIM.speed, 1);
@@ -5025,7 +5025,7 @@ test('round 162 (0.5%): the lists hold eight speeds, speedText writes each, the 
   assert.ok(!/Math\.round\(s \* 100\)/.test(src), 'no second way of writing it');
   assert.equal(src.match(/, speedText\(s\)\)/g).length, 2, 'both selects use it');
   // the replay's select: eight options, 0.5% first, the stored speed selected
-  const R = { dir: 1, playing: false, time: 0, speed: 0.005, cols: { t: [0] }, replay: { duration: 1 }, drive: { track: 'Stage' } };
+  const R = { dir: 1, playing: false, time: 0, speed: 0.005, cols: { t: [0] }, replay: { duration: 1 }, run: { track: 'Stage' } };
   const bar = Object.assign(keeper(), { contains: () => false });
   scoped(body('renderReplayBar'), {
     $: sel => (sel === '#replaybar' ? bar : null), h: hListening, COMPANION: false, REPLAY_SPEEDS: SIM_SPEEDS, speedText, RP: { help: true }, RL: {},
@@ -5297,10 +5297,10 @@ test('drive round 164 (amendment 2): Spring only also switches the Spring cell: 
   assert.deepEqual(classes(), a);
 });
 
-// ------------------------------------------------------------------ task 8 (S3): the list of the app's drives folder
+// ------------------------------------------------------------------ task 8 (S3): the list of the app's runs folder
 
-test('task 8 (S3): the drives folder\'s dialog: its heading, the folder, each line it can show, in English and in another language', async () => {
-  // wait: the dialog as it is once openDriveFile has ended; false: as it is while the app has not answered yet (the
+test('task 8 (S3): the runs folder\'s dialog: its heading, the folder, each line it can show, in English and in another language', async () => {
+  // wait: the dialog as it is once openRunFile has ended; false: as it is while the app has not answered yet (the
   // call is only started: a list that never answers would keep it from ending)
   const dlgRun = async (list, wait = true) => {
     let dlg = null;
@@ -5309,20 +5309,20 @@ test('task 8 (S3): the drives folder\'s dialog: its heading, the folder, each li
       return Object.assign(n, { addEventListener() {}, replaceChildren(...k) { n.kids = k.flat().filter(x => x != null && x !== false); }, showModal() { n.open = true; },
         close() { n.open = false; }, focus() {} });
     };
-    const done = scoped(body('openDriveFile'), {
-      h: el, S: { game: { replay: {} }, comp: { state: 'connected' } }, COMPANION: true, DRIVE_FILE_EXT: '.acrdrive',
-      companion: { runsDir: () => 'D:\\Drives', listRuns: list }, document: { body: { append: d => { dlg = d; } } }, console: { warn() {} },
-    }, 'openDriveFile()');
+    const done = scoped(body('openRunFile'), {
+      h: el, S: { game: { replay: {} }, comp: { state: 'connected' } }, COMPANION: true, RUN_FILE_EXT: '.acrdrive',
+      companion: { runsDir: () => 'D:\\Runs', listRuns: list }, document: { body: { append: d => { dlg = d; } } }, console: { warn() {} },
+    }, 'openRunFile()');
     await (wait ? done : new Promise(r => setImmediate(r)));
     return dlg;
   };
   const files = [{ name: 'Mine 2026-12-14 21-05.acrdrive', size: 1, modified: '2026-12-14T21:07:00Z' }];
-  const ok = await dlgRun(async () => ({ dir: 'D:\\Drives', files }));
+  const ok = await dlgRun(async () => ({ dir: 'D:\\Runs', files }));
   const when = new Date(files[0].modified).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  assert.equal(ser(ok), `<dialog.savedlg><h2>Run files</h2><p.drivedir>Folder: D:\\Drives</p><div><ul.replaylist><li><button><span.t>Mine 2026-12-14 21-05</span>`
+  assert.equal(ser(ok), `<dialog.savedlg><h2>Run files</h2><p.rundir>Folder: D:\\Runs</p><div><ul.replaylist><li><button><span.t>Mine 2026-12-14 21-05</span>`
     + `<span.s> · ${when}</span></button></li></ul></div><div.dlgbtns><button.linkbtn>Close</button></div></dialog>`);
   const lineOf = dlg => text(find(dlg, n => n.tag === 'p')[1]);
-  assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Drives', files: [] }))), 'No runs in this folder yet.');
+  assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Runs', files: [] }))), 'No runs in this folder yet.');
   assert.equal(lineOf(await dlgRun(async () => { throw new CompanionError('failed'); })), 'The companion app could not list the run files. Try again, or restart the app.');
   assert.equal(lineOf(await dlgRun(() => new Promise(() => {}), false)), 'Loading…');
   return withTable({
@@ -5336,9 +5336,9 @@ test('task 8 (S3): the drives folder\'s dialog: its heading, the folder, each li
     // (an app that stopped answering closes the dialog: the companion line says it, see the replay page's tests)
     const fail = await dlgRun(async () => { throw new CompanionError('failed'); });
     assert.equal(text(find(fail, n => n.tag === 'h2')[0]), '走行ファイル');
-    assert.equal(text(find(fail, n => n.tag === 'p')[0]), 'フォルダー：D:\\Drives');
+    assert.equal(text(find(fail, n => n.tag === 'p')[0]), 'フォルダー：D:\\Runs');
     assert.equal(lineOf(fail), '一覧なし。再起動。', 'no space after a Japanese sentence');
     assert.equal(text(find(fail, n => n.tag === 'button')[0]), '閉じる');
-    assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Drives', files: [] }))), 'まだない。');
+    assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Runs', files: [] }))), 'まだない。');
   });
 });

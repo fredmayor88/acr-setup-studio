@@ -358,7 +358,7 @@ test('refusalText: a save that was a replace names the button Replace in the two
   assert.equal(refusalText(new Error('the file is damaged'), true), 'Not saved: the file is damaged');
 });
 
-// ------------------------------------------------------------------ the recorded drives
+// ------------------------------------------------------------------ the recorded runs
 
 const INDEX = { now: 5000000, recording: true, keepSeconds: 900,
   stretches: [{ id: 3, firstTime: 10, lastTime: 20, records: 4, startedAt: '2026-12-07T10:00:00Z', static: 'AAAA' }] };

@@ -1,4 +1,4 @@
-// The setup a drive file holds (drivefile.js) on the Setups page: made into a setup of the page, as an own setup
+// The setup a run file holds (runfile.js) on the Setups page: made into a setup of the page, as an own setup
 // from the save file is, and which setup opening the file puts on screen. Pure: the page hands over the car's data
 // and its list of setups; no DOM, no page state.
 //
@@ -35,19 +35,19 @@ export function acceptedValues(params, values) {
 }
 
 /** A string that names the setup by all it holds: two setups with the same key are the same setup. */
-export function driveSetupKey({ name, surface, values, compound }) {
+export function runSetupKey({ name, surface, values, compound }) {
   return JSON.stringify([name, surface, compound, Object.keys(values).sort().map(id => [id, values[id]])]);
 }
 
 /**
- * The surface a drive file's setup is for. One the file names: that one (the car may not have it; driveSetupOwn
+ * The surface a run file's setup is for. One the file names: that one (the car may not have it; runSetupOwn
  * decides). A file saved before the page knew the surface of such a setup holds the empty text; then, in this order:
  * the surface of the first setup in `list` with the same name that has one; else the first surface the car has of the
  * one stage whose name is in `track` (the game's own text for the stage, letters compared without regard to case; two
  * stages named, or none, is no stage); else the surface of the car's first default setup.
- * `list`: the page's list setups as driveSetupChoice gets them. Null when there is no setup.
+ * `list`: the page's list setups as runSetupChoice gets them. Null when there is no setup.
  */
-export function driveSetupSurface(file, car, list, track) {
+export function runSetupSurface(file, car, list, track) {
   if (!file) return null;
   if (file.surface !== '') return file.surface;
   const same = list.find(s => s.name === file.name && s.surface);
@@ -59,15 +59,15 @@ export function driveSetupSurface(file, car, list, track) {
 }
 
 /**
- * A drive file's setup as a setup of the page: { key, name, surface, values, compound }. Its values over the default
+ * A run file's setup as a setup of the page: { key, name, surface, values, compound }. Its values over the default
  * values of its surface (the first default setup when the car has none for it, as for an own setup), settled: the ids
  * the car does not know and the values the page would not accept for that setting on that surface (`accepted`) are
  * dropped, the missing ones take the default's. A setup the page saved itself comes back unchanged. The file's tyres,
  * or the surface's own when the car has no such tyres. Null when there is no setup, or its surface is not one the car
- * has. `found`: the surface for a file whose surface is the empty text (driveSetupSurface's); then the tyres are that
+ * has. `found`: the surface for a file whose surface is the empty text (runSetupSurface's); then the tyres are that
  * surface's own, not the file's (the page picked those without a surface). Without it the empty text is none.
  */
-export function driveSetupOwn(file, car, found = null) {
+export function runSetupOwn(file, car, found = null) {
   const surface = file?.surface === '' && found ? found : file?.surface;
   if (!file || !car.surfaces.includes(surface)) return null;
   const def = car.setups.find(d => d.surface === surface) ?? car.setups[0];
@@ -75,21 +75,21 @@ export function driveSetupOwn(file, car, found = null) {
   const values = settle(params, { ...def.values, ...acceptedValues(params, file.values) });
   const compound = file.surface !== '' && car.compounds.some(c => c.id === file.compound) ? file.compound : car.compoundFor(surface);
   const own = { name: file.name, surface, values, compound };
-  return { key: driveSetupKey(own), ...own };
+  return { key: runSetupKey(own), ...own };
 }
 
 /**
- * Which setup opening a drive file puts on screen. `list`: the page's list setups in their order, each
+ * Which setup opening a run file puts on screen. `list`: the page's list setups in their order, each
  * { src: { kind, key }, name, surface, values }.
- * `track`: the drive's own text for its stage (driveSetupSurface's, for a file whose surface is the empty text).
+ * `track`: the run's own text for its stage (runSetupSurface's, for a file whose surface is the empty text).
  * -> null: none (no setup in the file, or a surface the car does not have)
  *  | { src, compound }: the list setup with the same name and surface and, settled, the same values; the file's tyres
- *  | { src: { kind: 'drive', key }, compound, entry }: the file's setup itself (entry: driveSetupOwn's)
+ *  | { src: { kind: 'run', key }, compound, entry }: the file's setup itself (entry: runSetupOwn's)
  */
-export function driveSetupChoice(file, car, list, track = '') {
-  const own = driveSetupOwn(file, car, file?.surface === '' ? driveSetupSurface(file, car, list, track) : null);
+export function runSetupChoice(file, car, list, track = '') {
+  const own = runSetupOwn(file, car, file?.surface === '' ? runSetupSurface(file, car, list, track) : null);
   if (!own) return null;
   const params = car.paramsFor(own.surface);
   const hit = list.find(s => s.name === own.name && s.surface === own.surface && !changed(params, settle(params, s.values), own.values).size);
-  return hit ? { src: hit.src, compound: own.compound } : { src: { kind: 'drive', key: own.key }, compound: own.compound, entry: own };
+  return hit ? { src: hit.src, compound: own.compound } : { src: { kind: 'run', key: own.key }, compound: own.compound, entry: own };
 }

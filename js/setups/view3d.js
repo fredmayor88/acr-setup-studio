@@ -213,8 +213,8 @@ export class View3D {
 
   /**
    * scene: { car, axles: { front: {axle, m, tyre, disc, camberSet}, rear: {...} } }, and for a moment
-   * of a recorded drive pose, steer, under and ground (see buildScene). With a pose the view keeps where it
-   * looks, so it does not jump while a drive plays.
+   * of a recorded run pose, steer, under and ground (see buildScene). With a pose the view keeps where it
+   * looks, so it does not jump while a run plays.
    */
   set(scene) {
     this.scene = scene;
@@ -596,7 +596,7 @@ function placer(pose) {
  * The driver and co-driver as schematic seated figures, heads at their eyes (the game's first-person
  * camera, mirrored for the co-driver), the fuel tank as a box of its capacity at its position (dashed),
  * then, solid, the engine's box and the gearbox's (crew.engine, crew.gearbox), each only when given.
- * `parts` false: the figures only, none of the three boxes (the Heavy parts checkbox unticked). `people` false (drive
+ * `parts` false: the figures only, none of the three boxes (the Heavy parts checkbox unticked). `people` false (run
  * round 129 fix 1, the Crew checkbox unticked): no figures, the boxes as `parts` says.
  */
 export function crewSegs(scene, parts = true, people = true) {
@@ -714,7 +714,7 @@ export function layout(scene) {
  * the floor's) and, drive round 151, core: a list of segments ({ a, b, kind, width }) the view paints, in order, right
  * after this segment's own stroke, each in its own kind's colour and width, whatever the camera (the segments are painted
  * far to near by their middles, so two lines on the same axis would come out in either order); a damper body's core is
- * its rod inside it. The pose places a core's points with the rest. Optional, for a moment of a recorded drive:
+ * its rod inside it. The pose places a core's points with the rest. Optional, for a moment of a recorded run:
  *   scene.pose   { R, t }: every part of the car is placed by p -> R·p + t, from the car's frame at
  *                rest into the level frame. Then there is no ground grid, no ride-height marker
  *                (but with scene.rideGround), no tyre flattened at y = 0, and scene.body is not used.
@@ -1084,7 +1084,7 @@ export function buildScene(scene) {
 // the ground beside the tracks (scene.ground.outer): about half a track's strength, a track being 1.4 wide and opaque
 const GROUNDSIDE_WIDTH = 0.8;
 const KIND_ALPHA = { groundside: 0.5 }; // segment kinds drawn fainter (opacity); every other kind is opaque
-// a track segment's kind by its point's state (scene.ground.kinds, wheelStates): 1 in the air, 2 on the bump stop, drive
+// a track segment's kind by its point's state (scene.ground.kinds, wheelStates): 1 in the air, 2 on the bump stop, run
 // round 154: 3 the bump stop fully pressed in, 4 a hit on the body
 const TRACK_KINDS = [null, 'air', 'bump', 'travelend', 'bodyhit'];
 const TOUCH_SPAN = 0.1; // drive round 122: how far along the car each way from a touching floor point its red stretch goes (m)
@@ -1551,7 +1551,7 @@ export function rideOverGround(P, ground, which) {
 }
 
 /**
- * Drive round 151: the ride heights of a moment of a recorded drive (scene.pose and scene.rideGround). For each axle and each
+ * Drive round 151: the ride heights of a moment of a recorded run (scene.pose and scene.rideGround). For each axle and each
  * side, as at rest (rideLabels): the floor points are that side's lanes and the middle lane (car.rideLanes[axle]), each at
  * [l.x, l.y + bodyAt(l.x), z0] in the car's frame at rest (bodyAt from axles[w].heights, as at rest), placed by the pose;
  * without rideLanes the wheel's own point, car.rideRef over its height. The side's height is the least of its points' over

@@ -1,8 +1,8 @@
-// The pure part of tools/demo_drives.mjs: bytes in, bytes or objects out; no file is read or written here.
+// The pure part of tools/demo_runs.mjs: bytes in, bytes or objects out; no file is read or written here.
 import { gunzipSync } from 'node:zlib';
-import { decodeDrive, readDriveSetup } from '../js/setups/drivefile.js';
-import { driveLengthM } from '../js/setups/telemetry.js';
-import { demoEntry } from '../js/setups/demodrives.js';
+import { decodeRun, readRunSetup } from '../js/setups/runfile.js';
+import { runLengthM } from '../js/setups/telemetry.js';
+import { demoEntry } from '../js/setups/demoruns.js';
 
 export const ID_RULE = 'an id has 1 to 60 characters of a-z, 0-9 and -, and starts with a letter or a digit';
 const ID = /^[a-z0-9][a-z0-9-]{0,59}$/;
@@ -16,18 +16,18 @@ const headerOf = bytes => {
 };
 
 /**
- * A drive file ready to be shipped: the header's setup name and start time replaced, the columns' bytes copied as they are.
+ * A run file ready to be shipped: the header's setup name and start time replaced, the columns' bytes copied as they are.
  * `setupName`: required when the file holds a setup (1 to 100 characters), an error when it holds none.
  * `started`: an ISO time; without it the date stays and the time of day becomes 12:00:00.000 UTC.
- * -> { bytes, drive (decoded), head }. Throws Error with a plain sentence.
+ * -> { bytes, run (decoded), head }. Throws Error with a plain sentence.
  */
-export function patchDrive(bytes, { setupName, started } = {}) {
+export function patchRun(bytes, { setupName, started } = {}) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let before;
-  try { before = decodeDrive(u8); } catch (e) { throw new Error(`This is not a run file the page accepts (${e.message}).`); }
+  try { before = decodeRun(u8); } catch (e) { throw new Error(`This is not a run file the page accepts (${e.message}).`); }
   const { H, head } = headerOf(u8);
   const hasSetup = head.setup !== undefined && head.setup !== null;
-  if (hasSetup && !readDriveSetup(head.setup)) throw new Error('The setup in this run is not well formed, so it cannot be renamed.');
+  if (hasSetup && !readRunSetup(head.setup)) throw new Error('The setup in this run is not well formed, so it cannot be renamed.');
   if (hasSetup) {
     const name = typeof setupName === 'string' ? setupName.trim() : '';
     if (!name) {
@@ -55,25 +55,25 @@ export function patchDrive(bytes, { setupName, started } = {}) {
   new DataView(out.buffer).setUint32(8, header.length, true);
   out.set(header, 12);
   out.set(rest, 12 + header.length);
-  const drive = decodeDrive(out);
+  const run = decodeRun(out);
   // what the page reads from the new file is what it read from the old one, apart from the two fields
-  if (drive.cols.n !== before.cols.n || drive.track !== before.track || drive.carModel !== before.carModel) throw new Error('The patched file reads differently.');
+  if (run.cols.n !== before.cols.n || run.track !== before.track || run.carModel !== before.carModel) throw new Error('The patched file reads differently.');
   for (const [name, a] of Object.entries(before.cols)) {
     if (typeof a === 'number') continue;
-    const b = drive.cols[name];
+    const b = run.cols[name];
     if (!b || Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) !== 0) {
       throw new Error(`The patched file reads differently (the column ${name}).`);
     }
   }
-  return { bytes: out, drive, head };
+  return { bytes: out, run, head };
 }
 
-/** The index entry for a drive and the size of its .gz file. Throws when the entry would not be well formed. */
-export function entryFor(id, drive, gzBytes) {
+/** The index entry for a run and the size of its .gz file. Throws when the entry would not be well formed. */
+export function entryFor(id, run, gzBytes) {
   if (!validId(id)) throw new Error(`The id is not valid: ${ID_RULE}.`);
-  const t = drive.cols.t;
-  const entry = { id, file: `${id}.acrdrive.gz`, carModel: drive.carModel, track: drive.track,
-    lengthM: Math.round(driveLengthM(drive.cols) * 10) / 10, seconds: Math.round((t[drive.cols.n - 1] - t[0]) * 100) / 100, bytes: gzBytes };
+  const t = run.cols.t;
+  const entry = { id, file: `${id}.acrdrive.gz`, carModel: run.carModel, track: run.track,
+    lengthM: Math.round(runLengthM(run.cols) * 10) / 10, seconds: Math.round((t[run.cols.n - 1] - t[0]) * 100) / 100, bytes: gzBytes };
   if (!demoEntry(entry)) throw new Error('This run does not make a well-formed entry (its track or car model is empty or over 100 characters, or it has no length in time).');
   return entry;
 }
@@ -83,27 +83,27 @@ export const indexText = index => `${JSON.stringify(index, null, 1)}\n`;
 
 /** index (kept as it is) -> a new index with the entry replacing the one of its id in place, else at the end. */
 export function withEntry(index, entry) {
-  const drives = index.drives.slice();
-  const at = drives.findIndex(d => d.id === entry.id);
-  if (at >= 0) drives[at] = entry; else drives.push(entry);
-  return { ...index, drives };
+  const runs = index.runs.slice();
+  const at = runs.findIndex(d => d.id === entry.id);
+  if (at >= 0) runs[at] = entry; else runs.push(entry);
+  return { ...index, runs };
 }
 
 export function withoutEntry(index, id) {
-  if (!index.drives.some(d => d.id === id)) throw new Error(`There is no demo run with the id ${id}.`);
-  return { ...index, drives: index.drives.filter(d => d.id !== id) };
+  if (!index.runs.some(d => d.id === id)) throw new Error(`There is no demo run with the id ${id}.`);
+  return { ...index, runs: index.runs.filter(d => d.id !== id) };
 }
 
 /** Move an entry to a place of the list (1 = first). */
 export function withMoved(index, id, position) {
-  const at = index.drives.findIndex(d => d.id === id);
+  const at = index.runs.findIndex(d => d.id === id);
   if (at < 0) throw new Error(`There is no demo run with the id ${id}.`);
-  const n = index.drives.length;
+  const n = index.runs.length;
   if (!Number.isInteger(position) || position < 1 || position > n) throw new Error(`The position must be a whole number from 1 to ${n}.`);
-  const drives = index.drives.slice();
-  const [e] = drives.splice(at, 1);
-  drives.splice(position - 1, 0, e);
-  return { ...index, drives };
+  const runs = index.runs.slice();
+  const [e] = runs.splice(at, 1);
+  runs.splice(position - 1, 0, e);
+  return { ...index, runs };
 }
 
 /** One line for an entry. */
@@ -120,10 +120,10 @@ export function checkFolder({ indexSource, names, read, cars }) {
   let index;
   try { index = JSON.parse(indexSource); } catch { return ['index.json is not JSON.']; }
   if (!index || typeof index !== 'object' || Array.isArray(index) || index.version !== 1) problems.push('index.json is not version 1.');
-  if (!index || !Array.isArray(index.drives)) return [...problems, 'index.json has no list of drives.'];
+  if (!index || !Array.isArray(index.runs)) return [...problems, 'index.json has no list of runs.'];
   const wanted = new Set(['index.json']);
   const seen = new Set();
-  index.drives.forEach((raw, k) => {
+  index.runs.forEach((raw, k) => {
     const e = demoEntry(raw);
     const label = typeof raw?.id === 'string' ? raw.id : `entry ${k + 1}`;
     if (!e) { problems.push(`${label}: the entry is not well formed.`); return; }
@@ -134,17 +134,17 @@ export function checkFolder({ indexSource, names, read, cars }) {
     if (!names.some(n => n.name === e.file && !n.dir)) { problems.push(`${e.id}: the file ${e.file} is missing.`); return; }
     const gz = read(e.file);
     if (gz.length !== e.bytes) problems.push(`${e.id}: the file has ${gz.length} bytes, the index says ${e.bytes}.`);
-    let drive;
-    try { drive = decodeDrive(gunzipSync(gz)); } catch (err) { problems.push(`${e.id}: the file is not a gzipped run the page accepts (${err.message}).`); return; }
-    const t = drive.cols.t;
-    const now = { carModel: drive.carModel, track: drive.track, lengthM: Math.round(driveLengthM(drive.cols) * 10) / 10,
-      seconds: Math.round((t[drive.cols.n - 1] - t[0]) * 100) / 100 };
+    let run;
+    try { run = decodeRun(gunzipSync(gz)); } catch (err) { problems.push(`${e.id}: the file is not a gzipped run the page accepts (${err.message}).`); return; }
+    const t = run.cols.t;
+    const now = { carModel: run.carModel, track: run.track, lengthM: Math.round(runLengthM(run.cols) * 10) / 10,
+      seconds: Math.round((t[run.cols.n - 1] - t[0]) * 100) / 100 };
     for (const key of ['carModel', 'track', 'lengthM', 'seconds']) {
       if (now[key] !== e[key]) problems.push(`${e.id}: ${key} is ${JSON.stringify(e[key])} in the index, ${JSON.stringify(now[key])} in the file.`);
     }
   });
   for (const n of names) {
-    if (n.dir) problems.push(`${n.name}: a folder, and demo-drives is flat.`);
+    if (n.dir) problems.push(`${n.name}: a folder, and demo-runs is flat.`);
     else if (!wanted.has(n.name)) problems.push(`${n.name}: a file that no entry uses.`);
   }
   return problems;

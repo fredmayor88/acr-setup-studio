@@ -27,7 +27,7 @@ export function format(p, v) {
   return o ? gameText('option', o.label) : String(v);
 }
 
-/** The tooltip of the bar under a number: its range, and how to set it unless the value is locked (a drive loaded). */
+/** The tooltip of the bar under a number: its range, and how to set it unless the value is locked (a run loaded). */
 export function rangeTip(p, locked = false) {
   return sentences(p.unit ? tr('{0} to {1} {2}.', p.min, p.max, p.unit) : tr('{0} to {1}.', p.min, p.max),
     locked ? '' : tr('Click or drag to set.'));

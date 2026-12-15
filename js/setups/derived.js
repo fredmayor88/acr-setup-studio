@@ -777,11 +777,11 @@ export const WEIGHT_WINDOW_S = 0.5;
 
 /**
  * The weight bar's share in a replay: the share of the car's weight on the front tyres, averaged over the records
- * within window / 2 seconds of record i (before and after; at the ends of the drive, what exists of it). An average of
+ * within window / 2 seconds of record i (before and after; at the ends of the run, what exists of it). An average of
  * loads, not of shares: the front tyres' loads summed over those records, over all four tyres' loads summed over the
- * same records. From the drive's columns: t, each record's time (s), and load, each record's four tyre loads (N) in
+ * same records. From the run's columns: t, each record's time (s), and load, each record's four tyre loads (N) in
  * replay.js's WHEELS order, the two front wheels first (front left, front right, rear left, rear right). A load of 0 or
- * less is a wheel in the air and counts 0, as in frontShare. It depends only on the drive, i and the window, nothing
+ * less is a wheel in the air and counts 0, as in frontShare. It depends only on the run, i and the window, nothing
  * carried from one call to the next; a window of 0 gives record i's own share. Round 98: `mine` tells the place k (0 to
  * 3) of a tyre of the side whose share it is, the front's unless given (leftShareAround gives the left's). -> a number
  * from 0 to 1, or null when the loads add up to less than 50 N per record on average or a load in the window is not a

@@ -1,4 +1,4 @@
-// A moment of a recorded drive, drawn with the setup selected on the page: where each wheel is in
+// A moment of a recorded run, drawn with the setup selected on the page: where each wheel is in
 // its travel, how the front wheels are steered, and where the body is, so that each loaded wheel
 // sits on the ground point the game recorded for it. And the check that tells whether the selected
 // setup is the one that was driven.
@@ -54,7 +54,7 @@ const STILL_KMH = 0.5, STILL_S = 0.5; // a standstill: under this speed for at l
 // about 20), while its tyres let go of the forces they held.
 const SETTLED_S = 2;
 // Records further apart than this (a lost stretch): the tyre's squash starts again at load / k, as
-// at the first record. A recording thinned to every 20th record (test/fixtures/replay-drive.bin,
+// at the first record. A recording thinned to every 20th record (test/fixtures/replay-run.bin,
 // 0.06 s apart) is so at every record: its squash is load / k throughout, on purpose.
 const SQUASH_RESTART_S = 0.05;
 // On a live axle with its springs this close to its middle (|1 - 2a|, a = springAlong), its wheels'
@@ -403,7 +403,7 @@ export function buildReplay(cols, given) {
         for (let k = i; k < j; k++) Y[k - i] -= miss * (T[k] - T[i - 1]) / span;
       }
     } else if (j < n) {
-      // the drive starts in the air: back from the first moment with load
+      // the run starts in the air: back from the first moment with load
       let y = originY[j] + pos[j * 3 + 1];
       for (let k = j - 1; k >= i; k--) Y[k - i] = y -= rise(k, k + 1);
     } else {

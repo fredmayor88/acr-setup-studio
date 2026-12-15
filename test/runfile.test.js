@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { columns, FIELDS } from '../js/setups/telemetry.js';
-import { DRIVE_FILE_VERSION, DRIVE_FILE_EXT, DriveFileError, encodeDrive, decodeDrive, driveFileName, readDriveSetup, appVersionText } from '../js/setups/drivefile.js';
+import { RUN_FILE_VERSION, RUN_FILE_EXT, RunFileError, encodeRun, decodeRun, runFileName, readRunSetup, appVersionText } from '../js/setups/runfile.js';
 
-const cols = () => columns(readFileSync(new URL('./fixtures/replay-drive.bin', import.meta.url)));
+const cols = () => columns(readFileSync(new URL('./fixtures/replay-run.bin', import.meta.url)));
 const started = new Date(Date.UTC(2026, 11, 7, 17, 5, 9, 123));
 const item = c => ({ cols: c, carModel: 'peugeot_208_rally4', track: 'Greece Loutraki - Aghii Theodori', started });
 
@@ -23,15 +23,15 @@ const goodHeader = (extra = {}) => ({ version: 1, carModel: 'c', track: 't', sta
   columns: [{ name: 'clock', type: 'f64', per: 1 }, { name: 't', type: 'f64', per: 1 },
     ...Object.entries(FIELDS).map(([name, { type, n }]) => ({ name, type, per: n }))], ...extra });
 const goodBody = () => new Uint8Array(8 + 8 + Object.values(FIELDS).reduce((a, { n }) => a + 4 * n, 0));
-const refused = (bytes, code) => assert.throws(() => decodeDrive(bytes), e => e instanceof DriveFileError && e.code === code, code);
+const refused = (bytes, code) => assert.throws(() => decodeRun(bytes), e => e instanceof RunFileError && e.code === code, code);
 
 test('constants', () => {
-  assert.equal(DRIVE_FILE_VERSION, 1);
-  assert.equal(DRIVE_FILE_EXT, '.acrdrive');
+  assert.equal(RUN_FILE_VERSION, 1);
+  assert.equal(RUN_FILE_EXT, '.acrdrive');
 });
 
 test('the file starts with ACRDRIVE and the header length, then the header with the columns in order', () => {
-  const c = cols(), bytes = encodeDrive(item(c));
+  const c = cols(), bytes = encodeRun(item(c));
   assert.equal(new TextDecoder().decode(bytes.subarray(0, 8)), 'ACRDRIVE');
   const H = new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + H)));
@@ -50,7 +50,7 @@ test('the file starts with ACRDRIVE and the header length, then the header with 
 });
 
 test('the round trip gives every array back bit for bit, and the start to the millisecond', () => {
-  const c = cols(), back = decodeDrive(encodeDrive(item(c)));
+  const c = cols(), back = decodeRun(encodeRun(item(c)));
   assert.equal(back.carModel, 'peugeot_208_rally4');
   assert.equal(back.track, 'Greece Loutraki - Aghii Theodori');
   assert.ok(back.started instanceof Date);
@@ -70,14 +70,14 @@ test('a NaN stays the same NaN, with its own bits', () => {
   const bits = new Uint32Array([0x7fc01234]);
   c.speedKmh[3] = new Float32Array(bits.buffer)[0];
   c.clock[2] = NaN;
-  const back = decodeDrive(encodeDrive(item(c))).cols;
+  const back = decodeRun(encodeRun(item(c))).cols;
   assert.ok(Number.isNaN(back.speedKmh[3]) && Number.isNaN(back.clock[2]));
   assert.equal(new Uint32Array(back.speedKmh.buffer)[3], 0x7fc01234);
 });
 
 test('the arrays own their buffers, the file\'s bytes are not kept', () => {
-  const bytes = encodeDrive(item(cols()));
-  const back = decodeDrive(bytes);
+  const bytes = encodeRun(item(cols()));
+  const back = decodeRun(bytes);
   const before = Array.from(back.cols.gear.slice(0, 5));
   bytes.fill(0xff);
   assert.deepEqual(Array.from(back.cols.gear.slice(0, 5)), before);
@@ -89,36 +89,36 @@ test('the arrays own their buffers, the file\'s bytes are not kept', () => {
   }
 });
 
-test('decodeDrive takes an ArrayBuffer too', () => {
-  const bytes = encodeDrive(item(cols()));
+test('decodeRun takes an ArrayBuffer too', () => {
+  const bytes = encodeRun(item(cols()));
   const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  assert.equal(decodeDrive(ab).cols.n, cols().n);
+  assert.equal(decodeRun(ab).cols.n, cols().n);
 });
 
 test('a hand-made minimal file decodes', () => {
-  const r = decodeDrive(header(goodHeader(), goodBody()));
+  const r = decodeRun(header(goodHeader(), goodBody()));
   assert.equal(r.cols.n, 1);
   assert.equal(r.carModel, 'c');
 });
 
-test('not-a-drive: too short, another text, a header length past the end', () => {
-  refused(new Uint8Array(11), 'not-a-drive');
-  refused(new Uint8Array(0), 'not-a-drive');
+test('not-a-run: too short, another text, a header length past the end', () => {
+  refused(new Uint8Array(11), 'not-a-run');
+  refused(new Uint8Array(0), 'not-a-run');
   const bad = header(goodHeader(), goodBody()); bad[0] = 0x58;
-  refused(bad, 'not-a-drive');
+  refused(bad, 'not-a-run');
   const past = header(goodHeader(), goodBody());
   new DataView(past.buffer).setUint32(8, past.length, true);
-  refused(past, 'not-a-drive');
+  refused(past, 'not-a-run');
 });
 
-test('not-a-drive: a header that is not JSON or not an object', () => {
-  refused(header('{nope'), 'not-a-drive');
-  refused(header('[1,2]'), 'not-a-drive');
-  refused(header('null'), 'not-a-drive');
-  refused(header('"x"'), 'not-a-drive');
+test('not-a-run: a header that is not JSON or not an object', () => {
+  refused(header('{nope'), 'not-a-run');
+  refused(header('[1,2]'), 'not-a-run');
+  refused(header('null'), 'not-a-run');
+  refused(header('"x"'), 'not-a-run');
 });
 
-test('not-a-drive: each field of the header, wrong', () => {
+test('not-a-run: each field of the header, wrong', () => {
   const body = goodBody();
   const cases = {
     version: [0, -1, 1.5, '1', null], n: [0, -1, 1.5, '1', null], step: [-0.1, '0.003', null, Infinity],
@@ -128,49 +128,49 @@ test('not-a-drive: each field of the header, wrong', () => {
     for (const v of values) {
       const h = goodHeader();
       h[key] = v;
-      refused(header(h, body), 'not-a-drive');
+      refused(header(h, body), 'not-a-run');
     }
   }
   const missing = goodHeader(); delete missing.n;
-  refused(header(missing, body), 'not-a-drive');
+  refused(header(missing, body), 'not-a-run');
 });
 
-test('not-a-drive: a column entry without a name, with an unknown type, or a per that is not a positive whole', () => {
+test('not-a-run: a column entry without a name, with an unknown type, or a per that is not a positive whole', () => {
   const body = goodBody();
   for (const bad of [{ type: 'f64', per: 1 }, { name: 5, type: 'f64', per: 1 }, { name: 'x', type: 'u8', per: 1 }, { name: 'x', per: 1 },
     { name: 'x', type: 'f32', per: 0 }, { name: 'x', type: 'f32', per: 1.5 }, { name: 'x', type: 'f32', per: -1 }, { name: 'x', type: 'f32' }, null, 3]) {
     const h = goodHeader(); h.columns = [...h.columns, bad];
-    refused(header(h, body), 'not-a-drive');
+    refused(header(h, body), 'not-a-run');
   }
 });
 
-test('not-a-drive: the columns\' bytes are not exactly the rest of the file (one short, one over)', () => {
+test('not-a-run: the columns\' bytes are not exactly the rest of the file (one short, one over)', () => {
   const ok = header(goodHeader(), goodBody());
-  decodeDrive(ok);
-  refused(ok.subarray(0, ok.length - 1), 'not-a-drive');
+  decodeRun(ok);
+  refused(ok.subarray(0, ok.length - 1), 'not-a-run');
   const over = new Uint8Array(ok.length + 1); over.set(ok);
-  refused(over, 'not-a-drive');
+  refused(over, 'not-a-run');
 });
 
-test('not-a-drive: a column this page needs is missing or has another type or per', () => {
+test('not-a-run: a column this page needs is missing or has another type or per', () => {
   const body = goodBody();
   for (const name of ['clock', 't', ...Object.keys(FIELDS)]) {
     const h = goodHeader(); h.columns = h.columns.filter(x => x.name !== name);
-    refused(header(h, body.subarray(0, body.length - 0)), 'not-a-drive');
+    refused(header(h, body.subarray(0, body.length - 0)), 'not-a-run');
   }
   const t = goodHeader(); t.columns.find(x => x.name === 'gear').type = 'f32';
-  refused(header(t, body), 'not-a-drive');
+  refused(header(t, body), 'not-a-run');
   const p = goodHeader(); p.columns.find(x => x.name === 'accG').per = 4;
-  refused(header(p, new Uint8Array(body.length + 4)), 'not-a-drive');
+  refused(header(p, new Uint8Array(body.length + 4)), 'not-a-run');
   const c = goodHeader(); c.columns.find(x => x.name === 'clock').type = 'f32';
-  refused(header(c, new Uint8Array(body.length - 4)), 'not-a-drive');
+  refused(header(c, new Uint8Array(body.length - 4)), 'not-a-run');
 });
 
 test('newer: a version above ours, checked before the columns', () => {
   refused(header(goodHeader({ version: 2 }), goodBody()), 'newer');
   refused(header({ version: 2 }), 'newer');
   refused(header({ version: 99, columns: 'a different thing' }), 'newer');
-  refused(header({ version: 0 }), 'not-a-drive');
+  refused(header({ version: 0 }), 'not-a-run');
 });
 
 test('a header that claims 2^40 records is refused without making any array', () => {
@@ -181,7 +181,7 @@ test('a header that claims 2^40 records is refused without making any array', ()
     globalThis[k] = new Proxy(real[k], { construct(target, args, nt) { made.push([k, args[0]]); return Reflect.construct(target, args, nt); } });
   }
   try {
-    refused(header(goodHeader({ n: 2 ** 40 }), goodBody()), 'not-a-drive');
+    refused(header(goodHeader({ n: 2 ** 40 }), goodBody()), 'not-a-run');
   } finally {
     for (const k of names) globalThis[k] = real[k];
   }
@@ -192,57 +192,57 @@ test('a column this page does not know is skipped', () => {
   const h = goodHeader(); h.columns = [{ name: 'extra', type: 'f32', per: 2 }, ...h.columns];
   const body = goodBody();
   const out = new Uint8Array(8 + body.length); out.fill(7, 0, 8); out.set(body, 8);
-  const r = decodeDrive(header(h, out));
+  const r = decodeRun(header(h, out));
   assert.equal(r.cols.extra, undefined);
   assert.equal(r.cols.n, 1);
 });
 
 test('a name or a car model longer than 100 characters is cut to the first 100', () => {
   const long = 'x'.repeat(150);
-  const r = decodeDrive(header(goodHeader({ carModel: long, track: long + 'y' }), goodBody()));
+  const r = decodeRun(header(goodHeader({ carModel: long, track: long + 'y' }), goodBody()));
   assert.equal(r.carModel, 'x'.repeat(100));
   assert.equal(r.track.length, 100);
 });
 
-test('driveFileName', () => {
+test('runFileName', () => {
   const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi, 5);
   const T = 'Greece Loutraki - Aghii Theodori';
-  assert.equal(driveFileName({ carModel: 'Lancia Stratos HF', track: T, started: at(2026, 12, 7, 16, 20) }),
+  assert.equal(runFileName({ carModel: 'Lancia Stratos HF', track: T, started: at(2026, 12, 7, 16, 20) }),
     'Lancia Stratos HF - Greece Loutraki - Aghii Theodori 2026-12-07 16-20.acrdrive');
   // no car: the name is as before
-  assert.equal(driveFileName({ track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ carModel: '', track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ carModel: null, track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ carModel: 7, track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ carModel: ' .. ', track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ carModel: '', track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ carModel: null, track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ carModel: 7, track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ carModel: ' .. ', track: T, started: at(2026, 12, 7, 17, 5) }), 'Greece Loutraki - Aghii Theodori 2026-12-07 17-05.acrdrive');
   // the car is cleaned like the track
-  assert.equal(driveFileName({ carModel: ' . A/B:C . ', track: 'T', started: at(2026, 1, 2, 3, 4) }), 'A-B-C - T 2026-01-02 03-04.acrdrive');
+  assert.equal(runFileName({ carModel: ' . A/B:C . ', track: 'T', started: at(2026, 1, 2, 3, 4) }), 'A-B-C - T 2026-01-02 03-04.acrdrive');
   // a car, no track
-  assert.equal(driveFileName({ carModel: 'Lancia Stratos HF', track: '', started: at(2026, 12, 7, 17, 5) }), 'Lancia Stratos HF 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ carModel: 'Lancia Stratos HF', started: at(2026, 12, 7, 17, 5) }), 'Lancia Stratos HF 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ carModel: 'Lancia Stratos HF', track: '', started: at(2026, 12, 7, 17, 5) }), 'Lancia Stratos HF 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ carModel: 'Lancia Stratos HF', started: at(2026, 12, 7, 17, 5) }), 'Lancia Stratos HF 2026-12-07 17-05.acrdrive');
   // neither
-  assert.equal(driveFileName({ track: '', started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ carModel: '', track: '', started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ track: '', started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ carModel: '', track: '', started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ started: at(2026, 12, 7, 17, 5) }), 'run 2026-12-07 17-05.acrdrive');
   // the track's cleaning
-  assert.equal(driveFileName({ track: 'a\\b/c:d*e?f"g<h>i|j\u0001k', started: at(2026, 12, 7, 17, 5) }), 'a-b-c-d-e-f-g-h-i-j-k 2026-12-07 17-05.acrdrive');
-  assert.equal(driveFileName({ track: ' . x . ', started: at(2026, 1, 2, 3, 4) }), 'x 2026-01-02 03-04.acrdrive');
-  assert.equal(driveFileName({ track: ' .. ', started: at(2026, 1, 2, 3, 4) }), 'run 2026-01-02 03-04.acrdrive');
-  assert.equal(driveFileName({ track: 'T', started: at(2026, 9, 3, 0, 0) }), 'T 2026-09-03 00-00.acrdrive');
+  assert.equal(runFileName({ track: 'a\\b/c:d*e?f"g<h>i|j\u0001k', started: at(2026, 12, 7, 17, 5) }), 'a-b-c-d-e-f-g-h-i-j-k 2026-12-07 17-05.acrdrive');
+  assert.equal(runFileName({ track: ' . x . ', started: at(2026, 1, 2, 3, 4) }), 'x 2026-01-02 03-04.acrdrive');
+  assert.equal(runFileName({ track: ' .. ', started: at(2026, 1, 2, 3, 4) }), 'run 2026-01-02 03-04.acrdrive');
+  assert.equal(runFileName({ track: 'T', started: at(2026, 9, 3, 0, 0) }), 'T 2026-09-03 00-00.acrdrive');
 });
 
-test('not-a-drive: a column named twice', () => {
+test('not-a-run: a column named twice', () => {
   const h = goodHeader(); h.columns = [...h.columns, { name: 'gear', type: 'i32', per: 1 }];
-  refused(header(h, new Uint8Array(goodBody().length + 4)), 'not-a-drive');
+  refused(header(h, new Uint8Array(goodBody().length + 4)), 'not-a-run');
 });
 
-test('not-a-drive: a column type that is not a string, even one that turns into a good name', () => {
+test('not-a-run: a column type that is not a string, even one that turns into a good name', () => {
   for (const type of [{ toString: 1 }, ['f64'], 5, null, true]) {
     const h = goodHeader(); h.columns = [...h.columns, { name: 'x', type, per: 1 }];
-    refused(header(h, new Uint8Array(goodBody().length + 8)), 'not-a-drive');
+    refused(header(h, new Uint8Array(goodBody().length + 8)), 'not-a-run');
   }
   const own = goodHeader(); own.columns[0] = { name: 'clock', type: ['f64'], per: 1 };
-  refused(header(own, goodBody()), 'not-a-drive');
+  refused(header(own, goodBody()), 'not-a-run');
 });
 
 // a file of two records whose time column is t0, t1
@@ -257,19 +257,19 @@ const withTimes = (t0, t1) => {
 };
 
 test('the time column: finite, never going back, equal neighbours allowed, at most 6 hours', () => {
-  assert.equal(decodeDrive(withTimes(0, 1)).cols.t[1], 1);
-  assert.equal(decodeDrive(withTimes(5, 5)).cols.t[1], 5);
-  assert.equal(decodeDrive(withTimes(0, 21600)).cols.t[1], 21600);
-  refused(withTimes(0, 21600.001), 'not-a-drive');
-  refused(withTimes(0, 1e9), 'not-a-drive');
-  refused(withTimes(1, 0), 'not-a-drive');
-  refused(withTimes(0, NaN), 'not-a-drive');
-  refused(withTimes(NaN, 1), 'not-a-drive');
-  refused(withTimes(0, Infinity), 'not-a-drive');
-  refused(withTimes(-Infinity, 0), 'not-a-drive');
+  assert.equal(decodeRun(withTimes(0, 1)).cols.t[1], 1);
+  assert.equal(decodeRun(withTimes(5, 5)).cols.t[1], 5);
+  assert.equal(decodeRun(withTimes(0, 21600)).cols.t[1], 21600);
+  refused(withTimes(0, 21600.001), 'not-a-run');
+  refused(withTimes(0, 1e9), 'not-a-run');
+  refused(withTimes(1, 0), 'not-a-run');
+  refused(withTimes(0, NaN), 'not-a-run');
+  refused(withTimes(NaN, 1), 'not-a-run');
+  refused(withTimes(0, Infinity), 'not-a-run');
+  refused(withTimes(-Infinity, 0), 'not-a-run');
 });
 
-// ------------------------------------------------------------------ round 61: the setup selected when the drive was saved
+// ------------------------------------------------------------------ round 61: the setup selected when the run was saved
 
 const setup = () => ({ name: 'Gravel · Balanced', surface: 'Gravel', compound: 'GravelSoft',
   values: { 'Suspensions.Front.SpringStiffness': 52000, 'Gearbox.GearboxMain.GearsSet': 'GearsSet_2', 'Wheels.Front.Camber': -1.5 } });
@@ -279,12 +279,12 @@ const headOf = bytes => {
 };
 
 test('round 61: a setup goes into the header with its four fields, and comes back', () => {
-  const c = cols(), bytes = encodeDrive({ ...item(c), setup: { ...setup(), extra: 'not saved' } });
+  const c = cols(), bytes = encodeRun({ ...item(c), setup: { ...setup(), extra: 'not saved' } });
   const head = JSON.parse(headOf(bytes).text);
   assert.deepEqual(head.setup, setup());
   assert.deepEqual(Object.keys(head.setup), ['name', 'surface', 'values', 'compound']);
   assert.equal(head.version, 1, 'the version stays 1: the field is optional');
-  const back = decodeDrive(bytes);
+  const back = decodeRun(bytes);
   assert.deepEqual(back.setup, setup());
   assert.equal(back.cols.n, c.n);
   assert.equal(back.track, 'Greece Loutraki - Aghii Theodori');
@@ -296,18 +296,18 @@ test('round 61: without a setup the header is the same as before, byte for byte,
   const before = JSON.stringify({ version: 1, carModel: 'peugeot_208_rally4', track: 'Greece Loutraki - Aghii Theodori',
     started: started.getTime(), n: c.n, step: c.step, columns: [{ name: 'clock', type: 'f64', per: 1 }, { name: 't', type: 'f64', per: 1 },
       ...Object.entries(FIELDS).map(([name, { type, n }]) => ({ name, type, per: n }))] });
-  const plain = encodeDrive(item(c));
+  const plain = encodeRun(item(c));
   assert.equal(headOf(plain).text, before);
-  for (const none of [null, undefined]) assert.deepEqual(encodeDrive({ ...item(c), setup: none }), plain);
-  assert.equal(decodeDrive(plain).setup, null);
+  for (const none of [null, undefined]) assert.deepEqual(encodeRun({ ...item(c), setup: none }), plain);
+  assert.equal(decodeRun(plain).setup, null);
 });
 
 test('round 61: the setup\'s name is cut to 100 characters, like the other names', () => {
-  const r = decodeDrive(header(goodHeader({ setup: { ...setup(), name: 'n'.repeat(150) } }), goodBody()));
+  const r = decodeRun(header(goodHeader({ setup: { ...setup(), name: 'n'.repeat(150) } }), goodBody()));
   assert.equal(r.setup.name, 'n'.repeat(100));
 });
 
-test('round 61: a setup that is not well formed is read as none, and the drive still opens', () => {
+test('round 61: a setup that is not well formed is read as none, and the run still opens', () => {
   const bad = [
     null, 'Gravel', 5, true, [setup()], [],
     ...['name', 'surface', 'values', 'compound'].map(k => { const s = setup(); delete s[k]; return s; }),
@@ -319,47 +319,47 @@ test('round 61: a setup that is not well formed is read as none, and the drive s
     { ...setup(), values: Object.fromEntries(Array.from({ length: 201 }, (_, k) => [`p${k}`, k])) },
   ];
   for (const s of bad) {
-    const r = decodeDrive(header(goodHeader({ setup: s }), goodBody()));
+    const r = decodeRun(header(goodHeader({ setup: s }), goodBody()));
     assert.equal(r.setup, null, JSON.stringify(s)?.slice(0, 80));
     assert.equal(r.cols.n, 1);
     assert.equal(r.carModel, 'c');
   }
   // a number that JSON cannot hold (written as null) is a value of a wrong type too
-  const inf = decodeDrive(encodeDrive({ ...item(cols()), setup: { ...setup(), values: { a: Infinity } } }));
+  const inf = decodeRun(encodeRun({ ...item(cols()), setup: { ...setup(), values: { a: Infinity } } }));
   assert.equal(inf.setup, null);
   // the edges that are fine: 200 values, an empty set of values, true/false, empty texts
   const many = Object.fromEntries(Array.from({ length: 200 }, (_, k) => [`p${k}`, k]));
-  assert.equal(Object.keys(decodeDrive(header(goodHeader({ setup: { ...setup(), values: many } }), goodBody())).setup.values).length, 200);
+  assert.equal(Object.keys(decodeRun(header(goodHeader({ setup: { ...setup(), values: many } }), goodBody())).setup.values).length, 200);
   for (const s of [{ ...setup(), values: {} }, { ...setup(), values: { a: true, b: false, c: '', d: 0 } }, { name: '', surface: '', values: {}, compound: '' }]) {
-    assert.deepEqual(decodeDrive(header(goodHeader({ setup: s }), goodBody())).setup, s);
+    assert.deepEqual(decodeRun(header(goodHeader({ setup: s }), goodBody())).setup, s);
   }
   // fields the page does not know are left out
-  assert.deepEqual(decodeDrive(header(goodHeader({ setup: { ...setup(), author: 'x' } }), goodBody())).setup, setup());
+  assert.deepEqual(decodeRun(header(goodHeader({ setup: { ...setup(), author: 'x' } }), goodBody())).setup, setup());
 });
 
 test('round 61: the file\'s name holds the setup\'s name after the track, cleaned like the others', () => {
   const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi, 5);
   const base = { carModel: 'Lancia Stratos HF', track: 'Greece Loutraki - Aghii Theodori', started: at(2026, 12, 7, 23, 35) };
-  assert.equal(driveFileName({ ...base, setupName: 'Gravel · Balanced' }),
+  assert.equal(runFileName({ ...base, setupName: 'Gravel · Balanced' }),
     'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 23-35.acrdrive');
   // cleaned: the characters Windows does not allow, spaces and dots at the ends
-  assert.equal(driveFileName({ ...base, setupName: ' . Loose: 2/3 "wet"? . ' }),
+  assert.equal(runFileName({ ...base, setupName: ' . Loose: 2/3 "wet"? . ' }),
     'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Loose- 2-3 -wet-- 2026-12-07 23-35.acrdrive');
   // empty after cleaning, or not given: the name as before
   const plain = 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori 2026-12-07 23-35.acrdrive';
-  for (const setupName of ['', ' .. ', undefined, null, 7]) assert.equal(driveFileName({ ...base, setupName }), plain, String(setupName));
-  assert.equal(driveFileName(base), plain);
+  for (const setupName of ['', ' .. ', undefined, null, 7]) assert.equal(runFileName({ ...base, setupName }), plain, String(setupName));
+  assert.equal(runFileName(base), plain);
   // with no car or no track, the setup still joins what is there
-  assert.equal(driveFileName({ track: 'T', started: at(2026, 1, 2, 3, 4), setupName: 'S' }), 'T - S 2026-01-02 03-04.acrdrive');
-  assert.equal(driveFileName({ carModel: 'C', started: at(2026, 1, 2, 3, 4), setupName: 'S' }), 'C - S 2026-01-02 03-04.acrdrive');
-  assert.equal(driveFileName({ started: at(2026, 1, 2, 3, 4), setupName: 'S' }), 'S 2026-01-02 03-04.acrdrive');
+  assert.equal(runFileName({ track: 'T', started: at(2026, 1, 2, 3, 4), setupName: 'S' }), 'T - S 2026-01-02 03-04.acrdrive');
+  assert.equal(runFileName({ carModel: 'C', started: at(2026, 1, 2, 3, 4), setupName: 'S' }), 'C - S 2026-01-02 03-04.acrdrive');
+  assert.equal(runFileName({ started: at(2026, 1, 2, 3, 4), setupName: 'S' }), 'S 2026-01-02 03-04.acrdrive');
 });
 
 test('started must give a valid date', () => {
   for (const s of [1e300, 8.64e15 + 1, -8.64e15 - 1]) {
-    refused(header(goodHeader({ started: s }), goodBody()), 'not-a-drive');
+    refused(header(goodHeader({ started: s }), goodBody()), 'not-a-run');
   }
-  assert.equal(decodeDrive(header(goodHeader({ started: 8.64e15 }), goodBody())).started.getTime(), 8.64e15);
+  assert.equal(decodeRun(header(goodHeader({ started: 8.64e15 }), goodBody())).started.getTime(), 8.64e15);
 });
 
 // ------------------------------------------------------------------ round 61, fix 1: the limits
@@ -367,30 +367,30 @@ test('started must give a valid date', () => {
 test('round 61 fix 1: a surface, a tyres id or a text value longer than 100 characters makes the setup malformed; 100 is fine', () => {
   const s = setup(), long = 'x'.repeat(101), max = 'x'.repeat(100);
   for (const bad of [{ ...s, surface: long }, { ...s, compound: long }, { ...s, values: { ...s.values, a: long } }]) {
-    const r = decodeDrive(header(goodHeader({ setup: bad }), goodBody()));
+    const r = decodeRun(header(goodHeader({ setup: bad }), goodBody()));
     assert.equal(r.setup, null);
     assert.equal(r.cols.n, 1);
   }
   const ok = { ...s, surface: max, compound: max, values: { ...s.values, a: max } };
-  assert.deepEqual(decodeDrive(header(goodHeader({ setup: ok }), goodBody())).setup, ok);
+  assert.deepEqual(decodeRun(header(goodHeader({ setup: ok }), goodBody())).setup, ok);
 });
 
 test('round 61 fix 1: the number of values is counted before any value is read', () => {
   const keys = Array.from({ length: 201 }, (_, k) => `p${k}`);
   let reads = 0;
   const values = new Proxy(Object.fromEntries(keys.map(k => [k, 1])), { get(t, k, r) { reads++; return Reflect.get(t, k, r); } });
-  assert.equal(readDriveSetup({ ...setup(), values }), null);
+  assert.equal(readRunSetup({ ...setup(), values }), null);
   assert.equal(reads, 0, 'no value read for a setup with too many');
 });
 
 test('round 61 fix 1: the setup\'s part of the file\'s name is at most 60 characters, its ends cleaned again', () => {
   const at = new Date(2026, 0, 2, 3, 4, 5);
-  assert.equal(driveFileName({ track: 'T', started: at, setupName: 'a'.repeat(60) }), `T - ${'a'.repeat(60)} 2026-01-02 03-04.acrdrive`);
-  assert.equal(driveFileName({ track: 'T', started: at, setupName: 'b'.repeat(61) }), `T - ${'b'.repeat(60)} 2026-01-02 03-04.acrdrive`);
+  assert.equal(runFileName({ track: 'T', started: at, setupName: 'a'.repeat(60) }), `T - ${'a'.repeat(60)} 2026-01-02 03-04.acrdrive`);
+  assert.equal(runFileName({ track: 'T', started: at, setupName: 'b'.repeat(61) }), `T - ${'b'.repeat(60)} 2026-01-02 03-04.acrdrive`);
   // cut after cleaning: the leading dots are gone first, then the cut, then a space or dot at the new end goes
-  assert.equal(driveFileName({ track: 'T', started: at, setupName: ` ..${'c'.repeat(58)} .d${'e'.repeat(30)}` }), `T - ${'c'.repeat(58)} 2026-01-02 03-04.acrdrive`);
+  assert.equal(runFileName({ track: 'T', started: at, setupName: ` ..${'c'.repeat(58)} .d${'e'.repeat(30)}` }), `T - ${'c'.repeat(58)} 2026-01-02 03-04.acrdrive`);
   // the car and the track are not cut
-  assert.equal(driveFileName({ track: 't'.repeat(90), started: at }), `${'t'.repeat(90)} 2026-01-02 03-04.acrdrive`);
+  assert.equal(runFileName({ track: 't'.repeat(90), started: at }), `${'t'.repeat(90)} 2026-01-02 03-04.acrdrive`);
 });
 
 test('drive round 137: appVersionText keeps a text of 1 to 40 characters, trimmed, and nothing else', () => {
@@ -402,15 +402,15 @@ test('drive round 137: appVersionText keeps a text of 1 to 40 characters, trimme
   for (const v of ['', '   ', 'x'.repeat(41), 1, null, undefined, {}]) assert.equal(appVersionText(v), null, String(v));
 });
 
-test('drive round 137: a drive without an app version is written as before, byte for byte; with one, the header holds it and it comes back', () => {
-  const c = cols(), plain = encodeDrive(item(c));
+test('drive round 137: a run without an app version is written as before, byte for byte; with one, the header holds it and it comes back', () => {
+  const c = cols(), plain = encodeRun(item(c));
   assert.equal(Object.hasOwn(JSON.parse(headOf(plain).text), 'app'), false);
-  for (const none of [null, undefined, '', '   ', 7, 'x'.repeat(41)]) assert.deepEqual(encodeDrive({ ...item(c), app: none }), plain, String(none));
-  assert.equal(decodeDrive(plain).app, null);
-  const bytes = encodeDrive({ ...item(c), app: ' 0.2.1 ' });
+  for (const none of [null, undefined, '', '   ', 7, 'x'.repeat(41)]) assert.deepEqual(encodeRun({ ...item(c), app: none }), plain, String(none));
+  assert.equal(decodeRun(plain).app, null);
+  const bytes = encodeRun({ ...item(c), app: ' 0.2.1 ' });
   assert.ok(headOf(bytes).text.includes('"app":"0.2.1"'));
   assert.equal(JSON.parse(headOf(bytes).text).version, 1);
-  const back = decodeDrive(bytes);
+  const back = decodeRun(bytes);
   assert.equal(back.app, '0.2.1');
   assert.equal(back.cols.n, c.n);
   assert.deepEqual(back.cols.t, c.t);
@@ -418,33 +418,33 @@ test('drive round 137: a drive without an app version is written as before, byte
 
 test('drive round 137: an app version that is not well formed reads as none, and the file opens', () => {
   for (const app of [7, 'x'.repeat(41), '', {}, null]) {
-    const back = decodeDrive(header(goodHeader({ app }), goodBody()));
+    const back = decodeRun(header(goodHeader({ app }), goodBody()));
     assert.equal(back.app, null, JSON.stringify(app));
     assert.equal(back.cols.n, 1);
   }
-  assert.equal(decodeDrive(header(goodHeader(), goodBody())).app, null);
-  assert.equal(decodeDrive(header(goodHeader({ app: '0.2.1' }), goodBody())).app, '0.2.1');
+  assert.equal(decodeRun(header(goodHeader(), goodBody())).app, null);
+  assert.equal(decodeRun(header(goodHeader({ app: '0.2.1' }), goodBody())).app, '0.2.1');
 });
 
 // ------------------------------------------------------------------ drive round 139: the stage clock column
 
 test('without stageMs the file is byte for byte what it was before the column', () => {
-  const bytes = encodeDrive(item(cols()));
+  const bytes = encodeRun(item(cols()));
   assert.equal(createHash('sha256').update(bytes).digest('hex'), '21f4496f799cb0b53ddc714075cbfadbf1381ca4c4dfe543881d95708d840bbb');
   assert.equal(bytes.length, 317186);
 });
 
-test('with stageMs the header lists the column last, and decodeDrive gives it back', () => {
+test('with stageMs the header lists the column last, and decodeRun gives it back', () => {
   const c = cols();
   c.stageMs = Int32Array.from({ length: c.n }, (_, i) => (i < 5 ? -1 : i * 3));
-  const bytes = encodeDrive(item(c));
+  const bytes = encodeRun(item(c));
   const H = new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + H)));
   assert.deepEqual(head.columns.at(-1), { name: 'stageMs', type: 'i32', per: 1 });
   assert.deepEqual(head.columns.slice(0, -1).map(x => x.name), ['clock', 't', ...Object.keys(FIELDS)]);
   assert.equal(head.version, 1);
   assert.equal(bytes.length, 12 + H + c.n * (16 + Object.values(FIELDS).reduce((a, { n }) => a + 4 * n, 0) + 4), 'one more value of 4 bytes per record, nothing after it');
-  const back = decodeDrive(bytes).cols;
+  const back = decodeRun(bytes).cols;
   assert.ok(back.stageMs instanceof Int32Array);
   assert.deepEqual(Array.from(back.stageMs), Array.from(c.stageMs));
   assert.equal(back.stageMs.byteOffset, 0);
@@ -455,7 +455,7 @@ test('a file with a stageMs column of another type or per opens all the same, wi
   for (const [type, per, bytes] of [['f32', 1, 4], ['i32', 2, 8], ['f64', 1, 8]]) {
     const h = goodHeader();
     h.columns.push({ name: 'stageMs', type, per });
-    const r = decodeDrive(header(h, new Uint8Array(goodBody().length + bytes)));
+    const r = decodeRun(header(h, new Uint8Array(goodBody().length + bytes)));
     assert.equal(r.cols.n, 1, `${type} ${per}`);
     assert.ok(!('stageMs' in r.cols), `${type} ${per}`);
   }
@@ -463,24 +463,24 @@ test('a file with a stageMs column of another type or per opens all the same, wi
   ok.columns.push({ name: 'stageMs', type: 'i32', per: 1 });
   const body = new Uint8Array(goodBody().length + 4);
   new DataView(body.buffer).setInt32(goodBody().length, 160127, true);
-  assert.deepEqual(Array.from(decodeDrive(header(ok, body)).cols.stageMs), [160127]);
+  assert.deepEqual(Array.from(decodeRun(header(ok, body)).cols.stageMs), [160127]);
 });
 
 test('an older page\'s rule: a column it does not know is skipped (the decoder keeps only the columns it knows)', () => {
   const h = goodHeader();
   h.columns.push({ name: 'somethingNew', type: 'i32', per: 1 });
-  const r = decodeDrive(header(h, new Uint8Array(goodBody().length + 4)));
+  const r = decodeRun(header(h, new Uint8Array(goodBody().length + 4)));
   assert.ok(!('somethingNew' in r.cols));
   assert.equal(r.cols.n, 1);
 });
 
-test('driveFileName: the stage time after the start, as <m>m<ss>.<mmm>s', () => {
+test('runFileName: the stage time after the start, as <m>m<ss>.<mmm>s', () => {
   const at = new Date(2026, 11, 7, 17, 5, 5), T = 'Greece Loutraki - Aghii Theodori', base = { carModel: 'Lancia Stratos HF', track: T, started: at, setupName: 'Gravel · Balanced' };
-  assert.equal(driveFileName({ ...base, stageMs: 160127 }),
+  assert.equal(runFileName({ ...base, stageMs: 160127 }),
     'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05 2m40.127s.acrdrive');
-  assert.equal(driveFileName({ ...base, stageMs: 4503250 }), 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05 75m03.250s.acrdrive');
-  assert.equal(driveFileName({ ...base, stageMs: 42005 }), 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05 0m42.005s.acrdrive');
-  const today = driveFileName(base);
+  assert.equal(runFileName({ ...base, stageMs: 4503250 }), 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05 75m03.250s.acrdrive');
+  assert.equal(runFileName({ ...base, stageMs: 42005 }), 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05 0m42.005s.acrdrive');
+  const today = runFileName(base);
   assert.equal(today, 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05.acrdrive');
-  for (const v of [0, -1, 1.5, null, undefined, NaN, '160127', Infinity]) assert.equal(driveFileName({ ...base, stageMs: v }), today, String(v));
+  for (const v of [0, -1, 1.5, null, undefined, NaN, '160127', Infinity]) assert.equal(runFileName({ ...base, stageMs: v }), today, String(v));
 });

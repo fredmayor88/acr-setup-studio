@@ -24,10 +24,10 @@ const PAKS = at >= 0 ? args.splice(at, 2)[1]
   : 'C:/Program Files (x86)/Steam/steamapps/common/Assetto Corsa Rally/acr/Content/Paks';
 const onlyIndex = args.includes('--replay-cars');
 
-// The cars whose page offers the replay of a recorded drive, with the car's name as the game's
+// The cars whose page offers the replay of a recorded run, with the car's name as the game's
 // recordings give it (`carModel`). Not read from the game: switched on per car once a recording of
 // it has confirmed the page's model. The two Lancia Delta S4s share one `carModel`: the game sends
-// the same name for both, so each page accepts a drive of either car.
+// the same name for both, so each page accepts a run of either car.
 const REPLAY = {
   'lancia-stratos': { carModel: 'Lancia Stratos HF' },
   'skoda-fabia-rs-rally2-2022': { carModel: 'Skoda Fabia RS Rally2' },
@@ -70,7 +70,7 @@ const REPLAY = {
 // weight on the springs, the hubs and half that axle a side taken off (derived.js unsprungKg). With
 // these numbers the page's rest is within 0.9 mm (front) and 0.4 mm (rear) of the recorded springs,
 // so it needs no measured springExtra.
-// The Lancia Fulvia: its second drive (2026-12-08, its untouched Tarmac default, an Alsace stage),
+// The Lancia Fulvia: its second run (2026-12-08, its untouched Tarmac default, an Alsace stage),
 // standing 35 seconds. Its rear is a live axle too (30 kg), so `frontShare` means the same as on the
 // Alfa. Two more keys, both measured on that standstill:
 // - `springExtraN`: the force at the wheel (N, a side) that an axle's springs hold at rest more (+) or
@@ -81,7 +81,7 @@ const REPLAY = {
 //   difference, not a part: the page does not know what in the game makes it.
 // - `settleSeconds`: how long the car takes to come to rest after the stage starts: the time after
 //   which each axle's mean spring compression, averaged over a second, stays within 0.5 mm of the
-//   settled rest (the second drive: from 10.6 s, so the second from 10.6 to 11.6 s; within 0.1 mm
+//   settled rest (the second run: from 10.6 s, so the second from 10.6 to 11.6 s; within 0.1 mm
 //   from about 20 s): 12 s. A shorter standstill gets no verdict.
 // The Alpine A110: the same (2026-12-08, its untouched Tarmac default, an Alsace stage, standing 28
 // seconds). Its rear springs (swing axles) hold 367 N a side more than the weight on them (their
@@ -92,7 +92,7 @@ const REPLAY = {
 // - `contactTrack`: how far apart (m) the recorded contact points of an axle's two wheels are, where
 //   the replay puts their wheel centres in place of the data's track. On the Alpine they are 88 mm
 //   (front) and 118 mm (rear) wider than its data's track (1.276 and 1.255 m): the median over the
-//   drive's records with load on both wheels, 1.364 and 1.373 m (1.368 and 1.373 standing). The page
+//   run's records with load on both wheels, 1.364 and 1.373 m (1.368 and 1.373 standing). The page
 //   does not know what in the game puts them there; the rest of the page keeps the data's track.
 const RUNNING = {
   'skoda-fabia-rs-rally2-2022': { extraKg: 322.8, frontShare: 0.5557 },
@@ -120,7 +120,7 @@ const RUNNING = {
 const read = p => JSON.parse(readFileSync(new URL(p, ROOT), 'utf8'));
 
 // setups-data/replay-cars.json: for every `carModel` of REPLAY, the pages that take it (slug, and the site's name for
-// the car from data/index.json), in that file's order; keys sorted. The page reads it to point a drive of another car to
+// the car from data/index.json), in that file's order; keys sorted. The page reads it to point a run of another car to
 // that car's page. It depends on REPLAY and data/index.json only, so it is written on every run before the game is
 // looked for, and a run for it changes no <slug>.game.json.
 const replayCars = {};

@@ -1,9 +1,9 @@
-// Cuts the replay test fixtures out of real recordings of a drive.
+// Cuts the replay test fixtures out of real recordings of a run.
 // Usage: node tools/make_replay_fixture.mjs <path of run2.bin>
 //        node tools/make_replay_fixture.mjs --skoda <path of packets.bin>
 //        node tools/make_replay_fixture.mjs --mini <path of packets.bin>
 //        node tools/make_replay_fixture.mjs --alfa|--alpine|--fulvia <path of packets.bin>
-// The first (the Lancia Stratos, gravel, ACR 0.7) gives three short pieces and the whole drive
+// The first (the Lancia Stratos, gravel, ACR 0.7) gives three short pieces and the whole run
 // thinned to every 20th record. Its recording has 820-byte records: a float64 of seconds, 800
 // bytes of the game's physics page, then 12 bytes that are dropped.
 // The second (the Skoda Fabia RS Rally2, recorded 2026-12-08) gives its gravel run's start-line
@@ -11,7 +11,7 @@
 // The third (the Mini Cooper S, recorded 2026-12-08, five cars in one recording) gives its tarmac
 // run's start-line standstill. Same record layout as the second.
 // The Alfa Romeo GTA and the Alpine A110 (the same recording as the Mini) and the Lancia Fulvia (its
-// second drive, on the next recording of 2026-12-08) give each its whole start-line standstill on
+// second run, on the next recording of 2026-12-08) give each its whole start-line standstill on
 // the Tarmac default, thinned: from the run's first record to the last before the car pulls away.
 // The Alpine and the Fulvia take 10 and 20 seconds to come to rest; the standstill holds both the
 // settling and the settled end.
@@ -30,7 +30,7 @@ const SOURCES = {
       ['replay-still.bin', 6800, 7249, 1], // the standstill (0.93 s under 0.5 km/h) and the pull-away
       ['replay-air.bin', 16200, 16999, 1], // wheels in the air
       ['replay-bump.bin', 19750, 20049, 1], // the largest spring compression, 200 mm
-      ['replay-drive.bin', 7250, 27249, 20], // the drive from pulling away to its end, every 20th record
+      ['replay-run.bin', 7250, 27249, 20], // the run from pulling away to its end, every 20th record
     ],
   },
   skoda: {
@@ -65,7 +65,7 @@ const SOURCES = {
   fulvia: {
     record: 808,
     micros: (view, at) => view.getBigInt64(at, true),
-    // the second drive starts at record 548027; the car pulls away at 559907 (35.6 s), every 20th record
+    // the second run starts at record 548027; the car pulls away at 559907 (35.6 s), every 20th record
     fixtures: [['replay-fulvia-still.bin', 548027, 559906, 20]],
   },
 };

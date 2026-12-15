@@ -1,4 +1,4 @@
-// The Setups tab's 3D view (js/setups/view3d.js) drawing a moment of a recorded drive: a rigid pose
+// The Setups tab's 3D view (js/setups/view3d.js) drawing a moment of a recorded run: a rigid pose
 // for the whole car, steered front hubs and the ground the wheels ran on. buildScene is pure; the
 // scene here is the Stratos at rest on its default tarmac setup, built the way the page builds it.
 import { test } from 'node:test';

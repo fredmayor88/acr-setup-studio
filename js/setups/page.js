@@ -24,14 +24,14 @@ import { addSetup, listSetups, parseSave, removeSetup, renameSetup, sameNamed, s
 import { CompanionError, connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
-import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
-  playStep, driveLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
+import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, runLine, runs, noRunText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
+  playStep, runLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlipAround,
-  VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptDrivesText, MAP_PUSH_GAP, mapPush, clockText,
+  VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptRunsText, MAP_PUSH_GAP, mapPush, clockText,
   bodyPush, hitMarks, END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark } from './telemetry.js';
-import { DEMO_INDEX, demosFor, fetchDemo } from './demodrives.js';
-import { DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup } from './drivefile.js';
-import { acceptedValues, driveSetupChoice, driveSetupOwn } from './drivesetup.js';
+import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
+import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
+import { acceptedValues, runSetupChoice, runSetupOwn } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
 import { WHEELS, buildReplay, bumpStopTravel, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
 import { applyToSetups, compoundForSurface, isGearingParam, keptInSaveOnly, onChange as onSharedGearing,
@@ -50,8 +50,8 @@ const S = {
   stages: [], // [{ id, name, location, surfaces }]: what a setup can be saved for
   axles: null, measures: null,
   saveStatus: 'idle', saveError: '', save: null, mine: [], saveFile: null,
-  // { kind: 'default'|'save'|'drive'|'link', key, name, surface, base, values }; a 'drive' setup (a drive file's, see
-  // driveEntries) and a 'link' setup (a link's, see openLink) also have `entry`: the list entry it came from,
+  // { kind: 'default'|'save'|'run'|'link', key, name, surface, base, values }; a 'run' setup (a run file's, see
+  // runEntries) and a 'link' setup (a link's, see openLink) also have `entry`: the list entry it came from,
   // { key, name, surface, values, compound }
   current: null,
   links: [], // the setups opened from a link while the page is open, newest first: their list entries (addLink)
@@ -139,10 +139,10 @@ async function boot() {
     shareGearing();
   }
   renderAll();
-  // the drive replayed last, kept in the browser: there without the app (never asks the app); not on a visit that
-  // opened on a link's setup, which would be locked under it (the drive stays kept for the next visit)
-  // drive round 146: first the key this tab keeps its drive under (claimTab), also on a visit that opened on a link
-  if (S.game.replay) tabDriveKey = claimTab(S.game.replay.carModel);
+  // the run replayed last, kept in the browser: there without the app (never asks the app); not on a visit that
+  // opened on a link's setup, which would be locked under it (the run stays kept for the next visit)
+  // drive round 146: first the key this tab keeps its run under (claimTab), also on a visit that opened on a link
+  if (S.game.replay) tabRunKey = claimTab(S.game.replay.carModel);
   if (S.game.replay && !linked) restoreReplay().catch(e => console.error(e));
   onSharedGearing(slug, takeGearing);
   // Back or Forward from the bfcache does not boot again
@@ -158,13 +158,13 @@ async function boot() {
 // gearing record found in the browser at boot (may be null); otherwise null.
 let standIn = null;
 
-/** Keep the setup on screen per car, so a return to this tab opens on it (js/gearSync.js). A drive file's or a link's
- *  setup is kept with itself (`setup`): the drive it came from may be closed by then, the link is read once. */
+/** Keep the setup on screen per car, so a return to this tab opens on it (js/gearSync.js). A run file's or a link's
+ *  setup is kept with itself (`setup`): the run it came from may be closed by then, the link is read once. */
 function rememberCurrent() {
   if (!S.current) return;
   standIn = null; // what is on screen is now what the browser keeps
   forgetShareFallback(); // the setup on screen changed: a link Share setup left in the address is no longer it
-  const e = S.current.kind === 'drive' || S.current.kind === 'link' ? S.current.entry : null;
+  const e = S.current.kind === 'run' || S.current.kind === 'link' ? S.current.entry : null;
   writeCurrent(slug, { kind: S.current.kind, key: S.current.key, values: S.current.values, compound: S.compound,
     ...(e ? { setup: { name: e.name, surface: e.surface, values: e.values, compound: e.compound } } : {}) });
 }
@@ -176,17 +176,17 @@ function shareGearing() {
 
 /**
  * The setup kept from the last visit, if it still exists: its own values as the base, the kept
- * values on top, so the edits show as edits. A drive file's or a link's setup comes from the kept
- * one itself (rememberCurrent), so it is back before the kept drive is; a link's is in the list
+ * values on top, so the edits show as edits. A run file's or a link's setup comes from the kept
+ * one itself (rememberCurrent), so it is back before the kept run is; a link's is in the list
  * again (addLink).
  */
 function restoreCurrent(kept) {
-  if (!kept || (kept.kind !== 'default' && kept.kind !== 'save' && kept.kind !== 'drive' && kept.kind !== 'link') || typeof kept.key !== 'string') return;
+  if (!kept || (kept.kind !== 'default' && kept.kind !== 'save' && kept.kind !== 'run' && kept.kind !== 'link') || typeof kept.key !== 'string') return;
   let src = { kind: kept.kind, key: kept.key }, own;
-  if (src.kind === 'drive' || src.kind === 'link') {
-    // held to the car's ranges like a file's (drivesetup.js); whatever goes wrong here, the page boots on as if nothing was kept
+  if (src.kind === 'run' || src.kind === 'link') {
+    // held to the car's ranges like a file's (runsetup.js); whatever goes wrong here, the page boots on as if nothing was kept
     try {
-      own = driveSetupAsOwn(driveSetupOwn(readDriveSetup(kept.setup), driveCar()));
+      own = runSetupAsOwn(runSetupOwn(readRunSetup(kept.setup), runCar()));
     } catch (e) {
       console.warn('The kept setup from a run file or a link could not be restored:', e);
       own = null;
@@ -201,8 +201,8 @@ function restoreCurrent(kept) {
     own = setupOf(src);
   }
   const edits = kept.values && typeof kept.values === 'object' ? kept.values : {};
-  // a drive file's or a link's setup: its kept edits held to the same rule as its values (a value refused keeps the setup's own)
-  const known = src.kind === 'drive' || src.kind === 'link' ? acceptedValues(paramsFor(own.surface), edits)
+  // a run file's or a link's setup: its kept edits held to the same rule as its values (a value refused keeps the setup's own)
+  const known = src.kind === 'run' || src.kind === 'link' ? acceptedValues(paramsFor(own.surface), edits)
     : Object.fromEntries(S.data.params.filter(p => Object.prototype.hasOwnProperty.call(edits, p.id))
       .map(p => [p.id, edits[p.id]]));
   S.current = { ...src, ...own, base: { ...own.values }, values: settle(paramsFor(own.surface), { ...own.values, ...known }) };
@@ -216,7 +216,7 @@ function restoreCurrent(kept) {
  * that changed, or null when nothing did.
  */
 function applyGearing(rec) {
-  if (!rec || !S.current || setupLocked()) return null; // while a drive is loaded: read again at Close (closeReplay)
+  if (!rec || !S.current || setupLocked()) return null; // while a run is loaded: read again at Close (closeReplay)
   if (standIn && sameGearing(rec, standIn.rec)) return null; // the record of the setup that is not on screen
   const { values, changedIds } = applyToSetups(P(), S.current.values, rec);
   const compound = compoundForSurface(S.data, S.compound, rec.tyre);
@@ -565,7 +565,7 @@ function saveTarget() {
   return { track: S.current?.track ?? recent?.track ?? null, surface: S.current?.surface ?? null };
 }
 
-/** The save dialog's first name: a setup of the game's file, a drive file or a link keeps its own name (so a setup of
+/** The save dialog's first name: a setup of the game's file, a run file or a link keeps its own name (so a setup of
  *  the game's file opens the dialog on a replace); a game default is its surface and its preset as the data has them,
  *  in English, with one space. Never longer than SAVE_NAME_MAX, cut and trimmed. */
 function defaultSaveName() {
@@ -764,7 +764,7 @@ async function refreshOnFocus() {
  * copy there is (a file picked earlier may be weeks older, and would not list the setups saved in
  * the game since). Only when no game file was read, the picked file kept in the browser. An open
  * dialog of the save dialog's class closes: the setup save and rename dialogs write into the game,
- * and the two drive dialogs (save a drive, the drives folder's files) go through the app, none of
+ * and the two run dialogs (save a run, the runs folder's files) go through the app, none of
  * which is possible now. The status line says the app stopped answering.
  */
 async function loseCompanion() {
@@ -1039,8 +1039,8 @@ async function renameInGame(key, old, name, msg) {
   }
 }
 
-/** The link to the app's latest release: on the companion line, and after the line under a drive's timeline that says
- *  saving a drive needs the app. */
+/** The link to the app's latest release: on the companion line, and after the line under a run's timeline that says
+ *  saving a run needs the app. */
 function getAppLink() {
   return h('a', { class: 'act', href: GET_APP, target: '_blank', rel: 'noopener', onclick: () => trackEvent('setups-companion-get') }, tr('Get the app'));
 }
@@ -1078,12 +1078,12 @@ function companionLine(saveAs) {
 
 // ------------------------------------------------------------------ choosing a setup
 
-/** A list setup as it is in the game, the save file, a drive file or a link: `{ name, values, surface, track, version,
- *  index }` (a drive file's and a link's also `entry`); null for a drive file's setup that is no longer in the list. */
+/** A list setup as it is in the game, the save file, a run file or a link: `{ name, values, surface, track, version,
+ *  index }` (a run file's and a link's also `entry`); null for a run file's setup that is no longer in the list. */
 function setupOf(src) {
   let name, values, surface, track = null, version = null, index = null;
-  if (src.kind === 'drive') return driveSetupAsOwn(driveEntries().find(e => e.key === src.key));
-  if (src.kind === 'link') return driveSetupAsOwn(S.links.find(e => e.key === src.key));
+  if (src.kind === 'run') return runSetupAsOwn(runEntries().find(e => e.key === src.key));
+  if (src.kind === 'link') return runSetupAsOwn(S.links.find(e => e.key === src.key));
   if (src.kind === 'default') {
     const d = S.data.setups.find(s => s.name === src.key);
     name = `${d.surface} · ${d.preset}`; values = { ...d.values }; surface = d.surface;
@@ -1099,58 +1099,58 @@ function setupOf(src) {
 /** The tyres a setup for `surface` starts on. */
 const compoundFor = surface => S.data.defaultCompound[surface] ?? (surface === 'Snow' ? 'FullSnow' : S.data.compounds[0].id);
 
-// ------------------------------------------------------------------ a drive file's setup
+// ------------------------------------------------------------------ a run file's setup
 //
-// A drive file can hold the setup selected when it was saved (drivefile.js). Opening it selects the list setup that is
-// the same, else the file's setup itself, as a setup of kind 'drive' (drivesetup.js): one more entry, first in the
-// list, while that drive is loaded and for as long as it is the setup on screen. It is edited, checked and saved into
+// A run file can hold the setup selected when it was saved (runfile.js). Opening it selects the list setup that is
+// the same, else the file's setup itself, as a setup of kind 'run' (runsetup.js): one more entry, first in the
+// list, while that run is loaded and for as long as it is the setup on screen. It is edited, checked and saved into
 // the game like an own setup.
 
-/** What drivesetup.js needs of the car: its settings, default setups, tyres, surfaces and the game's stages. */
-function driveCar() {
+/** What runsetup.js needs of the car: its settings, default setups, tyres, surfaces and the game's stages. */
+function runCar() {
   return { params: S.data.params, setups: S.data.setups, compounds: S.data.compounds,
     surfaces: [...new Set([...S.data.setups.map(d => d.surface), ...allSurfaces()])], stages: S.stages, paramsFor, compoundFor };
 }
 
-/** The page's list setups, in the list's order, as drivesetup.js compares them: { src, name, surface, values }. A
+/** The page's list setups, in the list's order, as runsetup.js compares them: { src, name, surface, values }. A
  *  link's setups come first, as in the list; with none opened, the defaults and the own setups as before. */
-function listForDrive() {
+function listForRun() {
   return [...S.links.map(e => ({ kind: 'link', key: e.key })),
     ...[...S.data.setups.map(d => ({ kind: 'default', key: d.name })), ...S.mine.map(s => ({ kind: 'save', key: s.time.getTime() + s.name }))]]
     .map(src => ({ src, ...setupOf(src) }));
 }
 
-/** The loaded drive's setup, if it holds one: driveSetupChoice's answer (null: none, or its surface is not the car's). A
- *  setup saved with an empty surface finds it from the list, the drive's stage and the car's first default setup. */
-const loadedDriveChoice = () => (S.replay?.setup ? driveSetupChoice(S.replay.setup, driveCar(), listForDrive(), S.replay.drive?.track) : null);
+/** The loaded run's setup, if it holds one: runSetupChoice's answer (null: none, or its surface is not the car's). A
+ *  setup saved with an empty surface finds it from the list, the run's stage and the car's first default setup. */
+const loadedRunChoice = () => (S.replay?.setup ? runSetupChoice(S.replay.setup, runCar(), listForRun(), S.replay.run?.track) : null);
 
-/** The list's entries for a drive file's setup, first in the list: the loaded drive's (unless a list setup is the same)
+/** The list's entries for a run file's setup, first in the list: the loaded run's (unless a list setup is the same)
  *  and the one on screen, once each. */
-function driveEntries() {
+function runEntries() {
   const out = [];
-  const loaded = loadedDriveChoice();
+  const loaded = loadedRunChoice();
   if (loaded?.entry) out.push(loaded.entry);
-  if (S.current?.kind === 'drive' && !out.some(e => e.key === S.current.key)) out.push(S.current.entry);
+  if (S.current?.kind === 'run' && !out.some(e => e.key === S.current.key)) out.push(S.current.entry);
   return out;
 }
 
-/** A drive file's or a link's setup (drivesetup.js's) in setupOf's shape, or null. */
-function driveSetupAsOwn(entry) {
+/** A run file's or a link's setup (runsetup.js's) in setupOf's shape, or null. */
+function runSetupAsOwn(entry) {
   return entry ? { name: entry.name, values: { ...entry.values }, surface: entry.surface, track: null, version: null, index: null, entry } : null;
 }
 
-/** Opening a drive file: the setup it holds on screen, as a click on it in the list would, with its tyres. Asks first
+/** Opening a run file: the setup it holds on screen, as a click on it in the list would, with its tyres. Asks first
  *  when the setup on screen has unsaved changes; on No it stays. */
-function selectDriveSetup() {
-  const choice = loadedDriveChoice();
+function selectRunSetup() {
+  const choice = loadedRunChoice();
   if (choice) pick(choice.src, { compound: choice.compound });
 }
 
 // ------------------------------------------------------------------ a link that holds a setup
 //
 // Share setup copies a link that holds the setup on screen, with its unsaved changes (sharelink.js). Opening such a
-// link, on load or pasted into the open tab, puts its setup on screen as a setup of kind 'link': read like a drive
-// file's (drivesetup.js), first in the list for as long as the page is open, kept like a drive file's setup after that.
+// link, on load or pasted into the open tab, puts its setup on screen as a setup of kind 'link': read like a run
+// file's (runsetup.js), first in the list for as long as the page is open, kept like a run file's setup after that.
 // It is edited, checked and saved into the game like an own setup.
 
 const SHARE_LABEL = tr('Share setup');
@@ -1172,7 +1172,7 @@ let sharedInAddress = null;
  * Share setup: the link to the clipboard, and "Copied" on the button for a moment (as app.js copyButton), not narrower
  * meanwhile, so nothing next to it moves. Where the browser refuses the clipboard, the link goes into the address bar
  * and the line beside the buttons says so (the button keeps its text) until the setup on screen changes or the next
- * click. Also while a drive is loaded: it changes nothing on the page.
+ * click. Also while a run is loaded: it changes nothing on the page.
  */
 async function shareClicked() {
   trackEvent('setups-share');
@@ -1210,7 +1210,7 @@ function addLink(entry) {
 
 /**
  * The link in the address, if it is a setup link (#setup=…): the address is cleaned (its path and query stay), and its
- * setup is read like a drive file's (drivesetup.js) and put on screen as a click on it in the list would (asked first
+ * setup is read like a run file's (runsetup.js) and put on screen as a click on it in the list would (asked first
  * when the setup on screen has unsaved changes). One the page cannot use says so, and the page goes on as without it.
  * -> whether its setup is on screen.
  */
@@ -1220,7 +1220,7 @@ function openLink() {
   history.replaceState(history.state, '', location.pathname + location.search);
   let own = null;
   try {
-    if (!got.error) own = driveSetupOwn(readDriveSetup(got), driveCar());
+    if (!got.error) own = runSetupOwn(readRunSetup(got), runCar());
   } catch (e) {
     console.warn('The link could not be read:', e);
   }
@@ -1244,7 +1244,7 @@ function openLink() {
  */
 function pick(src, { boot = false, compound = null } = {}) {
   const own = setupOf(src);
-  if (!own) return false; // a drive file's entry that is gone: nothing to switch to, nothing to ask
+  if (!own) return false; // a run file's entry that is gone: nothing to switch to, nothing to ask
   if (S.current && changed(P(), S.current.values, S.current.base).size
       && !confirm(sentences(tr('Your changes to this setup are not saved.'), tr('Switch anyway?')))) return false;
   S.current = { ...src, ...own, base: { ...own.values } };
@@ -1281,7 +1281,7 @@ function showSaved(name) {
   }
 }
 
-/** The one question every change of a setup value or of the tyres asks first. While a drive is loaded the setup is
+/** The one question every change of a setup value or of the tyres asks first. While a run is loaded the setup is
  *  locked: the replay is for reading the values next to it, and a change would not show in the recorded motion. */
 const setupLocked = () => Boolean(S.replay);
 
@@ -1350,7 +1350,7 @@ function floorPoints(L) {
 /**
  * Drive round 121: what the ride-height labels take from the floor's contact with the ground (BodySim.floorTouch, `z`
  * the axles along the car): `depth`, the deepest point's depth under the ground (m, 0 when none touches); `grounded`,
- * per axle and side, whether a point that touches is counted for that label: on that side (the sign of its x; drive
+ * per axle and side, whether a point that touches is counted for that label: on that side (the sign of its x; run
  * round 129: a point of the middle lane, x = 0, on both sides) and nearer that axle than the other; `give` (fix 1), per
  * axle and side, how far that label is raised to hide the ground's give: the deepest of the points counted for it, or
  * with none the deepest overall (a car pressed flat onto its lowest point reads 0 mm at the other axle too, not less).
@@ -1532,17 +1532,17 @@ function setReadoutOpen(open, keep = true) {
   drawReadout(...lastReadout);
 }
 
-/** The lines of the help panel of the values, a drive loaded (mode 'drive') or not ('rest'): the first lines depend
+/** The lines of the help panel of the values, a run loaded (mode 'run') or not ('rest'): the first lines depend
  *  on the mode, the rest is the same. Each sentence is its own key (sentences). Round 98: the bars standing and their
  *  width, and the dot in the car with its two bars. Fix 1: a line is a text, or a list of texts and { strong: text }
  *  (helpNode makes that part bold); the lines in two parts, each under a heading { head: text }: the main panel's, then
  *  the details panel's. */
 function readoutHelpLines(mode) {
-  // a drive: the last sentence of the second line in bold, after the space sentences would put there (none after a
+  // a run: the last sentence of the second line in bold, after the space sentences would put there (none after a
   // sentence that ends in a wide character)
   const right = sentences(tr('The rest is worked out from them with the setup selected here: the travel from rest, the spring force, the stops and the anti-roll bars.'),
     tr('They are right only with the setup you drove.'));
-  const first = mode === 'drive'
+  const first = mode === 'run'
     ? [tr('In a replay the game recorded two of these values: how far each spring is compressed, and the load on each tyre.'),
       [isWide(right.slice(-1)) ? right : `${right} `, { strong: tr('That is why it is very important to select the correct setup.') }]]
     : [tr("These values are worked out from the car's data and the setup selected here, for the car at rest or as you drag its suspension.")];
@@ -1625,10 +1625,10 @@ function helpNode(item) {
   return h('p', {}, ...[item].flat().map(k => (typeof k === 'string' ? k : h('strong', {}, k.strong))));
 }
 let readoutHelpMode = null;
-/** The panel's lines for the mode now (a drive loaded or not). Only the panel's lines are replaced, and only when
+/** The panel's lines for the mode now (a run loaded or not). Only the panel's lines are replaced, and only when
  *  the mode changed; the ? button and the panel are never rebuilt by the redraw of the numbers. */
 function syncReadoutHelp() {
-  const mode = S.replay ? 'drive' : 'rest';
+  const mode = S.replay ? 'run' : 'rest';
   if (readoutHelpMode === mode) return;
   readoutHelpMode = mode;
   $('#readout-help').replaceChildren(...readoutHelpLines(mode).map(helpNode));
@@ -1702,7 +1702,7 @@ function slipText(v) {
 /**
  * Drive round 164 (amendment 5): a wheel's slip as the details' last column writes it: -> { text, look }. Spin (rounds to more
  * than 0): "+35%", look 'spin'; lock: "−35%" with the real minus sign, look 'lock'; one that rounds to 0: "0%"; not a number
- * (in the air): the dash, as with no drive. The size is capped at SLIP_MOST as slipText's. look '' is no class (the cell keeps its look).
+ * (in the air): the dash, as with no run. The size is capped at SLIP_MOST as slipText's. look '' is no class (the cell keeps its look).
  */
 function slipCell(v) {
   if (!Number.isFinite(v)) return { text: '\u2014', look: '' };
@@ -1776,7 +1776,7 @@ let panelLook = null; // what panelWords worked out, once: the language never ch
 /**
  * Round 98: the graphical panel's words and the widths of the details' columns, worked out once, the first time the panel
  * is drawn: the collapsed bar's word (folded); the details' heads, row names and "in the air"; the labels of the main
- * panel's drawings: the car's, and each weight bar's tip. Round 100: the car's label while a drive is loaded, and the two
+ * panel's drawings: the car's, and each weight bar's tip. Round 100: the car's label while a run is loaded, and the two
  * checkboxes' words. Each column of values is at least as wide as the longest text it can hold, its head included, and
  * 1.5ch of gap before it (round 106), counted with charUnits (a wide character is two), so a value that changes, or a
  * wheel that leaves the ground or touches a stop, never makes a column wider, whichever unit is shown; the names'
@@ -1815,8 +1815,8 @@ function panelWords() {
       gap(rateUnits),
       gap(widest([tyre, air, ...forces.map(f => `${f}, ${'0'.repeat(SQUASH_CH)}`)])), gap(widest([stops, ...forces])), gap(widest([slip, ...slipWidest]))],
     car: tr("Weight: the dot in the car shows where the car's weight is."),
-    // round 100: the car's words while a drive is loaded, when a double-click on it clears the weight trail
-    carDrive: sentences(tr("Weight: the dot in the car shows where the car's weight is."), tr('Double-click to clear.')),
+    // round 100: the car's words while a run is loaded, when a double-click on it clears the weight trail
+    carRun: sentences(tr("Weight: the dot in the car shows where the car's weight is."), tr('Double-click to clear.')),
     trail: tr('Trail'), trailTip: tr('The weight dot leaves a dot at each place it has been.'), whole: tr('Whole run'),
     wholeTip: tr("The weight dot's places over the whole run, faint."),
     longTip: sentences(tr("Share of the car's weight on the rear tyres and on the front tyres."), atRest),
@@ -1905,7 +1905,7 @@ function readoutParts() {
   const details = h('div', { class: 'readdetails', id: 'readout-details', hidden: true });
   const trail = h('canvas', { class: 'rtrail', hidden: true, style: `left:${P.carX}px;top:${P.carY}px;width:${P.carW}px;height:${P.carH}px` });
   const top = sv('svg', { class: 'readsvg readtop', width: P.W, height: P.H, viewBox: `0 0 ${P.W} ${P.H}`, 'aria-hidden': 'true' });
-  // round 107: the replay's pedals, a layer of their own over the others (not a .readsvg, so the grey of a drive that does
+  // round 107: the replay's pedals, a layer of their own over the others (not a .readsvg, so the grey of a run that does
   // not fit the setup does not reach it: the pedals come from the recording); each bar's track and its fill, clipped to the
   // track's rounded shape; hidden until updatePedals shows them
   const bar = (name, y, colour) => {
@@ -2051,7 +2051,7 @@ function drawPanel(parts, look, restTyre) {
     return { clip: sv('clipPath', { id }, sv('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 })), fill };
   });
   const glass = P.carX + 0.66 * P.carW;
-  // round 100: the car's label and title, which drawReadout gives the double-click while a drive is loaded
+  // round 100: the car's label and title, which drawReadout gives the double-click while a run is loaded
   const carTitle = sv('title', {}, look.car), body = sv('rect', { class: 'rbody', x: P.carX, y: P.carY, width: P.carW, height: P.carH, rx: P.carR });
   const car = sv('g', { role: 'img', 'aria-label': look.car }, carTitle,
     wheel(2), wheel(0), wheel(3), wheel(1),
@@ -2100,7 +2100,7 @@ function dotInCar(x, y) {
  * so its 2 px are whole there too; the dot is held inside the car's outline (dotInCar), its dashed lines run straight
  * down and right to the weight bars, each on its bar's line of now (fix 2: beside the dot where it is held). No share: no line in its bar and dashes for its numbers, and no dot and no
  * dashed lines (the cross stays). Round 103: each corner's spin or lock (its slip, wheelSlip's value; none without a
- * drive) as its wheel's fill (slipFill), kept in shape.slip for the wheel's tooltip.
+ * run) as its wheel's fill (slipFill), kept in shape.slip for the wheel's tooltip.
  * Round 161: `springs` (a Map) gets each corner's spring force (springShown), the one slack test of the bar's class (onslack) and of
  * the details' Spring cell.
  */
@@ -2167,7 +2167,7 @@ function slipFill(el, b, s) {
 }
 
 /**
- * Round 107: the replay's pedal bars at the moment shown: the layer visible only while a drive is loaded and gave values
+ * Round 107: the replay's pedal bars at the moment shown: the layer visible only while a run is loaded and gave values
  * (pedals: { gas, brake } as the recording holds them, 0 to 1; none: null; no checkbox), each fill from its
  * bar's left end toward the right, value (held between 0 and 1) x the bar's length, none under half a px. Each attribute
  * written only when it changed.
@@ -2219,14 +2219,14 @@ function fill(el, shown, make) {
  * per setup (drawPanel) and moved at each moment (updatePanel); the details panel beside it, each wheel's numbers, is
  * filled at each moment only while it is open, each cell written only when it changed (fix 1: its table made once,
  * detailCells). Its Stiffness: the stiffness at the wheel at its travel now (stiffnessAt, on the axle's profile drawPanel
- * keeps), in kN/m whatever the unit. A drive that does not fit the setup: the warning line over the panels, which are
+ * keeps), in kN/m whatever the unit. A run that does not fit the setup: the warning line over the panels, which are
  * greyed (app.css); collapsed, a short line with the warning.
  */
 function drawReadout(snap, arb, front, left) {
   const box = $('#readout');
   if (!box) return;
   lastReadout = [snap, arb, front, left];
-  const pedals = snap?.pedals ?? null; // round 107: drawMoment's, with a drive
+  const pedals = snap?.pedals ?? null; // round 107: drawMoment's, with a run
   if (!S.measures) { box.hidden = true; hideChartHelp(); return; } // drive round 163: and the help box with it
   box.hidden = false;
   syncReadoutHelp();
@@ -2262,9 +2262,9 @@ function drawReadout(snap, arb, front, left) {
   const springs = new Map(); // each corner's spring force (N): updatePanel's slack test, and the details' Spring cell, one work
   updatePanel(shape, snap, front, left, springs);
   updatePedals(parts, pedals); // round 107
-  // round 100: while a drive is loaded the two checkboxes show over the car, and while Trail is ticked too the car's words
+  // round 100: while a run is loaded the two checkboxes show over the car, and while Trail is ticked too the car's words
   // tell its double-click (fix 1: with nothing to clear it is the 3D view's); the weight trail on the car (drawTrail)
-  const carText = S.replay && TRAIL_SHOW.trail ? look.carDrive : look.car;
+  const carText = S.replay && TRAIL_SHOW.trail ? look.carRun : look.car;
   put(shape.car, 'aria-label', carText);
   putText(shape.carTitle, carText);
   put(parts.checks, 'display', S.replay ? 'inline' : 'none');
@@ -2296,7 +2296,7 @@ function drawReadout(snap, arb, front, left) {
       () => (c.airborne ? [h('span', { class: 'air' }, look.air)] : [`${load}, `, h('span', { class: 'sq' }, squash)]));
     put(r.stop, 'class', stop ? stop.look : 'dim');
     putText(r.stop, stop ? stop.text : '—');
-    // round 103: the wheel's spin or lock at the moment shown (slipText); no drive: the dash of the weight's numbers
+    // round 103: the wheel's spin or lock at the moment shown (slipText); no run: the dash of the weight's numbers
     const sl = S.replay && c.slip !== undefined ? slipCell(c.slip) : { text: '—', look: '' };
     put(r.slip, 'class', sl.look);
     putText(r.slip, sl.text);
@@ -2306,9 +2306,9 @@ function drawReadout(snap, arb, front, left) {
 
 // ------------------------------------------------------------------ round 100: the weight trail on the panel's car
 //
-// While a drive is loaded, the weight dot can leave a point at each of ggPoints' pieces (0.05 s) in
+// While a run is loaded, the weight dot can leave a point at each of ggPoints' pieces (0.05 s) in
 // the car of the main panel: where the dot stands at that piece, by its own rule (weightPoints, carAt, dotInCar). Built
-// like the G chart: the whole drive faint (Whole run), the pieces the playback has passed since the trail was cleared or
+// like the G chart: the whole run faint (Whole run), the pieces the playback has passed since the trail was cleared or
 // switched on bright (Trail), the same marking of pieces (ggSpan), each layer on an offscreen canvas drawn again only when
 // its content, the size or the theme changes, so a frame draws two images onto the panel's canvas (readoutParts' trail,
 // under the dot). Both checkboxes are off at first; while both are, nothing of it is worked out, marked or drawn.
@@ -2346,11 +2346,11 @@ function setTrailShow(key, on) {
   RP.dirty = true; // the next frame draws the moment again, also while paused
 }
 
-/** Round 100: whether the weight trail is worked on: a drive loaded, and a checkbox over the car ticked. */
+/** Round 100: whether the weight trail is worked on: a run loaded, and a checkbox over the car ticked. */
 const trailOn = () => (TRAIL_SHOW.trail || TRAIL_SHOW.whole) && Boolean(S.replay);
 
-/** Round 100: the trail's state for the drive loaded: the dot's place at each piece (weightPoints, worked out once, when a
- *  checkbox is first ticked), the marks, the offscreen canvases. Made again for another drive (useReplay and closeReplay
+/** Round 100: the trail's state for the run loaded: the dot's place at each piece (weightPoints, worked out once, when a
+ *  checkbox is first ticked), the marks, the offscreen canvases. Made again for another run (useReplay and closeReplay
  *  drop it); a change of setup keeps it, as the places come from the recorded loads only. */
 function trailState(R) {
   if (RP.weight?.cols === R.cols) return RP.weight;
@@ -2390,7 +2390,7 @@ function markTrail(st, p) {
   ctx.fill();
 }
 
-/** Round 100: double-click on the car: the trail is cleared (the whole drive's faint points and the dot stay). */
+/** Round 100: double-click on the car: the trail is cleared (the whole run's faint points and the dot stay). */
 function clearTrail() {
   if (!RP.weight) return;
   RP.weight.seen.fill(0);
@@ -2433,7 +2433,7 @@ function drawTrail(parts) {
       x.fill();
     }
   };
-  // the G chart's colours: the whole drive faint, the trail bright; read only for a layer drawn again, and (fix 1) none
+  // the G chart's colours: the whole run faint, the trail bright; read only for a layer drawn again, and (fix 1) none
   // read: nothing drawn, the layer left stale
   const col = name => getComputedStyle(c).getPropertyValue(name).trim();
   const cloud = TRAIL_SHOW.whole && (st.cloudStale || !sized('cloud')), off = TRAIL_SHOW.trail && (st.stale || !sized('off'));
@@ -2448,7 +2448,7 @@ function drawTrail(parts) {
   if (TRAIL_SHOW.trail) ctx.drawImage(st.off, 0, 0);
 }
 
-/** Round 100: a double-click on the main panel's car while a drive is loaded and Trail is ticked clears the trail, and the
+/** Round 100: a double-click on the main panel's car while a run is loaded and Trail is ticked clears the trail, and the
  *  3D view under the panel (which lets the pointer through to it) does not see it. Caught on the stage before the view,
  *  as the map's is, only with the panel in the box and nothing between the pointer and the view (the event's target).
  *  Fix 1: Trail off, there is nothing to clear: the double-click is the view's, as anywhere else. */
@@ -2603,7 +2603,7 @@ function setFloat(on) {
 }
 
 // the height dragged with the bar under the view (px); null: the default. Kept as dragged: the least height for the
-// present state (viewMinHeight) is applied when the view is sized, so it comes back when a drive is closed
+// present state (viewMinHeight) is applied when the view is sized, so it comes back when a run is closed
 let viewHeight = null;
 // round 142 part A, round 148 part A: the edges dragged with the side handles of the view's panel, each from its column's edge of
 // the same side: { left, right, gap } (px, right positive; round 155: gap, the right edge's distance from the window's limit when
@@ -2622,7 +2622,7 @@ const PHONE_DEFAULT_FLOOR = 430; // px
 // the width when a phone is turned.
 const defaultViewHeight = () => Math.min(innerWidth <= PHONE_MAX_WIDTH ? Math.max(innerWidth * 1.1, PHONE_DEFAULT_FLOOR) : innerWidth * 0.62, 540);
 const VIEW_MIN_HEIGHT = 300; // the least height the view can be dragged to (px)
-const VIEW_MIN_HEIGHT_REPLAY = 380; // the same while a drive is loaded: the charts at the left and the boxes at the right need it
+const VIEW_MIN_HEIGHT_REPLAY = 380; // the same while a run is loaded: the charts at the left and the boxes at the right need it
 
 /** The least height of the view now: lower than the default, but never above it (a narrow window). */
 function viewMinHeight() {
@@ -2636,7 +2636,7 @@ function draggedViewHeight(height) {
 
 /**
  * The view's height: the default, or the height dragged, never under the least height for the present state
- * (viewMinHeight: lower while no drive is loaded). Floating, it also has to fit what is on
+ * (viewMinHeight: lower while no run is loaded). Floating, it also has to fit what is on
  * screen: sticky positioning pins it to the top of the page's layout, but when the page is zoomed
  * in (pinch or touch) the visible part can sit lower and be smaller, so the view follows the
  * visible area's top, and gets shorter only if it would not fit.
@@ -2648,7 +2648,7 @@ function sizeView() {
   const floating = viewer.classList.contains('floating');
   viewer.style.top = floating && vv ? `${Math.max(0, Math.round(vv.offsetTop))}px` : '';
   let height = viewHeight === null ? defaultViewHeight() : Math.max(viewMinHeight(), viewHeight);
-  // floating, the replay row under the canvas (its controls and the list of drives) has to fit too
+  // floating, the replay row under the canvas (its controls and the list of runs) has to fit too
   const bar = floating ? $('#replaybar')?.getBoundingClientRect().height ?? 0 : 0;
   if (floating) height = Math.min(height, Math.max(120, (vv?.height ?? innerHeight) * 0.75 - bar));
   canvas.style.height = `${Math.round(height)}px`;
@@ -2796,7 +2796,7 @@ function showHelp(on) {
     h('p', {}, tr("The car weighs what it does in the game, with 46 litres of fuel and the driver and co-driver aboard (drawn where they sit), so it rests as low as it does there: heavier and lower than the car's own data says.")),
     // press and lift is off in a replay, so there is no dot to grab
     ...(S.replay ? [] : [h('p', {}, tr('Grab a dot over a wheel, or anywhere on the dashed centre line, and drag to move the suspension.'))]),
-    // a drive loaded: what the view draws of it (ground lines, the two arrows), before the anti-roll bar's
+    // a run loaded: what the view draws of it (ground lines, the two arrows), before the anti-roll bar's
     // line, which stays last in both modes (the panel's last line is the muted one)
     ...(S.replay ? [
       h('p', {}, sentences(tr('The lines in front of the car are the tracks of the front wheels.'),
@@ -2834,23 +2834,23 @@ function stopSim() {
   view.handForce = 0;
 }
 
-// ------------------------------------------------------------------ replay of a recorded drive
+// ------------------------------------------------------------------ replay of a recorded run
 //
 // While the game runs, the companion app keeps the newest of its physics packets, the minutes the player set in the app
-// (15 to 60, 25 by default; its index names them as keepSeconds) (js/setups/telemetry.js reads them). Here the page lists the drives in them, loads one and plays
+// (15 to 60, 25 by default; its index names them as keepSeconds) (js/setups/telemetry.js reads them). Here the page lists the runs in them, loads one and plays
 // it in the 3D view: the recorded motion drawn with the setup and tyres selected on the page
 // (js/setups/replay.js). Offered only on the cars whose data says so (car.replay); no other car's
 // page asks the app anything about recordings. The app is asked only when the list is opened or a
-// drive is loaded. The run loaded last is kept in the browser (store.js), each tab's under a key of its own (drive round
+// run is loaded. The run loaded last is kept in the browser (store.js), each tab's under a key of its own (drive round
 // 146, claimTab): its columns and its car, stage and start (and the setup its file held), never the raw records. While a
 // run is loaded press and lift is off.
-// A loaded drive can also be saved into the companion app's drives folder (a small dialog to change the file's name;
-// the app writes the file) and opened again later from a list of the app's drives folder (asked from the app each time
+// A loaded run can also be saved into the companion app's runs folder (a small dialog to change the file's name;
+// the app writes the file) and opened again later from a list of the app's runs folder (asked from the app each time
 // the open button is pressed, shown in a dialog, never kept), or without the app with the ordinary file picker
-// (js/setups/drivefile.js); the page keeps no handle or folder of those files. The file holds the setup
-// on screen when it was saved; opening it selects that setup (see "a drive file's setup" above).
+// (js/setups/runfile.js); the page keeps no handle or folder of those files. The file holds the setup
+// on screen when it was saved; opening it selects that setup (see "a run file's setup" above).
 
-// the skip buttons and Ctrl+Left / Ctrl+Right: seconds of the drive's own time. The buttons' labels are made from it;
+// the skip buttons and Ctrl+Left / Ctrl+Right: seconds of the run's own time. The buttons' labels are made from it;
 // their titles are whole keys that name it, and test/replayPage.test.js holds the titles to it
 const REPLAY_SKIP_S = 1;
 const REPLAY_SPEEDS = [0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1];
@@ -2864,7 +2864,7 @@ const REPEAT_MS = [400, 60]; // a step button held: the first repeat after, then
 const MAPCOL_KEY = 'acr-car-lab-mapcolours'; // localStorage: '0' = the map's line without colours
 const MAPSLIDES_KEY = 'acr-car-lab-mapslides'; // localStorage: '1' = the map with the band on the best slides
 const GG_KEY = 'acr-car-lab-ggchart'; // localStorage: 'shown' = the G chart open, anything else = collapsed to its tab
-const GG_WHOLE_KEY = 'acr-car-lab-ggwhole'; // 'shown' | 'hidden': the whole drive as a cloud in the chart
+const GG_WHOLE_KEY = 'acr-car-lab-ggwhole'; // 'shown' | 'hidden': the whole run as a cloud in the chart
 const GG_SIZE_KEY = 'acr-car-lab-ggsize'; // 'big' | 'small'
 // the 3D view draws the ground this far beside each track (m); the help writes the number out: 0.75 m
 const GROUND_BESIDE_M = 0.75;
@@ -2882,12 +2882,12 @@ const AIR_KEY = 'acr-car-lab-marks-air'; // localStorage: 'shown' = Air ticked; 
 const BOTTOM_KEY = 'acr-car-lab-marks-bottom'; // localStorage: 'hidden' = Bottoming out off; anything else = ticked
 const HITS_KEY = 'acr-car-lab-marks-hits'; // localStorage: 'hidden' = Body hits off; anything else = ticked
 const SLIDE_KEY = 'acr-car-lab-slidechart'; // 'shown' = the sideways chart open, anything else = collapsed to its tab
-const SLIDE_WHOLE_KEY = 'acr-car-lab-slidewhole'; // 'shown' | 'hidden': the whole drive as a cloud in the sideways chart
+const SLIDE_WHOLE_KEY = 'acr-car-lab-slidewhole'; // 'shown' | 'hidden': the whole run as a cloud in the sideways chart
 const SLIDE_SIZE_KEY = 'acr-car-lab-slidesize'; // 'big' | 'small'
 const SLIDE_LIST_KEY = 'acr-car-lab-slidelist'; // 'open' | 'closed': the list of the slides next to the sideways score
 // round 99: the suspension chart's, as the G chart's
 const SUSP_KEY = 'acr-car-lab-suspchart'; // 'shown' = the suspension chart open, anything else = collapsed to its tab
-const SUSP_WHOLE_KEY = 'acr-car-lab-suspwhole'; // 'shown' | 'hidden': the whole drive, faint, in the suspension chart
+const SUSP_WHOLE_KEY = 'acr-car-lab-suspwhole'; // 'shown' | 'hidden': the whole run, faint, in the suspension chart
 const SUSP_SIZE_KEY = 'acr-car-lab-suspsize'; // 'big' | 'small'
 // the charts that open from a tab and collapse to it (setChartOpen), by name: the tab, the strip that collapses the box,
 // the key of the open state, and the drawing done when it opens (round 99: three charts, one table)
@@ -2898,41 +2898,41 @@ const CHART_OPEN = Object.fromEntries(Object.entries(CHARTS).map(([name, [, , ke
 const MAP_RADIUS_M = 80; // the map: from the car in the middle to the middle of each edge (m), at first
 const MAPSIZE_KEY = 'acr-car-lab-mapsize'; // 'big' | 'small'
 const MAPRADIUS_KEY = 'acr-car-lab-mapradius'; // localStorage: the map's radius after zooming it with the wheel (m)
-const MAP_RADIUS_KEPT_MAX = 1e6; // a kept radius is read with this upper limit: no drive is loaded yet, useReplay limits it to the drive's
+const MAP_RADIUS_KEPT_MAX = 1e6; // a kept radius is read with this upper limit: no run is loaded yet, useReplay limits it to the run's
 const TRACE_BLOCK = 32; // the timeline's trace: records per block of the per-block largest compression
 // The kept run's format: a kept run of another one (or none) is dropped, never shown.
 const REPLAY_KEPT_VERSION = 1;
-// Drive round 146: each tab keeps its drive under 'replay:' + its id (store.js tabKey). The id is kept in the tab's
+// Drive round 146: each tab keeps its run under 'replay:' + its id (store.js tabKey). The id is kept in the tab's
 // sessionStorage (it survives a reload, and other tabs do not share it), and the tab holds a Web Lock named after it for
-// as long as it is open, so that a tab can tell which kept drives belong to a tab still open (claimTab).
+// as long as it is open, so that a tab can tell which kept runs belong to a tab still open (claimTab).
 const TAB_ID_KEY = 'acr-car-lab-tab'; // sessionStorage: this tab's id
 const TAB_LOCK = 'acr-car-lab-tab:'; // a tab's Web Lock: this, then its id
 // fix round 1: how long a tab that starts with an id whose lock is held waits for it (ms): after a reload the page before
 // may not have let go yet; a lock still held after this is another open tab's
 const OWN_LOCK_WAIT_MS = 1000;
-// the key this tab keeps its drive under, settled once per page load (boot starts claimTab): store.REPLAY_KEY, the one
+// the key this tab keeps its run under, settled once per page load (boot starts claimTab): store.REPLAY_KEY, the one
 // key for every tab as before round 146, until then and where the browser cannot tell its tabs apart
-let tabDriveKey = Promise.resolve(store.REPLAY_KEY);
+let tabRunKey = Promise.resolve(store.REPLAY_KEY);
 // A held step button's repeat. One for the page, not one per button: a button the bar's rebuild
 // removed gets no pointerup, so the rebuild (and Close) stop it here.
 let stepTimer = 0;
 const stopStepRepeat = () => { clearTimeout(stepTimer); stepTimer = 0; };
 
 // The list under "Replay a run": state 'closed' | 'loading' | 'ready' | 'old' (an app without
-// the recorder) | 'failed'; drives as telemetry.drives gives them; stretches: the index's, for
-// the progress of a load; progress: while a drive loads, 0..1, else null.
-const RL = { state: 'closed', drives: [], stretches: [], graphicsBytes: 0, keepSeconds: undefined, progress: null };
+// the recorder) | 'failed'; runs as telemetry.runs gives them; stretches: the index's, for
+// the progress of a load; progress: while a run loads, 0..1, else null.
+const RL = { state: 'closed', runs: [], stretches: [], graphicsBytes: 0, keepSeconds: undefined, progress: null };
 // The replay loop: on while a run is loaded. built: the setup the replay was built for
 // (replayKey); pending, changedAt: a change not built yet, and since when; corners: one
 // kinematics.Corner per wheel; forces: what the springs and stops hold, per axle and mm of travel
 // (forcesKey: the setup they are for); help: the timeline's help box is open; trace: the timeline's trace, per pixel column; failed:
 // the setup (replayKey) a moment could not be built or drawn for, not tried again until it changes.
-// zoom: the timeline's visible span { from, to } (s of the run's time), null for the whole drive;
+// zoom: the timeline's visible span { from, to } (s of the run's time), null for the whole run;
 // followed: the time the span was last made to follow; peaks: the run's largest compression per
 // record and per block of records, for the trace; map: the map's line around the moment drawn (mapAround);
 // gg: the g-g chart's state for the run (ggState); slide: the sideways chart's (slideState); susp: round 99, the
 // suspension chart's (suspState), for the replay built last; weight: round 100, the weight trail's (trailState), for the
-// drive loaded.
+// run loaded.
 const RP = { on: false, frame: 0, last: 0, dirty: false, built: '', pending: '', changedAt: 0, corners: null,
   forces: new Map(), forcesKey: '', trace: null, failed: null, help: false, zoom: null, followed: null, peaks: null, tlDrag: null, mapPan: { x: 0, y: 0 }, mapDrag: null, map: null, mapPointer: null, mapSnap: null, viewPointer: null, trackSnap: null, gg: null, slide: null, susp: null, weight: null, mapRadius: storedMapRadius() };
 // Counts loads, restores and Close: one that finishes after a newer one started applies nothing.
@@ -2940,7 +2940,7 @@ let replayRun = 0;
 // The same for opening the list.
 let listRun = 0;
 
-/** The map's radius kept from an earlier visit, within its range (the upper limit is the drive's, applied by
+/** The map's radius kept from an earlier visit, within its range (the upper limit is the run's, applied by
  *  useReplay); MAP_RADIUS_M when there is none. */
 function storedMapRadius() {
   const v = Number(localStorage.getItem(MAPRADIUS_KEY));
@@ -3117,7 +3117,7 @@ function viewCursor() {
 /** Drive round 157: the place on a wheel's track nearest to the page point `at` ({ x, y }, as clientX and clientY), within
  *  TRACK_SNAP_PX (trackPick), on the road the 3D view draws now (its scene's ground: none while Road is unticked) where the
  *  view puts it on the screen now (screenPoints). -> { side, x, y, record }, x and y in css px of the canvas, or null: no
- *  place, no drive, no road, or no track within reach. */
+ *  place, no run, no road, or no track within reach. */
 function trackSnapAt(at) {
   const road = view?.scene?.ground;
   if (!at || !S.replay || !road?.records) return null;
@@ -3229,8 +3229,8 @@ function replayGiven() {
  * The replay, its timeline marks, the wheels' states from them (for the ground lines) and the setup
  * check, for the setup on screen: all four built before any is set, so a failure leaves the run as
  * it was built for RP.built. Drive round 154: the marks also say where a wheel's bump stop is fully pressed in (each
- * axle's bumpFull, against the same travels as the bump marks) and where the body hits something (R.hits: the drive's
- * own, worked out once per drive), merged in time order; the states are those of the kinds the checkboxes under the
+ * axle's bumpFull, against the same travels as the bump marks) and where the body hits something (R.hits: the run's
+ * own, worked out once per run), merged in time order; the states are those of the kinds the checkboxes under the
  * timeline show.
  */
 function rebuildReplay() {
@@ -3249,7 +3249,7 @@ function rebuildReplay() {
   R.hits = hits;
   RP.built = RP.pending = replayKey();
   RP.dirty = true;
-  // round 99: the suspension chart's travels are this replay's: its state is made again (the whole drive counted
+  // round 99: the suspension chart's travels are this replay's: its state is made again (the whole run counted
   // again, the part played cleared) when the next moment is drawn
   RP.susp = null;
 }
@@ -3261,7 +3261,7 @@ function toggleBoxHelp(buttonId, panelId) {
   document.getElementById(buttonId).setAttribute('aria-expanded', String(!panel.hidden));
   fitHelps(); // opened: held inside the view
 }
-/** All of those panels shut (a drive closed or loaded). */
+/** All of those panels shut (a run closed or loaded). */
 function closeBoxHelps() {
   for (const [button, panel] of [['gg-helpbtn', 'gg-help'], ['slide-helpbtn', 'slide-help'], ['map-helpbtn', 'map-help'], ['susp-helpbtn', 'susp-help']]) {
     const p = document.getElementById(panel), b = document.getElementById(button);
@@ -3270,21 +3270,21 @@ function closeBoxHelps() {
   }
 }
 
-/** A run onto the page: { cols, drive: { track, started }, setup: a drive file's setup or null }. Starts paused, at its
- *  start. `choose`: a drive file just opened, whose setup is put on screen (selectDriveSetup) before the run is built. */
-function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
-  hideChartTip(); // drive round 163: the tooltips and the help box of the panel do not outlive the drive they were shown for
+/** A run onto the page: { cols, run: { track, started }, setup: a run file's setup or null }. Starts paused, at its
+ *  start. `choose`: a run file just opened, whose setup is put on screen (selectRunSetup) before the run is built. */
+function useReplay({ cols, run, setup = null }, { choose = false } = {}) {
+  hideChartTip(); // drive round 163: the tooltips and the help box of the panel do not outlive the run they were shown for
   DF.error = '';
   DF.saveError = '';
   DF.saved = '';
   DF.loading = 0;
-  CLICKS.length = 0; // a note of the drive before is not for this one
+  CLICKS.length = 0; // a note of the run before is not for this one
   PRESSES.length = 0;
   RP.viewPointer = null; // drive round 157: the pointer over the view and the snap point on a track, from before
   RP.trackSnap = null;
-  S.replay = { cols, drive, setup, replay: null, marks: [], hits: null, check: null, states: null, time: cols.t[0] ?? 0, playing: false, dir: 1, speed: replaySpeed() };
-  S.replay.lengthM = driveLengthM(cols); // the length shown in the player's row, once per drive
-  S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) }; // the game's stage clock (null: the drive has none), once per drive
+  S.replay = { cols, run, setup, replay: null, marks: [], hits: null, check: null, states: null, time: cols.t[0] ?? 0, playing: false, dir: 1, speed: replaySpeed() };
+  S.replay.lengthM = runLengthM(cols); // the length shown in the player's row, once per run
+  S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) }; // the game's stage clock (null: the run has none), once per run
   S.errors = {}; // the setup is locked now: a field's unfinished text is dropped, and the field shows the setup's value
   RL.state = 'closed';
   RL.progress = null;
@@ -3292,21 +3292,21 @@ function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
   RP.peaks = null;
   RP.map = null;
   RP.gg = null;
-  showGGAuto(); // drive round 147: the scale set by hand ends with the drive before
+  showGGAuto(); // drive round 147: the scale set by hand ends with the run before
   RP.slide = null;
   RP.susp = null;
-  RP.weight = null; // round 100: another drive, another trail
-  fillSlideList(cols); // the list of the slides, once per drive
+  RP.weight = null; // round 100: another run, another trail
+  fillSlideList(cols); // the list of the slides, once per run
   RP.zoom = null;
   RP.failed = null;
   RP.help = false;
   RP.mapPan = { x: 0, y: 0 };
-  RP.mapRadius = mapZoom(RP.mapRadius, 0, 0, mapReach(cols)); // a kept radius larger than this drive allows becomes its largest
+  RP.mapRadius = mapZoom(RP.mapRadius, 0, 0, mapReach(cols)); // a kept radius larger than this run allows becomes its largest
   RP.mapDrag = null;
   setMapDragCursor(false);
   closeBoxHelps();
-  showHelp(false); // another drive: the 3D view's help closes too, its stored choice stays
-  if (choose) selectDriveSetup(); // first: the run is built once, for the setup it is drawn with
+  showHelp(false); // another run: the 3D view's help closes too, its stored choice stays
+  if (choose) selectRunSetup(); // first: the run is built once, for the setup it is drawn with
   compute();
   if (S.measures) rebuildReplay();
   renderAll();
@@ -3342,7 +3342,7 @@ function waitLock(name, ms) {
   });
 }
 
-/** A left drive removed while this tab holds its tab's lock, so that a tab starting at the same moment cannot take it
+/** A left run removed while this tab holds its tab's lock, so that a tab starting at the same moment cannot take it
  *  meanwhile; one whose lock another tab holds stays. The one key of before has no lock. */
 function removeLeft(key) {
   const id = store.tabId(key);
@@ -3350,7 +3350,7 @@ function removeLeft(key) {
   return navigator.locks.request(TAB_LOCK + id, { ifAvailable: true }, lock => (lock ? store.remove(key) : null));
 }
 
-/** The drive kept under `from` copied under `to` -> false when it could not be. */
+/** The run kept under `from` copied under `to` -> false when it could not be. */
 async function copyKept(from, to) {
   try {
     const d = await store.get(from);
@@ -3362,11 +3362,11 @@ async function copyKept(from, to) {
 }
 
 /**
- * Drive round 146: the key this tab keeps its drive under, settled at boot (store.js claimDrive decides): the tab's own id
- * after a reload; a new id with a copy of the drive when another open tab holds the id ("Duplicate tab" copies
+ * Drive round 146: the key this tab keeps its run under, settled at boot (store.js claimRun decides): the tab's own id
+ * after a reload; a new id with a copy of the run when another open tab holds the id ("Duplicate tab" copies
  * sessionStorage; first it waits OWN_LOCK_WAIT_MS for its lock, which after a reload the page before may still hold);
- * for a tab that starts without an id, the id of the newest drive of this car left by a tab that is gone, else a new one,
- * and the drives left behind more than store.LEFT_DRIVE_DAYS days ago removed (the others stay: their tab may only be
+ * for a tab that starts without an id, the id of the newest run of this car left by a tab that is gone, else a new one,
+ * and the runs left behind more than store.LEFT_RUN_DAYS days ago removed (the others stay: their tab may only be
  * asleep). -> 'replay:' + the id; store.REPLAY_KEY, as before this round, without Web Locks or where sessionStorage or
  * the lock fails. Never throws.
  */
@@ -3381,7 +3381,7 @@ async function claimTab(carModel) {
     const own = was !== null && held.includes(was) && (await waitLock(TAB_LOCK + was, OWN_LOCK_WAIT_MS));
     if (own) held = held.filter(h => h !== was);
     const kept = [];
-    if (was === null) { // only a tab that starts without an id looks at the drives left behind: read those, not an open tab's
+    if (was === null) { // only a tab that starts without an id looks at the runs left behind: read those, not an open tab's
       for (const key of await store.keys()) {
         const id = store.tabId(key);
         if (key !== store.REPLAY_KEY && (id === null || held.includes(id))) continue;
@@ -3390,17 +3390,17 @@ async function claimTab(carModel) {
         kept.push({ key, carModel: d?.carModel, keptAt: d?.keptAt });
       }
     }
-    const plan = store.claimDrive({ kept, held, carModel, id: was, now: Date.now() });
+    const plan = store.claimRun({ kept, held, carModel, id: was, now: Date.now() });
     let id = plan.take, copy = plan.copy;
     if (id === null || !(own || (await holdLock(TAB_LOCK + id)))) {
-      if (id !== null) copy = null; // taken by a tab that started at the same moment: this one starts without a drive
+      if (id !== null) copy = null; // taken by a tab that started at the same moment: this one starts without a run
       id = crypto.randomUUID();
       if (!(await holdLock(TAB_LOCK + id))) return store.REPLAY_KEY;
     }
     sessionStorage.setItem(TAB_ID_KEY, id);
     const key = store.tabKey(id);
     const copied = copy ? await copyKept(copy, key) : true;
-    // the old key goes only once its drive is under this tab's key
+    // the old key goes only once its run is under this tab's key
     for (const k of plan.remove) if (copied || k !== copy) await removeLeft(k).catch(() => {});
     return key;
   } catch {
@@ -3412,15 +3412,15 @@ async function claimTab(carModel) {
  *  and when it was kept (keptAt, drive round 146). */
 function keepReplay() {
   const R = S.replay;
-  const value = { version: REPLAY_KEPT_VERSION, carModel: S.game.replay.carModel, track: R.drive.track, started: R.drive.started.getTime(), cols: R.cols,
-    setup: R.setup, app: R.drive.app, keptAt: Date.now() };
-  tabDriveKey.then(key => store.put(key, value))
+  const value = { version: REPLAY_KEPT_VERSION, carModel: S.game.replay.carModel, track: R.run.track, started: R.run.started.getTime(), cols: R.cols,
+    setup: R.setup, app: R.run.app, keptAt: Date.now() };
+  tabRunKey.then(key => store.put(key, value))
     .catch(e => console.warn('The run could not be kept in the browser:', e));
 }
 
-/** The drive kept for this tab goes (Close, and a drive that cannot be shown); another tab's stays. */
+/** The run kept for this tab goes (Close, and a run that cannot be shown); another tab's stays. */
 function forgetKeptReplay() {
-  tabDriveKey.then(key => store.remove(key)).catch(() => {});
+  tabRunKey.then(key => store.remove(key)).catch(() => {});
 }
 
 /** The run kept from an earlier visit, on the page of the car it was driven with only. */
@@ -3428,7 +3428,7 @@ async function restoreReplay() {
   if (!S.game?.replay) return;
   const run = ++replayRun;
   abortDemo(); // a demo still being fetched is not wanted now
-  const key = await tabDriveKey; // drive round 146: this tab's
+  const key = await tabRunKey; // drive round 146: this tab's
   const kept = await store.get(key).catch(() => null);
   if (run !== replayRun || !kept) return;
   // kept by an earlier version of the page, or with no records: dropped, not shown
@@ -3438,8 +3438,8 @@ async function restoreReplay() {
   }
   if (kept?.carModel !== S.game.replay.carModel) return;
   try {
-    // its setup comes back too (a drive kept before setups were saved has none); the setup on screen stays
-    useReplay({ cols: kept.cols, drive: { track: kept.track, started: new Date(kept.started), app: appVersionText(kept.app) }, setup: readDriveSetup(kept.setup) });
+    // its setup comes back too (a run kept before setups were saved has none); the setup on screen stays
+    useReplay({ cols: kept.cols, run: { track: kept.track, started: new Date(kept.started), app: appVersionText(kept.app) }, setup: readRunSetup(kept.setup) });
   } catch (e) {
     console.warn('The kept run could not be shown:', e);
     S.replay = null;
@@ -3490,14 +3490,14 @@ function closeReplay() {
   RL.progress = null;
   forgetKeptReplay();
   SIM.dirty = true; // press and lift draws the car at once
-  // the setup is no longer locked: the Gearing tab's gearing, not applied while the drive was loaded, is read and
+  // the setup is no longer locked: the Gearing tab's gearing, not applied while the run was loaded, is read and
   // applied as at the page's start (boot), so the two tabs agree again
   applyGearing(readSharedGearing(slug));
   if (!standIn) { rememberCurrent(); shareGearing(); }
   renderAll();
 }
 
-/** The list of drives: the app's index, then an overview of each stretch, cut into drives. */
+/** The list of runs: the app's index, then an overview of each stretch, cut into runs. */
 async function openReplayList() {
   if (!(COMPANION && S.comp.state === 'connected') || !S.game?.replay) return;
   const run = ++listRun;
@@ -3521,7 +3521,7 @@ async function openReplayList() {
     }
     const clockNow = Date.now();
     // the bytes of the game's graphics page after each record (the app after 0.2.1 names them); drive round 148 part D: the overviews
-    // are asked with them too and read at that size, so drives can give each drive its stage time (none from an older app)
+    // are asked with them too and read at that size, so runs can give each run its stage time (none from an older app)
     const graphicsBytes = Number.isInteger(index.graphicsBytes) && index.graphicsBytes >= 42 ? index.graphicsBytes : 0;
     const stretches = [];
     let plain = false; // round 148 fix 1: an overview came without the graphics bytes
@@ -3534,7 +3534,7 @@ async function openReplayList() {
           overview = columns(bytes, graphicsBytes);
         } catch (e) {
           // not whole records with the graphics bytes: an app that leaves `graphics` out sends plain records, read as they are (an
-          // answer of neither size still fails); the list never fails over the stage clock, its drives just have no stage time
+          // answer of neither size still fails); the list never fails over the stage clock, its runs just have no stage time
           if (!graphicsBytes || !(e instanceof RangeError)) throw e;
           overview = columns(bytes);
           plain = true;
@@ -3544,11 +3544,11 @@ async function openReplayList() {
         if (e.code !== 'no-stretch') throw e; // gone since the index: not listed
       }
     }
-    if (plain) for (const s of stretches) delete s.overview.stageMs; // no drive gets a stage time from part of its stretches
+    if (plain) for (const s of stretches) delete s.overview.stageMs; // no run gets a stage time from part of its stretches
     if (run !== listRun) return;
-    RL.drives = drives(stretches, index.recording, index.now, clockNow);
+    RL.runs = runs(stretches, index.recording, index.now, clockNow);
     RL.stretches = index.stretches;
-    RL.graphicsBytes = graphicsBytes; // kept for loadDrive
+    RL.graphicsBytes = graphicsBytes; // kept for loadRun
     RL.keepSeconds = index.keepSeconds;
     RL.state = 'ready';
   } catch (e) {
@@ -3565,7 +3565,7 @@ async function openReplayList() {
   renderReplayBar();
 }
 
-/** The list open or closed (not while a drive loads). */
+/** The list open or closed (not while a run loads). */
 function toggleReplayList() {
   if (RL.progress !== null) return;
   DF.error = ''; // the list opens or closes: the file's line goes
@@ -3576,11 +3576,11 @@ function toggleReplayList() {
 }
 
 /**
- * Load a drive of the list: every record of each of its parts, turned into columns part by part
- * (the packet numbers jump over a pause, so never in one piece), then joined. A drive still being
+ * Load a run of the list: every record of each of its parts, turned into columns part by part
+ * (the packet numbers jump over a pause, so never in one piece), then joined. A run still being
  * driven is loaded up to now. The bytes go as soon as their columns are made.
  */
-async function loadDrive(d) {
+async function loadRun(d) {
   if (!(COMPANION && S.comp.state === 'connected') || !S.game?.replay) return;
   if (d.carModel !== S.game.replay.carModel) return;
   const run = ++replayRun;
@@ -3615,20 +3615,20 @@ async function loadDrive(d) {
       pieces.push(columns(bytes, graphicsBytes));
     }
     const cols = join(pieces);
-    if (!cols.n) { // no records after all: as a drive that is gone, the list again
+    if (!cols.n) { // no records after all: as a run that is gone, the list again
       RL.progress = null;
       openReplayList();
       return;
     }
     // the version of the app that holds these records: asked now, not the one remembered from the connect (the app may
-    // have been replaced since); when it cannot be asked the drive has none, and is shown all the same
+    // have been replaced since); when it cannot be asked the run has none, and is shown all the same
     let app = null;
     try {
       await companion.status();
       app = companion.version();
     } catch { /* no version is better than a remembered one */ }
     if (run !== replayRun) return;
-    useReplay({ cols, drive: { track: d.track, started: d.started, app } });
+    useReplay({ cols, run: { track: d.track, started: d.started, app } });
     keepReplay();
     trackEvent('setups-replay-load');
   } catch (e) {
@@ -3648,31 +3648,31 @@ async function loadDrive(d) {
   }
 }
 
-// What the page says about a drive file, nothing more: loading holds the replayRun of a file being read (so a later
-// load, restore or Close ends it), progress the share of a demo drive, or of a file from the app's drives folder, fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline (saveNeedsApp: followed by the Get the app link), saved the name the app saved the drive as (the line under the timeline).
+// What the page says about a run file, nothing more: loading holds the replayRun of a file being read (so a later
+// load, restore or Close ends it), progress the share of a demo run, or of a file from the app's runs folder, fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no run open) or under the timeline (a run open), saveError the line under the timeline (saveNeedsApp: followed by the Get the app link), saved the name the app saved the run as (the line under the timeline).
 const DF = { loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '', progress: null };
 
-/** Open a drive file. With the companion app connected and keeping drives: a small dialog in the save dialog's pattern
- *  lists the files in its drives folder, newest first as the app sends them, each with its date and time; a click on
+/** Open a run file. With the companion app connected and keeping runs: a small dialog in the save dialog's pattern
+ *  lists the files in its runs folder, newest first as the app sends them, each with its date and time; a click on
  *  one closes the dialog and reads that file from the app. Closing it opens nothing and changes nothing. Without such
- *  an app: the ordinary file picker. Either way the bytes then take the same path (openDriveBytes). The folder and the
+ *  an app: the ordinary file picker. Either way the bytes then take the same path (openRunBytes). The folder and the
  *  files' names hold the Windows user name and setups' names: shown in the dialog, never logged or counted. */
-async function openDriveFile() {
+async function openRunFile() {
   if (!S.game?.replay) return;
   const dir = COMPANION && S.comp.state === 'connected' ? companion.runsDir() : null;
   if (!dir) {
-    const [file] = await pickFiles(DRIVE_FILE_EXT, false);
+    const [file] = await pickFiles(RUN_FILE_EXT, false);
     if (!file) return;
-    await openDriveBytes(() => file.arrayBuffer());
+    await openRunBytes(() => file.arrayBuffer());
     return;
   }
   const status = h('p', { class: 'hint', role: 'status' }, tr('Loading…'));
   const box = h('div', {}, status);
   // the heading holds the focus (not Close, the last control): Tab goes on to the first file, and Enter there does nothing
-  const title = h('h2', { id: 'drivefilesdlg-title', tabindex: '-1' }, tr('Run files'));
+  const title = h('h2', { id: 'runfilesdlg-title', tabindex: '-1' }, tr('Run files'));
   // the folder of the last status until the list comes: then the one the app listed (it may have been changed in the app)
-  const folder = h('p', { class: 'drivedir' }, tr('Folder: {0}', dir));
-  const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'drivefilesdlg-title' },
+  const folder = h('p', { class: 'rundir' }, tr('Folder: {0}', dir));
+  const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'runfilesdlg-title' },
     title,
     folder,
     box,
@@ -3708,22 +3708,22 @@ async function openDriveFile() {
   };
   const buttons = files.map(f => h('button', { type: 'button', onclick: () => {
     dlg.close();
-    openDriveBytes(onProgress => companion.readRun(f.name, { onProgress }));
-  } }, h('span', { class: 't' }, f.name.toLowerCase().endsWith(DRIVE_FILE_EXT) ? f.name.slice(0, -DRIVE_FILE_EXT.length) : f.name),
+    openRunBytes(onProgress => companion.readRun(f.name, { onProgress }));
+  } }, h('span', { class: 't' }, f.name.toLowerCase().endsWith(RUN_FILE_EXT) ? f.name.slice(0, -RUN_FILE_EXT.length) : f.name),
   h('span', { class: 's' }, when(f.modified))));
-  // the focus stays where it is (on the heading, or where the player moved it): Enter as the list arrives must not open a drive
+  // the focus stays where it is (on the heading, or where the player moved it): Enter as the list arrives must not open a run
   box.replaceChildren(h('ul', { class: 'replaylist' }, ...buttons.map(b => h('li', {}, b))));
 }
 
-/** Put a drive file's bytes on the page, the same for a picked file and one from the app's drives folder. read(onProgress)
+/** Put a run file's bytes on the page, the same for a picked file and one from the app's runs folder. read(onProgress)
  *  gives a promise of the bytes; onProgress(received, total) is called while they arrive, where the source can say so,
  *  and shows the share on the line. A newer load, a restore or Close makes this one stale (replayRun): it then applies
  *  nothing and says nothing. */
-async function openDriveBytes(read) {
+async function openRunBytes(read) {
   const run = ++replayRun;
   abortDemo(); // a demo still being fetched is not wanted now (a cancelled picker or a closed dialog leaves it)
   listRun++; // a list still being made is not wanted now
-  // what the file drops from the bar (a drive being loaded from the app, with its line, or a list still being made) is
+  // what the file drops from the bar (a run being loaded from the app, with its line, or a list still being made) is
   // drawn by the whole bar; a list that is open stays as it is, so it needs nothing
   const dropped = RL.progress !== null || RL.state === 'loading';
   RL.progress = null;
@@ -3739,19 +3739,19 @@ async function openDriveBytes(read) {
     const line = document.getElementById('replayfileline');
     if (line) line.textContent = fileProgressText();
   };
-  let taken = false; // set right before the drive is put on the page: after it, a failure drops the new drive
+  let taken = false; // set right before the run is put on the page: after it, a failure drops the new run
   try {
-    const drive = decodeDrive(await read(onProgress));
+    const decoded = decodeRun(await read(onProgress));
     if (run !== replayRun) return;
     DF.loading = 0;
     DF.progress = null;
-    if (drive.carModel !== S.game.replay.carModel) {
-      DF.error = tr('This run was recorded with another car: {0}.', drive.carModel);
+    if (decoded.carModel !== S.game.replay.carModel) {
+      DF.error = tr('This run was recorded with another car: {0}.', decoded.carModel);
       showFileLine();
       return;
     }
     taken = true;
-    useReplay({ cols: drive.cols, drive: { track: drive.track, started: drive.started, app: drive.app }, setup: drive.setup }, { choose: true });
+    useReplay({ cols: decoded.cols, run: { track: decoded.track, started: decoded.started, app: decoded.app }, setup: decoded.setup }, { choose: true });
     keepReplay();
     trackEvent('setups-replay-open-file');
   } catch (e) {
@@ -3761,7 +3761,7 @@ async function openDriveBytes(read) {
     // the app's failures by their code only: the reason it gives can hold the file's path, so its name
     if (e instanceof CompanionError) {
       if (e.code !== 'no-file') console.warn('The companion app could not hand over the run file:', e.code);
-    } else if (!(e instanceof DriveFileError)) console.warn('The run file could not be read:', e);
+    } else if (!(e instanceof RunFileError)) console.warn('The run file could not be read:', e);
     // as everywhere on the page: the status line says the app stopped, and no line of its own is left here
     if (e instanceof CompanionError && e.code === 'unreachable') {
       await loseCompanion();
@@ -3772,20 +3772,20 @@ async function openDriveBytes(read) {
     DF.error = e instanceof CompanionError
       ? (e.code === 'no-file' ? tr('That file is no longer in the folder.')
         : sentences(tr('The companion app could not hand over the file.'), tr('Try again, or restart the app.')))
-      : e instanceof DriveFileError && e.code === 'newer'
+      : e instanceof RunFileError && e.code === 'newer'
         ? sentences(tr('This file was saved by a newer version of this page.'), tr('Reload the page, then open the file again.'))
         : tr('This file is not a saved run.');
-    if (taken) { // a drive that cannot be shown: nothing of it stays
+    if (taken) { // a run that cannot be shown: nothing of it stays
       S.replay = null;
       forgetKeptReplay();
       renderAll();
-    } else showFileLine(); // a file that was refused: a drive that is open stays as it was
+    } else showFileLine(); // a file that was refused: a run that is open stays as it was
   }
 }
 
-/** Open a demo drive of the site: fetched when its link is clicked (never before), then the same as a picked file. Only with no
- *  drive open (the links are not shown with one). A newer load, of a file, a list or another demo, wins: this one applies nothing. */
-async function openDemoDrive(d) {
+/** Open a demo run of the site: fetched when its link is clicked (never before), then the same as a picked file. Only with no
+ *  run open (the links are not shown with one). A newer load, of a file, a list or another demo, wins: this one applies nothing. */
+async function openDemoRun(d) {
   if (!S.game?.replay || S.replay) return;
   trackEvent('setups-demo-click');
   const run = ++replayRun;
@@ -3805,16 +3805,16 @@ async function openDemoDrive(d) {
     const line = document.getElementById('replayfileline');
     if (line) line.textContent = fileProgressText();
   };
-  let taken = false; // set right before the drive is put on the page: after it, a failure drops the new drive
+  let taken = false; // set right before the run is put on the page: after it, a failure drops the new run
   try {
     const bytes = await fetchDemo(d, { fetch, base: SITE, onProgress, signal: abort.signal });
     if (run !== replayRun) return;
-    const drive = decodeDrive(bytes);
-    if (drive.carModel !== S.game.replay.carModel) throw new DriveFileError('other-car');
+    const decoded = decodeRun(bytes);
+    if (decoded.carModel !== S.game.replay.carModel) throw new RunFileError('other-car');
     DF.loading = 0;
     DF.progress = null;
     taken = true;
-    useReplay({ cols: drive.cols, drive: { track: drive.track, started: drive.started, app: drive.app }, setup: drive.setup }, { choose: true });
+    useReplay({ cols: decoded.cols, run: { track: decoded.track, started: decoded.started, app: decoded.app }, setup: decoded.setup }, { choose: true });
     keepReplay();
     trackEvent('setups-demo-open');
     trackEvent('setups-demo-open-' + d.id);
@@ -3825,7 +3825,7 @@ async function openDemoDrive(d) {
     trackEvent('setups-demo-error');
     console.warn('The demo run could not be loaded:', e);
     DF.error = tr('The demo run could not be loaded.');
-    if (taken) { // a drive that cannot be shown: nothing of it stays
+    if (taken) { // a run that cannot be shown: nothing of it stays
       S.replay = null;
       forgetKeptReplay();
       renderAll();
@@ -3835,29 +3835,29 @@ async function openDemoDrive(d) {
   }
 }
 
-/** The line about a drive file being read or refused: with a drive open, only the lines under its timeline are drawn
- *  again (the drive goes on playing, the zoom and the focus stay); with none, or when `whole` (the list or a drive
+/** The line about a run file being read or refused: with a run open, only the lines under its timeline are drawn
+ *  again (the run goes on playing, the zoom and the focus stay); with none, or when `whole` (the list or a run
  *  from the app was dropped, whose lines only the bar draws), the whole bar. */
 function showFileLine(whole = false) {
   if (S.replay && !whole) showSaveError();
   else renderReplayBar();
 }
 
-/** Save the loaded drive into the companion app's drives folder: a small dialog in the save dialog's pattern, where
+/** Save the loaded run into the companion app's runs folder: a small dialog in the save dialog's pattern, where
  *  the player can change the file's name (.acrdrive is added), then the app writes it. The app never overwrites: the
  *  name it answers is the one written, and the line under the timeline says it. A name the app refuses keeps the
- *  dialog open with its line; any other failure closes it and says so under the timeline. The drive is the one loaded
+ *  dialog open with its line; any other failure closes it and says so under the timeline. The run is the one loaded
  *  when the button was pressed, and the file holds the setup and tyres on screen then (with their unsaved changes),
  *  its name in the file's name; not when the check says it is most likely not the setup driven. Without the app
- *  connected, or an app that keeps no drives, no dialog: the line says what is needed. The folder holds the Windows
+ *  connected, or an app that keeps no runs, no dialog: the line says what is needed. The folder holds the Windows
  *  user name: it is shown in the dialog, never logged or counted. */
-function saveDrive() {
+function saveRun() {
   const R = S.replay;
   if (!R) return;
   const setup = R.check?.state === 'off' ? null
     : { name: S.current.name, surface: S.current.surface ?? '', values: { ...S.current.values }, compound: S.compound };
-  const drive = { cols: R.cols, carModel: S.game.replay.carModel, track: R.drive.track, started: R.drive.started, setup, setupName: setup?.name, app: R.drive.app };
-  drive.stageMs = R.stage?.result ?? null; // the final stage time goes into the file's name (the column goes with cols)
+  const run = { cols: R.cols, carModel: S.game.replay.carModel, track: R.run.track, started: R.run.started, setup, setupName: setup?.name, app: R.run.app };
+  run.stageMs = R.stage?.result ?? null; // the final stage time goes into the file's name (the column goes with cols)
   DF.saveError = '';
   DF.saved = '';
   const dir = COMPANION && S.comp.state === 'connected' ? companion.runsDir() : null;
@@ -3865,18 +3865,18 @@ function saveDrive() {
   if (!dir) DF.saveError = tr('Saving a run needs the ACR Car Lab Companion app, version 0.4.0 or newer.');
   showSaveError();
   if (!dir) return;
-  const name = h('input', { type: 'text', id: 'drivedlg-name', autocomplete: 'off', value: driveFileName(drive).slice(0, -DRIVE_FILE_EXT.length) });
+  const name = h('input', { type: 'text', id: 'rundlg-name', autocomplete: 'off', value: runFileName(run).slice(0, -RUN_FILE_EXT.length) });
   const err = h('p', { class: 'savemsg', role: 'status' });
   const submit = h('button', { type: 'submit', class: 'act' }, tr('Save'));
-  const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'drivedlg-title' },
+  const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'rundlg-title' },
     h('form', { onsubmit: async e => {
       e.preventDefault();
-      if (submit.disabled) return; // a save is under way: a second press must not write the drive twice
+      if (submit.disabled) return; // a save is under way: a second press must not write the run twice
       const typed = name.value.trim();
       if (!typed) return say(err, tr('This name cannot be used as a file name.'), true);
       submit.disabled = true;
       try {
-        const done = await companion.writeRun(typed + DRIVE_FILE_EXT, encodeDrive(drive));
+        const done = await companion.writeRun(typed + RUN_FILE_EXT, encodeRun(run));
         dlg.close();
         if (S.replay !== R) return; // closed or replaced meanwhile: nothing to say on this page
         DF.saved = done.name;
@@ -3896,9 +3896,9 @@ function saveDrive() {
         submit.disabled = false;
       }
     } },
-    h('h2', { id: 'drivedlg-title' }, tr('Save this run')),
-    h('label', { class: 'drivelabel' }, h('span', {}, tr('File name')), h('span', { class: 'drivename' }, name, h('span', {}, DRIVE_FILE_EXT))),
-    h('p', { class: 'drivedir' }, tr('Folder: {0}', dir)),
+    h('h2', { id: 'rundlg-title' }, tr('Save this run')),
+    h('label', { class: 'runlabel' }, h('span', {}, tr('File name')), h('span', { class: 'drivename' }, name, h('span', {}, RUN_FILE_EXT))),
+    h('p', { class: 'rundir' }, tr('Folder: {0}', dir)),
     err,
     h('div', { class: 'dlgbtns' },
       h('button', { type: 'button', class: 'linkbtn', onclick: () => dlg.close() }, tr('Cancel')),
@@ -3919,9 +3919,9 @@ function showSaveError() {
 const fileProgressText = () => tr('Loading… {0}%', Math.floor(100 * DF.progress));
 const progressText = () => tr('Loading… {0}%', Math.floor(100 * (RL.progress ?? 0)));
 
-// (drive round 148 part D: clockText, m:ss.mmm, lives in telemetry.js, shared with the list of drives' line)
+// (drive round 148 part D: clockText, m:ss.mmm, lives in telemetry.js, shared with the list of runs' line)
 /** The stage clock of the player's row at record `index`: { now: 'm:ss.mmm' (the stage time there), result: ' / m:ss.mmm' (the
- *  final time) or '' (the drive does not hold the finish) }; null when the drive has no stage times or not at that record. */
+ *  final time) or '' (the run does not hold the finish) }; null when the run has no stage times or not at that record. */
 function stageClockText(stage, index) {
   const at = stage?.times?.[index];
   if (!(at >= 0)) return null; // undefined and NaN too
@@ -3982,15 +3982,15 @@ function replayLines() {
     DF.saveError && h('p', { class: 'replayline bad' }, DF.saveError,
       ...(DF.saveNeedsApp ? [...(isWide(DF.saveError.slice(-1)) ? [] : [' ']), getAppLink()] : [])),
     DF.saved && h('p', { class: 'replayline hint', role: 'status' }, tr('Saved as {0}.', DF.saved)),
-    // a drive file being read, or why it was not opened, while a drive is open
+    // a run file being read, or why it was not opened, while a run is open
     DF.loading && DF.loading === replayRun && h('p', { class: 'replayline hint', id: 'replayfileline', role: 'status' },
       typeof DF.progress === 'number' ? fileProgressText() : tr('Loading…')),
     DF.error && h('p', { class: 'replayline bad' }, DF.error),
   ];
 }
 
-// The pages that replay each carModel (setups-data/replay-cars.json), for the line of another car's drive. Asked once,
-// the first time the list holds such a drive; until it arrives, or if it cannot be fetched, the line says the replay is
+// The pages that replay each carModel (setups-data/replay-cars.json), for the line of another car's run. Asked once,
+// the first time the list holds such a run; until it arrives, or if it cannot be fetched, the line says the replay is
 // not available. No error text and no retry.
 const RC = { index: undefined, asked: false };
 function askReplayCars() {
@@ -3999,8 +3999,8 @@ function askReplayCars() {
   json('setups-data/replay-cars.json').then(index => { RC.index = index; renderReplayBar(); }, () => {});
 }
 
-// The demo drives shipped with the site (demo-drives/index.json, kept by tools/demo_drives.mjs): the index is asked once, the
-// first time the row of a car with replay is drawn without a drive; the demos of this car are offered at the right end of
+// The demo runs shipped with the site (demo-runs/index.json, kept by tools/demo_runs.mjs): the index is asked once, the
+// first time the row of a car with replay is drawn without a run; the demos of this car are offered at the right end of
 // that row, with or without the app. If the index cannot be fetched, or is not well formed: no demos, no error text, no retry.
 const DEMOS = { list: [], asked: false };
 let demoAbort = null; // the fetch of the demo being loaded: a newer demo ends it
@@ -4018,18 +4018,18 @@ function askDemos() {
   }, () => {});
 }
 
-/** The demo drives of this car, as one span at the right end of the row under the 3D view: [] when there are none. */
+/** The demo runs of this car, as one span at the right end of the row under the 3D view: [] when there are none. */
 function demoLinks() {
   if (!DEMOS.list.length) return [];
-  return [h('span', { class: 'demodrives', id: 'replay-demos' }, h('span', { class: 'demolabel' }, tr('Demo runs:')),
+  return [h('span', { class: 'demoruns', id: 'replay-demos' }, h('span', { class: 'demolabel' }, tr('Demo runs:')),
     ...DEMOS.list.map(d => {
       const name = gameText('stage', d.track), length = distanceText(d.lengthM);
-      return h('button', { type: 'button', class: 'linkbtn', 'data-demo': d.id, title: tr('Replay this demo run'), onclick: () => openDemoDrive(d) },
+      return h('button', { type: 'button', class: 'linkbtn', 'data-demo': d.id, title: tr('Replay this demo run'), onclick: () => openDemoRun(d) },
         length ? `${name}, ${length}` : name);
     }))];
 }
 
-/** The drives under the button: loading, the app too old, none, or one line each. */
+/** The runs under the button: loading, the app too old, none, or one line each. */
 function replayList() {
   if (RL.progress !== null) return h('p', { class: 'replayline', id: 'replayprogress', role: 'status' }, progressText());
   if (RL.state === 'closed') return null;
@@ -4039,13 +4039,13 @@ function replayList() {
     return h('p', { class: 'replayline bad' },
       sentences(tr('The companion app could not hand over the runs.'), tr('Try again, or restart the app.')));
   }
-  if (!RL.drives.length) {
-    return h('p', { class: 'replayline hint' }, noDriveText(RL.keepSeconds));
+  if (!RL.runs.length) {
+    return h('p', { class: 'replayline hint' }, noRunText(RL.keepSeconds));
   }
   const now = new Date();
-  // round 142 part C: the line under the list says what keeps a drive
-  return h('div', { class: 'replaydrives' }, h('ul', { class: 'replaylist' }, ...RL.drives.map(d => {
-    const line = [h('span', { class: 't' }, gameText('stage', d.track)), h('span', { class: 's' }, ` · ${driveLine(d, now)}`)];
+  // round 142 part C: the line under the list says what keeps a run
+  return h('div', { class: 'replayruns' }, h('ul', { class: 'replaylist' }, ...RL.runs.map(d => {
+    const line = [h('span', { class: 't' }, gameText('stage', d.track)), h('span', { class: 's' }, ` · ${runLine(d, now)}`)];
     if (d.carModel !== S.game.replay.carModel) {
       // another car's run: listed, with its name, but it cannot be loaded here: a link to the page that can
       askReplayCars();
@@ -4053,8 +4053,8 @@ function replayList() {
         .map(p => p.slug ? h('a', { href: new URL(`${p.slug}/setups/`, SITE).href }, p.text) : p.text);
       return h('li', { class: 'other' }, ...line, h('span', { class: 's' }, ...pieces));
     }
-    return h('li', {}, h('button', { type: 'button', onclick: () => loadDrive(d) }, ...line));
-  })), h('p', { class: 'replayline hint' }, keptDrivesText(RL.keepSeconds)));
+    return h('li', {}, h('button', { type: 'button', onclick: () => loadRun(d) }, ...line));
+  })), h('p', { class: 'replayline hint' }, keptRunsText(RL.keepSeconds)));
 }
 
 /**
@@ -4076,7 +4076,7 @@ function renderReplayBar() {
   const R = S.replay;
   if (!R) {
     askDemos();
-    const openFile = h('button', { type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openDriveFile }, tr('Open a run file…'));
+    const openFile = h('button', { type: 'button', class: 'pushbtn', id: 'replay-openfile', onclick: openRunFile }, tr('Open a run file…'));
     // about the file: being read, or why it was not opened
     const fileLine = DF.loading && DF.loading === replayRun
       ? h('p', { class: 'replayline hint', id: 'replayfileline', role: 'status' }, typeof DF.progress === 'number' ? fileProgressText() : tr('Loading…'))
@@ -4142,11 +4142,11 @@ function renderReplayBar() {
           h('span', { class: 'replayclock', id: 'replayclock', title: tr("Stage time (the game's clock)"), hidden: true }),
           connected
             ? h('button', { type: 'button', class: 'linkbtn', id: 'replay-stage', 'aria-expanded': String(RL.state !== 'closed'),
-              title: tr('Replay another run'), onclick: toggleReplayList }, `${gameText('stage', R.drive.track)} ▾`)
-            : h('span', { class: 'replaystage' }, gameText('stage', R.drive.track)),
+              title: tr('Replay another run'), onclick: toggleReplayList }, `${gameText('stage', R.run.track)} ▾`)
+            : h('span', { class: 'replaystage' }, gameText('stage', R.run.track)),
           ...(distanceText(R.lengthM) ? [h('span', { class: 'replaylen', id: 'replay-length', title: tr('Length of this run') }, distanceText(R.lengthM))] : []),
-          h('button', { type: 'button', class: 'linkbtn', id: 'replay-openother', title: tr('Open another run from a file'), onclick: openDriveFile }, tr('Open a file…')),
-          h('button', { type: 'button', class: 'linkbtn', id: 'replay-save', title: tr('Save this run to a file'), onclick: saveDrive }, tr('Save…')),
+          h('button', { type: 'button', class: 'linkbtn', id: 'replay-openother', title: tr('Open another run from a file'), onclick: openRunFile }, tr('Open a file…')),
+          h('button', { type: 'button', class: 'linkbtn', id: 'replay-save', title: tr('Save this run to a file'), onclick: saveRun }, tr('Save…')),
           h('button', { type: 'button', class: 'linkbtn', id: 'replay-close', title: tr('Close this run'),
             onclick: closeReplay }, tr('Close'))),
         timeline),
@@ -4347,7 +4347,7 @@ function jumpBy(dt) {
   updateReplayControls();
 }
 
-/** Move the time by `dt` seconds of the drive, within the run; playing or paused stays as it was. */
+/** Move the time by `dt` seconds of the run, within the run; playing or paused stays as it was. */
 function skipBy(dt) {
   const R = S.replay;
   if (!R) return;
@@ -4356,7 +4356,7 @@ function skipBy(dt) {
   updateReplayControls();
 }
 
-/** A button that skips `dt` seconds of the drive. */
+/** A button that skips `dt` seconds of the run. */
 function skipButton(dt, label, id, title) {
   return h('button', { type: 'button', class: 'pushbtn', id, title, 'aria-label': title, onclick: () => skipBy(dt) }, label);
 }
@@ -4364,7 +4364,7 @@ function skipButton(dt, label, id, title) {
 // The replay's state before each of the latest two clicks on the 3D view (clickUndo), and the times of the latest two left
 // presses on it: a double-click is two clicks and then the view's own action (reset, clear the trail, centre the map), so
 // the gate below puts the replay back as it was before the first click, and does not let a slow pair count as a
-// double-click at all. Both are emptied when a drive is loaded or closed.
+// double-click at all. Both are emptied when a run is loaded or closed.
 const CLICKS = [], PRESSES = [];
 
 /** One left click on the 3D view (e: its release): what Space without Shift does (play in the direction set, or pause),
@@ -4435,7 +4435,7 @@ function togglePlay(dir = 1) {
 }
 
 /** The time at a pointer on the timeline, within the visible span; drive round 156: near a shown pink or yellow mark, the
- *  mark's start (snapToMark), held inside the drive. */
+ *  mark's start (snapToMark), held inside the run. */
 function seekTo(e) {
   const R = S.replay;
   if (!R?.replay) return;
@@ -4467,7 +4467,7 @@ function setSimSpeed(speed) {
 }
 
 /**
- * The replay's keys, from anywhere on the page while a drive is loaded: Space pauses while playing,
+ * The replay's keys, from anywhere on the page while a run is loaded: Space pauses while playing,
  * else plays in the direction set; Shift+Space turns the direction around and plays; Left/Right one
  * sample, with Shift 0.1 s, with Ctrl (Ctrl+Left and Ctrl+Right) REPLAY_SKIP_S (1 s), as the skip buttons; - and + one step slower and faster.
  * Not where the key belongs to something else (keyForReplay): a field, a dialog, a control reached with Tab, a browser shortcut.
@@ -4478,7 +4478,7 @@ function replayKeys(e) {
   const space = e.key === ' ', arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
   const slower = e.key === '-' || e.key === '_', faster = e.key === '+' || e.key === '=';
   if (!space && !arrow && !slower && !faster) return;
-  if (!R && !slower && !faster) return; // with no drive loaded only - and + are ours: the simulation's speed
+  if (!R && !slower && !faster) return; // with no run loaded only - and + are ours: the simulation's speed
   const t = e.target;
   const skip = arrow && e.ctrlKey && !e.shiftKey;
   if (!keyForReplay({ tag: t.tagName ?? '', type: t.type ?? '', editable: Boolean(t.isContentEditable),
@@ -4523,7 +4523,7 @@ document.addEventListener('keyup', replayKeyUp);
 const CAM = { keys: new Map(), frame: 0, last: 0 };
 
 /**
- * A camera key, by its place on the keyboard (event.code), with or without a drive: taken unless Ctrl, Alt or
+ * A camera key, by its place on the keyboard (event.code), with or without a run: taken unless Ctrl, Alt or
  * Meta is held (the browser's shortcuts) or the player types in a field (typingIn, the replay's keys' rule too).
  */
 function camKeyDown(e) {
@@ -4552,7 +4552,7 @@ function camKeysStop() {
 
 /**
  * One frame of the camera keys: the camera moves for the time since the last frame (at most 0.1 s), so as
- * fast at any frame rate, and the view is drawn once. While a drive plays (replayFrame) or the car moves on
+ * fast at any frame rate, and the view is drawn once. While a run plays (replayFrame) or the car moves on
  * its springs (simFrame), that loop draws the view this frame anyway, with the new camera.
  */
 function camKeyFrame(ts) {
@@ -4576,7 +4576,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) camKe
 
 /**
  * The run's largest spring compression of the four wheels, per record and per block of
- * TRACE_BLOCK records, and its range over the whole drive: worked out once per run, so the trace
+ * TRACE_BLOCK records, and its range over the whole run: worked out once per run, so the trace
  * of any visible span is found without walking all records.
  */
 function tracePeaks(cols) {
@@ -4629,8 +4629,8 @@ function traceColumns(peaks, T, from, to, cols) {
  * The timeline: the largest spring compression of the four wheels as a low trace, the marks
  * (a wheel in the air along the top, a bump stop touched along the bottom; drive round 154: a bump stop fully pressed
  * in along the bottom too, the body hits in a row just above it; only the kinds shownMarkKinds gives), and the time now, over
- * the visible span (RP.zoom, or the whole drive). Zoomed in, a strip along the bottom shows which
- * part of the drive is visible, and the bottom row of marks sits just above it.
+ * the visible span (RP.zoom, or the whole run). Zoomed in, a strip along the bottom shows which
+ * part of the run is visible, and the bottom row of marks sits just above it.
  */
 function drawTimeline() {
   const c = document.getElementById('replaytl'), R = S.replay;
@@ -4654,7 +4654,7 @@ function drawTimeline() {
   if (!RP.trace || RP.trace.cols !== R.cols || RP.trace.n !== cols || RP.trace.from !== from || RP.trace.to !== to) {
     RP.trace = { cols: R.cols, n: cols, from, to, peak: traceColumns(RP.peaks, T, from, to, cols) };
   }
-  const { peak } = RP.trace, { lo, hi } = RP.peaks; // the height scale is the whole drive's
+  const { peak } = RP.trace, { lo, hi } = RP.peaks; // the height scale is the whole run's
   const band = H - 14; // between the two rows of marks
   // the best slides (the map's list), while the map's Slides is ticked: a block over the whole main band, in the
   // map band's colour and strength; the grey shape, the marks, the time now and the strip are drawn over it
@@ -4716,7 +4716,7 @@ function drawTimeline() {
 function startReplay() {
   if (RP.on || !S.measures || !S.replay) return;
   stopSim();
-  showHelp(false); // closed when a drive starts, as before; the stored choice is kept
+  showHelp(false); // closed when a run starts, as before; the stored choice is kept
   RP.on = true;
   RP.last = 0;
   RP.dirty = true;
@@ -4978,15 +4978,15 @@ const CANVAS_FONT = '10px -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic
 // ------------------------------------------------------------------ the g-g chart
 //
 // Lateral g across (a left turn on the left), longitudinal g up (braking down), the edge from
-// ggScale of the run. Three layers: the whole drive as a faint cloud, the pieces the playback has
+// ggScale of the run. Three layers: the whole run as a faint cloud, the pieces the playback has
 // passed since the last clear, and the moment now. The first two are drawn onto offscreen canvases
 // when they change (a piece is marked, the size or the theme changes), so a frame draws two images,
 // the rings and one dot.
 
 /** The chart's state for the run: the pieces (ggPoints), the edge, the marks, the offscreen
- *  canvases and what they are drawn for. Made when the first moment is drawn. Drive round 147: `edge` is the drive's own
+ *  canvases and what they are drawn for. Made when the first moment is drawn. Drive round 147: `edge` is the run's own
  *  scale; `hand` the scale set with the mouse wheel (null: none), `wheelRest` the part of a notch the wheel has turned,
- *  `autoAt` the time of the last press of Auto. All in memory only: each drive loaded starts with its own scale. */
+ *  `autoAt` the time of the last press of Auto. All in memory only: each run loaded starts with its own scale. */
 function ggState(cols) {
   if (RP.gg?.cols === cols) return RP.gg;
   const pts = ggPoints(cols);
@@ -4994,12 +4994,12 @@ function ggState(cols) {
     off: null, cloud: null, stale: true, cloudStale: true, hand: null, wheelRest: 0, autoAt: -Infinity };
 }
 
-/** Drive round 147: the chart's edge in force: the scale set by hand when there is one, else the drive's own. */
+/** Drive round 147: the chart's edge in force: the scale set by hand when there is one, else the run's own. */
 function ggEdge(gg) {
   return gg.hand ?? gg.edge;
 }
 
-/** Drive round 147: the scale set by hand (an edge in g) or none (null: the drive's own again), in the chart's state only.
+/** Drive round 147: the scale set by hand (an edge in g) or none (null: the run's own again), in the chart's state only.
  *  Auto shows while there is one. When the edge in force changes, both layers are drawn again and the chart at once (also
  *  while paused); the marks stay. */
 function setGGHand(gg, hand) {
@@ -5021,7 +5021,7 @@ function showGGAuto() {
   btn.hidden = !on;
 }
 
-/** Drive round 147: the mouse wheel over the G chart's canvas (and over Auto, which lies on it), with a drive loaded and the
+/** Drive round 147: the mouse wheel over the G chart's canvas (and over Auto, which lies on it), with a run loaded and the
  *  box open: the page does not scroll and the 3D view does not zoom (also at the two limits and for a part of a notch), and
  *  each whole notch moves the scale by 0.5 g (ggWheel, ggHandScale), from the scale shown. A notch that changes nothing
  *  (a limit) sets no hand scale. */
@@ -5041,7 +5041,7 @@ function ggWheelTurn(e) {
 // the canvas once the button is hidden (ms; more than a double-click's time)
 const GG_AUTO_QUIET_MS = 1000;
 
-/** Drive round 147: Auto: the scale set by hand ends, the chart goes back to the drive's own. */
+/** Drive round 147: Auto: the scale set by hand ends, the chart goes back to the run's own. */
 function ggAuto(e) {
   const gg = RP.gg;
   if (!gg) return showGGAuto();
@@ -5190,7 +5190,7 @@ function fitCharts(just = null, keep = true) {
 // the car really goes, from slideAt) and as far from the car as its sideways speed, in km/h. The chart
 // is mirrored, so a slide in a left turn is on the left and one in a right turn on the right (see
 // slideXY). Built like the g-g chart: the same three layers, the same
-// offscreen canvases, the same marking of pieces. Under the canvas, the score of the whole drive.
+// offscreen canvases, the same marking of pieces. Under the canvas, the score of the whole run.
 
 /** The chart's state for the run: the pieces (slidePoints), the edge, the score, the marks, the
  *  offscreen canvases and what they are drawn for. Made when the first moment is drawn. The edge is
@@ -5349,7 +5349,7 @@ function drawSlide() {
   ctx.beginPath();
   ctx.arc(x, y, 3, 0, 2 * Math.PI);
   ctx.fill();
-  // the score of the whole drive: the text is set only when it changed
+  // the score of the whole run: the text is set only when it changed
   const val = document.getElementById('slidescoreval'), text = sl.score ? String(sl.score.score) : '–';
   if (val && val.textContent !== text) val.textContent = text;
 }
@@ -5394,7 +5394,7 @@ function setChartOpen(name, open) {
   if (open) draw();
 }
 
-/** Each chart's box when open, its tab when collapsed; neither while no drive is loaded (round 99: the suspension
+/** Each chart's box when open, its tab when collapsed; neither while no run is loaded (round 99: the suspension
  *  chart's too). */
 function showCharts() {
   const on = Boolean(S.replay);
@@ -5408,13 +5408,13 @@ function showCharts() {
   for (const name of ['gg', 'slide', 'susp']) if ($(`#replay${name}box`).hidden) hideChartTip(name);
 }
 
-/** The texts of the row at place k (0 = the best) for a slide that starts `start` seconds after the drive's
+/** The texts of the row at place k (0 = the best) for a slide that starts `start` seconds after the run's
  *  start: [the place, the start as m:ss (the replay bar's clock without its thousandths), the score rounded]. */
 const slideRowTexts = (k, start, score) => [String(k + 1), clockText(start).slice(0, -4), String(Math.round(score))];
 
-/** The list of every slide of the drive that slides ranks (all of them, not only the 7 the map and the timeline
+/** The list of every slide of the run that slides ranks (all of them, not only the 7 the map and the timeline
  *  mark), best first: a heading, then one row per slide with its place, its start and its score; a click on a row
- *  jumps to its start. Filled once per loaded drive. */
+ *  jumps to its start. Filled once per loaded run. */
 function fillSlideList(cols) {
   const list = document.getElementById('slidelist');
   if (!list) return;
@@ -5427,7 +5427,7 @@ function fillSlideList(cols) {
     }) : [h('div', { class: 'slidenone' }, tr('No slides in this run.'))]));
 }
 
-/** A row of the list: the replay time goes to time t, within the drive, as a click on the map's line does.
+/** A row of the list: the replay time goes to time t, within the run, as a click on the map's line does.
  *  Playing goes on, or stays paused. */
 function jumpToSlide(t) {
   const R = S.replay;
@@ -5444,9 +5444,9 @@ function jumpToSlide(t) {
 // its bump end with the stops' zones shaded and a thin mark at rest, as the main panel's standing bars (standingBar). It
 // is cut into rows one dot high, and in each row the dots are piled outward from the bar's middle line, as many as the
 // time the wheel spent at that height (travelTimes, travelDots): one dot is the same time in the four bars of a layer,
-// each layer with its own unit (fix 1: the part played fills its bars as the whole drive does). Built like the G chart: the whole drive faint, the part played since the last clear bright, the line of each
+// each layer with its own unit (fix 1: the part played fills its bars as the whole run does). Built like the G chart: the whole run faint, the part played since the last clear bright, the line of each
 // wheel now over them, the same marking of pieces (ggSpan); the bars and their words on a third offscreen canvas, so a
-// frame draws three images and four lines. Only while a drive is loaded; without one its box and tab stay hidden and
+// frame draws three images and four lines. Only while a run is loaded; without one its box and tab stay hidden and
 // nothing of it is worked out.
 
 /**
@@ -5477,7 +5477,7 @@ const suspAt = (L, x, y) => {
 };
 
 /** Round 99: the chart's state for the replay built last: each wheel's bar (standingBar, for the setup it was built
- *  with) and its ends, the pieces (ggPieceStarts) and their marks. The counts (the whole drive's and the part played's),
+ *  with) and its ends, the pieces (ggPieceStarts) and their marks. The counts (the whole run's and the part played's),
  *  the dots' unit and the layers are worked out by drawSusp, for the size it is drawn at. Made when the first moment is
  *  drawn, and again after rebuildReplay (which drops it). */
 function suspState(R) {
@@ -5499,7 +5499,7 @@ function markSusp(st, p) {
   st.marked = true;
 }
 
-/** Round 99: double-click on the chart: the part played is cleared (the whole drive and the lines now stay). Fix 1: its
+/** Round 99: double-click on the chart: the part played is cleared (the whole run and the lines now stay). Fix 1: its
  *  layer stale, so its unit is worked out again from nothing played (0) when it is drawn. */
 function clearSusp() {
   const st = RP.susp;
@@ -5519,12 +5519,12 @@ function drawSusp() {
   if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
   }
-  // a drive that does not fit the setup: greyed, as the graphical panel's values are (app.css)
+  // a run that does not fit the setup: greyed, as the graphical panel's values are (app.css)
   const off = Boolean(checkText(R.check)), box = c.parentElement;
   if (box.classList.contains('offsetup') !== off) box.classList.toggle('offsetup', off);
   const css = getComputedStyle(c), col = name => css.getPropertyValue(name).trim();
   // the drawing for the size, worked out again when the size changes; the counts with it when its rows did (the whole
-  // drive, and the part played from the marks); the whole drive's unit (the part played's is worked out with its layer)
+  // run, and the part played from the marks); the whole run's unit (the part played's is worked out with its layer)
   if (st.W !== W || st.H !== H) {
     const L = suspLayout(W, H);
     if (L.rows !== st.rows) {
@@ -5589,7 +5589,7 @@ function drawSusp() {
     x.fillText(tr('R'), W - 6, cy);
     st.baseStale = false;
   }
-  // the two layers of dots, each with its own unit: the whole drive (only while Whole run is ticked) and the part
+  // the two layers of dots, each with its own unit: the whole run (only while Whole run is ticked) and the part
   // played, each row's count kept
   const layer = (k, colour, alpha, times, unit, kept) => {
     const x = fresh(k);
@@ -5747,7 +5747,7 @@ function chartTipText(name, x, y) {
     const deg = Math.round(Math.abs(p.angle));
     return tr('{0}° {1} / {2} km/h', deg, deg > 0 && p.angle > 0 ? tr('R') : tr('L'), Math.round(p.speed));
   }
-  // the suspension chart: with a drive loaded, over a bar only
+  // the suspension chart: with a run loaded, over a bar only
   const st = RP.susp, at = S.replay && st?.L ? suspAt(st.L, x, y) : null;
   if (!at) return null;
   const { rest, ends } = st.bars[at.k], [w, side] = WHEELS[at.k];
@@ -5771,7 +5771,7 @@ function carTipAt(clientX, clientY) {
   const r = parts.shape.body.getBoundingClientRect();
   if (!r.width || !r.height) return null;
   const x = PANEL.carX + (clientX - r.left) * PANEL.carW / r.width, y = PANEL.carY + (clientY - r.top) * PANEL.carH / r.height;
-  // round 103: while a drive is loaded, over a wheel's block grown by WHEEL_TIP_PX on every side (in the drawing's px),
+  // round 103: while a run is loaded, over a wheel's block grown by WHEEL_TIP_PX on every side (in the drawing's px),
   // the wheel's letters and its spin or lock at the moment drawn (updatePanel keeps it), in place of the car's
   // round 105: only while the panel has a slip for it (a number, or NaN for in the air); none yet: the car's tooltip
   const k = S.replay ? wheelAt(x, y) : -1;
@@ -5797,7 +5797,7 @@ function wheelAt(x, y) {
 // and cleared when the tooltip hides and when the replay closes
 let carTipPlace = null, carTipOnWheel = false;
 /** Round 103: the moment drawn changed (drawMoment) with the car's tooltip showing: its text again at the same place, so
- *  a wheel's tooltip follows the drive as it plays under a still mouse; written only when it changed. */
+ *  a wheel's tooltip follows the run as it plays under a still mouse; written only when it changed. */
 function carTipAgain() {
   if (tipOwner !== 'car' || !carTipPlace) return; // round 105: no place kept unless over a wheel: no layout read
   const text = carTipAt(...carTipPlace);
@@ -5849,7 +5849,7 @@ function carTipMove(e) {
 // waits HELP_TIP_DELAY_MS on the same element, and the box shows what the help panel's ? says of it, from the same
 // sentences (readoutTexts). Moves inside the element neither restart nor cancel the wait. While the box shows, another
 // element changes its text at once. Everything that hides it also ends a running wait (hideChartHelp). It lets the
-// pointer through (app.css .charthelp). Its place: placeChartHelp. A press on the stage (chartHelpPress), a fold, a new drawing and a drive loaded or closed hide it too.
+// pointer through (app.css .charthelp). Its place: placeChartHelp. A press on the stage (chartHelpPress), a fold, a new drawing and a run loaded or closed hide it too.
 
 const HELP_TIP_DELAY_MS = 500;
 // the element whose help shows now (its key), and the part of the panel it is in ('main' or 'details'); null: none
@@ -5895,21 +5895,21 @@ function helpAt(x, y) {
   // 6 the weight bar under the car and its two numbers, 7 the one beside it
   if ([shape.longTrack, shape.num.rear, shape.num.front].some(el => inside(el))) return { key: 'long', part: 'main', title: null, paras: () => [look.longTip] };
   if ([shape.latTrack, shape.num.left, shape.num.right].some(el => inside(el))) return { key: 'lat', part: 'main', title: null, paras: () => [look.latTip] };
-  // 8 the car's body: the weight, and with a drive the smoothing, and with Trail ticked the double-click
+  // 8 the car's body: the weight, and with a run the smoothing, and with Trail ticked the double-click
   if (onBody) {
-    const drive = Boolean(S.replay), trail = drive && TRAIL_SHOW.trail;
-    return { key: `car ${drive ? 'drive' : 'rest'} ${trail ? 'trail' : 'bare'}`, part: 'main', title: null,
-      paras: T => [T.weightDot, ...(drive ? [sentences(T.smoothed, ...(trail ? [T.clear] : []))] : [])] };
+    const run = Boolean(S.replay), trail = run && TRAIL_SHOW.trail;
+    return { key: `car ${run ? 'run' : 'rest'} ${trail ? 'trail' : 'bare'}`, part: 'main', title: null,
+      paras: T => [T.weightDot, ...(run ? [sentences(T.smoothed, ...(trail ? [T.clear] : []))] : [])] };
   }
   // 9 a column head of the details' table, 10 the anti-roll bars' line
   const heads = parts.cells?.heads ?? [];
   const column = heads.findIndex(th => inside(th));
   // drive round 164: the Spring head (0) and the stiffness head (1) show the text of the state the Spring only checkbox is in, each state with a key of its own
-  // amendment 7: the Tyre head (2) also shows how the columns add up, with a drive or not, and one more sentence while Spring only is ticked
-  const ticked = Boolean($('#springonly')?.checked), drive = Boolean(S.replay);
+  // amendment 7: the Tyre head (2) also shows how the columns add up, with a run or not, and one more sentence while Spring only is ticked
+  const ticked = Boolean($('#springonly')?.checked), run = Boolean(S.replay);
   const own = column >= 0 && column <= 1 && ticked;
-  if (column === 2) return { key: `head 2 ${drive ? 'drive' : 'rest'}${ticked ? ' own' : ''}`, part: 'details', title: null,
-    paras: T => [T.tyre, sentences(T.tyreRest, ...(drive ? [T.tyreReplay] : []), T.tyreMoves, T.dampers, ...(ticked ? [T.tyreOwn] : []))] };
+  if (column === 2) return { key: `head 2 ${run ? 'run' : 'rest'}${ticked ? ' own' : ''}`, part: 'details', title: null,
+    paras: T => [T.tyre, sentences(T.tyreRest, ...(run ? [T.tyreReplay] : []), T.tyreMoves, T.dampers, ...(ticked ? [T.tyreOwn] : []))] };
   if (column >= 0) return { key: `head ${column}${own ? ' own' : ''}`, part: 'details', title: null,
     paras: T => [[own ? T.springOwnBox : T.spring, own ? T.springRateBox : T.wheelRate, T.tyre, T.stops, T.slip][column]] };
   if (inside(parts.cells?.arb)) return { key: 'arbs', part: 'details', title: null, paras: T => [T.arbs] };
@@ -5989,7 +5989,7 @@ function helpMove(help, clientX, clientY) {
 }
 
 /**
- * The map: the line driven in this drive around the car, seen from above. The car is in the
+ * The map: the line driven in this run around the car, seen from above. The car is in the
  * middle with its nose up (the map turns around it), RP.mapRadius from it to the middle of each
  * edge; the part already driven is muted, the part still ahead drawn over it.
  */
@@ -6152,7 +6152,7 @@ function layout() {
                     h('p', {}, tr('Double-click an empty place on the map to put the car back in the middle.')))),
                 // round 99: the suspension chart, under the map in its column, right edges level: the G chart's kind of
                 // box (its tab, the strip that collapses it, Whole run, ?, the size button, the canvas), shown only
-                // with a drive (showCharts)
+                // with a run (showCharts)
                 h('button', { type: 'button', class: 'charttab', id: 'susptab', hidden: true, 'aria-expanded': 'false', 'aria-controls': 'replaysuspbox',
                   title: tr('Show the suspension chart'), 'aria-label': tr('Show the suspension chart'), onclick: () => { setChartOpen('susp', true); trackEvent('setups-suspension-chart-on'); } },
                   h('span', { class: 'sign' }, '▸'), ' ' + tr('Suspension chart')),
@@ -6269,14 +6269,14 @@ function layout() {
                   ...[['gear', tr('Gear')], ['speed', tr('Speed')], ['revs', tr('Revs')]].map(([name, label]) =>
                     h('div', {}, h('span', {}, label), h('span', { class: 'v', id: `replaydash-${name}` })))),
                 h('div', { class: 'viewrow' },
-                  // the road under and beside the car (the ground lines), while a drive is played
+                  // the road under and beside the car (the ground lines), while a run is played
                   h('label', { class: 'exag', id: 'roadwrap', hidden: true, title: tr('The ground under and beside the car, with the tracks of the wheels.') },
                     h('input', { type: 'checkbox', id: 'roadbox', checked: localStorage.getItem(ROAD_KEY) !== 'hidden',
                       onchange: e => {
                         localStorage.setItem(ROAD_KEY, e.target.checked ? 'shown' : 'hidden');
                         RP.dirty = true; // the next frame draws the moment again, also while paused
                       } }), tr('Road')),
-                  // round 117: the two arrows on the ground (the direction of travel and the g) and their labels, while a drive
+                  // round 117: the two arrows on the ground (the direction of travel and the g) and their labels, while a run
                   // is played; off at first
                   h('label', { class: 'exag', id: 'arrowswrap', hidden: true,
                     title: tr("Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (yellow).") },
@@ -6286,7 +6286,7 @@ function layout() {
                         RP.dirty = true; // the next frame draws the moment again, also while paused
                       } }), tr('Arrows')),
                   // drive round 151: the ride heights at each axle at the moment played, measured square to the ground under
-                  // the car, while a drive is played; off at first (outside a replay they are always shown)
+                  // the car, while a run is played; off at first (outside a replay they are always shown)
                   h('label', { class: 'exag', id: 'ridewrap', hidden: true,
                     title: tr('The ride height at each axle at the moment shown, measured square to the ground under the car.') },
                     h('input', { type: 'checkbox', id: 'ridebox', checked: localStorage.getItem(RIDE_KEY) === 'shown',
@@ -6516,8 +6516,8 @@ function renderList() {
   const rowAction = (kind, label, icon, onclick) => h('button', { type: 'button', class: `rowact ${kind}`, title: label, 'aria-label': label, html: icon, onclick });
   // a link's setup: first, for as long as the page is open
   const fromLink = S.links.map(e => item({ kind: 'link', key: e.key }, e.name, tr('From a link')));
-  // a drive file's setup: next, while its drive is loaded and while it is on screen
-  const fromDrive = driveEntries().map(e => item({ kind: 'drive', key: e.key }, e.name, tr('From the run file')));
+  // a run file's setup: next, while its run is loaded and while it is on screen
+  const fromRun = runEntries().map(e => item({ kind: 'run', key: e.key }, e.name, tr('From the run file')));
   const defaults = S.data.setups.map(s => item({ kind: 'default', key: s.name }, shownName({ kind: 'default', key: s.name, name: s.name }),
     `${tr('Game default')} · ACR ${S.data.gameVersion}`));
   // one key per form: made in an older game or not, one value not legal or several
@@ -6537,7 +6537,7 @@ function renderList() {
   el.replaceChildren(toggle,
     h('div', { class: 'listbody' },
       fromLink.length ? h('ul', {}, ...fromLink) : null,
-      fromDrive.length ? h('ul', {}, ...fromDrive) : null,
+      fromRun.length ? h('ul', {}, ...fromRun) : null,
       h('h3', {}, tr('Game defaults')), h('ul', {}, ...defaults),
       h('h3', {}, tr('Your setups')),
       S.saveStatus === 'ready' ? (mine.length ? h('ul', {}, ...mine) : h('p', { class: 'hint' }, tr('None for this car yet.')))
@@ -6817,7 +6817,7 @@ function hintFor(p) {
 function control(p) {
   const v = S.current.values[p.id];
   const base = S.current.base[p.id];
-  const locked = setupLocked(); // while a drive is loaded: shown as it is, not changed
+  const locked = setupLocked(); // while a run is loaded: shown as it is, not changed
   const name = gameText('setting', p.label); // the setting's name in the game's words; p.label stays the data's
   if (!isNumeric(p)) {
     const opts = options(p, S.current.values);
@@ -6979,7 +6979,7 @@ function renderEditor() {
         onclick: () => { delete S.errors[p.id]; delete S.notes[p.id]; setValue(p.id, S.current.base[p.id]); } }, tr('reset')) : h('span')));
   }
   const from = S.current.kind === 'default' ? tr("The game's default setup, ACR {0}.", S.data.gameVersion)
-    : S.current.kind === 'drive' ? tr('From the run file.')
+    : S.current.kind === 'run' ? tr('From the run file.')
       : S.current.kind === 'link' ? tr('From a link.')
         : tr('Your setup for {0}, made in ACR {1}.', S.current.track, S.current.version);
   el.replaceChildren(

@@ -1,4 +1,4 @@
-// A moment of a recorded drive on a car with a live axle (the Alfa Romeo GTA's and the Lancia
+// A moment of a recorded run on a car with a live axle (the Alfa Romeo GTA's and the Lancia
 // Fulvia's rear): the page draws each wheel with the other wheel's travel, reads the spring and the
 // stops where they sit on the axle, and marks a bump where the axle reaches its stop
 // (js/setups/replay.js wheelState, wheelForces, bumpStopTravel). On a car without a live axle the

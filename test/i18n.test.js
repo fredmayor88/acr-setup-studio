@@ -1464,18 +1464,18 @@ test('model.js: its errors and notes, and the range sentence with and without it
 test('the companion app\'s refusals, the save file\'s errors and the replay list\'s lines, in the language in force', withSetups(async () => {
   const { CompanionError, refusalText } = await import('../js/setups/companion.js');
   const { parseSave } = await import('../js/setups/savefile.js');
-  const { driveLine, noDriveText } = await import('../js/setups/telemetry.js');
+  const { runLine, noRunText } = await import('../js/setups/telemetry.js');
   assert.equal(refusalText(new CompanionError('game-running')), '未保存：起動中。終了して保存。');
   assert.equal(refusalText(new CompanionError('failed', 'x', 'disk full')), '未保存：disk full', 'the app\'s reason as it is');
   assert.equal(refusalText(new Error('boom')), '未保存：boom');
   const mark = new TextEncoder().encode('CarSetupsSaveGameData');
   const bytes = new Uint8Array([22, 0, 0, 0, ...mark, 0, 9, 0, 0, 0, 1, 2, 3]);
   assert.throws(() => parseSave(bytes), /^Error: サイズ不一致$/);
-  assert.equal(noDriveText(900), '走行なし。直近15分。');
+  assert.equal(noRunText(900), '走行なし。直近15分。');
   // the time of day in the language in force
   const started = new Date(2026, 11, 7, 14, 5, 9);
   const time = started.toLocaleTimeString('ja', { hour: '2-digit', minute: '2-digit' });
-  assert.equal(driveLine({ started, seconds: 82, km: null, live: true }, new Date(2026, 11, 7, 14, 11, 30)),
+  assert.equal(runLine({ started, seconds: 82, km: null, live: true }, new Date(2026, 11, 7, 14, 11, 30)),
     `${time}開始（6分前） · 走行中`);
 }));
 
@@ -1584,7 +1584,7 @@ const LABEL = /^[A-Z][a-z]{2,}$/;
 test('the Setups tab: no string or template with two English words in a row, or one capitalised word, outside tr, but the listed ones', () => {
   const files = setupsModules();
   for (const f of ['js/setups/companion.js', 'js/setups/model.js', 'js/setups/savefile.js', 'js/setups/telemetry.js',
-    'js/setups/view3d.js', 'js/setups/drivefile.js', 'js/setups/kinematics.js', 'js/setups/page.js']) {
+    'js/setups/view3d.js', 'js/setups/runfile.js', 'js/setups/kinematics.js', 'js/setups/page.js']) {
     assert.ok(files.includes(f), f);
   }
   const found = [];

@@ -1,8 +1,8 @@
-// A moment of a recorded drive (js/setups/replay.js): wheel travel, steering and the body's pose
+// A moment of a recorded run (js/setups/replay.js): wheel travel, steering and the body's pose
 // from the recording and the setup selected on the page, and the check of that setup. The
-// fixtures are cut from a real drive (Lancia Stratos, gravel, ACR 0.7); the driven setup was the
+// fixtures are cut from a real run (Lancia Stratos, gravel, ACR 0.7); the driven setup was the
 // default gravel one: adjuster rings 0.115 front and 0.118 rear, 35,000 N/m springs, toe 0, gravel
-// hard tyres. replay-drive.bin is the whole drive from pulling away to its end, every 20th record.
+// hard tyres. replay-run.bin is the whole run from pulling away to its end, every 20th record.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { buildReplay, checkSetup, levelFrame, springAlong, FIT_MM, HELD_SHARE } 
 
 const fixture = name => columns(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 const still = fixture('replay-still.bin'), air = fixture('replay-air.bin'), bump = fixture('replay-bump.bin');
-const drive = fixture('replay-drive.bin');
+const run = fixture('replay-run.bin');
 const car = JSON.parse(readFileSync(new URL('../setups-data/lancia-stratos.game.json', import.meta.url), 'utf8')).car;
 const given = {
   car,
@@ -51,7 +51,7 @@ function plane(pts) {
 // ------------------------------------------------------------------ Step 1: the conventions
 
 test('level frame: the front contact points are ahead (+z) and the left ones on +x', () => {
-  for (const c of [still, air, bump, drive]) {
+  for (const c of [still, air, bump, run]) {
     for (let i = 0; i < c.n; i++) {
       const f = levelFrame(c, i);
       assert.ok(Math.abs(Math.hypot(f.forward[0], f.forward[2]) - 1) < 1e-9 && f.forward[1] === 0);
@@ -62,7 +62,7 @@ test('level frame: the front contact points are ahead (+z) and the left ones on 
       // the origin: the mean of the four contact points
       for (const k of [0, 1, 2]) assert.ok(Math.abs(p.reduce((s, q) => s + q[k], 0) / 4) < 1e-6);
       // the car's forward from the contact points agrees with the recorded heading (within 0.4
-      // degrees on the three pieces; up to 1.0 degree over the drive, at full lock, where the
+      // degrees on the three pieces; up to 1.0 degree over the run, at full lock, where the
       // front contact points move sideways with the steering)
       const across = (p[0][0] + p[1][0] - p[2][0] - p[3][0]) / 2, along = (p[0][2] + p[1][2] - p[2][2] - p[3][2]) / 2;
       assert.ok(Math.abs(Math.atan2(across, along)) < 0.02, `record ${i}: heading`);
@@ -106,8 +106,8 @@ function loadedResiduals(c) {
   return res;
 }
 
-test('driving, the whole drive thinned to every 20th record: 95% of the loaded-wheel residuals are under 5 mm', () => {
-  const res = loadedResiduals(drive);
+test('driving, the whole run thinned to every 20th record: 95% of the loaded-wheel residuals are under 5 mm', () => {
+  const res = loadedResiduals(run);
   assert.ok(res.length > 3500);
   assert.ok(quantile(res, 0.95) < 0.005, `95th percentile ${quantile(res, 0.95)}`);
 });
@@ -216,7 +216,7 @@ test('with no loaded wheel the body follows the recorded vertical speed and meet
   for (let i = a; i <= b; i++) assert.ok(Math.abs(beyond(i) - beyond(a)) < 1e-6, `record ${i}`);
 });
 
-test('a drive that starts and ends in the air does not throw', () => {
+test('a run that starts and ends in the air does not throw', () => {
   const c = copy(air);
   for (const i of [...Array(30).keys(), ...Array.from({ length: 30 }, (_, k) => c.n - 1 - k)]) {
     for (let k = 0; k < 4; k++) c.wheelLoad[i * 4 + k] = 0;
@@ -525,7 +525,7 @@ test('the check counts a measured springExtra: 300 N more a side on the Skoda re
   assert.equal(c.state, 'off'); assert.ok(c.mm > 10, `${c.mm} mm`);
 });
 
-// The Lancia Fulvia's second drive: it stood 35.6 s; its springs sank by up to 33 mm while its
+// The Lancia Fulvia's second run: it stood 35.6 s; its springs sank by up to 33 mm while its
 // tyres let go of the forces they held, to within 0.5 mm of rest by about 12 s and 0.1 mm by about
 // 20. Its rear is a live axle.
 const fulviaStill = fixture('replay-fulvia-still.bin');
@@ -553,7 +553,7 @@ test('the Fulvia: with its measured springExtra the driven setup fits; without i
   }
 });
 
-test('the Fulvia: a standstill shorter than its 12 seconds of settling gets no verdict; one of 12 seconds or more is checked (its first drive stood 13.2)', () => {
+test('the Fulvia: a standstill shorter than its 12 seconds of settling gets no verdict; one of 12 seconds or more is checked (its first run stood 13.2)', () => {
   const first = s => slice(fulviaStill, 0, fulviaStill.t.findIndex(t => t > s));
   assert.deepEqual(checkSetup(first(11.5), fulvia), { state: 'unchecked', mm: null, held: 0 });
   assert.deepEqual(checkSetup(first(4), fulvia), { state: 'unchecked', mm: null, held: 0 });

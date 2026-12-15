@@ -246,8 +246,8 @@ checked against the running game; what differs on the other cars is listed under
   setup in the list with the same name, else the first surface of the stage named in the run, else the one of the
   car's first default setup, and its tyres are that surface's own.
   The code:
-  `js/setups/telemetry.js` (the records, the runs, the marks, the ground), `js/setups/drivefile.js` (the run file),
-  `js/setups/drivesetup.js` (the run file's setup on the page),
+  `js/setups/telemetry.js` (the records, the runs, the marks, the ground), `js/setups/runfile.js` (the run file),
+  `js/setups/runsetup.js` (the run file's setup on the page),
   `js/setups/replay.js`
   (a moment drawn with the setup, the check), the "replay" section of `js/setups/page.js`.
 
@@ -356,25 +356,25 @@ from the companion app), `setups-replay-play` (**Play** pressed on a loaded run)
 `setups-open-link` (a link's setup put on screen),
 `setups-demo-click` (a demo run's link clicked), `setups-demo-open` (a demo run put on the page),
 `setups-demo-error` (a demo run that could not be loaded) and `setups-demo-open-<id>` (which demo run was put on the page:
-the name ends with the demo's id from the site's own list, `demo-drives/index.json`). Nothing of the
+the name ends with the demo's id from the site's own list, `demo-runs/index.json`). Nothing of the
 player's, no value, name or file content, is sent, only the event's name.
 
 ### Demo runs
 
-The site can ship a few runs to try the replay with. They are in `demo-drives/`: `index.json` (the list, in the order
+The site can ship a few runs to try the replay with. They are in `demo-runs/`: `index.json` (the list, in the order
 shown: id, car model, stage, length, seconds and size of each) and one `<id>.acrdrive.gz` per entry, a run file
 gzipped. With no run open, the row under the 3D view shows the demos of the page's car at its right end, with or without
 the app. A demo is fetched only when its link is clicked, never before, and it opens as a picked file does. It sends the
 demo events named under "What the page counts" above. The list is empty until a demo is added.
 
-`node tools/demo_drives.mjs` keeps the folder (no dependencies; `--dir <folder>` uses another folder):
+`node tools/demo_runs.mjs` keeps the folder (no dependencies; `--dir <folder>` uses another folder):
 
-- `node tools/demo_drives.mjs add my.acrdrive --id stratos-alsace --setup-name "Demo setup"` adds a run, or replaces the
+- `node tools/demo_runs.mjs add my.acrdrive --id stratos-alsace --setup-name "Demo setup"` adds a run, or replaces the
   one with that id in the same place of the list. The run file is only read.
-- `node tools/demo_drives.mjs remove stratos-alsace`
-- `node tools/demo_drives.mjs move stratos-alsace 1` (1 is the first place)
-- `node tools/demo_drives.mjs list`
-- `node tools/demo_drives.mjs check` (exit 0 when the folder and the index agree: every file is there, has the size the
+- `node tools/demo_runs.mjs remove stratos-alsace`
+- `node tools/demo_runs.mjs move stratos-alsace 1` (1 is the first place)
+- `node tools/demo_runs.mjs list`
+- `node tools/demo_runs.mjs check` (exit 0 when the folder and the index agree: every file is there, has the size the
   index says, gunzips, opens as a run, and holds the car and stage the entry says; no other file is in the folder)
 
 `add` changes two things in the file's header, because the file would otherwise publish them: the setup's name (it is the
@@ -1030,7 +1030,7 @@ a language of `LANGS`.
 | `js/setups/store.js` | The browser's own storage (IndexedDB) for the Setups tab: the save file opened by hand, and the run each tab loaded last. |
 | `js/setups/telemetry.js` | Recorded driving: the app's records read into columns, the runs the page lists, the timeline's marks, the ground under the wheels. Pure. |
 | `js/setups/replay.js` | A moment of a recorded run drawn with the setup selected on the page, and the check that tells whether that setup was the one driven. Pure. |
-| `js/setups/drivefile.js`, `js/setups/drivesetup.js` | A run as a file (`.acrdrive`), and the setup such a file holds, on the page. Pure. |
+| `js/setups/runfile.js`, `js/setups/runsetup.js` | A run as a file (`.acrdrive`), and the setup such a file holds, on the page. Pure. |
 | `js/game/` | The reader of the game's files: IoStore containers, cooked packages, properties without names (`schemas.json`, read out of `acr.exe`). Run at build time by `tools/build_setups_game.mjs`; the page does not load it. |
 | `vendor/ooz-wasm` | The Oodle decoder the reader uses (GPL-3.0). |
 | `js/hover.js` | When a mouse, pen or finger draws or clears a chart readout. Pure. |
@@ -1061,9 +1061,9 @@ a language of `LANGS`.
 | `tools/build_setups_game.mjs` | The car itself for the Setups tab, `setups-data/<slug>.game.json`, and `setups-data/replay-cars.json`. |
 | `setups-data/` | The Setups tab's data: per car `<slug>.json` (ranges, steps, options, the game's default setups, the body) and `<slug>.game.json` (geometry, tyres, discs, stages), and `replay-cars.json`. Generated. Never edit by hand. |
 | `tools/devserver.mjs` | Local server for the Setups tab (port 8123): this repo, and the local save file, read only. Never used by the deployed site. |
-| `js/setups/demodrives.js` | The demo runs of the site: which entries of `demo-drives/index.json` are for a car, and fetching and gunzipping a demo. Pure. |
-| `demo-drives/` | The demo runs the site ships: `index.json` and one `<id>.acrdrive.gz` per entry. Kept with `tools/demo_drives.mjs`, never by hand. |
-| `tools/demo_drives.mjs` | Adds, replaces, removes, moves, lists and checks the demo runs; `tools/demo_drives_lib.mjs` is its pure part. |
+| `js/setups/demoruns.js` | The demo runs of the site: which entries of `demo-runs/index.json` are for a car, and fetching and gunzipping a demo. Pure. |
+| `demo-runs/` | The demo runs the site ships: `index.json` and one `<id>.acrdrive.gz` per entry. Kept with `tools/demo_runs.mjs`, never by hand. |
+| `tools/demo_runs.mjs` | Adds, replaces, removes, moves, lists and checks the demo runs; `tools/demo_runs_lib.mjs` is its pure part. |
 | `tools/make_replay_fixture.mjs` | Cuts the replay tests' fixtures out of recordings of a run. |
 | `research/` | `game-assumptions.md`: everything the site takes from the game, and the check after a game update. `game-files/`: how the game's files and `acr.exe` were read (`FINDINGS.md`). `telemetry/`: the tools of that check: a recorder of the game's live data, and the checks of what the game sent and of how well the page's model fits it. |
 | `data/` | Generated. Never edit by hand. |

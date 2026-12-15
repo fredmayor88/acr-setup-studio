@@ -1,12 +1,12 @@
-// The demo drives shipped with the site: a folder (demo-drives/) with an index and one gzipped drive file per entry.
+// The demo runs shipped with the site: a folder (demo-runs/) with an index and one gzipped run file per entry.
 // Pure: no DOM, no page state; node can import it too. The page asks the index once, shows the entries of its own car,
-// and fetches a demo only when its link is clicked. The folder is kept by tools/demo_drives.mjs.
+// and fetches a demo only when its link is clicked. The folder is kept by tools/demo_runs.mjs.
 //
-// index.json: { "version": 1, "drives": [{ id, file, carModel, track, lengthM, seconds, bytes }] }, in the order shown.
+// index.json: { "version": 1, "runs": [{ id, file, carModel, track, lengthM, seconds, bytes }] }, in the order shown.
 // `file` is always '<id>.acrdrive.gz'; `bytes` is the size of that .gz file.
 
-export const DEMO_INDEX = 'demo-drives/index.json';
-export const DEMO_DIR = 'demo-drives/';
+export const DEMO_INDEX = 'demo-runs/index.json';
+export const DEMO_DIR = 'demo-runs/';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const text = v => typeof v === 'string' && v.length >= 1 && v.length <= 100;
@@ -25,11 +25,11 @@ export function demoEntry(e) {
 }
 
 /** The well-formed entries of the index for one car model, in order, as new objects. An entry that is not well formed, or
- *  whose id came before, is dropped and the others stay; an index that is not version 1 with a list of drives gives []. */
+ *  whose id came before, is dropped and the others stay; an index that is not version 1 with a list of runs gives []. */
 export function demosFor(index, carModel) {
-  if (!plain(index) || index.version !== 1 || !Array.isArray(index.drives)) return [];
+  if (!plain(index) || index.version !== 1 || !Array.isArray(index.runs)) return [];
   const seen = new Set(), out = [];
-  for (const raw of index.drives) {
+  for (const raw of index.runs) {
     const e = demoEntry(raw);
     if (!e || seen.has(e.id)) continue;
     seen.add(e.id);
@@ -47,7 +47,7 @@ export async function gunzipIfNeeded(bytes) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** Fetch a demo's drive file and give its bytes, gunzipped. `onProgress(share)` gets the part received, 0 to 1, of the
+/** Fetch a demo's run file and give its bytes, gunzipped. `onProgress(share)` gets the part received, 0 to 1, of the
  *  size the index gives, as the body arrives. A response that is not ok rejects. */
 export async function fetchDemo(entry, { fetch, base, onProgress, signal }) {
   const res = await fetch(new URL(DEMO_DIR + entry.file, base), { signal });

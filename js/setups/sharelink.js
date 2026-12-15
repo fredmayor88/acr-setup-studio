@@ -9,7 +9,7 @@
 // that reads back to it; a choice is its option's id when that is at most 8 characters written, else a 4-character
 // code of it (optionCode).
 //
-// Reading gives what a drive file's setup is (drivefile.js `readDriveSetup`, then drivesetup.js `driveSetupOwn`): the
+// Reading gives what a run file's setup is (runfile.js `readRunSetup`, then runsetup.js `runSetupOwn`): the
 // page sends it through the same checks, so a value the car would not accept on that surface takes the default's place.
 
 import { allOptions, decimals, isNumeric } from './model.js';
@@ -80,7 +80,7 @@ export const SHARE_RESERVED = Object.freeze(['setup', 'n', 's', 't']);
 export const SHARE_VERSION = 1;
 /** The longest hash (after the `#`) that is read at all. */
 export const SHARE_HASH_MAX = 8000;
-const NAME_MAX = 100; // as a drive file's setup (drivefile.js)
+const NAME_MAX = 100; // as a run file's setup (runfile.js)
 const OPTION_TEXT_MAX = 8; // the longest option id written as it is
 const CODE_SPACE = 36 ** 4;
 
@@ -146,7 +146,7 @@ const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i; // as model.js parse rea
 
 /** A value read from the link (already decoded), or undefined when it is not one of the setting's kind (a number too
  *  large to be finite, 1e400, is none either). Whether the car accepts it on the surface is the page's to decide
- *  (drivesetup.js). */
+ *  (runsetup.js). */
 function readValue(p, text) {
   if (isNumeric(p)) {
     const v = NUMBER.test(text) ? Number(text) : NaN;
@@ -177,8 +177,8 @@ export function encodeShare({ name, surface, values, compound }, params) {
  * - null: it is not a setup link (no `setup` key): the page does as without it;
  * - { error: true }: a setup link the page cannot use (another version, no name, no surface, longer than 8,000
  *   characters);
- * - { name (cut to 100 characters), surface, values: { <setting id>: value }, compound }: ready for drivefile.js
- *   `readDriveSetup` and drivesetup.js `driveSetupOwn`. Unknown keys are ignored; a value that is not of its setting's
+ * - { name (cut to 100 characters), surface, values: { <setting id>: value }, compound }: ready for runfile.js
+ *   `readRunSetup` and runsetup.js `runSetupOwn`. Unknown keys are ignored; a value that is not of its setting's
  *   kind, or an option the setting does not have, is left out (the default takes its place); tyres longer than a
  *   setup's texts may be are left out (the surface's own then).
  */

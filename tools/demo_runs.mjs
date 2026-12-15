@@ -1,27 +1,27 @@
-// Keeps the demo drives shipped with the site (demo-drives/): add or replace one from a saved drive file, remove, move,
-// list, check. Node only, no dependencies. Run `node tools/demo_drives.mjs --help` for the commands.
+// Keeps the demo runs shipped with the site (demo-runs/): add or replace one from a saved run file, remove, move,
+// list, check. Node only, no dependencies. Run `node tools/demo_runs.mjs --help` for the commands.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { checkFolder, entryFor, entryLine, ID_RULE, indexText, patchDrive, validId, withEntry, withMoved, withoutEntry } from './demo_drives_lib.mjs';
+import { checkFolder, entryFor, entryLine, ID_RULE, indexText, patchRun, validId, withEntry, withMoved, withoutEntry } from './demo_runs_lib.mjs';
 import { distanceText } from '../js/setups/telemetry.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPLAY_CARS = resolve(HERE, '../setups-data/replay-cars.json');
 
-const USAGE = `Demo runs shipped with the site (the demo-drives folder).
+const USAGE = `Demo runs shipped with the site (the demo-runs folder).
 
-  node tools/demo_drives.mjs add <run.acrdrive> --id <id> [--setup-name "<name>"] [--started <ISO time>]
+  node tools/demo_runs.mjs add <run.acrdrive> --id <id> [--setup-name "<name>"] [--started <ISO time>]
       Adds the run as <id>.acrdrive.gz and its entry in index.json; an id that is there is replaced in place.
       The run file is only read. --setup-name is required when the run holds a setup (it replaces the name
       from the player's save). The time of day of the start becomes 12:00:00 UTC unless --started gives a time.
-  node tools/demo_drives.mjs remove <id>
-  node tools/demo_drives.mjs move <id> <position>      (1 = first)
-  node tools/demo_drives.mjs list
-  node tools/demo_drives.mjs check                      (exit 0 when the folder and the index agree)
+  node tools/demo_runs.mjs remove <id>
+  node tools/demo_runs.mjs move <id> <position>      (1 = first)
+  node tools/demo_runs.mjs list
+  node tools/demo_runs.mjs check                      (exit 0 when the folder and the index agree)
 
-  --dir <folder>   use this folder in place of demo-drives/
+  --dir <folder>   use this folder in place of demo-runs/
 `;
 
 class Usage extends Error {}
@@ -43,12 +43,12 @@ function parse(argv) {
 const readIndex = (dir, create) => {
   const file = join(dir, 'index.json');
   if (!existsSync(file)) {
-    if (create) return { version: 1, drives: [] };
+    if (create) return { version: 1, runs: [] };
     throw new Error(`${file} does not exist.`);
   }
   let index;
   try { index = JSON.parse(readFileSync(file, 'utf8')); } catch { throw new Error(`${file} is not JSON.`); }
-  if (!index || index.version !== 1 || !Array.isArray(index.drives)) throw new Error(`${file} is not a version 1 index.`);
+  if (!index || index.version !== 1 || !Array.isArray(index.runs)) throw new Error(`${file} is not a version 1 index.`);
   return index;
 };
 const writeIndex = (dir, index) => writeFileSync(join(dir, 'index.json'), indexText(index));
@@ -59,10 +59,10 @@ function add(dir, args, opts, log) {
   if (opts.id === undefined) throw new Usage('add needs --id <id>.');
   if (!validId(opts.id)) throw new Error(`The id is not valid: ${ID_RULE}.`);
   const source = readFileSync(args[0]);
-  const { bytes, drive } = patchDrive(source, { setupName: opts['setup-name'], started: opts.started });
-  if (!carModels().has(drive.carModel)) throw new Error(`The site does not replay the car model ${drive.carModel} (it is not in setups-data/replay-cars.json).`);
+  const { bytes, run } = patchRun(source, { setupName: opts['setup-name'], started: opts.started });
+  if (!carModels().has(run.carModel)) throw new Error(`The site does not replay the car model ${run.carModel} (it is not in setups-data/replay-cars.json).`);
   const gz = gzipSync(bytes, { level: 9 });
-  const entry = entryFor(opts.id, drive, gz.length);
+  const entry = entryFor(opts.id, run, gz.length);
   const index = readIndex(dir, true);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, entry.file), gz);
@@ -89,7 +89,7 @@ function move(dir, args, log) {
 
 function list(dir, log) {
   const index = readIndex(dir, false);
-  index.drives.forEach((e, k) => log(`${k + 1}  ${entryLine(e)}`));
+  index.runs.forEach((e, k) => log(`${k + 1}  ${entryLine(e)}`));
 }
 
 function check(dir, log) {
@@ -108,7 +108,7 @@ export function run(argv, { out = console.log, err = console.error } = {}) {
     const { opts, args } = parse(argv);
     const [command, ...rest] = args;
     if (opts.help || command === undefined) { out(USAGE); return 0; }
-    const dir = resolve(opts.dir ?? join(HERE, '../demo-drives'));
+    const dir = resolve(opts.dir ?? join(HERE, '../demo-runs'));
     switch (command) {
       case 'add': add(dir, rest, opts, out); return 0;
       case 'remove': remove(dir, rest, out); return 0;

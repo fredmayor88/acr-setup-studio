@@ -5,8 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decodeShare, encodeShare } from '../js/setups/sharelink.js';
-import { readDriveSetup } from '../js/setups/drivefile.js';
-import { acceptedValues, driveSetupOwn } from '../js/setups/drivesetup.js';
+import { readRunSetup } from '../js/setups/runfile.js';
+import { acceptedValues, runSetupOwn } from '../js/setups/runsetup.js';
 import { changed, problems, settle } from '../js/setups/model.js';
 import * as i18n from '../js/i18n.js';
 
@@ -51,17 +51,17 @@ test('the wording, word for word', () => {
   assert.match(constant('SHARE_REFUSED'), /= tr\('The link is in the address bar\.'\);/);
 });
 
-/** openLink, addLink and driveCar from the page, with the address bar, history and the rest stood in for. */
+/** openLink, addLink and runCar from the page, with the address bar, history and the rest stood in for. */
 function linkPage({ hash, answer = true, current = { kind: 'default', key: tarmac.name } } = {}) {
   const calls = [], events = [], warned = [];
   const S = { data, links: [], linkMsg: '', current, compound: 'TarmacSoft' };
   const location = { hash, pathname: '/lancia-stratos/setups/', search: '?dev' };
   const history = { state: { a: 1 }, replaceState: (st, _, url) => calls.push(['replace', st, url]) };
   const pick = (src, opts) => { calls.push(['pick', src, opts]); if (!answer) return false; S.current = { ...src }; return true; };
-  const fns = new Function('S', 'location', 'history', 'decodeShare', 'readDriveSetup', 'driveSetupOwn', 'paramsFor', 'compoundFor',
+  const fns = new Function('S', 'location', 'history', 'decodeShare', 'readRunSetup', 'runSetupOwn', 'paramsFor', 'compoundFor',
     'allSurfaces', 'pick', 'renderStatus', 'renderList', 'trackEvent', 'console', 'LINK_BAD',
-    `${body('openLink')}\n${body('addLink')}\n${body('driveCar')}\nreturn { openLink, addLink };`)(
-    S, location, history, decodeShare, readDriveSetup, driveSetupOwn, paramsFor, compoundFor, () => ['Snow'], pick,
+    `${body('openLink')}\n${body('addLink')}\n${body('runCar')}\nreturn { openLink, addLink };`)(
+    S, location, history, decodeShare, readRunSetup, runSetupOwn, paramsFor, compoundFor, () => ['Snow'], pick,
     () => calls.push(['status']), () => calls.push(['list']), e => events.push(e), { warn: (...a) => warned.push(a) },
     'This link does not hold a setup for this car.');
   return { S, fns, calls, events, warned, location };
@@ -127,7 +127,7 @@ test('the list: a link\'s setup first, with "From a link" under its name, and st
   let out = null;
   const picked = [];
   const $ = sel => (sel === '#grid' ? { classList: { contains: () => false } } : { replaceChildren: (...k) => { out = k; } });
-  const renderList = pageFunction('$', 'h', 'S', 'driveEntries', 'pick', 'trackEvent', 'settle', 'paramsFor', 'problems', 'valuesFromSave',
+  const renderList = pageFunction('$', 'h', 'S', 'runEntries', 'pick', 'trackEvent', 'settle', 'paramsFor', 'problems', 'valuesFromSave',
     'stageName', 'COMPANION', 'localStorage', 'canEditList', `${body('shownName')}\n${body('renderList')}\nreturn renderList;`)(
     $, h, S, () => [], src => picked.push(src), () => {}, settle, paramsFor, problems, () => ({}), x => x, false, null, () => false);
   const listed = () => {
@@ -153,15 +153,15 @@ test('the list: a link\'s setup first, with "From a link" under its name, and st
 test('a link\'s setup on screen comes back after a reload with its edits, and in the list', () => {
   let stored = null;
   const S = { data, mine: [], links: [], current: null, compound: null, notes: {}, errors: {}, saved: '', saveName: null };
-  const fns = new Function('S', 'slug', 'writeCurrent', 'readDriveSetup', 'driveSetupOwn', 'acceptedValues', 'settle', 'paramsFor', 'compoundFor',
+  const fns = new Function('S', 'slug', 'writeCurrent', 'readRunSetup', 'runSetupOwn', 'acceptedValues', 'settle', 'paramsFor', 'compoundFor',
     'allSurfaces', 'setupOf', 'standIn', 'console', 'forgetShareFallback',
-    `${body('rememberCurrent')}\n${body('restoreCurrent')}\n${body('driveCar')}\n${body('driveSetupAsOwn')}\n${body('addLink')}\nreturn { rememberCurrent, restoreCurrent, driveSetupAsOwn, driveCar };`)(
-    S, 'car', (_, v) => { stored = JSON.parse(JSON.stringify(v)); }, readDriveSetup, driveSetupOwn, acceptedValues, settle, paramsFor, compoundFor,
+    `${body('rememberCurrent')}\n${body('restoreCurrent')}\n${body('runCar')}\n${body('runSetupAsOwn')}\n${body('addLink')}\nreturn { rememberCurrent, restoreCurrent, runSetupAsOwn, runCar };`)(
+    S, 'car', (_, v) => { stored = JSON.parse(JSON.stringify(v)); }, readRunSetup, runSetupOwn, acceptedValues, settle, paramsFor, compoundFor,
     () => ['Snow'], () => { throw new Error('setupOf is not for a link\'s setup'); }, null, console, () => { forgot++; });
   let forgot = 0;
   const got = decodeShare(goodHash, data.params);
-  const entry = driveSetupOwn(readDriveSetup(got), fns.driveCar());
-  const own = fns.driveSetupAsOwn(entry);
+  const entry = runSetupOwn(readRunSetup(got), fns.runCar());
+  const own = fns.runSetupAsOwn(entry);
   S.current = { kind: 'link', key: entry.key, ...own, base: { ...own.values }, values: { ...own.values, 'Suspensions.Rear.SpringStiffness': 50000 } };
   S.compound = 'GravelMedium';
   fns.rememberCurrent();
@@ -199,8 +199,8 @@ test('the save dialog\'s first name for a link\'s setup: its name as it is, cut 
   assert.equal(first({ kind: 'link', name: 'Loose & fast' }), 'Loose & fast');
   assert.equal(first({ kind: 'link', name: 'n'.repeat(100) }), 'n'.repeat(15));
   assert.equal(first({ kind: 'link', name: `${'n'.repeat(14)} more` }), 'n'.repeat(14), 'no space at the end');
-  // the others: a drive file's setup keeps its own name too
-  assert.equal(first({ kind: 'drive', name: 'Loose' }), 'Loose');
+  // the others: a run file's setup keeps its own name too
+  assert.equal(first({ kind: 'run', name: 'Loose' }), 'Loose');
 });
 
 /** shareClicked, shareHash and forgetShareFallback from the page, with the clipboard, the address bar, the status bar
@@ -344,36 +344,36 @@ test('picking a setup clears the link\'s message', () => {
 });
 
 test('a link\'s setup as setupOf gives it: from the list of links, with its entry; one that is not there: none', () => {
-  const entry = driveSetupOwn(readDriveSetup(decodeShare(goodHash, data.params)), { params: data.params, setups: data.setups,
+  const entry = runSetupOwn(readRunSetup(decodeShare(goodHash, data.params)), { params: data.params, setups: data.setups,
     compounds: data.compounds, surfaces: ['Tarmac', 'Gravel', 'Snow'], paramsFor, compoundFor });
   const S = { data, mine: [], links: [entry] };
-  const setupOf = new Function('S', 'driveEntries', 'settle', 'paramsFor', 'valuesFromSave',
-    `${body('setupOf')}\n${body('driveSetupAsOwn')}\nreturn setupOf;`)(S, () => [], settle, paramsFor, () => ({}));
+  const setupOf = new Function('S', 'runEntries', 'settle', 'paramsFor', 'valuesFromSave',
+    `${body('setupOf')}\n${body('runSetupAsOwn')}\nreturn setupOf;`)(S, () => [], settle, paramsFor, () => ({}));
   const own = setupOf({ kind: 'link', key: entry.key });
   assert.deepEqual(own, { name: 'Loose & fast', values: entry.values, surface: 'Gravel', track: null, version: null, index: null, entry });
   assert.notEqual(own.values, entry.values, 'a copy: an edit does not change the link\'s values');
   assert.equal(setupOf({ kind: 'link', key: 'gone' }), null);
 });
 
-test('a drive file opened while a link setup is listed: the same setup is matched to the link entry', async () => {
-  const { driveSetupChoice } = await import('../js/setups/drivesetup.js');
+test('a run file opened while a link setup is listed: the same setup is matched to the link entry', async () => {
+  const { runSetupChoice } = await import('../js/setups/runsetup.js');
   const car = { params: data.params, setups: data.setups, compounds: data.compounds, surfaces: ['Tarmac', 'Gravel', 'Snow'], paramsFor, compoundFor };
-  const entry = driveSetupOwn(readDriveSetup(decodeShare(goodHash, data.params)), car);
+  const entry = runSetupOwn(readRunSetup(decodeShare(goodHash, data.params)), car);
   const page = links => {
     const S = { data, mine: [], links };
-    return new Function('S', 'driveEntries', 'settle', 'paramsFor', 'valuesFromSave',
-      [body('setupOf'), body('driveSetupAsOwn'), body('listForDrive'), 'return listForDrive;'].join('\n'))(S, () => [], settle, paramsFor, () => ({}));
+    return new Function('S', 'runEntries', 'settle', 'paramsFor', 'valuesFromSave',
+      [body('setupOf'), body('runSetupAsOwn'), body('listForRun'), 'return listForRun;'].join('\n'))(S, () => [], settle, paramsFor, () => ({}));
   };
-  // the setup a drive file saved with the link's setup on screen holds (saveDrive): its name, surface, values, tyres
+  // the setup a run file saved with the link's setup on screen holds (saveRun): its name, surface, values, tyres
   const file = { name: entry.name, surface: entry.surface, values: { ...entry.values }, compound: 'GravelMedium' };
   const list = page([entry])();
   assert.deepEqual(list[0].src, { kind: 'link', key: entry.key }, 'first, as in the list');
-  assert.deepEqual(driveSetupChoice(file, car, list), { src: { kind: 'link', key: entry.key }, compound: 'GravelMedium' });
-  // a drive with another value: its own entry, as before
+  assert.deepEqual(runSetupChoice(file, car, list), { src: { kind: 'link', key: entry.key }, compound: 'GravelMedium' });
+  // a run with another value: its own entry, as before
   const other = { ...file, values: { ...file.values, 'Dampers.Front.SlowBump': 3000 } };
-  assert.equal(driveSetupChoice(other, car, list).src.kind, 'drive');
+  assert.equal(runSetupChoice(other, car, list).src.kind, 'run');
   // no link opened: the list handed over is the defaults (and the own setups), exactly as before
   const none = page([])();
   assert.deepEqual(none.map(x => x.src), data.setups.map(d => ({ kind: 'default', key: d.name })));
-  assert.equal(driveSetupChoice(file, car, none).src.kind, 'drive');
+  assert.equal(runSetupChoice(file, car, none).src.kind, 'run');
 });

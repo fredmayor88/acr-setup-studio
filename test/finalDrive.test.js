@@ -67,7 +67,7 @@ test('speed uses the top gear of the selected gear set', () => {
   assert.ok(b > a);
 });
 
-test('the gear set primary is what drives speed when the combo has none', () => {
+test('the gear set primary is what runs speed when the combo has none', () => {
   // Mini set 3 has primary 1.25 against set 1's 1.043, so it gears the car down
   const a = layout(mini, stateFor(mini, { set: 0 })).rows[0];
   const b = layout(mini, stateFor(mini, { set: 2 })).rows[0];

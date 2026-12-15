@@ -502,7 +502,7 @@ a.act{text-decoration:none}
 .phint{font-size:12px;color:var(--muted-text);min-width:0}
 .warnnote{color:var(--muted-text);font-style:italic}
 .reset{font:inherit;font-size:11.5px;color:var(--accent-text);background:none;border:0;cursor:pointer;padding:2px}
-/* while a drive is loaded the setup is locked (renderEditor): the fields and selectors read as before, in their own
+/* while a run is loaded the setup is locked (renderEditor): the fields and selectors read as before, in their own
    text colour, but look locked: no field background, the default cursor; the browser's grey text is kept off */
 /* the locked line is a notice box in the page's orange (--slide: the name comes from the slide marks, the colour is
    the page's orange), so the eye cannot miss it; it is not the colour of errors, nothing is wrong */
@@ -579,7 +579,7 @@ a.act{text-decoration:none}
 /* the anti-roll bars' line under the details' table. Width 0 and at least the whole width: the line adds nothing to the
    details' width, so the table alone decides it and the line wraps inside it */
 .readout .arbline{margin:4px 0 0;font:11px "SF Mono",Menlo,Consolas,monospace;color:var(--muted-text);width:0;min-width:100%}
-/* a drive that does not fit the selected setup: the warning line over the panels, and the details' values greyed
+/* a run that does not fit the selected setup: the warning line over the panels, and the details' values greyed
    (spring force, stiffness, the tyre's load and squash, stops, spin or lock, anti-roll bars; the drawing below); only
    the row names, the head and the warning line stay. Each selector has three classes and a pseudo-class or more, so it
    wins over `.simtable td.onstop` / `td.dim` (0,2,1), `.simtable .air` (0,2,0) and `.readout .arbline` (0,2,0) */
@@ -736,13 +736,13 @@ body.scrubbing,body.scrubbing *{cursor:ew-resize !important;user-select:none}
 .savedlg .savemsg:empty{display:none}
 .savedlg .replacenote{margin:0 0 10px;color:var(--warn-text)}
 .savedlg .replacenote[hidden]{display:none}
-/* the dialog that saves a drive: .acrdrive beside the name, the folder (a long path) wraps anywhere */
+/* the dialog that saves a run: .acrdrive beside the name, the folder (a long path) wraps anywhere */
 .savedlg .drivename{display:flex;align-items:center;gap:4px;min-width:0}
 .savedlg .drivename input{flex:1;min-width:0}
-.savedlg .drivedir{margin:0 0 10px;color:var(--muted-text);overflow-wrap:anywhere}
+.savedlg .rundir{margin:0 0 10px;color:var(--muted-text);overflow-wrap:anywhere}
 /* its label column as wide as the label, so "Nombre del archivo" stays on one line (the other dialogs keep 70px) */
-.savedlg label.drivelabel{grid-template-columns:max-content minmax(0,1fr)}
-/* the dialog that lists the drives folder: the look of the list of drives, a long file name wraps anywhere, taller than the bar's list */
+.savedlg label.runlabel{grid-template-columns:max-content minmax(0,1fr)}
+/* the dialog that lists the runs folder: the look of the list of runs, a long file name wraps anywhere, taller than the bar's list */
 .savedlg .replaylist{overflow-wrap:anywhere;max-height:min(55vh,420px)}
 .dlgbtns{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:16px}
 
@@ -815,7 +815,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .readout .rtrail{position:absolute;pointer-events:none}
 .readout .readtop{position:absolute;left:0;top:0}
 /* round 107: the replay's pedal bars, a layer of their own of the drawing's size over the others: not a .readsvg, so the grey
-   of .readout.offsetup (a drive that does not fit the setup) does not reach it, they come from the recording; no pointer */
+   of .readout.offsetup (a run that does not fit the setup) does not reach it, they come from the recording; no pointer */
 .readout .readpedals{position:absolute;left:0;top:0;width:336px;height:122px;pointer-events:none}
 .readout .readdetails{flex:none;align-self:flex-start;margin-left:10px;margin-right:9px}
 /* fix 2: the strip at the box's right border when the details are closed (the box's right padding taken off while the
@@ -873,7 +873,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .readsvg .rglow{fill:none;stroke:var(--fg);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:.4}
 .readsvg .rcross{fill:none;stroke:var(--surface);stroke-width:1}
 .readsvg .rdash{stroke:var(--fg-strong);stroke-width:1;stroke-dasharray:2 2;opacity:.7}
-/* a drive that does not fit the selected setup: the drawing greyed, as the details' values are (round 100: the layer over
+/* a run that does not fit the selected setup: the drawing greyed, as the details' values are (round 100: the layer over
    it, a .readsvg too, the checkboxes inside it, and the weight trail's canvas with it) */
 .readout.offsetup .readsvg{opacity:.55;filter:grayscale(1)}
 .readout.offsetup .rtrail{opacity:.55;filter:grayscale(1)}
@@ -885,7 +885,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .readsvg .readchecks label{display:flex;align-items:center;gap:4px;cursor:pointer;pointer-events:auto}
 .readsvg .readchecks input{width:11px;height:11px;margin:0}
 
-/* the replay of a recorded drive: a row under the 3D view, in its panel (it floats and pins with it) */
+/* the replay of a recorded run: a row under the 3D view, in its panel (it floats and pins with it) */
 .viewstage{position:relative}
 .replaybar{border-top:1px solid var(--line);padding:7px 12px 13px;font-size:12.5px}
 .replayrow{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}
@@ -906,11 +906,11 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 /* the three are quiet: the muted text colour in place of the links' accent, the underline alone says they act */
 #replay-openother,#replay-save,#replay-close{color:var(--muted-text)}
 #replay-openother:hover,#replay-save:hover,#replay-close:hover{color:var(--fg)}
-.demodrives{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:6px 8px}
+.demoruns{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:6px 8px}
 .demolabel{color:var(--muted-text);font-size:12px}
-/* the demo links are as quiet as the open drive's three: the muted text colour, the underline says they act */
-.demodrives .linkbtn{color:var(--muted-text)}
-.demodrives .linkbtn:hover{color:var(--fg)}
+/* the demo links are as quiet as the open run's three: the muted text colour, the underline says they act */
+.demoruns .linkbtn{color:var(--muted-text)}
+.demoruns .linkbtn:hover{color:var(--fg)}
 #replay-rev,#replay-play{min-width:34px}
 /* the help of the timeline: the round ? in the panel's bottom right corner, the box in the flow under the lines;
    the panel keeps its right side free for the button, so it covers nothing */
@@ -1077,7 +1077,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 /* the sideways score under the canvas, styled like the header bar */
 .slidescore{box-sizing:border-box;height:22px;line-height:17px;font-size:11.5px;color:var(--muted-text);border-top:1px solid var(--line);padding:2px 6px;position:relative}
 .slidescore span{color:var(--fg-strong)}
-/* round 50: the list of the slides (round 52: every slide of the drive). Its button is at the right end of the score line, out of its flow, so the line
+/* round 50: the list of the slides (round 52: every slide of the run). Its button is at the right end of the score line, out of its flow, so the line
    keeps its 22 px. The panel lies to the right of the box, 4 px from its border, level with its bottom and at most as tall
    as it (the box is its containing block: 100% is the inside of its 1 px border); over the view, under the help panels */
 #slidelistbtn{position:absolute;right:4px;top:2px;height:17px;line-height:15px}
@@ -1114,7 +1114,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .replaysuspbox.big .replaysusp{width:max(150px, min(300px, calc(100cqw - 180px), var(--susp-room, 300px)))}
 /* its help opens down from the box, right edges level, as the map's does */
 #susp-help{right:-1px;top:100%;margin-top:6px}
-/* a drive that does not fit the selected setup: the chart greyed, as the graphical panel's drawing is */
+/* a run that does not fit the selected setup: the chart greyed, as the graphical panel's drawing is */
 .replaysuspbox.offsetup .replaysusp{opacity:.55;filter:grayscale(1)}
 @container (max-width:800px){
   .viewctl:not(.viewopts){bottom:10px}
@@ -1133,7 +1133,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .replayline .act{display:inline-block} /* the Get the app link after a line: the line makes room for its padding */
 .replayline.need{color:var(--muted-text);font-style:italic}
 .replaylist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:2px;max-height:190px;overflow:auto}
-.replaylist + .replayline.hint{margin:6px 0 0} /* round 142: the line under the list of drives: beats .replayline.hint (0,2,0) */
+.replaylist + .replayline.hint{margin:6px 0 0} /* round 142: the line under the list of runs: beats .replayline.hint (0,2,0) */
 .replaylist button,.replaylist li.other{display:block;width:100%;box-sizing:border-box;text-align:left;font:inherit;
   color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:6px 9px}
 .replaylist button{cursor:pointer}

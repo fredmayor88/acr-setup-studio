@@ -30,7 +30,7 @@ const state = { surface: 'Tarmac_Dry', fd: 0, set: 0, k: DEFAULT_FACTOR };
 
 // Mini-shape: final_drive.primaries is EMPTY, so each lane must use its own gear set's
 // primary. Set A and Set B differ only in primary (1.0 vs 1.3) — same gears, same final
-// drive — so any lane that used the wrong primary (e.g. always set 0's, or the state's
+// run — so any lane that used the wrong primary (e.g. always set 0's, or the state's
 // selected set regardless of lane) would produce equal tops for both lanes. This is the
 // regression guard for the per-set-primary bug.
 const emptyPrimaryCar = {

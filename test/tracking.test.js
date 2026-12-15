@@ -65,7 +65,7 @@ test('calling flush() twice sends each event once', () => {
 // The Setups page counts what the player does with it, each once per page view: the way from
 // opening the save file to saving a setup through the companion app (with the two steps before the
 // app is there: a click on Get the app, and a Save click without the app), whether the 3D view
-// is touched, and whether a recorded drive is loaded and played. The names are what the GoatCounter
+// is touched, and whether a recorded run is loaded and played. The names are what the GoatCounter
 // dashboard lists, so a rename here starts a new line there and ends the old one.
 test('the Setups page sends its twenty-six events, and the README names them', () => {
   const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
@@ -77,7 +77,7 @@ test('the Setups page sends its twenty-six events, and the README names them', (
     'setups-replay-open-file', 'setups-slide-list-open', 'setups-slide-jump',
     'setups-gchart-on', 'setups-sideways-chart-on', 'setups-map-slides-on',
     'setups-share', 'setups-open-link', 'setups-suspension-chart-on',
-    // drive round 163: the demo drives: three fixed names, and one prefix that openDemoDrive completes with the demo's id
+    // drive round 163: the demo runs: three fixed names, and one prefix that openDemoRun completes with the demo's id
     'setups-demo-click', 'setups-demo-open', 'setups-demo-error'];
   const demoPrefix = 'setups-demo-open-';
   assert.deepEqual([...sent].sort(), [...names, demoPrefix].sort());

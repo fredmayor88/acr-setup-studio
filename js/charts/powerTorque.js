@@ -185,7 +185,7 @@ export function engineText(layout) {
   } else if (induction) air = { word: induction, join: 'comma' };
   const place = PLACES.get(position)?.() ?? '';
   // The patterns that join the words, one key per shape the line can take. Here, as in the Final
-  // drive caption (rowsSentence in finalDrive.js), a key's values are other translations: the
+  // run caption (rowsSentence in finalDrive.js), a key's values are other translations: the
   // words above, from closed sets, so each language orders and joins them its own way. The keys
   // have no words of their own, and test/i18n.test.js lists where each is used.
   if (head) {

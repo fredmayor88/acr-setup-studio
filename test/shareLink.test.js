@@ -1,18 +1,18 @@
-// A link that holds a complete setup (js/setups/sharelink.js): written by Share setup, read through the checks a drive
-// file's setup goes through (drivefile.js readDriveSetup, drivesetup.js driveSetupOwn). With real car data.
+// A link that holds a complete setup (js/setups/sharelink.js): written by Share setup, read through the checks a run
+// file's setup goes through (runfile.js readRunSetup, runsetup.js runSetupOwn). With real car data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { SHARE_HASH_MAX, SHARE_KEYS, SHARE_RESERVED, decodeShare, encodeShare, optionCode, shareKey } from '../js/setups/sharelink.js';
-import { readDriveSetup } from '../js/setups/drivefile.js';
-import { driveSetupOwn } from '../js/setups/drivesetup.js';
+import { readRunSetup } from '../js/setups/runfile.js';
+import { runSetupOwn } from '../js/setups/runsetup.js';
 import { allOptions, decimals, isNumeric } from '../js/setups/model.js';
 
 const DATA = new URL('../setups-data/', import.meta.url);
 const slugs = readdirSync(DATA).filter(f => /^[a-z0-9-]+\.json$/.test(f) && f !== 'replay-cars.json').map(f => f.slice(0, -5));
 const load = slug => JSON.parse(readFileSync(new URL(`${slug}.json`, DATA), 'utf8'));
 
-/** What the page hands over (page.js driveCar: paramsFor, compoundFor, the surfaces of the defaults and the stages). */
+/** What the page hands over (page.js runCar: paramsFor, compoundFor, the surfaces of the defaults and the stages). */
 function carOf(data, stageSurfaces = ['Tarmac', 'Gravel', 'Snow']) {
   const paramsFor = surface => data.params.map(p => (p.bySurface?.[surface ?? ''] ? { ...p, ...p.bySurface[surface ?? ''] } : p));
   return {
@@ -22,11 +22,11 @@ function carOf(data, stageSurfaces = ['Tarmac', 'Gravel', 'Snow']) {
   };
 }
 
-/** The page's acceptance of a link: decodeShare, then a drive file's setup's checks. -> the setup of the page, or null. */
+/** The page's acceptance of a link: decodeShare, then a run file's setup's checks. -> the setup of the page, or null. */
 function open(hash, data) {
   const got = decodeShare(hash, data.params);
   if (!got || got.error) return null;
-  return driveSetupOwn(readDriveSetup(got), carOf(data));
+  return runSetupOwn(readRunSetup(got), carOf(data));
 }
 
 /** The setup a default is on the page: its name as the list shows it, its values, the surface's tyres. */

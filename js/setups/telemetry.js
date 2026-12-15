@@ -4,8 +4,8 @@
 // field, with one value (or a few) per record. Time comes from the packet numbers, not the clock.
 // With the app's newer records (drive round 139) each record is followed by the first bytes of the game's "graphics"
 // page, which hold the stage clock as text; it becomes the column `stageMs`.
-// Also here: the app's stretches cut and joined into the drives the page lists, the columns of a
-// drive's parts joined into one, the marks for the timeline, the ground the wheels ran on, the
+// Also here: the app's stretches cut and joined into the runs the page lists, the columns of a
+// run's parts joined into one, the marks for the timeline, the ground the wheels ran on, the
 // line driven for the map, and the timeline's zoom.
 
 import { dateLocale, sentences, withNodes, tr } from '../i18n.js';
@@ -44,7 +44,7 @@ export const FIELDS = {
 };
 
 export const STAGE_HOLD_S = 0.25; // stageTimes: the next step of the game's clock this soon after a run began: the clock was running (s of t)
-export const STAGE_DONE_S = 1; // stageResult: the final time held at least this long at the drive's end (s of t)
+export const STAGE_DONE_S = 1; // stageResult: the final time held at least this long at the run's end (s of t)
 const GRAPHICS_CLOCK_AT = 12, GRAPHICS_CLOCK_UNITS = 15, GRAPHICS_MIN_BYTES = GRAPHICS_CLOCK_AT + 2 * GRAPHICS_CLOCK_UNITS; // 42
 const CLOCK_TEXT = /^(?:(\d+):)?(\d+):(\d{2})\.(\d{3})$/;
 
@@ -164,9 +164,9 @@ export function staticNames(bytes200) {
   return { carModel: text(68, 33), track: text(134, 33) };
 }
 
-// ------------------------------------------------------------------ joining the parts of a drive
+// ------------------------------------------------------------------ joining the parts of a run
 
-/** Columns of a drive's parts, in order, as one columns object: every array joined; `t` runs on
+/** Columns of a run's parts, in order, as one columns object: every array joined; `t` goes on
  *  over each join by one step (the pause between two parts is skipped); `step` is the parts'
  *  mean weighted by record count; `clock` and `packetId` are kept as recorded; `stageMs` is there when at least one part
  *  has it (the records of a part without it get -1). One part: that
@@ -197,11 +197,11 @@ export function join(parts) {
  * The stage time at each record, in seconds (NaN where it is not known), from the columns' `stageMs`; null when the
  * columns have none, or no record with a value of 0 or more. The game rewrites its clock about 100 times a second but
  * records come 333 times a second, so a run of neighbouring records with the same value v (0 or more) is one step of
- * the clock, and the page never works the stage time out from the drive's time and one offset (the clock does not run
+ * the clock, and the page never works the stage time out from the records' time and one offset (the clock does not go
  * exactly with the packet count). For such a run:
  *  - when the next run's value w is larger than v and that run starts at most STAGE_HOLD_S (0.25 s of t) after this
  *    one started, the clock was running: record i gets min(v / 1000 + (t[i] - t[first record of the run]), w / 1000);
- *  - else (the clock stood still: the wait at the start, after the finish; the drive's last run; the next value is
+ *  - else (the clock stood still: the wait at the start, after the finish; the last run of records; the next value is
  *    smaller or unknown) every record of the run gets v / 1000.
  * A record with a negative stageMs gets NaN. -> Float64Array(n) | null
  */
@@ -223,9 +223,9 @@ export function stageTimes(cols) {
 }
 
 /**
- * The final stage time in whole ms when the drive holds the finish, else null. It holds it when the last record's
+ * The final stage time in whole ms when the run holds the finish, else null. It holds it when the last record's
  * stageMs v is more than 0, the run of records at the end that carry v lasts at least STAGE_DONE_S (1 s of t, from its
- * first record to the drive's last), and the record before that run has a stageMs from 0 to less than v. Without
+ * first record to the last record of all), and the record before that run has a stageMs from 0 to less than v. Without
  * stageMs: null. -> number | null
  */
 export function stageResult(cols) {
@@ -239,10 +239,10 @@ export function stageResult(cols) {
   return S[a - 1] >= 0 && S[a - 1] < v ? v : null;
 }
 
-// ------------------------------------------------------------------ drives
+// ------------------------------------------------------------------ runs
 
 const JOIN_M = 5; // a jump of more than this beyond what the speed covers is a cut (m)
-const MOVING_KMH = 5, MOVING_S = 5; // a drive is listed with at least MOVING_S seconds above MOVING_KMH
+const MOVING_KMH = 5, MOVING_S = 5; // a run is listed with at least MOVING_S seconds above MOVING_KMH
 
 const fromBase64 = s => Uint8Array.from(atob(s || ''), ch => ch.charCodeAt(0));
 /** The middle of the four contact points of overview sample k (world, m). */
@@ -254,8 +254,8 @@ const middle = (ov, k) => {
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
- * Drive round 148 part D: a drive's samples of the overviews in the shape stageResult reads ({ n, t, stageMs }): the samples a..b of each
- * of its pieces one after the other, as join puts a loaded drive's parts together: t from each piece's own t, going on over a pause by
+ * Drive round 148 part D: a run's samples of the overviews in the shape stageResult reads ({ n, t, stageMs }): the samples a..b of each
+ * of its pieces one after the other, as join puts a loaded run's parts together: t from each piece's own t, going on over a pause by
  * one step; a piece without stageMs gives -1 (no clock known).
  */
 function overviewClock(pieces) {
@@ -282,10 +282,10 @@ function overviewClock(pieces) {
  *  -> newest first: [{ parts: [{ stretch: id, from: µs, to: µs }], carModel, track,
  *                      started: Date, seconds, km (number | null), live: boolean, stageMs: number | null }]
  *  `seconds` and `km` are summed over the parts (pauses left out). Drive round 148 part D: `stageMs`, the stage's final time (ms) when
- *  the stage was completed in the drive, by the loaded drive's own rule (stageResult) on the drive's samples of the overviews
- *  (overviewClock); null without the overviews' stageMs column (an older app) and while the drive is still being driven. The overview
+ *  the stage was completed in the run, by the loaded run's own rule (stageResult) on the run's samples of the overviews
+ *  (overviewClock); null without the overviews' stageMs column (an older app) and while the run is still being driven. The overview
  *  has one record in a hundred: a final time that stands less than STAGE_DONE_S in it counts as not completed. */
-export function drives(stretches, recording, now, clockNow) {
+export function runs(stretches, recording, now, clockNow) {
   // Every stretch in pieces: it is cut inside where the position jumps more than JOIN_M beyond
   // what the faster of two successive samples' speeds covers between them. A cut leaves out the
   // records between the two samples, as it is not known where among them the jump was.
@@ -312,7 +312,7 @@ export function drives(stretches, recording, now, clockNow) {
     });
   }
 
-  // Two stretches in a row are one drive when the car and stage are the same, the packet number
+  // Two stretches in a row are one run when the car and stage are the same, the packet number
   // goes up and the second starts within JOIN_M of where the first ended: its last sample moved on
   // at that sample's speed to the stretch's last record.
   const follows = (p, q) => {
@@ -347,21 +347,21 @@ export function drives(stretches, recording, now, clockNow) {
   return out.reverse();
 }
 
-/** The sentence under the Replay button when the app has no drive. keepSeconds: what the app says it keeps
+/** The sentence under the Replay button when the app has no run. keepSeconds: what the app says it keeps
  *  (`keepSeconds` of its answer to GET /v1/telemetry: the minutes the player set in the app, 15 to 60, 25 by default;
  *  1200 in the app before that setting, 900 in 0.2.0). Whole minutes, rounded
  *  down; without a usable number (not a finite number of at least 60), the sentence names no length. */
-export function noDriveText(keepSeconds) {
+export function noRunText(keepSeconds) {
   const minutes = typeof keepSeconds === 'number' && Number.isFinite(keepSeconds) ? Math.floor(keepSeconds / 60) : 0;
   return sentences(tr('No run recorded yet.'), minutes >= 1
     ? tr('The companion app keeps the last {0} minutes of driving while the game runs.', minutes)
     : tr('The companion app keeps the newest driving while the game runs.'));
 }
 
-/** Drive round 142 part C: the line under a list of drives, what keeps a drive. keepSeconds as noDriveText reads it (whole
+/** Drive round 142 part C: the line under a list of runs, what keeps a run. keepSeconds as noRunText reads it (whole
  *  minutes, rounded down; without a usable number, the first sentence names no length), then the sentence that only driving
  *  counts. */
-export function keptDrivesText(keepSeconds) {
+export function keptRunsText(keepSeconds) {
   const minutes = typeof keepSeconds === 'number' && Number.isFinite(keepSeconds) ? Math.floor(keepSeconds / 60) : 0;
   return sentences(minutes >= 1
     ? tr('The companion app keeps the last {0} minutes of driving.', minutes)
@@ -369,10 +369,10 @@ export function keptDrivesText(keepSeconds) {
   tr('Only driving counts: a run stays until newer driving takes its place, or until the app is closed.'));
 }
 
-/** The line after a drive of another car in the list. index: setups-data/replay-cars.json (carModel -> the pages
+/** The line after a run of another car in the list. index: setups-data/replay-cars.json (carModel -> the pages
  *  that take it, [{ slug, name }]), or nothing while it is not there; ownSlug: this page, never linked.
  *  -> parts to show in a row: { text } plain, { text, slug } a link to that car's Setups page. One page that takes the
- *  carModel: "<carModel>: open this drive on <that car's page>"; two or more: "<carModel>: open this drive on that car's
+ *  carModel: "<carModel>: open this run on <that car's page>"; two or more: "<carModel>: open this run on that car's
  *  page: <name> or <name>" (names joined by ", ", the last by " or "). No page to point to: the old sentence.
  *  Each shape is a key of its own, with the links put in where its {n} are (withNodes): one page, two, and three or
  *  more. Past three, the names before the last two are joined the way that key joins its first two. */
@@ -396,25 +396,25 @@ export function otherCarLine(carModel, index, ownSlug) {
   return line.flat().filter(p => p !== '').map(p => (typeof p === 'string' ? { text: p } : p));
 }
 
-/** A stage time, s -> 'm:ss.mmm' (whole ms; under 0: 0). The player's row's stage clock and the list of drives (drive round 148 part D:
+/** A stage time, s -> 'm:ss.mmm' (whole ms; under 0: 0). The player's row's stage clock and the list of runs (drive round 148 part D:
  *  moved here from page.js, so both show a stage time the same way). */
 export function clockText(s) {
   const ms = Math.max(0, Math.round(s * 1000));
   return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
 }
 
-/** One line of the list, without the stage name. started: Date, nowDate: Date. Drive round 148 part D: a drive with a stageMs (drives':
+/** One line of the list, without the stage name. started: Date, nowDate: Date. Drive round 148 part D: a run with a stageMs (runs':
  *  the stage completed in it) ends with its stage time, except while it is still being driven.
  *  -> 'started 14:05 (6 min ago) · 1:22 · 1.3 km' | 'started 14:05 (6 min ago) · still driving · 1.3 km'
  *     | 'started 14:05 (6 min ago) · 3:07 · 4.1 km · stage time 3:05.127' */
-export function driveLine(drive, nowDate, timeText = d => d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })) {
-  const min = Math.floor((nowDate - drive.started) / 60000);
+export function runLine(run, nowDate, timeText = d => d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })) {
+  const min = Math.floor((nowDate - run.started) / 60000);
   const ago = min < 1 ? tr('just now') : min < 60 ? tr('{0} min ago', min) : tr('{0} h {1} min ago', Math.floor(min / 60), min % 60);
-  const s = Math.round(drive.seconds);
-  const out = [tr('started {0} ({1})', timeText(drive.started), ago),
-    drive.live ? tr('still driving') : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`];
-  if (drive.km != null) out.push(`${drive.km.toFixed(1)} km`);
-  if (!drive.live && drive.stageMs != null) out.push(tr('stage time {0}', clockText(drive.stageMs / 1000)));
+  const s = Math.round(run.seconds);
+  const out = [tr('started {0} ({1})', timeText(run.started), ago),
+    run.live ? tr('still driving') : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`];
+  if (run.km != null) out.push(`${run.km.toFixed(1)} km`);
+  if (!run.live && run.stageMs != null) out.push(tr('stage time {0}', clockText(run.stageMs / 1000)));
   return out.join(' · ');
 }
 
@@ -430,7 +430,7 @@ const AIR_S = 0.03; // a wheel without load this long or longer is an air mark (
  *  mark, counted as a bump run is. Without it (or null) the result is what it was before. */
 export function marks(cols, travel, bumpTravel, fullTravel = null) {
   const out = [], n = cols.n, T = cols.t;
-  const runs = (kind, wheel, on, long) => {
+  const spans = (kind, wheel, on, long) => {
     for (let i = 0; i < n;) {
       if (!on(i)) { i++; continue; }
       let j = i;
@@ -441,11 +441,11 @@ export function marks(cols, travel, bumpTravel, fullTravel = null) {
     }
   };
   for (let w = 0; w < 4; w++) {
-    runs('air', w, i => cols.wheelLoad[i * 4 + w] <= 0, d => d >= AIR_S - 1e-9); // 1e-9: rounding of t
+    spans('air', w, i => cols.wheelLoad[i * 4 + w] <= 0, d => d >= AIR_S - 1e-9); // 1e-9: rounding of t
     const stop = bumpTravel?.[w < 2 ? 'front' : 'rear'];
-    if (stop != null) runs('bump', w, i => travel[i * 4 + w] >= stop, () => true);
+    if (stop != null) spans('bump', w, i => travel[i * 4 + w] >= stop, () => true);
     const full = fullTravel?.[w < 2 ? 'front' : 'rear'];
-    if (full != null) runs('end', w, i => travel[i * 4 + w] >= full, () => true);
+    if (full != null) spans('end', w, i => travel[i * 4 + w] >= full, () => true);
   }
   return out.sort((a, b) => a.from - b.from || a.wheel - b.wheel);
 }
@@ -530,11 +530,11 @@ export function bodyPush(cols) {
 }
 
 /**
- * Drive round 154: the body hits of a drive, from bodyPush's fit (null: none). A record counts when its push is at least
+ * Drive round 154: the body hits of a run, from bodyPush's fit (null: none). A record counts when its push is at least
  * HIT_SHARE of the weight and the car moves faster than PUSH_MIN_KMH; a counting record at most HIT_JOIN_S after the
  * last counting record of the group before joins it. One mark per group, in time order:
  *  -> [{ kind: 'hit', wheel: -1 (all four), from: the first record's time less HIT_PAD_S, to: the last one's plus
- *       HIT_PAD_S (both held within the drive's first and last time), peak: the largest push of its counting records (N) }]
+ *       HIT_PAD_S (both held within the run's first and last time), peak: the largest push of its counting records (N) }]
  */
 export function hitMarks(cols, fit) {
   if (!fit) return [];
@@ -598,7 +598,7 @@ const BESIDE_SMOOTH_M = 0.25, BESIDE_SMOOTH_RECORDS = 16, BESIDE_SLOPE = 0.6;
 const BESIDE_ACROSS_M = 0.1; // the fallback across the car needs its two points at least this far apart sideways (m)
 // the ground across the car (drive round 125): each cross line drawn through this many points, on crossCurve with the
 // slope under each tyre at its ends. Each end's dy/dx is held within the chord's (the straight line between the two
-// ends) ± CROSS_BEND: on a recorded drive 90% of the moments bend the middle by under 11 mm and 99% by under 51 mm, but
+// ends) ± CROSS_BEND: on a recorded run 90% of the moments bend the middle by under 11 mm and 99% by under 51 mm, but
 // a single bad normal gives 0.4 m; with the limit the middle is at most (width / 8) × 0.3 from the chord, about 55 mm on
 // a 1.5 m track
 const CROSS_POINTS = 9, CROSS_BEND = 0.15;
@@ -1005,7 +1005,7 @@ export const MAP_MIN_RADIUS_M = 5; // the map zooms in to this radius at most (m
  *  1 page, towards the reader: out; away: in), by a part of that for a smaller turn (a trackpad sends
  *  many small ones), never by more than one notch an event. deltaMode: 0 pixels, 1 lines, 2 pages (any
  *  other counts as 0). Unchanged for deltaY 0 or not a number; kept within MAP_MIN_RADIUS_M (5 m) and
- *  `most` (a drive's mapReach; a `most` that is not a finite number, or is under 400, counts as 400). A
+ *  `most` (a run's mapReach; a `most` that is not a finite number, or is under 400, counts as 400). A
  *  radius that is not a finite positive number counts as 80. */
 export function mapZoom(radius, deltaY, deltaMode = 0, most = 400) {
   const r = Number.isFinite(radius) && radius > 0 ? radius : 80;
@@ -1019,10 +1019,10 @@ const MAP_FLOOR_M = 400; // the map's radius can always grow to this much
 const MAP_BOX_SLACK_M = 10; // mapAround: more than a point's distance to the next, so a segment out of the box is kept
 const MAP_THIN_PX = 150; // the map's box, in pixels, when mapAround is not told
 
-/** The largest radius the map zooms out to for this drive, in metres: the diagonal of the bounding box of
+/** The largest radius the map zooms out to for this run, in metres: the diagonal of the bounding box of
  *  mapLine(cols) (an upper bound of the largest distance between two points of it, at most 1.41 times too
  *  large), times 1.05, up to the next 10 m, never under 400. With the car anywhere on the line and the map
- *  not moved, a radius of this shows every point of the drive inside the box. Worked out once per cols. */
+ *  not moved, a radius of this shows every point of the run inside the box. Worked out once per cols. */
 export function mapReach(cols) {
   let r = MAP_REACHES.get(cols);
   if (r !== undefined) return r;
@@ -1099,7 +1099,7 @@ export function mapAround(cols, i, frame, { radius = 80, reach = 3, box = MAP_TH
 
 /** The place on the map's line nearest to (x, y), in the map's metres (mapAround's result `map`), when it
  *  is at most `reach` metres away. The line is the segments between neighbouring points of `behind` and
- *  of `ahead`, so the place may lie between two points. -> { x, y, time } with the drive's time there
+ *  of `ahead`, so the place may lie between two points. -> { x, y, time } with the run's time there
  *  (cols.t of the segment's two records, by how far along the segment the place is), or null: the line
  *  farther away, no segment, or a value that is not finite. Of two places equally near, the one nearer
  *  in time to the car's own point. */
@@ -1150,8 +1150,8 @@ export function trackPick(lines, records, wheels, x, y, reach = TRACK_SNAP_PX) {
   return best && { side: best.side, x: best.x, y: best.y, record: best.record };
 }
 
-/** Drive round 157: the drive's time at a record with a fraction: cols.t of the two records around it, blended; held inside
- *  the drive (below 0 the first time, above n - 1 the last). */
+/** Drive round 157: the run's time at a record with a fraction: cols.t of the two records around it, blended; held inside
+ *  the run (below 0 the first time, above n - 1 the last). */
 export function recordTime(cols, record) {
   const T = cols.t, n = cols.n;
   if (!(record > 0)) return T[0];
@@ -1163,7 +1163,7 @@ export function recordTime(cols, record) {
 // ------------------------------------------------------------------ g values
 
 const G_WINDOW_S = 0.05; // gAt: records this close in time to record i, each way
-const GG_STEP_S = 0.05; // ggPoints: one point per this much of the drive's time
+const GG_STEP_S = 0.05; // ggPoints: one point per this much of the run's time
 const GG_PIECES = new WeakMap(); // cols -> ggPoints
 
 /** The g the car feels at record i: the mean of accG over the records within 0.05 s of its time
@@ -1181,7 +1181,7 @@ export function gAt(cols, i) {
   return { long: long / m, lat: lat / m };
 }
 
-/** The drive cut into pieces of 0.05 s of its time, one point per piece: the mean of accG over the
+/** The run cut into pieces of 0.05 s of its time, one point per piece: the mean of accG over the
  *  piece's records (a piece with none repeats the one before). Worked out once per cols.
  *  -> { step, lat: Float32Array, long: Float32Array } */
 export function ggPoints(cols) {
@@ -1205,7 +1205,7 @@ export function ggPoints(cols) {
 
 /** The pieces of ggPoints to mark as shown when the time went from tFrom to tTo (either order):
  *  all between them when they are at most `most` seconds apart (playing, a step), only the piece at
- *  tTo when further apart (a seek). t0: the drive's first time, step: the piece length, n: the
+ *  tTo when further apart (a seek). t0: the run's first time, step: the piece length, n: the
  *  number of pieces. -> [first, last], within 0 … n - 1. */
 export function ggSpan(tFrom, tTo, t0, step, n, most = 0.25) {
   const at = t => Math.max(0, Math.min(n - 1, Math.floor((t - t0) / step + 1e-9)));
@@ -1215,7 +1215,7 @@ export function ggSpan(tFrom, tTo, t0, step, n, most = 0.25) {
   return [Math.min(from, to), Math.max(from, to)];
 }
 
-/** The chart's edge in g, on both axes: the distance from the middle that 99% of the drive's
+/** The chart's edge in g, on both axes: the distance from the middle that 99% of the run's
  *  points are within (so a few single peaks are ignored), rounded up to the next 0.5, from 1 to 4.
  *  A point that is not a number is left out; none left: 1. */
 export function ggScale(points) {
@@ -1283,8 +1283,8 @@ export function ggPlace(x, y, W, H, edge) {
 const GG_STARTS = new WeakMap(); // cols -> ggPieceStarts
 const TRAVEL_GAP_S = 0.1; // travelTimes: a record further than this from the next counts nothing (a gap in the recording)
 
-/** Round 99: the records of each of ggPoints' pieces (0.05 s of the drive's time, by the same rule): piece p holds the
- *  records starts[p] … starts[p + 1] - 1 (none when the two are equal), and the last entry is the drive's record count.
+/** Round 99: the records of each of ggPoints' pieces (0.05 s of the run's time, by the same rule): piece p holds the
+ *  records starts[p] … starts[p + 1] - 1 (none when the two are equal), and the last entry is the run's record count.
  *  Worked out once per cols. -> { step, starts: Uint32Array, one more than the pieces } */
 export function ggPieceStarts(cols) {
   let s = GG_STARTS.get(cols);
@@ -1302,7 +1302,7 @@ export function ggPieceStarts(cols) {
  * Round 100: where the weight dot of the graphical panel stands at each of ggPoints' pieces (ggPieceStarts' records): the
  * front share and the left share by the dot's own rule (frontShareAround, leftShareAround over `windowS` seconds, from the
  * recorded loads) at the piece's middle record, of an even number the earlier of the two in the middle. A share that is
- * null (the car in the air), or a piece without a record, is NaN. Nothing is kept: the page keeps it once per drive.
+ * null (the car in the air), or a piece without a record, is NaN. Nothing is kept: the page keeps it once per run.
  * -> { step, front: Float64Array, left: Float64Array }, one value per piece
  */
 export function weightPoints(cols, windowS) {
@@ -1321,7 +1321,7 @@ export function weightPoints(cols, windowS) {
  * Round 99: the suspension chart's count: per wheel (WHEELS' order, as buildReplay's `travel`, 4 values a record, m), the
  * time spent in each of `rows` equal rows of its bar, from ends[k].lo (row 0) to ends[k].hi (row rows - 1); a travel
  * beyond an end in that end's row. The records from … to (both included) count, each by the time to the next record,
- * t[i + 1] - t[i]: the drive's last record counts nothing, and neither does one more than 0.1 s before the next (a gap
+ * t[i + 1] - t[i]: the run's last record counts nothing, and neither does one more than 0.1 s before the next (a gap
  * in the recording) or after it (a step back), one with the car slower than TRAVEL_KMH (standing), or a travel that is
  * not a number. Added to `out` (4 Float64Arrays of `rows` s), made when not given, so the part played is counted piece
  * by piece into the same arrays. -> out
@@ -1342,7 +1342,7 @@ export function travelTimes(cols, travel, ends, rows, from = 0, to = cols.n - 1,
 }
 
 /** Round 99: the time one dot stands for in a layer, the same in its four bars: the layer's busiest row (times:
- *  travelTimes', the four wheels; the whole drive's or the part played's) over `most`, the dots that fit across a bar,
+ *  travelTimes', the four wheels; the whole run's or the part played's) over `most`, the dots that fit across a bar,
  *  so that row just fills its bar. 0 when no row has any time. */
 export function travelDotUnit(times, most) {
   let top = 0;
@@ -1382,7 +1382,7 @@ const SLIDE_COUNT_MARGIN_DEG = 0.001; // isSlid: float rounding of the recorded 
 export function isSlid(side, ahead) {
   return Math.atan2(Math.abs(side), Math.abs(ahead)) * 180 / Math.PI > SLIDE_COUNT_DEG + SLIDE_COUNT_MARGIN_DEG;
 }
-const SLIDE_MIN_M = 100; // sidewaysScore: a drive shorter than this has no score
+const SLIDE_MIN_M = 100; // sidewaysScore: a run shorter than this has no score
 
 /** The speed at record i split along the direction the car really goes (see travel), in km/h:
  *  side positive when the car goes to its left, ahead negative when it goes backwards. Where there
@@ -1395,7 +1395,7 @@ export function slideAt(cols, i) {
   return { side: Number.isFinite(side) ? side : 0, ahead: Number.isFinite(ahead) ? ahead : 0 };
 }
 
-/** The drive cut into the same pieces as ggPoints (0.05 s of its time), one point per piece: the
+/** The run cut into the same pieces as ggPoints (0.05 s of its time), one point per piece: the
  *  mean of slideAt over the piece's records (a piece with none repeats the one before). Worked out
  *  once per cols. -> { step, side: Float32Array, ahead: Float32Array } */
 export function slidePoints(cols) {
@@ -1462,7 +1462,7 @@ export function slidePlace(x, y, W, H, edge) {
  *  (a larger one is a hole in the recording, a negative one is out too) and a speed that is a number,
  *  the sum of speed / 3.6 * dt. Nothing is counted across a hole. The one distance of sidewaysScore
  *  and of the length the player shows. */
-export function driveLengthM(cols) {
+export function runLengthM(cols) {
   let distance = 0;
   for (let i = 1; i < cols.n; i++) {
     const dt = cols.t[i] - cols.t[i - 1], speed = cols.speedKmh[i];
@@ -1478,7 +1478,7 @@ export function distanceText(metres) {
   return typeof metres === 'number' && Number.isFinite(metres) ? `${(metres / 1000).toFixed(1)} km` : '';
 }
 
-/** One number for the whole drive: the sum of the scores of every slide of the drive (see slides: all
+/** One number for the whole run: the sum of the scores of every slide of the run (see slides: all
  *  of them, also those the list leaves out; a slide that ends with the car stopped scores 0), so a bigger angle, a higher speed and a longer slide score
  *  more, and a slide whose angle goes up and down more than once scores less. A moment over 5 degrees
  *  that is not part of a slide (a run under 0.3 s) adds nothing. `total` is that sum, `score` the total
@@ -1487,7 +1487,7 @@ export function distanceText(metres) {
  *  3.6 * dt. null when under 100 m were driven. Worked out once per cols. -> { score, total, distance (m) } | null */
 export function sidewaysScore(cols) {
   if (SLIDE_SCORES.has(cols)) return SLIDE_SCORES.get(cols);
-  const distance = driveLengthM(cols);
+  const distance = runLengthM(cols);
   let r = null;
   if (distance >= SLIDE_MIN_M) {
     let total = 0;
@@ -1498,16 +1498,16 @@ export function sidewaysScore(cols) {
   return r;
 }
 
-const SLIDE_ALL = new WeakMap(); // cols -> every slide of the drive, in drive order
+const SLIDE_ALL = new WeakMap(); // cols -> every slide of the run, in run order
 const SLIDE_LISTS = new WeakMap(); // cols -> the slides scoring at least SLIDE_MIN_SCORE, best first
 const MAP_SLIDES = new WeakMap(); // cols -> mapSlides
 const SLIDE_MIN_PIECES = 6; // slides: at least this many neighbouring pieces (0.3 s)
 const SLIDE_MIN_SCORE = 1; // slides: a slide scoring under this many points is left out of the list (sidewaysScore still counts it)
-const SLIDE_STOP_S = 1; // allSlides: seconds of the drive's time after a slide's last record in which a speed under TRAVEL_KMH (the car standing) makes the slide failed
+const SLIDE_STOP_S = 1; // allSlides: seconds of the run's time after a slide's last record in which a speed under TRAVEL_KMH (the car standing) makes the slide failed
 const SLIDE_WEIGHT_DEG = 10; // slides: a piece at this angle counts its sideways metres once, at twice it twice (degrees)
 
 /** Does the car stand at the end of the slide: some record from `to` (included) to SLIDE_STOP_S (1 s) of the
- *  drive's time after it has a speed under TRAVEL_KMH (5 km/h). Only records that exist count (a hole or the
+ *  run's time after it has a speed under TRAVEL_KMH (5 km/h). Only records that exist count (a hole or the
  *  end of the recording shows no stop), and a speed that is not a number shows none. */
 function standsAfter(cols, to) {
   const T = cols.t, end = T[to] + SLIDE_STOP_S;
@@ -1515,7 +1515,7 @@ function standsAfter(cols, to) {
   return false;
 }
 
-/** Every slide of the drive, in drive order: [{ from, to, score, peak, smooth, failed }] (see slides).
+/** Every slide of the run, in run order: [{ from, to, score, peak, smooth, failed }] (see slides).
  *  A failed slide (failed: true, see standsAfter: the car stands within 1 s of its end) has score 0, the rest of
  *  its entry stays. Worked out once per cols; slides and sidewaysScore both read it. */
 function allSlides(cols) {
@@ -1551,7 +1551,7 @@ function allSlides(cols) {
   return all;
 }
 
-/** The parts of the drive where the car slid the most, best first, at most `most`:
+/** The parts of the run where the car slid the most, best first, at most `most`:
  *  [{ from, to, score, peak, smooth, failed }]. A slide is a run of neighbouring pieces of slidePoints whose slide angle
  *  atan2(|side|, |ahead|) is over 5 degrees (SLIDE_COUNT_DEG), at least 6 pieces (0.3 s) long. from: the first record
  *  of its first piece, to: the last record of its last piece (a record belongs to the piece slidePoints
@@ -1561,10 +1561,10 @@ function allSlides(cols) {
  *  that, smooth is that need divided by the sum, else 1 (one rise and one fall, or a constant angle).
  *  score: the sum over its pieces of |side| / 3.6 * step * angle / 10 (the sideways metres, counted once
  *  at 10 degrees and twice at 20), times smooth. Equal scores: the earlier one first. Only slides with
- *  failed: the car stands at its end (some record from `to` to 1 s of the drive's time after it, SLIDE_STOP_S, has a
+ *  failed: the car stands at its end (some record from `to` to 1 s of the run's time after it, SLIDE_STOP_S, has a
  *  speed under 5 km/h, TRAVEL_KMH): a failed slide scores 0, so it is not listed (and adds nothing to sidewaysScore).
  *  Only slides with at least 1 point (SLIDE_MIN_SCORE) are listed, however small their share of the best one's score,
- *  so a drive without real slides lists none. Worked out once per cols. */
+ *  so a run without real slides lists none. Worked out once per cols. */
 export function slides(cols, most = 7) {
   let best = SLIDE_LISTS.get(cols);
   if (!best) {
@@ -1797,7 +1797,7 @@ const WHEEL_TURNS = new WeakMap(); // cols -> wheelTurns
 /** How far each wheel has turned since the first record, per record and wheel (the field's order: front
  *  left, front right, rear left, rear right), in rad within 0 to 2 pi. Each step adds the mean of the two
  *  records' speeds times the time between them, summed in a double so the error does not grow over a long
- *  drive; a speed that is not a number counts as 0; a negative speed turns the wheel back.
+ *  run; a speed that is not a number counts as 0; a negative speed turns the wheel back.
  *  -> Float32Array(4 n). Worked out once per cols. */
 export function wheelTurns(cols) {
   let out = WHEEL_TURNS.get(cols);
@@ -1831,7 +1831,7 @@ const SLIPS = new WeakMap(); // cols -> { key: the radii, out: wheelSlip }
  * four tyres' free radii (m), in the same order.
  * - u: the wheel's rim speed, wheelAngularSpeed × r (positive forward).
  * - v: the ground's speed along the wheel: how far the wheel's tyreContactPoint moved from the record at least
- *   SLIP_SPAN_S before record i to the one at least SLIP_SPAN_S after it (near the drive's ends the first or the last
+ *   SLIP_SPAN_S before record i to the one at least SLIP_SPAN_S after it (near the run's ends the first or the last
  *   record, so one-sided at the ends; the same record twice: no value), over the time between them, projected on the
  *   wheel's tyreContactHeading at record i; the heading points to the wheel's rear, so v is minus the projection.
  * - (|u| − |v|) / den with u and v the same way or one of them 0; the opposite ways, (|u| + |v|) / den with the sign of
@@ -1877,7 +1877,7 @@ export const SLIP_WINDOW_S = 0.5; // wheelSlipAround: the slip shown is the slip
 /**
  * Drive round 164 (fix round 3): the slip of the four wheels at record i, smoothed: per wheel the mean of wheelSlip's numbers
  * over the records within window / 2 s of record i's time, before and after, both ends included (1e-9 s slack, as wheelSlip's
- * span; at the drive's ends what exists of it). NaN when fewer than half of those records have a number (the wheel was in the
+ * span; at the run's ends what exists of it). NaN when fewer than half of those records have a number (the wheel was in the
  * air for most of the span); exactly half is enough. A window of 0 gives record i's own value. Nothing is kept between calls.
  * -> [front left, front right, rear left, rear right]
  */
@@ -1901,13 +1901,13 @@ export function wheelSlipAround(cols, radii, i, window = SLIP_WINDOW_S) {
 // ------------------------------------------------------------------ the timeline's zoom
 
 /** The timeline's visible span zoomed by `factor` (< 1: in) around the time `at`, which keeps its
- *  share of the span. span: { from, to } (s), or null for the whole drive [start, end]. The result
- *  is kept inside [start, end] and at least `min` wide; null when it covers the whole drive (also
- *  for a drive shorter than min). */
+ *  share of the span. span: { from, to } (s), or null for the whole run [start, end]. The result
+ *  is kept inside [start, end] and at least `min` wide; null when it covers the whole run (also
+ *  for a run shorter than min). */
 export function zoomSpan(span, at, factor, start, end, min = 1) {
   const from = span ? span.from : start, to = span ? span.to : end;
   const width = Math.max(min, (to - from) * factor);
-  if (width >= (end - start) * (1 - 1e-9)) return null; // a hair under the whole drive is the whole drive
+  if (width >= (end - start) * (1 - 1e-9)) return null; // a hair under the whole run is the whole run
   const share = to > from ? Math.max(0, Math.min(1, (at - from) / (to - from))) : 0.5;
   const a = Math.max(start, Math.min(end - width, at - share * width));
   return { from: a, to: a + width };

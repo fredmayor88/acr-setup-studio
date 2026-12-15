@@ -11,7 +11,7 @@ export const setLabel = (sets, i) => tr('{0}  ({1}-speed)', setName(sets, i), se
 
 /**
  * Surface, final drive, gear set, each tagged with which control it stands for. No final
- * drive part on a car without one.
+ * run part on a car without one.
  */
 export function barSummaryParts(car, state) {
   const parts = [{ key: 'surface',

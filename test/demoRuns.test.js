@@ -1,6 +1,6 @@
-// Drive round 160: the demo drives shipped with the site: the pure module (js/setups/demodrives.js), the tool that keeps
-// the folder (tools/demo_drives.mjs and its pure part) and the shipped folder. The page's own rules are in replayPage.test.js.
-// Drives for these tests are made here with encodeDrive from the repository's small test fixture, never a real recording.
+// Drive round 160: the demo runs shipped with the site: the pure module (js/setups/demoruns.js), the tool that keeps
+// the folder (tools/demo_runs.mjs and its pure part) and the shipped folder. The page's own rules are in replayPage.test.js.
+// Runs for these tests are made here with encodeRun from the repository's small test fixture, never a real recording.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,20 +10,20 @@ import { spawnSync } from 'node:child_process';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { columns } from '../js/setups/telemetry.js';
-import { decodeDrive, encodeDrive } from '../js/setups/drivefile.js';
-import { DEMO_DIR, DEMO_INDEX, demosFor, fetchDemo, gunzipIfNeeded } from '../js/setups/demodrives.js';
-import { checkFolder, entryFor, patchDrive, withEntry, withMoved, withoutEntry } from '../tools/demo_drives_lib.mjs';
+import { decodeRun, encodeRun } from '../js/setups/runfile.js';
+import { DEMO_DIR, DEMO_INDEX, demosFor, fetchDemo, gunzipIfNeeded } from '../js/setups/demoruns.js';
+import { checkFolder, entryFor, patchRun, withEntry, withMoved, withoutEntry } from '../tools/demo_runs_lib.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const TOOL = join(ROOT, 'tools', 'demo_drives.mjs');
-const fixture = () => columns(readFileSync(new URL('./fixtures/replay-drive.bin', import.meta.url)));
+const TOOL = join(ROOT, 'tools', 'demo_runs.mjs');
+const fixture = () => columns(readFileSync(new URL('./fixtures/replay-run.bin', import.meta.url)));
 const SETUP = { name: 'Alice save slot 3', surface: 'Gravel', values: { a: 1, b: 'x' }, compound: 'G' };
 const STARTED = new Date(Date.UTC(2026, 11, 7, 17, 5, 9, 123));
-const drive = (extra = {}) => encodeDrive({ cols: fixture(), carModel: 'Lancia Stratos HF', track: 'Greece Loutraki - Aghii Theodori',
+const run = (extra = {}) => encodeRun({ cols: fixture(), carModel: 'Lancia Stratos HF', track: 'Greece Loutraki - Aghii Theodori',
   started: STARTED, app: '0.3.0', ...extra });
 
 const good = (id = 'a', extra = {}) => ({ id, file: `${id}.acrdrive.gz`, carModel: 'Car A', track: 'Stage', lengthM: 1234.5, seconds: 90.25, bytes: 1000, ...extra });
-const index = (...drives) => ({ version: 1, drives });
+const index = (...runs) => ({ version: 1, runs });
 
 // ------------------------------------------------------------------ demosFor
 
@@ -32,17 +32,17 @@ test('demosFor: a good index gives its entries for the car, in order, as new obj
   const out = demosFor(idx, 'Car A');
   assert.deepEqual(out.map(e => e.id), ['a', 'c']);
   assert.deepEqual(out[0], good('a'));
-  assert.notEqual(out[0], idx.drives[0]);
+  assert.notEqual(out[0], idx.runs[0]);
   assert.deepEqual(demosFor(idx, 'Car B').map(e => e.id), ['b']);
   assert.deepEqual(demosFor(idx, 'Car C'), []);
   assert.deepEqual(Object.keys(out[0]), ['id', 'file', 'carModel', 'track', 'lengthM', 'seconds', 'bytes']);
   out[0].track = 'changed';
-  assert.equal(idx.drives[0].track, 'Stage');
+  assert.equal(idx.runs[0].track, 'Stage');
 });
 
-test('demosFor: an index that is not version 1 with a list of drives gives nothing', () => {
-  for (const bad of [null, undefined, 'x', 5, [], { version: 2, drives: [good()] }, { version: '1', drives: [good()] }, { drives: [good()] },
-    { version: 1 }, { version: 1, drives: {} }, { version: 1, drives: 'a' }]) assert.deepEqual(demosFor(bad, 'Car A'), [], JSON.stringify(bad));
+test('demosFor: an index that is not version 1 with a list of runs gives nothing', () => {
+  for (const bad of [null, undefined, 'x', 5, [], { version: 2, runs: [good()] }, { version: '1', runs: [good()] }, { runs: [good()] },
+    { version: 1 }, { version: 1, runs: {} }, { version: 1, runs: 'a' }]) assert.deepEqual(demosFor(bad, 'Car A'), [], JSON.stringify(bad));
 });
 
 test('demosFor: each way an entry is dropped leaves its good neighbours', () => {
@@ -74,8 +74,8 @@ test('demosFor: a second entry with an id already seen is dropped', () => {
 });
 
 test('the module names the folder and the index', () => {
-  assert.equal(DEMO_INDEX, 'demo-drives/index.json');
-  assert.equal(DEMO_DIR, 'demo-drives/');
+  assert.equal(DEMO_INDEX, 'demo-runs/index.json');
+  assert.equal(DEMO_DIR, 'demo-runs/');
 });
 
 // ------------------------------------------------------------------ gunzipIfNeeded
@@ -106,7 +106,7 @@ const respond = (body, { ok = true, status = 200, chunks } = {}) => {
   return res;
 };
 
-test('fetchDemo: asks demo-drives/<file> under the base; a body in chunks gives rising shares ending at 1 and the gunzipped bytes', async () => {
+test('fetchDemo: asks demo-runs/<file> under the base; a body in chunks gives rising shares ending at 1 and the gunzipped bytes', async () => {
   const raw = new Uint8Array(4000).map((_, k) => k % 13);
   const gz = gzipSync(raw);
   const asked = [], shares = [];
@@ -114,7 +114,7 @@ test('fetchDemo: asks demo-drives/<file> under the base; a body in chunks gives 
   const out = await fetchDemo({ file: 'x.acrdrive.gz', bytes: gz.length }, {
     fetch: async (url, o) => { asked.push([String(url), o?.signal]); return respond(gz, { chunks: cut }); },
     base: new URL('https://example.test/site/'), onProgress: s => shares.push(s), signal: 'S' });
-  assert.deepEqual(asked, [['https://example.test/site/demo-drives/x.acrdrive.gz', 'S']]);
+  assert.deepEqual(asked, [['https://example.test/site/demo-runs/x.acrdrive.gz', 'S']]);
   assert.deepEqual(out, raw);
   assert.equal(shares.at(-1), 1);
   assert.deepEqual(shares.slice(0, 3), [10 / gz.length, 25 / gz.length, 1]);
@@ -144,9 +144,9 @@ const headerOf = bytes => {
   return { H, head: JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + H))) };
 };
 
-test('patchDrive: only the setup name and the start change; every column byte and every other header field stays', () => {
-  const src = drive({ setup: SETUP });
-  const { bytes, drive: d } = patchDrive(src, { setupName: 'Demo setup', started: '2026-01-02T03:04:05.678Z' });
+test('patchRun: only the setup name and the start change; every column byte and every other header field stays', () => {
+  const src = run({ setup: SETUP });
+  const { bytes, run: d } = patchRun(src, { setupName: 'Demo setup', started: '2026-01-02T03:04:05.678Z' });
   const a = headerOf(src), b = headerOf(bytes);
   assert.deepEqual(Buffer.from(bytes.subarray(12 + b.H)), Buffer.from(src.subarray(12 + a.H)), 'the columns byte for byte');
   assert.equal(b.head.setup.name, 'Demo setup');
@@ -154,37 +154,37 @@ test('patchDrive: only the setup name and the start change; every column byte an
   assert.deepEqual({ ...b.head, setup: { ...b.head.setup, name: SETUP.name }, started: a.head.started }, a.head, 'the rest of the header');
   assert.equal(b.head.app, '0.3.0');
   assert.equal(d.setup.name, 'Demo setup');
-  const before = decodeDrive(src);
+  const before = decodeRun(src);
   assert.equal(d.cols.n, before.cols.n);
   assert.equal(d.track, before.track);
   assert.equal(d.carModel, before.carModel);
   assert.deepEqual(d.cols.speedKmh, before.cols.speedKmh);
   assert.ok(b.H !== a.H, 'the header length is written again');
   assert.equal(new DataView(bytes.buffer).getUint32(8, true), b.H);
-  assert.deepEqual(Buffer.from(src), Buffer.from(drive({ setup: SETUP })), 'the source bytes are not touched');
+  assert.deepEqual(Buffer.from(src), Buffer.from(run({ setup: SETUP })), 'the source bytes are not touched');
 });
 
-test('patchDrive: without --started the date stays and the time becomes 12:00:00.000 UTC', () => {
+test('patchRun: without --started the date stays and the time becomes 12:00:00.000 UTC', () => {
   for (const [from, to] of [[Date.UTC(2026, 11, 7, 17, 5, 9, 123), Date.UTC(2026, 11, 7, 12, 0, 0, 0)], [Date.UTC(2026, 11, 7, 0, 0, 0, 1), Date.UTC(2026, 11, 7, 12, 0, 0, 0)],
     [Date.UTC(2026, 11, 7, 23, 59, 59, 999), Date.UTC(2026, 11, 7, 12, 0, 0, 0)]]) {
-    const { head } = patchDrive(drive({ started: new Date(from) }));
+    const { head } = patchRun(run({ started: new Date(from) }));
     assert.equal(head.started, to);
   }
 });
 
-test('patchDrive: a setup needs a name, a drive without a setup refuses one, a bad time and a bad file are refused', () => {
-  assert.throws(() => patchDrive(drive({ setup: SETUP })), /--setup-name/);
-  assert.throws(() => patchDrive(drive({ setup: SETUP }), { setupName: '   ' }), /--setup-name/);
-  assert.throws(() => patchDrive(drive({ setup: SETUP }), { setupName: 'x'.repeat(101) }), /100/);
-  assert.equal(patchDrive(drive({ setup: SETUP }), { setupName: 'x'.repeat(100) }).head.setup.name.length, 100);
-  assert.throws(() => patchDrive(drive(), { setupName: 'x' }), /holds none/);
-  assert.equal(patchDrive(drive()).head.setup, undefined);
-  assert.throws(() => patchDrive(drive(), { started: 'yesterday' }), /--started/);
-  assert.throws(() => patchDrive(new Uint8Array(20)), /not a run file/);
+test('patchRun: a setup needs a name, a run without a setup refuses one, a bad time and a bad file are refused', () => {
+  assert.throws(() => patchRun(run({ setup: SETUP })), /--setup-name/);
+  assert.throws(() => patchRun(run({ setup: SETUP }), { setupName: '   ' }), /--setup-name/);
+  assert.throws(() => patchRun(run({ setup: SETUP }), { setupName: 'x'.repeat(101) }), /100/);
+  assert.equal(patchRun(run({ setup: SETUP }), { setupName: 'x'.repeat(100) }).head.setup.name.length, 100);
+  assert.throws(() => patchRun(run(), { setupName: 'x' }), /holds none/);
+  assert.equal(patchRun(run()).head.setup, undefined);
+  assert.throws(() => patchRun(run(), { started: 'yesterday' }), /--started/);
+  assert.throws(() => patchRun(new Uint8Array(20)), /not a run file/);
 });
 
 test('entryFor: track, car model, length rounded to 0.1, seconds to 0.01, the size of the gz file', () => {
-  const d = decodeDrive(drive());
+  const d = decodeRun(run());
   const e = entryFor('my-id', d, 4321);
   assert.deepEqual(e, { id: 'my-id', file: 'my-id.acrdrive.gz', carModel: 'Lancia Stratos HF', track: 'Greece Loutraki - Aghii Theodori',
     lengthM: 1327.6, seconds: 59.94, bytes: 4321 });
@@ -194,21 +194,21 @@ test('entryFor: track, car model, length rounded to 0.1, seconds to 0.01, the si
 
 test('the index helpers: replace in place, add at the end, remove, move', () => {
   const idx = index(good('a'), good('b'), good('c'));
-  assert.deepEqual(withEntry(idx, good('b', { track: 'New' })).drives.map(e => [e.id, e.track]), [['a', 'Stage'], ['b', 'New'], ['c', 'Stage']]);
-  assert.deepEqual(withEntry(idx, good('d')).drives.map(e => e.id), ['a', 'b', 'c', 'd']);
-  assert.deepEqual(withoutEntry(idx, 'b').drives.map(e => e.id), ['a', 'c']);
+  assert.deepEqual(withEntry(idx, good('b', { track: 'New' })).runs.map(e => [e.id, e.track]), [['a', 'Stage'], ['b', 'New'], ['c', 'Stage']]);
+  assert.deepEqual(withEntry(idx, good('d')).runs.map(e => e.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(withoutEntry(idx, 'b').runs.map(e => e.id), ['a', 'c']);
   assert.throws(() => withoutEntry(idx, 'z'), /no demo run/);
-  assert.deepEqual(withMoved(idx, 'c', 1).drives.map(e => e.id), ['c', 'a', 'b']);
-  assert.deepEqual(withMoved(idx, 'a', 3).drives.map(e => e.id), ['b', 'c', 'a']);
+  assert.deepEqual(withMoved(idx, 'c', 1).runs.map(e => e.id), ['c', 'a', 'b']);
+  assert.deepEqual(withMoved(idx, 'a', 3).runs.map(e => e.id), ['b', 'c', 'a']);
   assert.throws(() => withMoved(idx, 'a', 0), /1 to 3/);
   assert.throws(() => withMoved(idx, 'a', 4), /1 to 3/);
   assert.throws(() => withMoved(idx, 'z', 1), /no demo run/);
-  assert.equal(idx.drives.length, 3, 'the index given is not changed');
+  assert.equal(idx.runs.length, 3, 'the index given is not changed');
 });
 
 test('checkFolder (pure): an empty index and a good file agree', () => {
   const cars = new Set(['Lancia Stratos HF']);
-  assert.deepEqual(checkFolder({ indexSource: '{"version":1,"drives":[]}', names: [{ name: 'index.json', dir: false }], read: () => null, cars }), []);
+  assert.deepEqual(checkFolder({ indexSource: '{"version":1,"runs":[]}', names: [{ name: 'index.json', dir: false }], read: () => null, cars }), []);
   assert.deepEqual(checkFolder({ indexSource: null, names: [], read: () => null, cars }), ['index.json is missing.']);
 });
 
@@ -222,23 +222,23 @@ const tool = (dir, ...args) => spawnSync(process.execPath, [TOOL, '--dir', dir, 
 const indexOf = dir => JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'));
 const put = (base, name, bytes) => { const p = join(base, name); writeFileSync(p, bytes); return p; };
 
-test('the tool: add writes the gz file and the entry; the file gunzips to a drive the page accepts, with the new name and start', () => withFolder((base, dir) => {
-  const src = put(base, 'in.acrdrive', drive({ setup: SETUP }));
+test('the tool: add writes the gz file and the entry; the file gunzips to a run the page accepts, with the new name and start', () => withFolder((base, dir) => {
+  const src = put(base, 'in.acrdrive', run({ setup: SETUP }));
   const before = readFileSync(src);
   const r = tool(dir, 'add', src, '--id', 'stratos-one', '--setup-name', 'Demo setup');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^stratos-one {2}Lancia Stratos HF {2}Greece Loutraki - Aghii Theodori {2}1\.3 km {2}59\.94 s {2}\d+ bytes -> \d+ bytes\n$/);
-  assert.deepEqual(readFileSync(src), before, 'the drive file is only read');
+  assert.deepEqual(readFileSync(src), before, 'the run file is only read');
   const idx = indexOf(dir);
   assert.equal(idx.version, 1);
-  assert.equal(idx.drives.length, 1);
+  assert.equal(idx.runs.length, 1);
   const gz = readFileSync(join(dir, 'stratos-one.acrdrive.gz'));
-  assert.deepEqual(idx.drives[0], { id: 'stratos-one', file: 'stratos-one.acrdrive.gz', carModel: 'Lancia Stratos HF',
+  assert.deepEqual(idx.runs[0], { id: 'stratos-one', file: 'stratos-one.acrdrive.gz', carModel: 'Lancia Stratos HF',
     track: 'Greece Loutraki - Aghii Theodori', lengthM: 1327.6, seconds: 59.94, bytes: gz.length });
   const text = readFileSync(join(dir, 'index.json'), 'utf8');
   assert.equal(text, `${JSON.stringify(idx, null, 1)}\n`);
   assert.ok(!text.includes('\r'));
-  const d = decodeDrive(gunzipSync(gz));
+  const d = decodeRun(gunzipSync(gz));
   assert.equal(d.setup.name, 'Demo setup');
   assert.equal(d.started.getTime(), Date.UTC(2026, 11, 7, 12, 0, 0, 0));
   assert.equal(d.app, '0.3.0');
@@ -247,28 +247,28 @@ test('the tool: add writes the gz file and the entry; the file gunzips to a driv
 }));
 
 test('the tool: add with an id already there replaces it in place; a new id goes to the end; --started sets the start', () => withFolder((base, dir) => {
-  const src = put(base, 'in.acrdrive', drive());
+  const src = put(base, 'in.acrdrive', run());
   for (const id of ['one', 'two', 'three']) assert.equal(tool(dir, 'add', src, '--id', id).status, 0);
-  assert.deepEqual(indexOf(dir).drives.map(e => e.id), ['one', 'two', 'three']);
-  const other = put(base, 'other.acrdrive', drive({ track: 'Another stage' }));
+  assert.deepEqual(indexOf(dir).runs.map(e => e.id), ['one', 'two', 'three']);
+  const other = put(base, 'other.acrdrive', run({ track: 'Another stage' }));
   const r = tool(dir, 'add', other, '--id', 'two', '--started', '2025-05-06T07:08:09Z');
   assert.equal(r.status, 0, r.stderr);
   const idx = indexOf(dir);
-  assert.deepEqual(idx.drives.map(e => [e.id, e.track]), [['one', 'Greece Loutraki - Aghii Theodori'], ['two', 'Another stage'], ['three', 'Greece Loutraki - Aghii Theodori']]);
-  assert.equal(decodeDrive(gunzipSync(readFileSync(join(dir, 'two.acrdrive.gz')))).started.getTime(), Date.UTC(2025, 4, 6, 7, 8, 9));
+  assert.deepEqual(idx.runs.map(e => [e.id, e.track]), [['one', 'Greece Loutraki - Aghii Theodori'], ['two', 'Another stage'], ['three', 'Greece Loutraki - Aghii Theodori']]);
+  assert.equal(decodeRun(gunzipSync(readFileSync(join(dir, 'two.acrdrive.gz')))).started.getTime(), Date.UTC(2025, 4, 6, 7, 8, 9));
   assert.deepEqual(readdirSync(dir).sort(), ['index.json', 'one.acrdrive.gz', 'three.acrdrive.gz', 'two.acrdrive.gz']);
   assert.equal(tool(dir, 'check').status, 0);
 }));
 
-test('the tool: add refuses, with a sentence and exit 1 and nothing written, a drive of a car the site does not replay, a setup without a name, a name without a setup, a bad id, a bad file', () => withFolder((base, dir) => {
+test('the tool: add refuses, with a sentence and exit 1 and nothing written, a run of a car the site does not replay, a setup without a name, a name without a setup, a bad id, a bad file', () => withFolder((base, dir) => {
   const cases = [
-    [drive({ carModel: 'Unknown Car' }), ['--id', 'a'], /Unknown Car/],
-    [drive({ setup: SETUP }), ['--id', 'a'], /--setup-name/],
-    [drive(), ['--id', 'a', '--setup-name', 'x'], /holds none/],
-    [drive(), ['--id', 'A b'], /id/],
-    [drive(), [], /--id/],
+    [run({ carModel: 'Unknown Car' }), ['--id', 'a'], /Unknown Car/],
+    [run({ setup: SETUP }), ['--id', 'a'], /--setup-name/],
+    [run(), ['--id', 'a', '--setup-name', 'x'], /holds none/],
+    [run(), ['--id', 'A b'], /id/],
+    [run(), [], /--id/],
     [new Uint8Array(30), ['--id', 'a'], /not a run file/],
-    [drive(), ['--id', 'a', '--started', 'nope'], /--started/],
+    [run(), ['--id', 'a', '--started', 'nope'], /--started/],
   ];
   for (const [bytes, args, message] of cases) {
     const src = put(base, 'in.acrdrive', bytes);
@@ -281,7 +281,7 @@ test('the tool: add refuses, with a sentence and exit 1 and nothing written, a d
 }));
 
 test('the tool: remove takes the entry and its file; an unknown id is an error; move changes the place; list gives a line per entry', () => withFolder((base, dir) => {
-  const src = put(base, 'in.acrdrive', drive());
+  const src = put(base, 'in.acrdrive', run());
   for (const id of ['one', 'two', 'three']) tool(dir, 'add', src, '--id', id);
   let r = tool(dir, 'list');
   assert.equal(r.status, 0);
@@ -290,13 +290,13 @@ test('the tool: remove takes the entry and its file; an unknown id is an error; 
   assert.match(lines[0], /^1 {2}one /);
   assert.match(lines[2], /^3 {2}three /);
   assert.equal(tool(dir, 'move', 'three', '1').status, 0);
-  assert.deepEqual(indexOf(dir).drives.map(e => e.id), ['three', 'one', 'two']);
+  assert.deepEqual(indexOf(dir).runs.map(e => e.id), ['three', 'one', 'two']);
   assert.equal(tool(dir, 'move', 'three', '9').status, 1);
   assert.equal(tool(dir, 'move', 'nope', '1').status, 1);
   assert.equal(tool(dir, 'move', 'one', 'x').status, 1);
   r = tool(dir, 'remove', 'one');
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(indexOf(dir).drives.map(e => e.id), ['three', 'two']);
+  assert.deepEqual(indexOf(dir).runs.map(e => e.id), ['three', 'two']);
   assert.deepEqual(readdirSync(dir).sort(), ['index.json', 'three.acrdrive.gz', 'two.acrdrive.gz']);
   r = tool(dir, 'remove', 'one');
   assert.equal(r.status, 1);
@@ -305,27 +305,27 @@ test('the tool: remove takes the entry and its file; an unknown id is an error; 
 }));
 
 test('the tool: check fails with a line for a missing file, a wrong size, a stray file, a folder, an entry that disagrees with its file, and a car the site does not replay', () => withFolder((base, dir) => {
-  const src = put(base, 'in.acrdrive', drive());
+  const src = put(base, 'in.acrdrive', run());
   assert.equal(tool(dir, 'add', src, '--id', 'one').status, 0);
   assert.equal(tool(dir, 'add', src, '--id', 'two').status, 0);
   const good = readFileSync(join(dir, 'index.json'), 'utf8');
   const edit = fn => { const idx = JSON.parse(good); fn(idx); writeFileSync(join(dir, 'index.json'), `${JSON.stringify(idx, null, 1)}\n`); };
   const fails = (re) => { const r = tool(dir, 'check'); assert.equal(r.status, 1, r.stdout); assert.match(r.stderr, re); writeFileSync(join(dir, 'index.json'), good); };
-  edit(i => { i.drives[0].bytes += 1; });
+  edit(i => { i.runs[0].bytes += 1; });
   fails(/one: the file has \d+ bytes, the index says \d+/);
-  edit(i => { i.drives[1].track = 'Elsewhere'; });
+  edit(i => { i.runs[1].track = 'Elsewhere'; });
   fails(/two: track is "Elsewhere" in the index/);
-  edit(i => { i.drives[1].lengthM = 5; });
+  edit(i => { i.runs[1].lengthM = 5; });
   fails(/two: lengthM is 5 in the index, 1327\.6 in the file/);
-  edit(i => { i.drives[1].seconds = 5; });
+  edit(i => { i.runs[1].seconds = 5; });
   fails(/two: seconds/);
-  edit(i => { i.drives[0].carModel = 'Unknown Car'; });
+  edit(i => { i.runs[0].carModel = 'Unknown Car'; });
   fails(/one: the site does not replay the car model Unknown Car/);
-  edit(i => { i.drives[0].file = 'x.gz'; });
+  edit(i => { i.runs[0].file = 'x.gz'; });
   fails(/one: the entry is not well formed/);
   edit(i => { i.version = 2; });
   fails(/not version 1/);
-  edit(i => { i.drives.push(i.drives[0]); });
+  edit(i => { i.runs.push(i.runs[0]); });
   fails(/one: the id is in the list twice/);
   writeFileSync(join(dir, 'stray.acrdrive.gz'), 'x');
   fails(/stray\.acrdrive\.gz: a file that no entry uses/);
@@ -336,8 +336,8 @@ test('the tool: check fails with a line for a missing file, a wrong size, a stra
   mkdirSync(join(dir, 'sub'));
   fails(/sub: a folder/);
   rmSync(join(dir, 'sub'), { recursive: true });
-  writeFileSync(join(dir, 'two.acrdrive.gz'), gzipSync(Buffer.from('not a drive')));
-  edit(i => { i.drives[1].bytes = readFileSync(join(dir, 'two.acrdrive.gz')).length; });
+  writeFileSync(join(dir, 'two.acrdrive.gz'), gzipSync(Buffer.from('not a run')));
+  edit(i => { i.runs[1].bytes = readFileSync(join(dir, 'two.acrdrive.gz')).length; });
   fails(/two: the file is not a gzipped run/);
   rmSync(join(dir, 'two.acrdrive.gz'));
   fails(/two: the file two\.acrdrive\.gz is missing/);
@@ -349,12 +349,12 @@ test('the tool: no command or --help gives the usage; a wrong command gives it w
   for (const args of [[], ['--help']]) {
     const r = spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8' });
     assert.equal(r.status, 0);
-    assert.match(r.stdout, /node tools\/demo_drives\.mjs add <run\.acrdrive> --id <id>/);
+    assert.match(r.stdout, /node tools\/demo_runs\.mjs add <run\.acrdrive> --id <id>/);
   }
   const r = spawnSync(process.execPath, [TOOL, 'frobnicate'], { encoding: 'utf8', cwd: tmpdir() });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /Unknown command frobnicate/);
-  assert.match(r.stderr, /node tools\/demo_drives\.mjs check/);
+  assert.match(r.stderr, /node tools\/demo_runs\.mjs check/);
   // the default folder is the repository's, from any working folder
   const c = spawnSync(process.execPath, [TOOL, 'check'], { encoding: 'utf8', cwd: tmpdir() });
   assert.equal(c.status, 0, c.stderr);
@@ -365,24 +365,24 @@ test('the tool: no command or --help gives the usage; a wrong command gives it w
 test('the shipped folder: check passes (today an empty list and no other file); *.gz is binary in .gitattributes', () => {
   const r = spawnSync(process.execPath, [TOOL, 'check'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const idx = JSON.parse(readFileSync(join(ROOT, 'demo-drives', 'index.json'), 'utf8'));
+  const idx = JSON.parse(readFileSync(join(ROOT, 'demo-runs', 'index.json'), 'utf8'));
   assert.equal(idx.version, 1);
-  assert.deepEqual(idx.drives, [], 'the list is empty in this round');
-  assert.deepEqual(readdirSync(join(ROOT, 'demo-drives')), ['index.json']);
-  assert.equal(readFileSync(join(ROOT, 'demo-drives', 'index.json'), 'utf8'), '{\n "version": 1,\n "drives": []\n}\n');
+  assert.deepEqual(idx.runs, [], 'the list is empty in this round');
+  assert.deepEqual(readdirSync(join(ROOT, 'demo-runs')), ['index.json']);
+  assert.equal(readFileSync(join(ROOT, 'demo-runs', 'index.json'), 'utf8'), '{\n "version": 1,\n "runs": []\n}\n');
   assert.match(readFileSync(join(ROOT, '.gitattributes'), 'utf8'), /^\*\.gz binary$/m);
 });
 
 test('the tool and its parts hold no carriage return', () => {
-  for (const f of ['tools/demo_drives.mjs', 'tools/demo_drives_lib.mjs', 'js/setups/demodrives.js', 'test/demoDrives.test.js', 'demo-drives/index.json']) {
+  for (const f of ['tools/demo_runs.mjs', 'tools/demo_runs_lib.mjs', 'js/setups/demoruns.js', 'test/demoRuns.test.js', 'demo-runs/index.json']) {
     assert.ok(!readFileSync(join(ROOT, f), 'utf8').includes('\r'), f);
   }
 });
 
-test('the README describes the demo drives: the folder, the commands, the renamed setup and the start time, fetched on click, the size guide', () => {
+test('the README describes the demo runs: the folder, the commands, the renamed setup and the start time, fetched on click, the size guide', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8').replace(/\s+/g, ' ');
-  for (const text of ['### Demo runs', 'A demo is fetched only when its link is clicked', 'node tools/demo_drives.mjs add', 'node tools/demo_drives.mjs remove',
-    'node tools/demo_drives.mjs move', 'node tools/demo_drives.mjs list', 'node tools/demo_drives.mjs check', '--setup-name', '12:00:00 UTC',
+  for (const text of ['### Demo runs', 'A demo is fetched only when its link is clicked', 'node tools/demo_runs.mjs add', 'node tools/demo_runs.mjs remove',
+    'node tools/demo_runs.mjs move', 'node tools/demo_runs.mjs list', 'node tools/demo_runs.mjs check', '--setup-name', '12:00:00 UTC',
     'about 70 KB once gzipped', 'GitHub refuses files over 100 MB']) assert.ok(readme.includes(text), text);
 });
 

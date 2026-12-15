@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { columns, slice, join, staticNames, drives, driveLine, noDriveText, marks, ground, gearText, playStep, playKey, travel, wheelStates, mapLine, mapAround, zoomSpan, followSpan, panSpan, gAt, ggPoints, ggSpan, ggScale, ggClamp, slideAt, slidePoints, slideScale, slideRing, isSlid, sidewaysScore, driveLengthM, distanceText, slides, slideBlock, mapSlides, keyForReplay, typingIn, mapKinds, mapZoom, mapReach, mapPick, mapPan, dragSpan, wheelTurns, speedStep, MAP_MIN_RADIUS_M,
+import { columns, slice, join, staticNames, runs, runLine, noRunText, marks, ground, gearText, playStep, playKey, travel, wheelStates, mapLine, mapAround, zoomSpan, followSpan, panSpan, gAt, ggPoints, ggSpan, ggScale, ggClamp, slideAt, slidePoints, slideScale, slideRing, isSlid, sidewaysScore, runLengthM, distanceText, slides, slideBlock, mapSlides, keyForReplay, typingIn, mapKinds, mapZoom, mapReach, mapPick, mapPan, dragSpan, wheelTurns, speedStep, MAP_MIN_RADIUS_M,
   ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve, stageClockMs, stageTimes, stageResult } from '../js/setups/telemetry.js';
 import { levelFrame } from '../js/setups/replay.js';
 import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP, MAP_SMALL_PX, MAP_BIG_PX } from '../js/setups/telemetry.js';
-import { pinRoom, keptDrivesText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
+import { pinRoom, keptRunsText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
 import { dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, VIEW_WINDOW_MARGIN, mapPush, MAP_PUSH_GAP, clockText } from '../js/setups/telemetry.js';
 import { ggWheel, ggHandScale, GG_SCALE_MIN, GG_SCALE_MAX, GG_SCALE_STEP } from '../js/setups/telemetry.js';
 import { bodyPush, hitMarks, PUSH_SPAN, PUSH_MEAN, PUSH_MIN_KMH, PUSH_MIN_RECORDS, HIT_SHARE, HIT_JOIN_S, HIT_PAD_S } from '../js/setups/telemetry.js';
@@ -118,7 +118,7 @@ test('staticNames reads car and stage', () => {
   assert.deepEqual(staticNames(staticBytes(CAR, ALSACE).buffer), { carModel: CAR, track: ALSACE });
 });
 
-// ------------------------------------------------------------------ drives
+// ------------------------------------------------------------------ runs
 
 // A stretch as the app's index gives it, with a made-up overview: records 3 ms apart, every 100th
 // of them sampled (the first is), the car running along `dir` from `at` at the sampled speed.
@@ -151,10 +151,10 @@ const CLOCK_NOW = Date.UTC(2026, 11, 7, 13, 40, 0);
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not ${b}`);
 const ids = d => d.parts.map(p => p.stretch);
 
-test('one stretch, one drive: start time, seconds, km', () => {
+test('one stretch, one run: start time, seconds, km', () => {
   const s = stretch({ id: 7, records: 20001, first: 5e6, speed: 72 }); // 60 s at 72 km/h
   const now = s.lastTime + 90e6;
-  const list = drives([s], false, now, CLOCK_NOW);
+  const list = runs([s], false, now, CLOCK_NOW);
   assert.equal(list.length, 1);
   const d = list[0];
   assert.deepEqual(d.parts, [{ stretch: 7, from: s.firstTime, to: s.lastTime }]);
@@ -170,7 +170,7 @@ test('one stretch, one drive: start time, seconds, km', () => {
 test('a pause joins: the second stretch starts 11,811 packet numbers later and 0.05 m on', () => {
   const a = stretch({ id: 1, records: 2001, first: 1e6, packet: 100, speed: 60 }); // 6 s
   const b = stretch({ id: 2, records: 3001, first: a.lastTime + 15e6, packet: lastPacket(a) + 11811, at: on(endOf(a), 0.05), speed: 60 }); // 9 s
-  const list = drives([a, b], false, b.lastTime, CLOCK_NOW);
+  const list = runs([a, b], false, b.lastTime, CLOCK_NOW);
   assert.equal(list.length, 1);
   assert.deepEqual(list[0].parts, [{ stretch: 1, from: a.firstTime, to: a.lastTime }, { stretch: 2, from: b.firstTime, to: b.lastTime }]);
   near(list[0].seconds, 15, 1e-9, 'seconds');
@@ -183,7 +183,7 @@ test('a pause joins at speed: the first stretch ends 60 records after its last o
   const b = stretch({ id: 2, records: 3001, first: a.lastTime + 4e6, packet: lastPacket(a) + 3000, at: on(endOf(a), 0.05), speed: 120 });
   const last = a.overview.n - 1;
   near(Math.abs(b.overview.tyreContactPoint[0] - a.overview.tyreContactPoint[last * 12]), 6.05, 1e-3, 'from the last sample'); // more than 5 m
-  const list = drives([a, b], false, b.lastTime, CLOCK_NOW);
+  const list = runs([a, b], false, b.lastTime, CLOCK_NOW);
   assert.equal(list.length, 1);
   assert.deepEqual(ids(list[0]), [1, 2]);
 });
@@ -191,35 +191,35 @@ test('a pause joins at speed: the first stretch ends 60 records after its last o
 test('a restart cuts: the next stretch starts 962 m away at speed 0', () => {
   const a = stretch({ id: 1, records: 3001, first: 1e6, speed: 60 });
   const b = stretch({ id: 2, records: 3001, first: a.lastTime + 2e6, packet: lastPacket(a) + 500, at: on(endOf(a), -962), speed: k => (k ? 40 : 0) });
-  const list = drives([a, b], false, b.lastTime, CLOCK_NOW);
+  const list = runs([a, b], false, b.lastTime, CLOCK_NOW);
   assert.deepEqual(list.map(ids), [[2], [1]]);
 });
 
-test('the few packets between a pause and a restart join the drive before them and the restart still cuts', () => {
+test('the few packets between a pause and a restart join the run before them and the restart still cuts', () => {
   const a = stretch({ id: 4, records: 5312, first: 1e6, speed: 50 });
   const b = stretch({ id: 5, records: 11, first: a.lastTime + 20e6, packet: lastPacket(a) + 2400, at: on(endOf(a), 0.03), speed: 50 });
   const c = stretch({ id: 6, records: 15536, first: b.lastTime + 400e3, packet: lastPacket(b) + 100, at: on(endOf(b), -962), speed: k => (k ? 40 : 0) });
-  const list = drives([a, b, c], false, c.lastTime, CLOCK_NOW);
+  const list = runs([a, b, c], false, c.lastTime, CLOCK_NOW);
   assert.deepEqual(list.map(ids), [[6], [4, 5]]);
 });
 
-test('a packet number that starts again is another drive even at the same place', () => {
+test('a packet number that starts again is another run even at the same place', () => {
   const a = stretch({ id: 1, records: 3001, first: 1e6, packet: 500, speed: 60 });
   const b = stretch({ id: 2, records: 3001, first: a.lastTime + 30e6, packet: 1, at: on(endOf(a), 0.05), speed: 60 });
-  assert.deepEqual(drives([a, b], false, b.lastTime, CLOCK_NOW).map(ids), [[2], [1]]);
+  assert.deepEqual(runs([a, b], false, b.lastTime, CLOCK_NOW).map(ids), [[2], [1]]);
 });
 
-test('another stage is another drive even at the same place', () => {
+test('another stage is another run even at the same place', () => {
   const a = stretch({ id: 1, records: 3001, first: 1e6, speed: 60 });
   const b = stretch({ id: 2, records: 3001, first: a.lastTime + 30e6, packet: lastPacket(a) + 100, at: on(endOf(a), 0.05), speed: 60, track: ALSACE });
-  const list = drives([a, b], false, b.lastTime, CLOCK_NOW);
+  const list = runs([a, b], false, b.lastTime, CLOCK_NOW);
   assert.deepEqual(list.map(ids), [[2], [1]]);
   assert.deepEqual(list.map(d => d.track), [ALSACE, GREECE]);
 });
 
 test('safeguard: inside one stretch the position jumps 300 m between two overview samples 0.3 s apart', () => {
   const s = stretch({ id: 3, records: 20001, first: 1e6, speed: 60, jump: { at: 100, by: [300, 0, 0] } });
-  const list = drives([s], false, s.lastTime, CLOCK_NOW);
+  const list = runs([s], false, s.lastTime, CLOCK_NOW);
   const sample = k => s.firstTime + k * EVERY * REC_US;
   assert.deepEqual(list.map(d => d.parts), [
     [{ stretch: 3, from: sample(100), to: s.lastTime }],
@@ -227,36 +227,36 @@ test('safeguard: inside one stretch the position jumps 300 m between two overvie
   ]);
   near(list[1].seconds, 99 * SAMPLE_S, 1e-9, 'seconds before the jump');
   // while recording, only the piece after the jump is still being driven
-  assert.deepEqual(drives([s], true, s.lastTime, CLOCK_NOW).map(d => d.live), [true, false]);
+  assert.deepEqual(runs([s], true, s.lastTime, CLOCK_NOW).map(d => d.live), [true, false]);
 });
 
 test('fast driving does not cut: 14 m between overview samples at 172 km/h', () => {
   const s = stretch({ id: 1, records: 10001, first: 1e6, speed: 172 });
   near(s.overview.tyreContactPoint[12] - s.overview.tyreContactPoint[0], 14.33, 0.01, 'between samples');
-  assert.deepEqual(drives([s], false, s.lastTime, CLOCK_NOW).map(ids), [[1]]);
+  assert.deepEqual(runs([s], false, s.lastTime, CLOCK_NOW).map(ids), [[1]]);
 });
 
 test('under 5 s above 5 km/h is not listed; 3 s + 3 s over two joined parts is', () => {
   const short = stretch({ id: 1, records: 1335, first: 1e6, speed: 60 }); // 4 s
-  assert.deepEqual(drives([short], false, short.lastTime, CLOCK_NOW), []);
+  assert.deepEqual(runs([short], false, short.lastTime, CLOCK_NOW), []);
   const slow = stretch({ id: 1, records: 20001, first: 1e6, speed: 4 }); // 60 s at walking pace
-  assert.deepEqual(drives([slow], false, slow.lastTime, CLOCK_NOW), []);
+  assert.deepEqual(runs([slow], false, slow.lastTime, CLOCK_NOW), []);
   const a = stretch({ id: 1, records: 1001, first: 1e6, speed: 60 }); // 3 s
   const b = stretch({ id: 2, records: 1001, first: a.lastTime + 10e6, packet: lastPacket(a) + 5000, at: on(endOf(a), 0.05), speed: 60 });
-  const list = drives([a, b], false, b.lastTime, CLOCK_NOW);
+  const list = runs([a, b], false, b.lastTime, CLOCK_NOW);
   assert.deepEqual(list.map(ids), [[1, 2]]);
   near(list[0].seconds, 6, 1e-9, 'seconds');
 });
 
 test('live: the last part is the newest stretch and recording is true; with recording false it is not', () => {
   const a = stretch({ id: 1, records: 3001, first: 1e6, speed: 60 });
-  assert.equal(drives([a], true, a.lastTime, CLOCK_NOW)[0].live, true);
-  assert.equal(drives([a], false, a.lastTime, CLOCK_NOW)[0].live, false);
+  assert.equal(runs([a], true, a.lastTime, CLOCK_NOW)[0].live, true);
+  assert.equal(runs([a], false, a.lastTime, CLOCK_NOW)[0].live, false);
   const b = stretch({ id: 2, records: 3001, first: a.lastTime + 2e6, packet: lastPacket(a) + 500, at: on(endOf(a), -962), speed: k => (k ? 40 : 0) });
-  assert.deepEqual(drives([a, b], true, b.lastTime, CLOCK_NOW).map(d => [ids(d), d.live]), [[[2], true], [[1], false]]);
-  // a stretch of one record, newest, does not throw and is not listed; the drive before it is not live
+  assert.deepEqual(runs([a, b], true, b.lastTime, CLOCK_NOW).map(d => [ids(d), d.live]), [[[2], true], [[1], false]]);
+  // a stretch of one record, newest, does not throw and is not listed; the run before it is not live
   const one = stretch({ id: 3, records: 1, first: b.lastTime + 1e6, packet: 1 });
-  assert.deepEqual(drives([a, b, one], true, one.lastTime, CLOCK_NOW).map(d => [ids(d), d.live]), [[[2], false], [[1], false]]);
+  assert.deepEqual(runs([a, b, one], true, one.lastTime, CLOCK_NOW).map(d => [ids(d), d.live]), [[[2], false], [[1], false]]);
 });
 
 // ------------------------------------------------------------------ joining the columns of parts
@@ -290,29 +290,29 @@ test('join of one part is that part', () => {
 
 // ------------------------------------------------------------------ the list line
 
-test('driveLine', () => {
+test('runLine', () => {
   const d = { started: new Date(2026, 11, 7, 14, 5, 9), seconds: 82, km: 1.33, live: false };
-  assert.equal(driveLine(d, new Date(2026, 11, 7, 14, 11, 30), () => '14:05'), 'started 14:05 (6 min ago) · 1:22 · 1.3 km');
-  assert.equal(driveLine({ ...d, live: true }, new Date(2026, 11, 7, 14, 5, 40), () => '14:05'), 'started 14:05 (just now) · still driving · 1.3 km');
-  assert.equal(driveLine({ ...d, km: null }, new Date(2026, 11, 7, 15, 30, 9), () => '14:05'), 'started 14:05 (1 h 25 min ago) · 1:22');
+  assert.equal(runLine(d, new Date(2026, 11, 7, 14, 11, 30), () => '14:05'), 'started 14:05 (6 min ago) · 1:22 · 1.3 km');
+  assert.equal(runLine({ ...d, live: true }, new Date(2026, 11, 7, 14, 5, 40), () => '14:05'), 'started 14:05 (just now) · still driving · 1.3 km');
+  assert.equal(runLine({ ...d, km: null }, new Date(2026, 11, 7, 15, 30, 9), () => '14:05'), 'started 14:05 (1 h 25 min ago) · 1:22');
 });
 
-test('noDriveText: the minutes come from what the app keeps', () => {
+test('noRunText: the minutes come from what the app keeps', () => {
   const text = m => `No run recorded yet. The companion app keeps the last ${m} minutes of driving while the game runs.`;
   const none = 'No run recorded yet. The companion app keeps the newest driving while the game runs.';
-  assert.equal(noDriveText(900), text(15));
-  assert.equal(noDriveText(1200), text(20));
-  assert.equal(noDriveText(undefined), none);
-  assert.equal(noDriveText(0), none);
-  assert.equal(noDriveText(-60), none);
-  assert.equal(noDriveText('1200'), none);
-  assert.equal(noDriveText(NaN), none);
-  assert.equal(noDriveText(Infinity), none);
-  assert.equal(noDriveText(null), none);
-  assert.equal(noDriveText(1230), text(20)); // not a whole number of minutes: rounded down
-  assert.equal(noDriveText(119), text(1));
-  assert.equal(noDriveText(60), text(1));
-  assert.equal(noDriveText(59), none); // never "0 minutes"
+  assert.equal(noRunText(900), text(15));
+  assert.equal(noRunText(1200), text(20));
+  assert.equal(noRunText(undefined), none);
+  assert.equal(noRunText(0), none);
+  assert.equal(noRunText(-60), none);
+  assert.equal(noRunText('1200'), none);
+  assert.equal(noRunText(NaN), none);
+  assert.equal(noRunText(Infinity), none);
+  assert.equal(noRunText(null), none);
+  assert.equal(noRunText(1230), text(20)); // not a whole number of minutes: rounded down
+  assert.equal(noRunText(119), text(1));
+  assert.equal(noRunText(60), text(1));
+  assert.equal(noRunText(59), none); // never "0 minutes"
 });
 
 // ------------------------------------------------------------------ marks
@@ -966,7 +966,7 @@ test('mapLine: one point per metre of the front pair\'s path, the first and last
 });
 
 test('mapAround: the line around a moving car in its own frame, nose up, left on the left', () => {
-  const c = fixture('replay-drive.bin');
+  const c = fixture('replay-run.bin');
   let i = 500;
   while (c.speedKmh[i] < 20) i++;
   const frame = levelFrame(c, i);
@@ -1001,7 +1001,7 @@ test('mapAround: the line around a moving car in its own frame, nose up, left on
 
 // the map's colours: a car on a straight line, 400 records 10 ms apart (5 cm each), that accelerates at +0.3 g
 // for records 0..129, coasts for 130..259 and brakes at -0.5 g from 260 on
-const longDrive = (long = i => (i < 130 ? 0.3 : i < 260 ? 0 : -0.5)) => {
+const longRun = (long = i => (i < 130 ? 0.3 : i < 260 ? 0 : -0.5)) => {
   const c = driven({ h: 0, travel: [0, 0, 1] });
   c.t = Float64Array.from({ length: c.n }, (_, i) => i * 0.01);
   c.accG = new Float32Array(c.n * 3);
@@ -1010,20 +1010,20 @@ const longDrive = (long = i => (i < 130 ? 0.3 : i < 260 ? 0 : -0.5)) => {
 };
 
 test('mapKinds: -1 where the car slows down, 1 where it speeds up, 0 between; ±0.1 g counts, ±0.09 does not; cached', () => {
-  const c = longDrive(), m = mapLine(c), kinds = mapKinds(c);
+  const c = longRun(), m = mapLine(c), kinds = mapKinds(c);
   assert.ok(kinds instanceof Int8Array);
   assert.equal(kinds.length, m.record.length);
   m.record.forEach((r, k) => assert.equal(kinds[k], r < 130 ? 1 : r < 260 ? 0 : -1, `point ${k} at record ${r}`));
   assert.ok(new Set(kinds).size === 3);
   assert.equal(mapKinds(c), kinds);
   for (const [g, want] of [[0.1, 1], [-0.1, -1], [0.09, 0], [-0.09, 0]]) {
-    const k = mapKinds(longDrive(() => g));
+    const k = mapKinds(longRun(() => g));
     assert.ok(k.every(v => v === want), `${g}: ${[...k]}`);
   }
 });
 
 test('mapAround: a kind per point, the car\'s own point from its record; the points themselves are unchanged', () => {
-  const c = longDrive(), i = 240, frame = levelFrame(c, i);
+  const c = longRun(), i = 240, frame = levelFrame(c, i);
   const { behind, ahead, behindKinds, aheadKinds } = mapAround(c, i, frame, { radius: 80 });
   assert.equal(behindKinds.length, behind.length);
   assert.equal(aheadKinds.length, ahead.length);
@@ -1032,23 +1032,23 @@ test('mapAround: a kind per point, the car\'s own point from its record; the poi
   assert.ok(behindKinds.includes(1));
   assert.equal(behindKinds.at(-1), 0, 'the car\'s own point: coasting at record 240');
   assert.equal(aheadKinds[0], 0);
-  assert.equal(mapAround(longDrive(), 300, levelFrame(c, 300)).aheadKinds[0], -1, 'braking at record 300');
+  assert.equal(mapAround(longRun(), 300, levelFrame(c, 300)).aheadKinds[0], -1, 'braking at record 300');
 });
 
 // ------------------------------------------------------------------ the timeline's zoom
 
-test('zoomSpan: in around a time that keeps its share, out to the whole drive, never under min, never outside', () => {
+test('zoomSpan: in around a time that keeps its share, out to the whole run, never under min, never outside', () => {
   const same = (a, b, what) => { near(a.from, b.from, 1e-9, `${what} from`); near(a.to, b.to, 1e-9, `${what} to`); };
   same(zoomSpan(null, 50, 0.5, 0, 100), { from: 25, to: 75 }, 'the middle halves evenly');
   same(zoomSpan(null, 20, 0.5, 0, 100), { from: 10, to: 60 }, 'a time at a fifth stays at a fifth');
   same(zoomSpan({ from: 10, to: 60 }, 20, 1 / 1.25, 0, 100), { from: 12, to: 52 }, 'zoomed further');
-  assert.equal(zoomSpan({ from: 25, to: 75 }, 50, 4, 0, 100), null, 'out past the whole drive');
-  assert.equal(zoomSpan({ from: 0, to: 80 }, 40, 1.25, 0, 100), null, 'out to exactly the whole drive');
+  assert.equal(zoomSpan({ from: 25, to: 75 }, 50, 4, 0, 100), null, 'out past the whole run');
+  assert.equal(zoomSpan({ from: 0, to: 80 }, 40, 1.25, 0, 100), null, 'out to exactly the whole run');
   same(zoomSpan({ from: 10, to: 12 }, 11, 0.25, 0, 100), { from: 10.5, to: 11.5 }, 'never under min');
   same(zoomSpan({ from: 10, to: 12 }, 11, 0.25, 0, 100, 0.2), { from: 10.75, to: 11.25 }, 'another min');
   same(zoomSpan({ from: 80, to: 100 }, 95, 1.8, 0, 100), { from: 64, to: 100 }, 'kept inside at the end');
   same(zoomSpan({ from: 0, to: 20 }, 5, 1.8, 0, 100), { from: 0, to: 36 }, 'kept inside at the start');
-  assert.equal(zoomSpan(null, 0.3, 0.5, 0, 0.6), null, 'a drive shorter than min');
+  assert.equal(zoomSpan(null, 0.3, 0.5, 0, 0.6), null, 'a run shorter than min');
 });
 
 test('followSpan: the span moves by the least amount that brings the time in, keeping its width', () => {
@@ -1059,7 +1059,7 @@ test('followSpan: the span moves by the least amount that brings the time in, ke
   assert.equal(followSpan(null, 4), null);
 });
 
-test('panSpan: the span moved by some seconds, keeping its width, within the drive', () => {
+test('panSpan: the span moved by some seconds, keeping its width, within the run', () => {
   assert.deepEqual(panSpan({ from: 10, to: 20 }, 1, 0, 100), { from: 11, to: 21 });
   assert.deepEqual(panSpan({ from: 90, to: 100 }, 5, 0, 100), { from: 90, to: 100 });
   assert.deepEqual(panSpan({ from: 2, to: 12 }, -5, 0, 100), { from: 0, to: 10 });
@@ -1107,8 +1107,8 @@ test('travel: nothing to show while standing or creeping; the first and last rec
   }
 });
 
-test('travel: on the recorded drive, a unit direction and an angle from 0 to 90', () => {
-  const c = fixture('replay-drive.bin');
+test('travel: on the recorded run, a unit direction and an angle from 0 to 90', () => {
+  const c = fixture('replay-run.bin');
   let seen = 0;
   for (let i = 0; i < c.n; i += 7) {
     if (c.speedKmh[i] < 20) continue;
@@ -1228,7 +1228,7 @@ test('gAt: the mean of accG over the records within 0.05 s, longitudinal from k 
   assert.doesNotThrow(() => gAt({ ...far, accG: guard }, 50000));
 });
 
-test('ggPoints: one point per 0.05 s of the drive, the mean of its records, cached per columns', () => {
+test('ggPoints: one point per 0.05 s of the run, the mean of its records, cached per columns', () => {
   const c = gCols(334, 0.003, i => (i < 167 ? 1 : -1), i => (i < 167 ? 0.5 : -0.5)); // 0.999 s: 20 pieces
   const g = ggPoints(c);
   assert.equal(g.step, 0.05);
@@ -1250,7 +1250,7 @@ test('ggPoints: one point per 0.05 s of the drive, the mean of its records, cach
   assert.deepEqual(Array.from(p.long.slice(0, 7)), [1, 1, 1, 1, 1, 1, 2]);
 });
 
-test('ggSpan: the pieces between two times when close, only the new one after a seek, kept inside the drive', () => {
+test('ggSpan: the pieces between two times when close, only the new one after a seek, kept inside the run', () => {
   const args = (a, b, n = 100, most) => ggSpan(a, b, 10, 0.05, n, most);
   assert.deepEqual(args(10.02, 10.17), [0, 3]);
   assert.deepEqual(args(10.17, 10.02), [0, 3], 'backwards');
@@ -1414,7 +1414,7 @@ test('slideScale: the largest sideways speed, up to the next ring, at least 20; 
   assert.equal(slideScale(pts([])), 20, 'no pieces');
   assert.equal(slideScale(pts([20])), 20, 'exactly on a ring stays');
   assert.equal(slideScale(pts([20.5])), 30);
-  assert.equal(slideScale(pts([33.5])), 40, 'the real drive: 33.5 km/h, rings 10, 20, 30, 40');
+  assert.equal(slideScale(pts([33.5])), 40, 'the real run: 33.5 km/h, rings 10, 20, 30, 40');
   assert.equal(slideScale(pts([-33.5, 12])), 40, 'left or right');
   assert.equal(slideScale(pts([50])), 50);
   assert.equal(slideScale(pts([50.5])), 60, 'over 50 the rings are 20 apart');
@@ -1431,19 +1431,19 @@ test('drive round 52: slideScale with the chart\'s aspect grows the edge until n
   const pts = (side, ahead) => ({ step: 0.05, side: Float32Array.from(side), ahead: Float32Array.from(ahead) });
   const r60 = Math.PI / 3;
   // the largest |side| is 30 (straight sideways at 80 km/h ahead); one moment at 60 degrees with |side| 28
-  const drive = pts([30, 5, -28, 0], [80, 50, 28 / Math.tan(r60), 100]);
+  const run = pts([30, 5, -28, 0], [80, 50, 28 / Math.tan(r60), 100]);
   const ring = v => { const step = slideRing(v); return Math.max(20, Math.ceil(v / step - 1e-9) * step); };
   // without an aspect (0, negative, not a number, left out): as today
-  for (const a of [undefined, 0, -1.4, NaN]) assert.equal(slideScale(drive, a), 30, `aspect ${a}`);
+  for (const a of [undefined, 0, -1.4, NaN]) assert.equal(slideScale(run, a), 30, `aspect ${a}`);
   // the two sizes: [W, H] of the canvas, the fan 106 px up and 73 px to each side (small), 256 and 148 (big)
   for (const [W, H, want] of [[150, 128, 40], [300, 278, 50]]) {
     const cx = W / 2, cy = H - 14, aspect = (cy - 8) / (W / 2 - 2);
-    const edge = slideScale(drive, aspect);
+    const edge = slideScale(run, aspect);
     assert.equal(edge, ring(28 * Math.sin(r60) * aspect), `${W}: the next ring at or above 28 sin 60 x aspect`);
     assert.equal(edge, want, `${W}`);
     // with that edge every moment's sideways part fits inside the picture: none is clamped in x
-    for (let p = 0; p < drive.side.length; p++) {
-      const s = drive.side[p], f = drive.ahead[p], h = Math.hypot(s, f), ux = h ? s / h * Math.abs(s) : 0;
+    for (let p = 0; p < run.side.length; p++) {
+      const s = run.side[p], f = run.ahead[p], h = Math.hypot(s, f), ux = h ? s / h * Math.abs(s) : 0;
       assert.ok(Math.abs(ux) * (cy - 8) / edge <= W / 2 - 2 + 1e-9, `${W}: moment ${p} inside`);
       assert.ok(cx + Math.abs(ux) * (cy - 8) / edge <= W - 2 + 1e-9);
     }
@@ -1465,7 +1465,7 @@ test('drive round 52: slideScale with the chart\'s aspect grows the edge until n
 
 test('sidewaysScore: the sum of the slides\' scores, a total; the angle and the speed count', () => {
   const dir = deg => [Math.sin(deg * DEG), 0, Math.cos(deg * DEG)];
-  // 1201 records of 0.05 s: 60 s, the whole drive one slide at a constant angle (smooth 1):
+  // 1201 records of 0.05 s: 60 s, the whole run one slide at a constant angle (smooth 1):
   // its sideways metres times the angle / 10
   const score = opts => sidewaysScore(slideDriven({ h: 0, n: 1201, kmh: 60, ...opts }));
   const s0 = score({ travel: [0, 0, 1] });
@@ -1498,7 +1498,7 @@ test('sidewaysScore: the sum of the slides\' scores, a total; the angle and the 
   const sr = sidewaysScore(stand);
   assert.ok(sr.distance > 100);
   assert.equal(sr.score, 750, 'as the moving half alone');
-  assert.equal(sr.score, sidewaysScore(slideDriven({ h: 0, travel: dir(30), kmh: 60, n: 601 })).score, 'the same as a drive of only that half');
+  assert.equal(sr.score, sidewaysScore(slideDriven({ h: 0, travel: dir(30), kmh: 60, n: 601 })).score, 'the same as a run of only that half');
   // cached
   const c = slideDriven({ h: 0, travel: [0, 0, 1], kmh: 60, n: 1201 });
   assert.strictEqual(sidewaysScore(c), sidewaysScore(c));
@@ -1520,13 +1520,13 @@ test('sidewaysScore: the sum of the slides\' scores, a total; the angle and the 
   assert.equal(sidewaysScore(none).score, 0);
 });
 
-test('slidePoints and sidewaysScore on the recorded drive: finite pieces, an edge of at least 20, a whole-metre score', () => {
-  const c = fixture('replay-drive.bin');
+test('slidePoints and sidewaysScore on the recorded run: finite pieces, an edge of at least 20, a whole-metre score', () => {
+  const c = fixture('replay-run.bin');
   const s = slidePoints(c);
   for (let p = 0; p < s.side.length; p++) assert.ok(Number.isFinite(s.side[p]) && Number.isFinite(s.ahead[p]), `piece ${p}`);
   assert.ok(slideScale(s) >= 20);
   const r = sidewaysScore(c);
-  assert.ok(r, 'the fixture is a drive of more than 100 m');
+  assert.ok(r, 'the fixture is a run of more than 100 m');
   assert.ok(Number.isInteger(r.score) && r.score >= 0, `${r.score}`);
   assert.equal(r.score, Math.round(r.total));
   assert.ok(!('seconds' in r) && !('sideways' in r));
@@ -1542,7 +1542,7 @@ test('ggClamp: a point beyond the edge goes on the edge in the same direction; N
   assert.deepEqual(ggClamp(1, Infinity, 1), [0, 0]);
 });
 
-test('zoomSpan: eight notches in and eight out is the whole drive again, not a hair under it', () => {
+test('zoomSpan: eight notches in and eight out is the whole run again, not a hair under it', () => {
   let span = null;
   for (let k = 0; k < 8; k++) span = zoomSpan(span, 37.3, 0.8, 0, 100);
   assert.ok(span && span.to - span.from < 20);
@@ -1681,7 +1681,7 @@ test('drive round 118: mapZoom zooms in to MAP_MIN_RADIUS_M, 5 m, and stops ther
   assert.equal(mapZoom(5, 0, 0, 1e6), 5, 'a kept 5 m stays');
   assert.equal(mapZoom(12, 0, 0, 1e6), 12, 'between the old and the new limit: kept as it is');
   for (const v of [4.99, 3, 0.5]) assert.equal(mapZoom(v, 0, 0, 1e6), 5, `${v} m raised to 5 m`);
-  // with a drive's limit (useReplay)
+  // with a run's limit (useReplay)
   assert.equal(mapZoom(5, 0, 0, 400), 5);
   // the doc comment states it
   const src = readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8');
@@ -1723,12 +1723,12 @@ test('wheelTurns: the angle each wheel has turned since the first record, from i
   assert.equal(wheelTurns(spinCols([], [])).length, 0);
   const c = spinCols([0, 1], [[1, 1, 1, 1], [1, 1, 1, 1]]);
   assert.strictEqual(wheelTurns(c), wheelTurns(c));
-  // a long drive keeps its precision
+  // a long run keeps its precision
   const n = 300000, t = Float64Array.from({ length: n }, (_, i) => i * 0.003);
   const sp = new Float32Array(n * 4).fill(130);
   const long = wheelTurns({ n, t, wheelAngularSpeed: sp });
   const want = (130 * 0.003 * (n - 1)) % (2 * Math.PI);
-  near1(long[(n - 1) * 4], want, 1e-3, 'a long drive');
+  near1(long[(n - 1) * 4], want, 1e-3, 'a long run');
 });
 
 test('speedStep: one place slower or faster in the list, staying at the ends', () => {
@@ -1749,7 +1749,7 @@ test('speedStep: one place slower or faster in the list, staying at the ends', (
 });
 
 test('mapAround: the record of each point, the car\'s own point is record i', () => {
-  const c = longDrive(), i = 240, frame = levelFrame(c, i);
+  const c = longRun(), i = 240, frame = levelFrame(c, i);
   const { behind, ahead, behindRecords, aheadRecords } = mapAround(c, i, frame, { radius: 80 });
   assert.equal(behindRecords.length, behind.length);
   assert.equal(aheadRecords.length, ahead.length);
@@ -1760,7 +1760,7 @@ test('mapAround: the record of each point, the car\'s own point is record i', ()
   assert.ok(behindRecords.length > 2 && aheadRecords.length > 2);
 });
 
-test('mapPick: the nearest place on the line within reach, with the drive\'s time there', () => {
+test('mapPick: the nearest place on the line within reach, with the run\'s time there', () => {
   const t = new Float64Array(50);
   for (let k = 0; k < 50; k++) t[k] = k / 10;
   const cols = { t, n: 50 };
@@ -1783,7 +1783,7 @@ test('mapPick: the nearest place on the line within reach, with the drive\'s tim
   assert.equal(mapPick(cols, map, 1, 5, NaN), null);
 });
 
-test('dragSpan: the picture follows the pointer, within the drive', () => {
+test('dragSpan: the picture follows the pointer, within the run', () => {
   const d = (s, dx, w) => dragSpan(s, dx, w, 0, 100);
   assert.deepEqual(d({ from: 10, to: 20 }, 50, 500), { from: 9, to: 19 });
   assert.deepEqual(d({ from: 10, to: 20 }, -50, 500), { from: 11, to: 21 });
@@ -1816,11 +1816,11 @@ test('mapPan: the picture follows the pointer, the car stays within the radius',
   assert.deepEqual(p, { x: 10, y: 20 });
 });
 
-// ------------------------------------------------------------------ the drive's best slides
+// ------------------------------------------------------------------ the run's best slides
 
-/** A drive of 36 km/h (the speed column is `kmh`, which sets the scores: the path is the same), heading 0, 20 records per piece of 0.05 s (dt 0.0025), one angle in degrees per piece
+/** A run of 36 km/h (the speed column is `kmh`, which sets the scores: the path is the same), heading 0, 20 records per piece of 0.05 s (dt 0.0025), one angle in degrees per piece
  *  (to the left, 0 = straight on): the path turns with the angle, the nose does not. */
-const slideDrive = (angles, exact = false, kmh = 36) => {
+const slideRun = (angles, exact = false, kmh = 36) => {
   const n = angles.length * 20, cols = { n, heading: new Float32Array(n), speedKmh: new Float32Array(n).fill(kmh),
     tyreContactPoint: new (exact ? Float64Array : Float32Array)(n * 12), accG: new Float32Array(n * 3), t: Float64Array.from({ length: n }, (_, i) => i * 0.0025) };
   let x = 0, z = 0;
@@ -1836,15 +1836,15 @@ const slideDrive = (angles, exact = false, kmh = 36) => {
   return cols;
 };
 /** pieces: [straight pieces, slide pieces, angle] runs, then straight pieces. */
-const slideRuns = (...runs) => runs.flatMap(([gap, len, deg]) => [...Array(gap).fill(0), ...Array(len).fill(deg)]).concat(Array(10).fill(0));
+const slideAngles = (...runs) => runs.flatMap(([gap, len, deg]) => [...Array(gap).fill(0), ...Array(len).fill(deg)]).concat(Array(10).fill(0));
 
 test('slides: straight driving has none, nothing driven has none', () => {
-  assert.deepEqual(slides(slideDrive(Array(60).fill(0))), []);
-  assert.deepEqual(slides(slideDrive([])), []);
+  assert.deepEqual(slides(slideRun(Array(60).fill(0))), []);
+  assert.deepEqual(slides(slideRun([])), []);
 });
 
 test('slides: one slide has the first record of its first piece, the last of its last, its score, its peak angle and its smoothness', () => {
-  const c = slideDrive(slideRuns([10, 20, 30])); // pieces 10 to 29 at 30 degrees
+  const c = slideRun(slideAngles([10, 20, 30])); // pieces 10 to 29 at 30 degrees
   const r = slides(c);
   assert.equal(r.length, 1);
   assert.equal(r[0].from, 200, 'the first record of piece 10');
@@ -1859,19 +1859,19 @@ test('slides: one slide has the first record of its first piece, the last of its
   assert.deepEqual(slides(c), r, 'the same again');
 });
 
-/** slideDrive with the speed column at 360 km/h: every slide scores ten times more, so none is under the 1 point floor. */
-const fastDrive = angles => slideDrive(angles, false, 360);
+/** slideRun with the speed column at 360 km/h: every slide scores ten times more, so none is under the 1 point floor. */
+const fastRun = angles => slideRun(angles, false, 360);
 
 test('slides: 5 pieces (0.25 s) are not a slide, 6 (0.3 s) are; 4 degrees are not, 6 are (over 5 degrees, as the score counts)', () => {
-  assert.equal(slides(fastDrive(slideRuns([10, 5, 30]))).length, 0);
-  assert.equal(slides(fastDrive(slideRuns([10, 6, 30]))).length, 1);
-  assert.equal(slides(fastDrive(slideRuns([10, 20, 4]))).length, 0);
-  assert.equal(slides(fastDrive(slideRuns([10, 20, 6]))).length, 1);
-  assert.equal(slides(fastDrive(slideRuns([10, 20, 5]))).length, 0, 'exactly 5 degrees is not a slide');
-  assert.equal(slides(fastDrive(slideRuns([10, 20, -5]))).length, 0, 'to the right either');
-  assert.equal(slides(fastDrive(slideRuns([10, 20, 5.1]))).length, 1, '5.1 degrees are');
+  assert.equal(slides(fastRun(slideAngles([10, 5, 30]))).length, 0);
+  assert.equal(slides(fastRun(slideAngles([10, 6, 30]))).length, 1);
+  assert.equal(slides(fastRun(slideAngles([10, 20, 4]))).length, 0);
+  assert.equal(slides(fastRun(slideAngles([10, 20, 6]))).length, 1);
+  assert.equal(slides(fastRun(slideAngles([10, 20, 5]))).length, 0, 'exactly 5 degrees is not a slide');
+  assert.equal(slides(fastRun(slideAngles([10, 20, -5]))).length, 0, 'to the right either');
+  assert.equal(slides(fastRun(slideAngles([10, 20, 5.1]))).length, 1, '5.1 degrees are');
   // a run that dips to exactly 5 degrees in the middle is two runs
-  assert.equal(slides(fastDrive(slideRuns([10, 8, 30], [0, 3, 5], [0, 8, 30]))).length, 2);
+  assert.equal(slides(fastRun(slideAngles([10, 8, 30], [0, 3, 5], [0, 8, 30]))).length, 2);
   // isSlid: the one rule of both
   assert.equal(isSlid(0, 50), false);
   assert.equal(isSlid(50 * Math.tan(5 * DEG), 50), false, 'exactly 5 degrees, with the float margin');
@@ -1881,23 +1881,23 @@ test('slides: 5 pieces (0.25 s) are not a slide, 6 (0.3 s) are; 4 degrees are no
   assert.equal(isSlid(10, 0), true, 'going straight sideways');
   assert.equal(isSlid(0, 0), false);
   assert.equal(isSlid(NaN, 5), false);
-  assert.equal(slides(fastDrive(slideRuns([10, 20, 9]))).length, 1, '9 degrees are a slide');
+  assert.equal(slides(fastRun(slideAngles([10, 20, 9]))).length, 1, '9 degrees are a slide');
 });
 
-test('slides: a slide in the drive\'s first piece, one in its last piece, a hole in the time inside a run', () => {
+test('slides: a slide in the run\'s first piece, one in its last piece, a hole in the time inside a slide', () => {
   // the first piece: no straight pieces before it
-  const first = slides(slideDrive(slideRuns([0, 20, 30])));
+  const first = slides(slideRun(slideAngles([0, 20, 30])));
   assert.equal(first.length, 1);
   assert.equal(first[0].from, 0, 'from the first record');
   assert.equal(first[0].to, 399);
-  // the last piece: the drive ends inside the slide (30 pieces: 10 straight, then 20 at 30 degrees)
-  const tail = slideDrive([...Array(10).fill(0), ...Array(20).fill(30)]);
+  // the last piece: the run ends inside the slide (30 pieces: 10 straight, then 20 at 30 degrees)
+  const tail = slideRun([...Array(10).fill(0), ...Array(20).fill(30)]);
   const last = slides(tail);
   assert.equal(last.length, 1);
   assert.equal(last[0].from, 200);
   assert.equal(last[0].to, tail.n - 1, 'to the last record');
   // a hole of 1 s inside a run: the pieces of the hole hold no record and repeat the one before, so it is one slide, from the first record before to the last after
-  const c = slideDrive(slideRuns([10, 20, 30]));
+  const c = slideRun(slideAngles([10, 20, 30]));
   for (let i = 400; i < c.n; i++) c.t[i] += 1;
   const r = slides(c);
   assert.equal(r.length, 1, 'one slide across the hole');
@@ -1906,8 +1906,8 @@ test('slides: a slide in the drive\'s first piece, one in its last piece, a hole
 });
 
 test('slides: a hole of 0.5 s in the recording inside a slide adds nothing to its score; the slide still runs across it', () => {
-  const whole = slideDrive(slideRuns([10, 20, 30]));
-  const holed = slideDrive(slideRuns([10, 20, 30]));
+  const whole = slideRun(slideAngles([10, 20, 30]));
+  const holed = slideRun(slideAngles([10, 20, 30]));
   for (let i = 400; i < holed.n; i++) holed.t[i] += 0.5; // the pieces of the hole hold no record and repeat the one before
   const [a] = slides(whole), [b] = slides(holed);
   assert.equal(b.from, 200);
@@ -1918,16 +1918,16 @@ test('slides: a hole of 0.5 s in the recording inside a slide adds nothing to it
 });
 
 test('slides: a slide to the right counts the same, backwards driving is not a slide, a piece of 0 and 0 breaks a run', () => {
-  assert.equal(slides(slideDrive(slideRuns([10, 20, -30]))).length, 1);
-  const c = slideDrive(slideRuns([10, 20, 30]));
+  assert.equal(slides(slideRun(slideAngles([10, 20, -30]))).length, 1);
+  const c = slideRun(slideAngles([10, 20, 30]));
   c.speedKmh.fill(2); // creeping: no direction of travel, side and ahead 0
   assert.equal(slides(c).length, 0);
 });
 
 test('slides: nine slides give the best seven, the largest score first, and `most` cuts it shorter', () => {
-  // lengths in pieces, in drive order: 8, 14, 7, 20, 11, 16, 17, 12, 25 (25 is the best)
+  // lengths in pieces, in run order: 8, 14, 7, 20, 11, 16, 17, 12, 25 (25 is the best)
   const lens = [8, 14, 7, 20, 11, 16, 17, 12, 25];
-  const c = slideDrive(slideRuns(...lens.map(len => [12, len, 30])));
+  const c = slideRun(slideAngles(...lens.map(len => [12, len, 30])));
   const seven = slides(c);
   assert.equal(seven.length, 7, 'the default is 7');
   assert.deepEqual(seven.map(s => Math.round((s.to - s.from + 1) / 20)), [25, 20, 17, 16, 14, 12, 11], 'the two weakest (8 and 7) are left out');
@@ -1937,48 +1937,48 @@ test('slides: nine slides give the best seven, the largest score first, and `mos
 });
 
 test('slides: equal scores, the earlier one first', () => {
-  const r = slides(slideDrive(slideRuns([10, 10, 30], [10, 10, 30]), true));
+  const r = slides(slideRun(slideAngles([10, 10, 30], [10, 10, 30]), true));
   assert.equal(r.length, 2);
   assert.equal(r[0].score, r[1].score, 'the same score');
   assert.ok(r[0].from < r[1].from);
 });
 
 test('mapSlides: 1 for the points of the line inside the only slide, 0 for the others; one per point; cached', () => {
-  const c = slideDrive(slideRuns([10, 20, 30]));
+  const c = slideRun(slideAngles([10, 20, 30]));
   const m = mapLine(c), k = mapSlides(c), [s] = slides(c);
   assert.ok(k instanceof Float32Array);
   assert.equal(k.length, m.record.length);
   m.record.forEach((r, j) => assert.equal(k[j], r >= s.from && r <= s.to ? 1 : 0, `point ${j} at record ${r}`));
   assert.ok(k.includes(1) && k.includes(0));
   assert.strictEqual(mapSlides(c), k);
-  assert.ok(mapSlides(slideDrive(Array(40).fill(0))).every(v => v === 0));
+  assert.ok(mapSlides(slideRun(Array(40).fill(0))).every(v => v === 0));
 });
 
 test('slides: the 7 best whatever their share of the best; a slide scoring under 1 point is left out, one over it stays', () => {
   // one very good slide and eight small ones of at least 1 point: the list has 7
-  const c = slideDrive(slideRuns([12, 40, 30], ...Array(8).fill([12, 6, 30])));
+  const c = slideRun(slideAngles([12, 40, 30], ...Array(8).fill([12, 6, 30])));
   const all = slides(c, 20);
   assert.equal(all.length, 9, 'the small ones are listed, though far under a quarter of the best');
   assert.ok(all[8].score >= 1 && all[8].score < all[0].score / 4, 'they are under a quarter of the best');
   assert.equal(slides(c).length, 7);
-  // a slide under 1 point is left out, a drive with only such slides lists none
-  assert.equal(slides(slideDrive(slideRuns([12, 6, 6]))).length, 0, '6 pieces at 6 degrees score under 1');
-  assert.equal(slides(slideDrive(slideRuns([12, 40, 30], [12, 6, 6]))).length, 1, 'beside a good one too');
+  // a slide under 1 point is left out, a run with only such slides lists none
+  assert.equal(slides(slideRun(slideAngles([12, 6, 6]))).length, 0, '6 pieces at 6 degrees score under 1');
+  assert.equal(slides(slideRun(slideAngles([12, 40, 30], [12, 6, 6]))).length, 1, 'beside a good one too');
   // the floor is 1 point: a slide of 1.0001 points stays, one of 0.9999 goes
   const make = want => {
-    const s = slides(slideDrive(slideRuns([12, 6, 30])))[0].score; // at 36 km/h; the score is in proportion to the speed
-    return slideDrive(slideRuns([12, 6, 30]), false, 36 * want / s);
+    const s = slides(slideRun(slideAngles([12, 6, 30])))[0].score; // at 36 km/h; the score is in proportion to the speed
+    return slideRun(slideAngles([12, 6, 30]), false, 36 * want / s);
   };
   assert.equal(slides(make(1.0001)).length, 1, '1.0001 points stay');
   assert.equal(slides(make(0.9999)).length, 0, '0.9999 points go');
   // many equal slides: still 7 at most
-  assert.equal(slides(slideDrive(slideRuns(...Array(9).fill([12, 10, 30])))).length, 7);
+  assert.equal(slides(slideRun(slideAngles(...Array(9).fill([12, 10, 30])))).length, 7);
 });
 
 // round 50: the score weighs the sideways metres by the angle and by how smooth the slide is
 /** The slide angle of every piece of slidePoints(c), in degrees. */
 const pieceAngles = c => { const sp = slidePoints(c); return [...sp.side].map((s, p) => Math.atan2(Math.abs(s), Math.abs(sp.ahead[p])) / DEG); };
-/** The pieces of a slide of slideDrive (20 records a piece): [its first piece, the piece after its last]. */
+/** The pieces of a slide of slideRun (20 records a piece): [its first piece, the piece after its last]. */
 const slidePieces = s => [Math.round(s.from / 20), Math.round((s.to + 1) / 20)];
 /** A slide's sideways metres: the sum over its pieces of |side| / 3.6 x step. */
 const metresOf = (c, s) => {
@@ -1997,7 +1997,7 @@ const rawOf = (c, s) => {
 const straight = Array(10).fill(0);
 
 test('round 50: slides: the angle weighs the sideways metres, at 10 degrees once, at 20 degrees twice', () => {
-  const c10 = slideDrive(slideRuns([10, 20, 10])), c20 = slideDrive(slideRuns([10, 20, 20]));
+  const c10 = slideRun(slideAngles([10, 20, 10])), c20 = slideRun(slideAngles([10, 20, 20]));
   const [s10] = slides(c10), [s20] = slides(c20);
   assert.equal(s10.smooth, 1, 'a constant angle');
   assert.equal(s20.smooth, 1);
@@ -2010,7 +2010,7 @@ test('round 50: slides: the angle weighs the sideways metres, at 10 degrees once
 });
 
 test('round 50: slides: an angle that rises piece by piece to its peak and falls again is smooth (1)', () => {
-  const c = slideDrive([...straight, 6, 9, 12, 15, 18, 21, 24, 27, 30, 27, 24, 21, 18, 15, 12, 9, 6, ...straight]);
+  const c = slideRun([...straight, 6, 9, 12, 15, 18, 21, 24, 27, 30, 27, 24, 21, 18, 15, 12, 9, 6, ...straight]);
   const r = slides(c);
   assert.equal(r.length, 1);
   const [s] = r, ang = pieceAngles(c), [a, b] = slidePieces(s);
@@ -2023,7 +2023,7 @@ test('round 50: slides: an angle that rises piece by piece to its peak and falls
 });
 
 test('round 50: slides: an angle going 5 -> 20 -> 10 -> 20 -> 5 has a smoothness of 30 / 50, and its score is the weighed metres times it', () => {
-  const c = slideDrive([...straight, 5.5, 8, 11, 14, 17, 20, 20, 17, 14, 11, 10, 10, 11, 14, 17, 20, 20, 17, 14, 11, 8, 5.5, ...straight]);
+  const c = slideRun([...straight, 5.5, 8, 11, 14, 17, 20, 20, 17, 14, 11, 10, 10, 11, 14, 17, 20, 20, 17, 14, 11, 8, 5.5, ...straight]);
   const r = slides(c);
   assert.equal(r.length, 1);
   const [s] = r, ang = pieceAngles(c), [a, b] = slidePieces(s);
@@ -2039,7 +2039,7 @@ test('round 50: slides: an angle going 5 -> 20 -> 10 -> 20 -> 5 has a smoothness
 });
 
 test('round 50: slides: a short slide at a high angle beats a longer, shallower one that moved more metres sideways', () => {
-  const c = slideDrive(slideRuns([10, 30, 10], [10, 10, 30]));
+  const c = slideRun(slideAngles([10, 30, 10], [10, 10, 30]));
   const r = slides(c);
   assert.equal(r.length, 2);
   assert.ok(r[0].from > r[1].from, 'the later, short one first');
@@ -2050,42 +2050,42 @@ test('round 50: slides: a short slide at a high angle beats a longer, shallower 
 
 test('round 50: sidewaysScore: the total of every slide, those under 1 point and beyond the seventh too; a run under 0.3 s adds nothing', () => {
   // one big slide and eight small ones under 1 point: the list has one, the total all nine
-  const c = slideDrive(slideRuns([30, 40, 30], ...Array(8).fill([30, 6, 6])));
+  const c = slideRun(slideAngles([30, 40, 30], ...Array(8).fill([30, 6, 6])));
   assert.equal(slides(c, 20).length, 1, 'the small ones are under 1 point');
-  const big = slides(slideDrive(slideRuns([30, 40, 30])))[0].score;
-  const smallDrive = slideDrive(slideRuns([30, 6, 6]));
-  assert.equal(slides(smallDrive, 20).length, 0);
-  const small = sidewaysScore(slideDrive(slideRuns([300, 6, 6]))).total;
+  const big = slides(slideRun(slideAngles([30, 40, 30])))[0].score;
+  const smallRun = slideRun(slideAngles([30, 6, 6]));
+  assert.equal(slides(smallRun, 20).length, 0);
+  const small = sidewaysScore(slideRun(slideAngles([300, 6, 6]))).total;
   assert.ok(small > 0 && small < 1, 'a slide under 1 point still counts in the total');
   const r = sidewaysScore(c);
   assert.ok(r.total > big + 1e-3, 'more than the one listed slide');
   near(r.total, big + 8 * small, 1e-3, 'all nine');
   assert.equal(r.score, Math.round(r.total));
   assert.ok(!('sideways' in r));
-  // a drive whose every slide is under 1 point: an empty list, the total still counts them
-  const low = slideDrive(slideRuns([300, 6, 6], [30, 6, 6]));
+  // a run whose every slide is under 1 point: an empty list, the total still counts them
+  const low = slideRun(slideAngles([300, 6, 6], [30, 6, 6]));
   assert.equal(slides(low, 20).length, 0);
   assert.ok(sidewaysScore(low).total > small, 'both counted');
   // nine equal slides: the list has seven, the total all nine
-  const c9 = slideDrive(slideRuns(...Array(9).fill([20, 10, 30])));
+  const c9 = slideRun(slideAngles(...Array(9).fill([20, 10, 30])));
   assert.equal(slides(c9).length, 7);
   const nine = slides(c9, 20);
   assert.equal(nine.length, 9);
   near(sidewaysScore(c9).total, nine.reduce((t, s) => t + s.score, 0), 1e-6, 'beyond the seventh');
   // a run over 5 degrees of 5 pieces (0.25 s) is no slide and adds nothing
-  const short = sidewaysScore(slideDrive(slideRuns([200, 5, 30])));
+  const short = sidewaysScore(slideRun(slideAngles([200, 5, 30])));
   assert.ok(short.distance > 100);
   assert.equal(short.total, 0);
   assert.equal(short.score, 0);
-  const both = slideDrive(slideRuns([200, 20, 30], [10, 5, 30]));
+  const both = slideRun(slideAngles([200, 20, 30], [10, 5, 30]));
   near(sidewaysScore(both).total, slides(both)[0].score, 1e-9, 'the short run beside a slide adds nothing');
-  assert.ok(sidewaysScore(slideDrive(slideRuns([200, 6, 30]))).total > 0, '6 pieces are a slide');
+  assert.ok(sidewaysScore(slideRun(slideAngles([200, 6, 30]))).total > 0, '6 pieces are a slide');
   // under 100 m: still null
-  assert.equal(sidewaysScore(slideDrive(slideRuns([10, 20, 30]))), null);
+  assert.equal(sidewaysScore(slideRun(slideAngles([10, 20, 30]))), null);
 });
 
 test('slideBlock: a slide block on the timeline, across from its first record time to its last, at least 3 px wide around its middle, none outside the span', () => {
-  // the whole drive, 0 to 100 s, 1000 px: 10 px a second
+  // the whole run, 0 to 100 s, 1000 px: 10 px a second
   assert.deepEqual(slideBlock(20, 30, 0, 100, 1000), { x: 200, w: 100 });
   // zoomed to 20 .. 40 s: 50 px a second, from the span's own start
   assert.deepEqual(slideBlock(25, 30, 20, 40, 1000), { x: 250, w: 250 });
@@ -2109,7 +2109,7 @@ test('slideBlock: a slide block on the timeline, across from its first record ti
 });
 
 test('mapSlides: inside a marked slide its score divided by the best score (1 for the best), 0 elsewhere, also for the slides under 1 point', () => {
-  const c = slideDrive(slideRuns([12, 30, 30], [12, 20, 30], [12, 12, 30], [12, 6, 6])); // the last one scores under 1 point
+  const c = slideRun(slideAngles([12, 30, 30], [12, 20, 30], [12, 12, 30], [12, 6, 6])); // the last one scores under 1 point
   const list = slides(c), k = mapSlides(c), m = mapLine(c);
   assert.equal(list.length, 3, 'the one under 1 point is left out');
   const best = list[0].score;
@@ -2124,7 +2124,7 @@ test('mapSlides: inside a marked slide its score divided by the best score (1 fo
 });
 
 test('mapAround: a slide mark per point, the own point of the car from its record', () => {
-  const c = slideDrive(slideRuns([30, 40, 30])), [s] = slides(c);
+  const c = slideRun(slideAngles([30, 40, 30])), [s] = slides(c);
   const inside = Math.floor((s.from + s.to) / 2), outside = 100;
   const a = mapAround(c, inside, levelFrame(c, inside), { radius: 80 });
   assert.equal(a.behindSlides.length, a.behind.length);
@@ -2141,11 +2141,11 @@ test('mapAround: a slide mark per point, the own point of the car from its recor
   assert.ok(b.aheadSlides.includes(1), 'the slide is ahead');
 });
 
-// ------------------------------------------------------------------ the map zooms out to the whole drive
+// ------------------------------------------------------------------ the map zooms out to the whole run
 
-/** A drive along the given points (x, z in metres), one record each, 1 s apart; the nose does not turn.
+/** A run along the given points (x, z in metres), one record each, 1 s apart; the nose does not turn.
  *  `long(i)`: the longitudinal g of record i. */
-const trackDrive = (xs, zs, long = () => 0) => {
+const trackRun = (xs, zs, long = () => 0) => {
   const n = xs.length, c = { n, heading: new Float32Array(n), speedKmh: new Float32Array(n).fill(36), accG: new Float32Array(n * 3),
     tyreContactPoint: new Float32Array(n * 12), t: Float64Array.from({ length: n }, (_, i) => i) };
   for (let r = 0; r < n; r++) {
@@ -2159,20 +2159,20 @@ const trackDrive = (xs, zs, long = () => 0) => {
 };
 const line = (n, dx, dz) => [Array.from({ length: n }, (_, i) => i * dx), Array.from({ length: n }, (_, i) => i * dz)];
 
-test('mapReach: the drive\'s own size times 1.05, up to the next 10 m, never under 400; once per drive', () => {
-  assert.equal(mapReach(trackDrive(...line(100, 1, 0))), 400, 'a short one: the floor');
-  assert.equal(mapReach(trackDrive(...line(2001, 1, 0))), 2100, 'a straight 2000 m');
-  const lShape = trackDrive([...Array(1001).keys(), ...Array(1000).fill(1000)], [...Array(1001).fill(0), ...Array.from({ length: 1000 }, (_, i) => i + 1)]);
+test('mapReach: the run\'s own size times 1.05, up to the next 10 m, never under 400; once per run', () => {
+  assert.equal(mapReach(trackRun(...line(100, 1, 0))), 400, 'a short one: the floor');
+  assert.equal(mapReach(trackRun(...line(2001, 1, 0))), 2100, 'a straight 2000 m');
+  const lShape = trackRun([...Array(1001).keys(), ...Array(1000).fill(1000)], [...Array(1001).fill(0), ...Array.from({ length: 1000 }, (_, i) => i + 1)]);
   const reach = mapReach(lShape); // the farthest two points are 1414 m apart; the bounding box's diagonal is that too
   assert.ok(reach >= 1414.2 * 1.05 && reach <= 1414.3 * 1.05 * 1.5 && reach % 10 === 0, `L-shaped: ${reach}`);
   assert.equal(reach, 1490);
-  assert.equal(mapReach(trackDrive(...line(2001, 0, 1))), 2100, 'along z too');
+  assert.equal(mapReach(trackRun(...line(2001, 0, 1))), 2100, 'along z too');
 });
 
 test('mapReach: a line of 300 000 points works (no spread of every point into a call)', () => {
   const n = 300000, xs = new Float64Array(n), zs = new Float64Array(n);
   for (let i = 0; i < n; i++) xs[i] = i;
-  const c = trackDrive(xs, zs);
+  const c = trackRun(xs, zs);
   assert.equal(mapReach(c), 315000);
 });
 
@@ -2188,7 +2188,7 @@ test('mapZoom: the upper limit is `most`; under 400 or not a number counts as 40
 });
 
 test('mapAround: at half of mapReach or more the whole line is handed over, from any record; below it the 3 x radius of path', () => {
-  const c = trackDrive(...line(2001, 1, 0)), reach = mapReach(c);
+  const c = trackRun(...line(2001, 1, 0)), reach = mapReach(c);
   const mid = mapAround(c, 1000, levelFrame(c, 1000), { radius: reach / 2, box: 1e9 });
   const recs = [...mid.behindRecords, ...mid.aheadRecords.slice(1)];
   assert.equal(recs[0], 0, 'the first point');
@@ -2204,21 +2204,21 @@ test('mapAround: at half of mapReach or more the whole line is handed over, from
 test('mapAround: a line that winds inside the box is handed over whole, however much path it is; one that leaves the box is cut where it does', () => {
   // 30 circles of 30 m radius: 5650 m of path in a box of 60 m
   const n = 5700, xs = Array.from({ length: n }, (_, k) => 30 * Math.sin(k / 30)), zs = Array.from({ length: n }, (_, k) => 30 * (1 - Math.cos(k / 30)));
-  const c = trackDrive(xs, zs), i = 10;
+  const c = trackRun(xs, zs), i = 10;
   const w = mapAround(c, i, levelFrame(c, i), { radius: 100 });
   assert.equal(w.aheadRecords.at(-1), n - 1, 'the last record, 5600 m of path away');
   const b = mapAround(c, n - 10, levelFrame(c, n - 10), { radius: 100 });
   assert.equal(b.behindRecords[0], 0, 'and behind');
-  // a straight line: the part stops one point after it leaves the box (2 x 80 + 10 m), not at the end of the drive
-  const l = trackDrive(...line(3001, 1, 0)), j = 1500, a = mapAround(l, j, levelFrame(l, j), { radius: 80, reach: 1 });
+  // a straight line: the part stops one point after it leaves the box (2 x 80 + 10 m), not at the end of the run
+  const l = trackRun(...line(3001, 1, 0)), j = 1500, a = mapAround(l, j, levelFrame(l, j), { radius: 80, reach: 1 });
   assert.equal(a.aheadRecords.at(-1), j + 171, 'the window of 1 x 80 m is widened to the box: 170 m and the next point');
   const far = mapAround(l, j, levelFrame(l, j), { radius: 80 });
   assert.equal(far.aheadRecords.at(-1), j + 240, 'the window of 3 x 80 m: the box (170 m) is inside it');
 });
 
 test('mapAround: thinned to about one point per pixel; the car, the ends, every change of colour and every slide\'s ends stay', () => {
-  const pieces = slideRuns(...[40, 60, 80, 100, 120].map((gap, k) => [gap, 12 + 4 * k, 30]), [150, 8, 30]);
-  const c = slideDrive(Array.from({ length: 6 * 200 }, (_, k) => pieces[k] ?? 0)); // 0.5 m of path per piece
+  const pieces = slideAngles(...[40, 60, 80, 100, 120].map((gap, k) => [gap, 12 + 4 * k, 30]), [150, 8, 30]);
+  const c = slideRun(Array.from({ length: 6 * 200 }, (_, k) => pieces[k] ?? 0)); // 0.5 m of path per piece
   for (let r = 0; r < c.n; r++) c.accG[r * 3 + 2] = Math.floor(r / 20 / 37) % 3 === 1 ? -0.5 : Math.floor(r / 20 / 37) % 3 === 2 ? 0.4 : 0;
   const i = Math.floor(c.n / 2), frame = levelFrame(c, i);
   assert.ok(slides(c).length >= 5);
@@ -2251,13 +2251,13 @@ test('mapAround: thinned to about one point per pixel; the car, the ends, every 
 });
 
 test('mapAround: with no change of colour a part has one point a pixel: 2000 m at 13.3 m a pixel is about 150 points, the ends included', () => {
-  const c = trackDrive(...line(2001, 1, 0)), i = 0, a = mapAround(c, i, levelFrame(c, i), { radius: 1000 });
+  const c = trackRun(...line(2001, 1, 0)), i = 0, a = mapAround(c, i, levelFrame(c, i), { radius: 1000 });
   assert.ok(a.ahead.length >= 140 && a.ahead.length <= 152, `${a.ahead.length}`);
   assert.equal(a.aheadRecords.at(-1), 2000);
 });
 
 test('drive round 118: at a 5 m radius the line crosses the box where no point of it lies inside, and a click on that segment picks it', () => {
-  // the car on a straight leg (x = 0, northwards, a point a metre); the drive comes back on a parallel leg 4 m to the car's
+  // the car on a straight leg (x = 0, northwards, a point a metre); the run comes back on a parallel leg 4 m to the car's
   // left, much later, and its records there are 12 m apart, from 6 m ahead of the car to 6 m behind it: no point of the
   // returning leg lies inside the box (10 m wide), its segment goes right through it
   const xs = [], zs = [];
@@ -2265,7 +2265,7 @@ test('drive round 118: at a 5 m radius the line crosses the box where no point o
   for (let x = 1; x <= 4; x++) { xs.push(x); zs.push(100); }
   for (let z = 99; z >= 26; z--) { xs.push(4); zs.push(z); }
   for (let z = 14; z >= -60; z--) { xs.push(4); zs.push(z); } // 26 to 14: one step of 12 m
-  const c = trackDrive(xs, zs), i = 20, radius = 5, frame = levelFrame(c, i);
+  const c = trackRun(xs, zs), i = 20, radius = 5, frame = levelFrame(c, i);
   const map = mapAround(c, i, frame, { radius });
   assert.deepEqual(map, mapAround(c, i, frame, { radius, box: 1e9 }), 'not thinned at 5 m (0.07 m a pixel)');
   // the returning leg (its x is 4 m to the car's left: -4 on the map) is handed over, far as it is along the path (158 m)
@@ -2287,7 +2287,7 @@ test('drive round 118: at a 5 m radius the line crosses the box where no point o
 });
 
 test('mapAround: a radius that shows few metres a pixel is not thinned', () => {
-  const c = trackDrive(...line(400, 1, 0)), i = 200;
+  const c = trackRun(...line(400, 1, 0)), i = 200;
   const a = mapAround(c, i, levelFrame(c, i), { radius: 80 }), b = mapAround(c, i, levelFrame(c, i), { radius: 80, box: 1e9 });
   assert.deepEqual(a, b);
 });
@@ -2295,7 +2295,7 @@ test('mapAround: a radius that shows few metres a pixel is not thinned', () => {
 test('mapPick: on a thinned line the time is within one metre of path of the answer on the whole line', () => {
   // a circle of 300 m radius, one record per metre
   const n = 1800, R = 300, xs = Array.from({ length: n }, (_, k) => R * Math.sin(k / R)), zs = Array.from({ length: n }, (_, k) => R * (1 - Math.cos(k / R)));
-  const c = trackDrive(xs, zs), i = 900, frame = levelFrame(c, i);
+  const c = trackRun(xs, zs), i = 900, frame = levelFrame(c, i);
   const full = mapAround(c, i, frame, { radius: 1000, box: 1e9 }), thin = mapAround(c, i, frame, { radius: 1000 });
   assert.ok(thin.ahead.length < full.ahead.length / 3);
   for (const k of [10, 77, 140, 301, 555]) {
@@ -2306,7 +2306,7 @@ test('mapPick: on a thinned line the time is within one metre of path of the ans
   }
 });
 
-// Drive round 77: a drive of another car in the list points to that car's page
+// Drive round 77: a run of another car in the list points to that car's page
 import { otherCarLine } from '../js/setups/telemetry.js';
 const flat = line => line.map(p => p.text).join('');
 const OLD = m => `${m}: replay is not available for this car yet.`;
@@ -2365,9 +2365,9 @@ test('otherCarLine: this page is never linked', () => {
 
 // ------------------------------------------------------------------ drive round 80: a slide that ends with the car stopped scores nothing
 
-/** fastDrive of the runs, then 3 s (60 pieces) of straight driving; speed 0 from record `from` on, NaN from `nan` to `from`. */
-const stopDrive = (runs, { stop = Infinity, nan = Infinity } = {}) => {
-  const c = fastDrive([...slideRuns(...runs), ...Array(60).fill(0)]);
+/** fastRun of slideAngles(...spans), then 3 s (60 pieces) of straight driving; speed 0 from record `from` on, NaN from `nan` to `from`. */
+const stopRun = (spans, { stop = Infinity, nan = Infinity } = {}) => {
+  const c = fastRun([...slideAngles(...spans), ...Array(60).fill(0)]);
   for (let i = nan; i < Math.min(stop, c.n); i++) c.speedKmh[i] = NaN;
   for (let i = stop; i < c.n; i++) c.speedKmh[i] = 0;
   return c;
@@ -2376,49 +2376,49 @@ const ONE = [[10, 20, 30]]; // pieces 10 to 29: records 200 to 599, 400 records 
 const REC_S = 400; // records in one second
 
 test('round 80: a slide followed at once by a standstill is failed: not listed, not in the score', () => {
-  const c = stopDrive(ONE, { stop: 600 });
+  const c = stopRun(ONE, { stop: 600 });
   assert.deepEqual(slides(c), []);
   assert.equal(sidewaysScore(c).score, 0);
   assert.equal(sidewaysScore(c).total, 0);
-  const at = stopDrive(ONE);
+  const at = stopRun(ONE);
   at.speedKmh[599] = 2; // the slide's own last record counts
   assert.deepEqual(slides(at), []);
 });
 
 test('round 80: the stop 0.9 s after the slide fails it, 1.1 s after it does not', () => {
-  const none = slides(stopDrive(ONE))[0], total = sidewaysScore(stopDrive(ONE)).total;
+  const none = slides(stopRun(ONE))[0], total = sidewaysScore(stopRun(ONE)).total;
   assert.ok(none.score > 1);
   assert.equal(none.failed, false);
-  assert.deepEqual(slides(stopDrive(ONE, { stop: 599 + 360 })), [], '0.9 s');
-  const late = stopDrive(ONE, { stop: 599 + 440 });
+  assert.deepEqual(slides(stopRun(ONE, { stop: 599 + 360 })), [], '0.9 s');
+  const late = stopRun(ONE, { stop: 599 + 440 });
   assert.equal(slides(late)[0].score, none.score, '1.1 s: scored as before');
   assert.equal(slides(late)[0].failed, false);
   assert.equal(sidewaysScore(late).total, total);
-  assert.equal(slides(stopDrive(ONE, { stop: 599 + REC_S }))[0], undefined, 'exactly 1 s still counts');
+  assert.equal(slides(stopRun(ONE, { stop: 599 + REC_S }))[0], undefined, 'exactly 1 s still counts');
 });
 
 test('round 80: a slide that starts from a standstill and ends moving is scored; only its end counts', () => {
-  const c = stopDrive(ONE);
+  const c = stopRun(ONE);
   for (let i = 0; i < 200; i++) c.speedKmh[i] = 0;
   assert.equal(slides(c).length, 1);
-  assert.equal(slides(c)[0].score, slides(stopDrive(ONE))[0].score);
+  assert.equal(slides(c)[0].score, slides(stopRun(ONE))[0].score);
 });
 
 test('round 80: a hole after the slide, the end of the recording, a speed that is not a number: no stop shown, scored', () => {
-  const base = slides(stopDrive(ONE))[0].score;
-  const hole = stopDrive(ONE, { stop: 600 });
+  const base = slides(stopRun(ONE))[0].score;
+  const hole = stopRun(ONE, { stop: 600 });
   for (let i = 600; i < hole.n; i++) hole.t[i] += 1.5; // the stop is 1.5 s later in time
   assert.equal(slides(hole)[0].score, base, 'a hole');
-  const end = fastDrive([...Array(10).fill(0), ...Array(20).fill(30)]); // the recording ends with the slide
+  const end = fastRun([...Array(10).fill(0), ...Array(20).fill(30)]); // the recording ends with the slide
   assert.equal(slides(end).length, 1);
   assert.equal(slides(end)[0].failed, false);
-  const nan = stopDrive(ONE, { nan: 600, stop: 599 + 440 });
+  const nan = stopRun(ONE, { nan: 600, stop: 599 + 440 });
   assert.equal(slides(nan)[0].score, base, 'a speed that is not a number');
 });
 
-test('round 80: two slides, the second failed: the first keeps its score and its share is 1; the drive scores the first alone', () => {
-  const c = stopDrive([[10, 20, 30], [20, 20, 30]]); // second: pieces 50 to 69, records 1000 to 1399
-  const first = slides(stopDrive([[10, 20, 30]]))[0];
+test('round 80: two slides, the second failed: the first keeps its score and its share is 1; the run scores the first alone', () => {
+  const c = stopRun([[10, 20, 30], [20, 20, 30]]); // second: pieces 50 to 69, records 1000 to 1399
+  const first = slides(stopRun([[10, 20, 30]]))[0];
   for (let i = 1400; i < c.n; i++) c.speedKmh[i] = 0;
   const r = slides(c);
   assert.equal(r.length, 1);
@@ -2430,8 +2430,8 @@ test('round 80: two slides, the second failed: the first keeps its score and its
   assert.ok([...share].every(v => v === 0 || v === 1));
 });
 
-test('round 80: a drive whose only slide failed lists none and scores 0, not null; the map has no slide', () => {
-  const c = stopDrive(ONE, { stop: 600 });
+test('round 80: a run whose only slide failed lists none and scores 0, not null; the map has no slide', () => {
+  const c = stopRun(ONE, { stop: 600 });
   const sc = sidewaysScore(c);
   assert.ok(sc && sc.distance >= 100, 'metres were driven');
   assert.equal(sc.score, 0);
@@ -2440,31 +2440,31 @@ test('round 80: a drive whose only slide failed lists none and scores 0, not nul
   assert.ok(m.length > 0 && [...m].every(v => v === 0));
 });
 
-// ------------------------------------------------------------------ the length of a drive
+// ------------------------------------------------------------------ the length of a run
 
 const lengthCols = (t, speedKmh) => ({ n: t.length, t: Float64Array.from(t), speedKmh: Float64Array.from(speedKmh) });
 
-test('driveLengthM: a straight drive at 36 km/h for 100 s at 0.05 s steps is 1000 m', () => {
+test('runLengthM: a straight run at 36 km/h for 100 s at 0.05 s steps is 1000 m', () => {
   const t = Array.from({ length: 2001 }, (_, i) => i * 0.05);
-  assert.ok(Math.abs(driveLengthM(lengthCols(t, t.map(() => 36))) - 1000) < 1e-6);
+  assert.ok(Math.abs(runLengthM(lengthCols(t, t.map(() => 36))) - 1000) < 1e-6);
 });
 
-test('driveLengthM: no distance is counted across a hole, a backwards step or a value that is not a number', () => {
+test('runLengthM: no distance is counted across a hole, a backwards step or a value that is not a number', () => {
   // records at 0, 0.05, 0.10, then a hole of 5 s, then 5.10, 5.15; all at 36 km/h (10 m/s)
   const t = [0, 0.05, 0.10, 5.10, 5.15];
-  assert.ok(Math.abs(driveLengthM(lengthCols(t, [36, 36, 36, 36, 36])) - 0.5 * 3) < 1e-9); // 0.05 s x 3 steps; the 5 s hole is out
-  assert.ok(Math.abs(driveLengthM(lengthCols([0, 0.05, 0.10], [36, NaN, 36])) - 0.5) < 1e-9);
-  assert.ok(Math.abs(driveLengthM(lengthCols([0, 0.05, 0.04, 0.09], [36, 36, 36, 36])) - 1.0) < 1e-9); // the step back is out, the one after it is not
+  assert.ok(Math.abs(runLengthM(lengthCols(t, [36, 36, 36, 36, 36])) - 0.5 * 3) < 1e-9); // 0.05 s x 3 steps; the 5 s hole is out
+  assert.ok(Math.abs(runLengthM(lengthCols([0, 0.05, 0.10], [36, NaN, 36])) - 0.5) < 1e-9);
+  assert.ok(Math.abs(runLengthM(lengthCols([0, 0.05, 0.04, 0.09], [36, 36, 36, 36])) - 1.0) < 1e-9); // the step back is out, the one after it is not
 });
 
-test('driveLengthM: an empty drive and a single record are 0', () => {
-  assert.equal(driveLengthM(lengthCols([], [])), 0);
-  assert.equal(driveLengthM(lengthCols([1], [50])), 0);
+test('runLengthM: an empty run and a single record are 0', () => {
+  assert.equal(runLengthM(lengthCols([], [])), 0);
+  assert.equal(runLengthM(lengthCols([1], [50])), 0);
 });
 
-test('sidewaysScore reports the distance driveLengthM gives', () => {
+test('sidewaysScore reports the distance runLengthM gives', () => {
   const cols = slideDriven({ h: 0, n: 1201, kmh: 60, travel: [0, 0, 1] });
-  assert.equal(sidewaysScore(cols).distance, driveLengthM(cols));
+  assert.equal(sidewaysScore(cols).distance, runLengthM(cols));
 });
 
 test('distanceText: kilometres with one decimal, a space and km; nothing for a value that is not a number', () => {
@@ -2476,9 +2476,9 @@ test('distanceText: kilometres with one decimal, a space and km; nothing for a v
 
 // ------------------------------------------------------------------ round 99: the suspension chart
 
-/** Round 99: a made-up drive for the suspension chart: the records' times, speeds (km/h) and the four wheels' travels
+/** Round 99: a made-up run for the suspension chart: the records' times, speeds (km/h) and the four wheels' travels
  *  per record (m), as buildReplay's `travel` holds them. -> { cols, travel } */
-const suspDrive = (t, kmh, wheels) => ({ cols: { n: t.length, t: Float64Array.from(t), speedKmh: Float32Array.from(kmh) },
+const suspRun = (t, kmh, wheels) => ({ cols: { n: t.length, t: Float64Array.from(t), speedKmh: Float32Array.from(kmh) },
   travel: Float32Array.from(t.flatMap((_, i) => wheels.map(w => w[i]))) });
 const nearly = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} is not ${b}`);
 const nearRows = (got, want, msg) => { assert.equal(got.length, want.length, msg); want.forEach((v, r) => nearly(got[r], v, `${msg}, row ${r}`)); };
@@ -2490,9 +2490,9 @@ test('round 99: ggPieceStarts: the records of each of ggPoints\' pieces, by the 
   const { step, starts } = ggPieceStarts(c);
   assert.equal(step, 0.05);
   assert.ok(starts instanceof Uint32Array);
-  assert.deepEqual(Array.from(starts), [0, 2, 4, 4, 4, 6], 'piece 4 (0.2 to 0.25) holds the last two; the drive ends at 0.21, so 5 pieces');
+  assert.deepEqual(Array.from(starts), [0, 2, 4, 4, 4, 6], 'piece 4 (0.2 to 0.25) holds the last two; the run ends at 0.21, so 5 pieces');
   assert.equal(starts.length - 1, ggPoints(c).long.length, 'as many pieces as ggPoints');
-  // on a drive of 0.003 s records: each piece's records are the ones ggPoints averages (long = the record's index)
+  // on a run of 0.003 s records: each piece's records are the ones ggPoints averages (long = the record's index)
   const r = gCols(400, 0.003, i => i), g = ggPoints(r), s = ggPieceStarts(r).starts;
   assert.equal(s.length - 1, g.long.length);
   assert.equal(s.at(-1), 400);
@@ -2507,7 +2507,7 @@ test('round 99: ggPieceStarts: the records of each of ggPoints\' pieces, by the 
 test('round 99: travelTimes: the time each wheel spends in each row of its bar, by hand', () => {
   // 4 rows; wheels 0, 1 and 3 from 0 to 0.4 m (0.1 m a row), wheel 2 from -0.1 to 0.1 (0.05 m a row)
   const ends = [{ lo: 0, hi: 0.4 }, { lo: 0, hi: 0.4 }, { lo: -0.1, hi: 0.1 }, { lo: 0, hi: 0.4 }];
-  const { cols, travel } = suspDrive(
+  const { cols, travel } = suspRun(
     [0, 0.01, 0.03, 0.06, 0.26, 0.27, 0.28],
     [50, 50, 50, 50, 50, 3, 50],
     [[0.05, 0.15, -0.2, 0.9, 0.35, 0.25, 0.25], // below lo: row 0; beyond hi: row 3
@@ -2523,10 +2523,10 @@ test('round 99: travelTimes: the time each wheel spends in each row of its bar, 
   nearRows(out[2], [0.01, 0, 0.01 + 0.02, 0.03], 'wheel 2');
   nearRows(out[3], [0.02, 0.01, 0.03, 0.01], 'wheel 3');
   // exactly 0.1 s to the next record still counts; a step back counts nothing
-  const edge = suspDrive([0, 0.1, 0.05, 0.06], [50, 50, 50, 50], Array(4).fill([0.05, 0.05, 0.05, 0.05]));
+  const edge = suspRun([0, 0.1, 0.05, 0.06], [50, 50, 50, 50], Array(4).fill([0.05, 0.05, 0.05, 0.05]));
   nearRows(travelTimes(edge.cols, edge.travel, ends, 4)[0], [0.1 + 0.01, 0, 0, 0], 'the 0.1 s step counts, the step back does not');
   // exactly 5 km/h counts; a speed that is not a number does not
-  const slow = suspDrive([0, 0.01, 0.02, 0.03], [5, NaN, 4.99, 5], Array(4).fill([0.05, 0.05, 0.05, 0.05]));
+  const slow = suspRun([0, 0.01, 0.02, 0.03], [5, NaN, 4.99, 5], Array(4).fill([0.05, 0.05, 0.05, 0.05]));
   nearRows(travelTimes(slow.cols, slow.travel, ends, 4)[0], [0.01, 0, 0, 0], 'at 5 km/h only');
   // a span of records only, added to what is given
   const part = travelTimes(cols, travel, ends, 4, 1, 2);
@@ -2535,10 +2535,10 @@ test('round 99: travelTimes: the time each wheel spends in each row of its bar, 
   nearRows(part[0], [0.03, 0.02, 0, 0.01], 'and record 4');
   nearRows(travelTimes(cols, travel, ends, 4, 6, 6)[0], [0, 0, 0, 0], 'the last record alone');
   assert.deepEqual(travelTimes({ n: 0, t: new Float64Array(0), speedKmh: new Float32Array(0) }, new Float32Array(0), ends, 3).map(a => Array.from(a)),
-    [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], 'an empty drive');
+    [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], 'an empty run');
 });
 
-test('round 99: travelTimes: the played part added piece by piece, in any order, is the whole drive', () => {
+test('round 99: travelTimes: the played part added piece by piece, in any order, is the whole run', () => {
   // 3 s of records at about 333 a second, irregular, with a gap of 0.3 s and a stop in the middle
   const t = [], kmh = [], wheels = [[], [], [], []];
   for (let i = 0, at = 0; i < 1000; i++) {
@@ -2547,7 +2547,7 @@ test('round 99: travelTimes: the played part added piece by piece, in any order,
     kmh.push(i > 600 && i < 650 ? 0 : 40);
     for (let k = 0; k < 4; k++) wheels[k].push(0.05 * Math.sin(i / (30 + k * 7)) + (k < 2 ? 0 : 0.01));
   }
-  const { cols, travel } = suspDrive(t, kmh, wheels);
+  const { cols, travel } = suspRun(t, kmh, wheels);
   const ends = [0, 1, 2, 3].map(k => ({ lo: -0.04 - k * 0.005, hi: 0.045 }));
   const whole = travelTimes(cols, travel, ends, 12);
   const { starts } = ggPieceStarts(cols), pieces = starts.length - 1;
@@ -2555,7 +2555,7 @@ test('round 99: travelTimes: the played part added piece by piece, in any order,
   const played = Array.from({ length: 4 }, () => new Float64Array(12));
   for (const p of order) travelTimes(cols, travel, ends, 12, starts[p], starts[p + 1] - 1, played);
   for (let k = 0; k < 4; k++) nearRows(played[k], Array.from(whole[k]), `wheel ${k}`);
-  // and the whole is the drive's moving time less the gap: every record but the gap's, the stop's and the last
+  // and the whole is the run's moving time less the gap: every record but the gap's, the stop's and the last
   let moving = 0;
   for (let i = 0; i < 999; i++) if (i !== 400 && kmh[i] >= 5) moving += t[i + 1] - t[i];
   for (let k = 0; k < 4; k++) nearly(whole[k].reduce((a, b) => a + b, 0), moving, `wheel ${k}: all of its time`);
@@ -2598,7 +2598,7 @@ test('round 99: the dots: one unit for the four bars, rounded, at least one, nev
 test('round 100: weightPoints: per piece of ggPoints, the front and left shares the weight dot has at the piece\'s middle record; none in the air or without a record', async () => {
   const { weightPoints } = await import('../js/setups/telemetry.js');
   const { WEIGHT_WINDOW_S, frontShareAround, leftShareAround } = await import('../js/setups/derived.js');
-  // a made-up drive of 1.5 s, records 3 ms apart: four loads that move apart, and all four in the air from 0.3 to 1.2 s
+  // a made-up run of 1.5 s, records 3 ms apart: four loads that move apart, and all four in the air from 0.3 to 1.2 s
   const n = 500, t = new Float64Array(n), wheelLoad = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
     t[i] = i * 0.003;
@@ -2634,7 +2634,7 @@ test('round 100: weightPoints: per piece of ggPoints, the front and left shares 
 // ------------------------------------------------------------------ round 103: each wheel's spin and lock
 
 /**
- * Round 103: a made-up drive for wheelSlip: n records `dt` s apart; per record i and wheel k the contact point's
+ * Round 103: a made-up run for wheelSlip: n records `dt` s apart; per record i and wheel k the contact point's
  * velocity ground(i, k) (m/s, x y z: the point moves by it from record i - 1 to record i), the heading heading(i, k), the
  * wheel's speed omega(i, k) (rad/s) and its load load(i, k) (N). By default: the ground moving forward (+z) at 20 m/s, the
  * heading to the rear, the wheels rolling on it with a radius of 0.3 m, loaded.
@@ -2739,7 +2739,7 @@ test('drive round 164 (fix round 3): wheelSlipAround: the mean of wheelSlip over
   assert.equal(SLIP_WINDOW_S, 0.5);
   const spin = a => 20 * (1 + a) / 0.3; // the wheel's speed (rad/s) for a slip of a on ground moving at 20 m/s
   const close = (x, y, why) => assert.ok(Math.abs(x - y) < 1e-4, `${why}: ${x} against ${y}`);
-  // a steady slip is that slip, in the middle and at both ends of the drive (what exists of the span)
+  // a steady slip is that slip, in the middle and at both ends of the run (what exists of the span)
   const steady = slipCols(300, { omega: () => spin(0.3) });
   for (const i of [0, 3, 150, 296, 299]) for (const v of wheelSlipAround(steady, R03, i)) close(v, 0.3, `steady at ${i}`);
   // a slip that alternates +0.2 / -0.2 record by record is about nothing: it does not blink
@@ -2774,21 +2774,21 @@ test('drive round 164 (fix round 3): wheelSlipAround: the mean of wheelSlip over
     if (have * 2 === 50) { under = true; assert.ok(Number.isNaN(v), 'just under half'); }
   }
   assert.ok(half && under, 'both cases were met');
-  // nothing is kept from one call to the next: the same call, the same numbers; the drive's own array is not touched
+  // nothing is kept from one call to the next: the same call, the same numbers; the run's own array is not touched
   const before = Float32Array.from(own);
   wheelSlipAround(ramp, R03, 7); wheelSlipAround(ramp, R03, 200);
   assert.deepEqual(wheelSlip(ramp, R03), before);
   assert.deepEqual(wheelSlipAround(ramp, R03, 150), wheelSlipAround(ramp, R03, 150));
 });
 
-test('round 103: wheelSlip is worked out once per drive and radii', async () => {
+test('round 103: wheelSlip is worked out once per run and radii', async () => {
   const { wheelSlip } = await import('../js/setups/telemetry.js');
   const cols = slipCols(40), first = wheelSlip(cols, R03);
   assert.strictEqual(wheelSlip(cols, [0.3, 0.3, 0.3, 0.3]), first, 'the same radii: the same array');
   const other = wheelSlip(cols, [0.3, 0.3, 0.3, 0.31]);
   assert.notStrictEqual(other, first, 'other radii: another');
   assert.ok(other[83] > 0.03 && Math.abs(first[83]) < 1e-4);
-  assert.notStrictEqual(wheelSlip(slipCols(40), R03), first, 'another drive: another');
+  assert.notStrictEqual(wheelSlip(slipCols(40), R03), first, 'another run: another');
 });
 
 // drive round 136 addendum 2: a double-click must be quick, and puts the replay back as it was
@@ -2954,7 +2954,7 @@ test('stageTimes: a clock stepping by 10 ms every 3 or 4 records rises record by
     assert.ok(T[i] >= prev, `never goes back at ${i}`);
     prev = T[i];
     const first = begin.filter(b => b <= i).at(-1);
-    if (i >= c.n - 4) continue; // the drive's last run holds its value
+    if (i >= c.n - 4) continue; // the last step of the clock holds its value
     assert.ok(Math.abs(T[i] - (c.stageMs[i] / 1000 + c.t[i] - c.t[first])) < 0.004, `close at ${i}`);
     assert.ok(T[i] <= (c.stageMs[i] + 10) / 1000 + 1e-12, `never passes the next step at ${i}`);
   }
@@ -2971,7 +2971,7 @@ test('stageTimes: the finish holds its last value on every record after the stop
   assert.ok(T[n - 1] <= final / 1000);
 });
 
-test('stageTimes: a drive that ends while the clock runs: the last run holds its value', () => {
+test('stageTimes: a run that ends while the clock goes on: its last step holds its value', () => {
   const ms = [100, 100, 100, 110, 110, 110, 110, 120, 120], T = stageTimes(stageCols(ms));
   assert.equal(T[7], 0.12);
   assert.equal(T[8], 0.12);
@@ -3011,7 +3011,7 @@ test('stageResult: the finish held 9 s gives the value, anything else null', () 
   assert.equal(stageResult(stageCols([...run, ...hold(Math.round(0.5 / 0.003))])), null, 'held 0.5 s');
   assert.equal(stageResult(stageCols([...run, 160127])), null, 'ends running');
   assert.equal(stageResult(stageCols([...run, ...new Array(3000).fill(0)])), null, 'last value 0');
-  assert.equal(stageResult(stageCols(hold(3000))), null, 'the held run is the whole drive');
+  assert.equal(stageResult(stageCols(hold(3000))), null, 'the held value lasts the whole run');
   assert.equal(stageResult(stageCols([-1, ...hold(3000)])), null, 'before it, no clock');
   assert.equal(stageResult(stageCols([...run, 200000, ...hold(3000)])), null, 'before it, a larger value');
   assert.equal(stageResult(plainCols(5)), null);
@@ -3108,18 +3108,18 @@ test('pinRoom (part B): to the window\'s visible bottom while the columns go on 
   assert.equal(room(12, 999.5, 2400), 975);
 });
 
-test('keptDrivesText (part C): the app\'s minutes as noDriveText reads them, then the sentence that only driving counts', () => {
+test('keptRunsText (part C): the app\'s minutes as noRunText reads them, then the sentence that only driving counts', () => {
   const tail = 'Only driving counts: a run stays until newer driving takes its place, or until the app is closed.';
   const text = m => `The companion app keeps the last ${m} minutes of driving. ${tail}`;
   const none = `The companion app keeps the newest driving. ${tail}`;
-  assert.equal(keptDrivesText(1500), text(25));
-  assert.equal(keptDrivesText(1200), text(20));
-  assert.equal(keptDrivesText(1259), text(20), 'rounded down');
-  assert.equal(keptDrivesText(60), text(1));
-  assert.equal(keptDrivesText(59), none, 'never "0 minutes"');
-  for (const v of [NaN, undefined, null, 0, -60, Infinity, '1200']) assert.equal(keptDrivesText(v), none, String(v));
-  // noDriveText stays as it is
-  assert.equal(noDriveText(1500), 'No run recorded yet. The companion app keeps the last 25 minutes of driving while the game runs.');
+  assert.equal(keptRunsText(1500), text(25));
+  assert.equal(keptRunsText(1200), text(20));
+  assert.equal(keptRunsText(1259), text(20), 'rounded down');
+  assert.equal(keptRunsText(60), text(1));
+  assert.equal(keptRunsText(59), none, 'never "0 minutes"');
+  for (const v of [NaN, undefined, null, 0, -60, Infinity, '1200']) assert.equal(keptRunsText(v), none, String(v));
+  // noRunText stays as it is
+  assert.equal(noRunText(1500), 'No run recorded yet. The companion app keeps the last 25 minutes of driving while the game runs.');
 });
 
 // ------------------------------------------------------------------ drive round 148
@@ -3250,14 +3250,14 @@ test('clockText (drive round 148 part D): m:ss.mmm, the player\'s row\'s format,
   assert.equal(clockText(27127 / 1000), '0:27.127');
 });
 
-test('driveLine (drive round 148 part D): the stage time of a completed stage last, never on a live drive', () => {
+test('runLine (drive round 148 part D): the stage time of a completed stage last, never on a live run', () => {
   const d = { started: new Date(2026, 11, 7, 14, 5, 9), seconds: 82, km: 1.33, live: false, stageMs: 185127 };
   const now = new Date(2026, 11, 7, 14, 11, 30), at = () => '14:05';
-  assert.equal(driveLine(d, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km · stage time 3:05.127');
-  assert.equal(driveLine({ ...d, km: null }, now, at), 'started 14:05 (6 min ago) · 1:22 · stage time 3:05.127');
-  assert.equal(driveLine({ ...d, live: true }, now, at), 'started 14:05 (6 min ago) · still driving · 1.3 km');
-  for (const stageMs of [null, undefined]) assert.equal(driveLine({ ...d, stageMs }, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km');
-  assert.equal(driveLine({ ...d, stageMs: 0 }, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km · stage time 0:00.000');
+  assert.equal(runLine(d, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km · stage time 3:05.127');
+  assert.equal(runLine({ ...d, km: null }, now, at), 'started 14:05 (6 min ago) · 1:22 · stage time 3:05.127');
+  assert.equal(runLine({ ...d, live: true }, now, at), 'started 14:05 (6 min ago) · still driving · 1.3 km');
+  for (const stageMs of [null, undefined]) assert.equal(runLine({ ...d, stageMs }, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km');
+  assert.equal(runLine({ ...d, stageMs: 0 }, now, at), 'started 14:05 (6 min ago) · 1:22 · 1.3 km · stage time 0:00.000');
 });
 
 // Made-up records as the app keeps them (drive round 148 part D): the 808 bytes (the app's clock in µs, the packet number, the
@@ -3294,22 +3294,22 @@ const runningMs = i => (i < 1000 ? 0 : Math.min(FINAL_MS, Math.floor((i - 1000) 
 const finishAt = (() => { let i = 1000; while (runningMs(i) < FINAL_MS) i++; return i; })();
 const stage = (n, o = {}) => clockRecords({ n, kmh: i => (i >= 1000 && i < finishAt ? 72 : 0), clock: i => msText(runningMs(i)), ...o });
 
-test('drives (drive round 148 part D): a completed stage gives its final time, the same number as the loaded drive\'s', () => {
+test('runs (drive round 148 part D): a completed stage gives its final time, the same number as the loaded run\'s', () => {
   const recs = stage(finishAt + 2000); // the final time stands 6 s
   const s = clockStretch(1, recs);
   assert.ok(s.overview.stageMs, 'the overview read with the graphics bytes');
-  const [d] = drives([s], false, s.lastTime, CLOCK_NOW);
-  const loaded = stageResult(columns(recs.bytes, GRAPHICS)); // loadDrive's columns of every record, and useReplay's rule
+  const [d] = runs([s], false, s.lastTime, CLOCK_NOW);
+  const loaded = stageResult(columns(recs.bytes, GRAPHICS)); // loadRun's columns of every record, and useReplay's rule
   assert.equal(loaded, FINAL_MS);
   assert.equal(d.stageMs, loaded);
   // the line shows it
-  assert.match(driveLine(d, new Date(CLOCK_NOW), () => '13:39'), / · stage time 0:27\.127$/);
+  assert.match(runLine(d, new Date(CLOCK_NOW), () => '13:39'), / · stage time 0:27\.127$/);
 });
 
-test('drives (drive round 148 part D): stageMs null for a stage not completed, a clock that never ran, no stageMs column, a live drive; a standing run too short in the overview is not completed', () => {
+test('runs (drive round 148 part D): stageMs null for a stage not completed, a clock that never ran, no stageMs column, a live run; a standstill too short in the overview is not completed', () => {
   const one = (recs, recording = false, edit = s => s) => {
     const s = edit(clockStretch(1, recs));
-    return drives([s], recording, s.lastTime, CLOCK_NOW)[0];
+    return runs([s], recording, s.lastTime, CLOCK_NOW)[0];
   };
   // still running at the stretch's end
   const running = stage(finishAt - 2000);
@@ -3318,7 +3318,7 @@ test('drives (drive round 148 part D): stageMs null for a stage not completed, a
   // the clock stood at 0:00.000 all along while the car drove
   const never = clockRecords({ n: 6000, kmh: () => 72, clock: () => '00:00.000' });
   assert.equal(one(never).stageMs, null, 'a clock that never ran');
-  // the same finish held from the first record: it did not run up to it in the drive
+  // the same finish held from the first record: the clock did not go up to it in the run
   const held = clockRecords({ n: 6000, kmh: () => 72, clock: () => msText(FINAL_MS) });
   assert.equal(one(held).stageMs, null, 'held from the start');
   // an older app: no graphics bytes, no stageMs column in the overview
@@ -3329,14 +3329,14 @@ test('drives (drive round 148 part D): stageMs null for a stage not completed, a
   // still being driven: never, even with the finish in it
   const live = one(done, true);
   assert.equal(live.live, true);
-  assert.equal(live.stageMs, null, 'a live drive');
-  // the final time stands 1.2 s: the loaded drive holds the finish, the overview sees 0.9 s of it: not completed (the safe side)
+  assert.equal(live.stageMs, null, 'a live run');
+  // the final time stands 1.2 s: the loaded run holds the finish, the overview sees 0.9 s of it: not completed (the safe side)
   const short = stage(finishAt + 400);
   assert.equal(stageResult(columns(short.bytes, GRAPHICS)), FINAL_MS);
   assert.equal(one(short).stageMs, null, 'a standing run shorter than STAGE_DONE_S in the overview');
 });
 
-test('drives (drive round 148 part D): a drive of two parts (a pause): the rule looks at the last part\'s end, the clock running up to it within the drive; the same as the loaded drive', () => {
+test('runs (drive round 148 part D): a run of two parts (a pause): the rule looks at the last part\'s end, the clock going up to it within the run; the same as the loaded run', () => {
   // the pause halfway: the first stretch ends at record 6000 while the clock runs, the second goes on from there, 0.05 m on
   const total = finishAt + 2000, cut = 6000;
   const a = clockRecords({ n: cut, kmh: i => (i >= 1000 ? 72 : 0), clock: i => msText(runningMs(i)) });
@@ -3344,8 +3344,8 @@ test('drives (drive round 148 part D): a drive of two parts (a pause): the rule 
   const b = clockRecords({ n: total - cut, first: a.first + cut * REC_US + 20e6, packet: a.packet + cut + 5000, x0: a.end + 0.05,
     kmh: i => (rest(i) < finishAt ? 72 : 0), clock: i => msText(runningMs(rest(i))) });
   const [sa, sb] = [clockStretch(1, a), clockStretch(2, b)];
-  const list = drives([sa, sb], false, sb.lastTime, CLOCK_NOW);
-  assert.deepEqual(list.map(ids), [[1, 2]], 'one drive');
+  const list = runs([sa, sb], false, sb.lastTime, CLOCK_NOW);
+  assert.deepEqual(list.map(ids), [[1, 2]], 'one run');
   const loaded = stageResult(join([columns(a.bytes, GRAPHICS), columns(b.bytes, GRAPHICS)]));
   assert.equal(loaded, FINAL_MS);
   assert.equal(list[0].stageMs, loaded);
@@ -3353,13 +3353,13 @@ test('drives (drive round 148 part D): a drive of two parts (a pause): the rule 
   const c = clockRecords({ n: finishAt + 1, kmh: i => (i >= 1000 && i < finishAt ? 72 : 0), clock: i => msText(runningMs(i)) });
   const d = clockRecords({ n: 2000, first: c.first + (finishAt + 1) * REC_US + 20e6, packet: c.packet + finishAt + 5000, x0: c.end + 0.05,
     kmh: () => 0, clock: () => msText(FINAL_MS) });
-  const two = drives([clockStretch(1, c), clockStretch(2, d)], false, d.first + 2000 * REC_US, CLOCK_NOW);
+  const two = runs([clockStretch(1, c), clockStretch(2, d)], false, d.first + 2000 * REC_US, CLOCK_NOW);
   assert.deepEqual(two.map(ids), [[1, 2]]);
   assert.equal(stageResult(join([columns(c.bytes, GRAPHICS), columns(d.bytes, GRAPHICS)])), FINAL_MS);
   assert.equal(two[0].stageMs, FINAL_MS, 'the run up to it in the first part counts');
-  // the second part alone, as its own drive, would not count (the clock did not run in it): a drive of its own after a restart
+  // the second part alone, as its own run, would not count (the clock did not move in it): a run of its own after a restart
   const alone = clockRecords({ n: 3000, packet: 1, kmh: () => 72, clock: () => msText(FINAL_MS) });
-  assert.equal(drives([clockStretch(3, alone)], false, alone.first + 3000 * REC_US, CLOCK_NOW)[0].stageMs, null);
+  assert.equal(runs([clockStretch(3, alone)], false, alone.first + 3000 * REC_US, CLOCK_NOW)[0].stageMs, null);
 });
 
 // ------------------------------------------------------------------ drive round 154 (A): the bump stop fully pressed in, and the body hits
@@ -3393,7 +3393,7 @@ test('drive round 154 (A1): with three arguments, or fullTravel null, marks and 
   const today = {
     'replay-air.bin': ['c49d4093bf5910a9', '6d7796ace7d72166'],
     'replay-bump.bin': ['6991cf580ddacdcb', '90105b9d09435096'],
-    'replay-drive.bin': ['07c5243fd556e508', 'fbdb42dea0d3a422'],
+    'replay-run.bin': ['07c5243fd556e508', 'fbdb42dea0d3a422'],
   };
   const sha = data => createHash('sha256').update(data).digest('hex').slice(0, 16);
   for (const [name, [mHash, sHash]] of Object.entries(today)) {
@@ -3406,10 +3406,10 @@ test('drive round 154 (A1): with three arguments, or fullTravel null, marks and 
   }
 });
 
-/** Drive round 154: a made-up drive for bodyPush: records 3 ms apart, moving, the four loads W / 4 × (1 + g) with a g that
+/** Drive round 154: a made-up run for bodyPush: records 3 ms apart, moving, the four loads W / 4 × (1 + g) with a g that
  *  varies, the springs moving a little, each wheel its own way. `raise`: [from, to) records whose vertical g is 1 g higher
  *  while the loads stay. */
-const pushDrive = ({ n = 4000, W = 12000, raise = null, kmh = () => 60 } = {}) => {
+const pushRun = ({ n = 4000, W = 12000, raise = null, kmh = () => 60 } = {}) => {
   const t = Float64Array.from({ length: n }, (_, i) => i * 0.003);
   const accG = new Float32Array(n * 3), wheelLoad = new Float32Array(n * 4), suspensionTravel = new Float32Array(n * 4);
   const speedKmh = Float32Array.from({ length: n }, (_, i) => kmh(i));
@@ -3425,18 +3425,18 @@ const pushDrive = ({ n = 4000, W = 12000, raise = null, kmh = () => 60 } = {}) =
   return { n, t, accG, wheelLoad, suspensionTravel, speedKmh };
 };
 
-test('drive round 154 (A2): bodyPush on a clean drive: weight is the car\'s, the push is about 0 everywhere', () => {
+test('drive round 154 (A2): bodyPush on a clean run: weight is the car\'s, the push is about 0 everywhere', () => {
   assert.deepEqual([PUSH_SPAN, PUSH_MEAN, PUSH_MIN_KMH, PUSH_MIN_RECORDS], [3, 2, 5, 100]);
-  const W = 12000, fit = bodyPush(pushDrive({ W }));
+  const W = 12000, fit = bodyPush(pushRun({ W }));
   assert.ok(fit, 'a fit');
   assert.ok(fit.push instanceof Float32Array && fit.push.length === 4000);
   near(fit.weight, W, W * 0.01, 'weight');
   for (let i = 0; i < 4000; i++) assert.ok(Math.abs(fit.push[i]) <= W * 0.01, `record ${i}: ${fit.push[i]}`);
-  assert.deepEqual(hitMarks(pushDrive({ W }), fit), [], 'no hit');
+  assert.deepEqual(hitMarks(pushRun({ W }), fit), [], 'no hit');
 });
 
 test('drive round 154 (A2): bodyPush with the vertical g 1 g higher over 10 records, the loads the same: the push there is about the weight, and hitMarks gives one mark around them', () => {
-  const W = 12000, r0 = 2000, c = pushDrive({ W, raise: [r0, r0 + 10] }), fit = bodyPush(c);
+  const W = 12000, r0 = 2000, c = pushRun({ W, raise: [r0, r0 + 10] }), fit = bodyPush(c);
   near(fit.weight, W, W * 0.02, 'weight');
   // in the middle of the 10 records the mean over 5 records is all raised; at the ends the smoothing lowers it
   for (let i = r0 + 2; i < r0 + 8; i++) near(fit.push[i], W, W * 0.05, `record ${i}`);
@@ -3455,23 +3455,23 @@ test('drive round 154 (A2): bodyPush with the vertical g 1 g higher over 10 reco
 });
 
 test('drive round 154 (A2): bodyPush gives null with too few records, a missing column, or no moving record', () => {
-  assert.equal(bodyPush(pushDrive({ n: 90 })), null, 'too few records');
-  assert.ok(bodyPush(pushDrive({ n: 200 })), '200 moving records are enough');
+  assert.equal(bodyPush(pushRun({ n: 90 })), null, 'too few records');
+  assert.ok(bodyPush(pushRun({ n: 200 })), '200 moving records are enough');
   for (const col of ['t', 'suspensionTravel', 'wheelLoad', 'accG', 'speedKmh']) {
-    const c = pushDrive({ n: 500 });
+    const c = pushRun({ n: 500 });
     delete c[col];
     assert.equal(bodyPush(c), null, col);
   }
-  assert.equal(bodyPush(pushDrive({ kmh: () => 0 })), null, 'standing');
-  assert.equal(bodyPush(pushDrive({ kmh: () => 5 })), null, '5 km/h is not moving');
-  assert.equal(bodyPush(pushDrive({ kmh: i => (i < 90 ? 60 : 3) })), null, 'too few moving records');
+  assert.equal(bodyPush(pushRun({ kmh: () => 0 })), null, 'standing');
+  assert.equal(bodyPush(pushRun({ kmh: () => 5 })), null, '5 km/h is not moving');
+  assert.equal(bodyPush(pushRun({ kmh: i => (i < 90 ? 60 : 3) })), null, 'too few moving records');
   // a wheel in the air on every record: not in the fit
-  const air = pushDrive();
+  const air = pushRun();
   for (let i = 0; i < air.n; i++) air.wheelLoad[i * 4 + 2] = 0;
   assert.equal(bodyPush(air), null, 'no record with all four loads');
 });
 
-test('drive round 154 (A2): hitMarks: groups joined within HIT_JOIN_S, padded by HIT_PAD_S inside the drive, a slow record not counting, null none', () => {
+test('drive round 154 (A2): hitMarks: groups joined within HIT_JOIN_S, padded by HIT_PAD_S inside the run, a slow record not counting, null none', () => {
   assert.deepEqual([HIT_SHARE, HIT_JOIN_S, HIT_PAD_S], [0.25, 0.1, 0.02]);
   const n = 1000, t = Float64Array.from({ length: n }, (_, i) => i * 0.003);
   const cols = (kmh = () => 60) => ({ n, t, speedKmh: Float32Array.from({ length: n }, (_, i) => kmh(i)) });
@@ -3494,7 +3494,7 @@ test('drive round 154 (A2): hitMarks: groups joined within HIT_JOIN_S, padded by
   // at 5 km/h or under a record does not count: here the group's last two records
   const slow = hitMarks(cols(i => (i >= 103 && i <= 104 ? 5 : 60)), fit([[100, 104, 500]]));
   assert.deepEqual(slow, [{ kind: 'hit', wheel: -1, from: t[100] - 0.02, to: t[102] + 0.02, peak: 500 }]);
-  // the pad held inside the drive's first and last time
+  // the pad held inside the run's first and last time
   assert.deepEqual(hitMarks(cols(), fit([[0, 2, 400], [n - 2, n - 1, 400]])), [
     { kind: 'hit', wheel: -1, from: t[0], to: t[2] + 0.02, peak: 400 },
     { kind: 'hit', wheel: -1, from: t[n - 2] - 0.02, to: t[n - 1], peak: 400 },
@@ -3502,11 +3502,11 @@ test('drive round 154 (A2): hitMarks: groups joined within HIT_JOIN_S, padded by
   assert.deepEqual(hitMarks(cols(), null), []);
 });
 
-/** Drive round 156 (C1): a made-up drive for bodyPush whose loads hold a term in the springs' acceleration: the sum of the
+/** Drive round 156 (C1): a made-up run for bodyPush whose loads hold a term in the springs' acceleration: the sum of the
  *  four loads is W × (1 + g) + mf × (dd(0) + dd(1)) + mr × (dd(2) + dd(3)), dd(k) wheel k's travel acceleration as a
  *  second difference over PUSH_SPAN records each way (0 within PUSH_SPAN of the ends), split evenly over the four wheels.
  *  Each wheel's spring moves its own way (its own size and rate), so front and rear, left and right differ. */
-const springDrive = ({ n = 4000, W = 12000, mf = 250, mr = 120 } = {}) => {
+const springRun = ({ n = 4000, W = 12000, mf = 250, mr = 120 } = {}) => {
   const S = PUSH_SPAN, t = Float64Array.from({ length: n }, (_, i) => i * 0.003);
   const accG = new Float32Array(n * 3), wheelLoad = new Float32Array(n * 4), suspensionTravel = new Float32Array(n * 4);
   const speedKmh = new Float32Array(n).fill(60);
@@ -3526,7 +3526,7 @@ const springDrive = ({ n = 4000, W = 12000, mf = 250, mr = 120 } = {}) => {
   return { n, t, accG, wheelLoad, suspensionTravel, speedKmh };
 };
 
-/** Drive round 156 (C1): bodyPush's fit of a drive: the weight within 1 % of W, the push within 1 % of W of 0 on every
+/** Drive round 156 (C1): bodyPush's fit of a run: the weight within 1 % of W, the push within 1 % of W of 0 on every
  *  record but PUSH_SPAN + PUSH_MEAN at each end, and no NaN anywhere. */
 const fitsClean = (c, W, name) => {
   const fit = bodyPush(c);
@@ -3541,19 +3541,19 @@ const fitsClean = (c, W, name) => {
 };
 
 test('drive round 156 (C1): bodyPush with the springs\' acceleration in the loads, front and rear their own size: weight about W, push about 0', () => {
-  const W = 12000, c = springDrive({ W });
+  const W = 12000, c = springRun({ W });
   // the springs' term is a real part of the loads here: up to about a fifth of the weight
-  const flat = springDrive({ W, mf: 0, mr: 0 });
+  const flat = springRun({ W, mf: 0, mr: 0 });
   let most = 0;
   for (let i = 0; i < c.n * 4; i++) most = Math.max(most, Math.abs(c.wheelLoad[i] - flat.wheelLoad[i]) * 4);
   assert.ok(most > W * 0.15, `springs' term up to ${most} N`);
   for (let i = 0; i < c.n * 4; i++) assert.ok(c.wheelLoad[i] > 0, 'all four loads over 0 on every record');
   fitsClean(c, W, 'springs');
-  fitsClean(springDrive({ W, mf: 120, mr: 250 }), W, 'the rear the larger');
+  fitsClean(springRun({ W, mf: 120, mr: 250 }), W, 'the rear the larger');
 });
 
 test('drive round 156 (C1): bodyPush: a record with a NaN load and a repeated time (T[i] === T[i - 1]) make no NaN; the NaN record is left out', () => {
-  const W = 12000, c = springDrive({ W }), bad = 1000, again = 2000;
+  const W = 12000, c = springRun({ W }), bad = 1000, again = 2000;
   c.wheelLoad[bad * 4 + 2] = NaN;
   // a record written twice: the same time and values as the one before
   c.t[again] = c.t[again - 1];
@@ -3565,7 +3565,7 @@ test('drive round 156 (C1): bodyPush: a record with a NaN load and a repeated ti
   // the NaN record is left out of the fit and of its neighbours' push: in either, it would make the numbers NaN
   fitsClean(c, W, 'NaN load and a repeated time');
   // four equal times in a row: a step of 0 on each side of the run's records: those are left out, no NaN
-  const run = springDrive({ W });
+  const run = springRun({ W });
   for (const i of [2001, 2002, 2003]) run.t[i] = run.t[2000];
   const r = bodyPush(run);
   assert.ok(r && Number.isFinite(r.weight), `run: weight ${r?.weight}`);
@@ -3688,7 +3688,7 @@ test('drive round 157: ground gives each point\'s record and wheel, point for po
           assert.deepEqual([recs[kl], whs[kl]], [i, lead], `${what}, side ${side}: the leading contact point`);
           let switched = false;
           for (let k = 0; k < line.length; k++) {
-            assert.ok(recs[k] >= 0 && recs[k] <= c.n - 1, `${what}: within the drive`);
+            assert.ok(recs[k] >= 0 && recs[k] <= c.n - 1, `${what}: within the run`);
             if (k <= kt || k >= kl) {
               // a wheel's own track: that wheel, and the point is where the wheel was at that record
               assert.equal(whs[k], k <= kt ? trail : lead, `${what}, side ${side}, point ${k}: the wheel`);
@@ -3734,7 +3734,7 @@ test('drive round 157: backwards the wheels swap: the front wheels\' tracks behi
   assert.deepEqual(ends(drivenOn({ back: true })), [[0, 2], [1, 3]]);
 });
 
-test('drive round 157: an empty drive gives empty records and wheels, with or without states and beside', () => {
+test('drive round 157: an empty run gives empty records and wheels, with or without states and beside', () => {
   const empty = slice(air, 0, 0), s = [0, 1, 2, 3].map(() => new Uint8Array(0));
   for (const opts of [{}, { states: s }, { beside: BESIDE }, { states: s, beside: BESIDE }]) {
     const g = ground(empty, 0, opts);
@@ -3822,7 +3822,7 @@ test('drive round 157: trackPick: x, y or reach not finite, or reach below 0: nu
   assert.equal(trackPick([[], []], [new Float64Array(0), new Float64Array(0)], [new Uint8Array(0), new Uint8Array(0)], 0, 0), null);
 });
 
-test('drive round 157: recordTime: the drive\'s time at a record, blended between two records, held inside the drive', () => {
+test('drive round 157: recordTime: the run\'s time at a record, blended between two records, held inside the run', () => {
   const cols = { n: 4, t: Float64Array.of(10, 10.003, 10.006, 10.01) };
   assert.equal(recordTime(cols, 0), 10);
   assert.equal(recordTime(cols, 2), 10.006);
