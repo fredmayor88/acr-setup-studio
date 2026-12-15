@@ -1,5 +1,5 @@
 // The Setups page's replay of a recorded run (js/setups/page.js), read as text like
-// companionPage.test.js does: the page needs a browser to run, these rules do not.
+// companionPage.test.js does: the page needs a browser to work, these rules do not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -6819,7 +6819,7 @@ test('drive round 142 part C: the three new keys are in both language files, in 
     const raw = readFileSync(new URL(`../lang/${code}.json`, import.meta.url), 'utf8');
     const lang = JSON.parse(raw);
     for (const [k, v] of Object.entries(want)) assert.equal(lang[k], v[i], `${code}: ${k}`);
-    const keys = Object.keys(lang), at = keys.indexOf('The companion app keeps the newest driving while the game runs.');
+    const keys = Object.keys(lang), at = keys.indexOf('The companion app keeps the newest driving while the game is open.');
     assert.deepEqual(keys.slice(at + 1, at + 4), Object.keys(want), code);
     assert.ok(!raw.includes('\r'), `${code}: LF`);
   }

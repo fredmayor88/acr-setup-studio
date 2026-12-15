@@ -298,8 +298,8 @@ test('runLine', () => {
 });
 
 test('noRunText: the minutes come from what the app keeps', () => {
-  const text = m => `No run recorded yet. The companion app keeps the last ${m} minutes of driving while the game runs.`;
-  const none = 'No run recorded yet. The companion app keeps the newest driving while the game runs.';
+  const text = m => `No run recorded yet. The companion app keeps the last ${m} minutes of driving while the game is open.`;
+  const none = 'No run recorded yet. The companion app keeps the newest driving while the game is open.';
   assert.equal(noRunText(900), text(15));
   assert.equal(noRunText(1200), text(20));
   assert.equal(noRunText(undefined), none);
@@ -3119,7 +3119,7 @@ test('keptRunsText (part C): the app\'s minutes as noRunText reads them, then th
   assert.equal(keptRunsText(59), none, 'never "0 minutes"');
   for (const v of [NaN, undefined, null, 0, -60, Infinity, '1200']) assert.equal(keptRunsText(v), none, String(v));
   // noRunText stays as it is
-  assert.equal(noRunText(1500), 'No run recorded yet. The companion app keeps the last 25 minutes of driving while the game runs.');
+  assert.equal(noRunText(1500), 'No run recorded yet. The companion app keeps the last 25 minutes of driving while the game is open.');
 });
 
 // ------------------------------------------------------------------ drive round 148
@@ -3306,7 +3306,7 @@ test('runs (drive round 148 part D): a completed stage gives its final time, the
   assert.match(runLine(d, new Date(CLOCK_NOW), () => '13:39'), / · stage time 0:27\.127$/);
 });
 
-test('runs (drive round 148 part D): stageMs null for a stage not completed, a clock that never ran, no stageMs column, a live run; a standstill too short in the overview is not completed', () => {
+test('runs (drive round 148 part D): stageMs null for a stage not completed, a clock that never moved, no stageMs column, a live run; a standstill too short in the overview is not completed', () => {
   const one = (recs, recording = false, edit = s => s) => {
     const s = edit(clockStretch(1, recs));
     return runs([s], recording, s.lastTime, CLOCK_NOW)[0];

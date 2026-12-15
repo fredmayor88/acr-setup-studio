@@ -1425,7 +1425,7 @@ const SETUPS = {
   'Not saved: {0}': '未保存：{0}', 'Not saved: the game is running.': '未保存：起動中。',
   'Close the game and press Save again.': '終了して保存。',
   'Save file size field does not match the file': 'サイズ不一致',
-  'No run recorded yet.': '走行なし。', 'The companion app keeps the last {0} minutes of driving while the game runs.': '直近{0}分。',
+  'No run recorded yet.': '走行なし。', 'The companion app keeps the last {0} minutes of driving while the game is open.': '直近{0}分。',
   'started {0} ({1})': '{0}開始（{1}）', '{0} min ago': '{0}分前', 'still driving': '走行中',
 };
 const withSetups = fn => async () => {

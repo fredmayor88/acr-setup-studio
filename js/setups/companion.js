@@ -1,6 +1,6 @@
 // Client for the companion app: a small Windows program that lets the page read and write the
 // game's save file, and read the driving it recorded, over plain HTTP on 127.0.0.1. Self-contained on purpose: `fetch` is given,
-// nothing is imported from the page (only the pure appVersionText of the run file's module), so it runs in Node tests with a fake app. The messages a
+// nothing is imported from the page (only the pure appVersionText of the run file's module), so it works in Node tests with a fake app. The messages a
 // visitor can read go through tr, from js/i18n.js: those of the errors the page shows as they are, and
 // refusalText's; the others are only told apart by their code and never shown.
 //

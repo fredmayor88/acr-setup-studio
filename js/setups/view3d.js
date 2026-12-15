@@ -596,7 +596,7 @@ function placer(pose) {
  * The driver and co-driver as schematic seated figures, heads at their eyes (the game's first-person
  * camera, mirrored for the co-driver), the fuel tank as a box of its capacity at its position (dashed),
  * then, solid, the engine's box and the gearbox's (crew.engine, crew.gearbox), each only when given.
- * `parts` false: the figures only, none of the three boxes (the Heavy parts checkbox unticked). `people` false (run
+ * `parts` false: the figures only, none of the three boxes (the Heavy parts checkbox unticked). `people` false (drive
  * round 129 fix 1, the Crew checkbox unticked): no figures, the boxes as `parts` says.
  */
 export function crewSegs(scene, parts = true, people = true) {
@@ -1084,7 +1084,7 @@ export function buildScene(scene) {
 // the ground beside the tracks (scene.ground.outer): about half a track's strength, a track being 1.4 wide and opaque
 const GROUNDSIDE_WIDTH = 0.8;
 const KIND_ALPHA = { groundside: 0.5 }; // segment kinds drawn fainter (opacity); every other kind is opaque
-// a track segment's kind by its point's state (scene.ground.kinds, wheelStates): 1 in the air, 2 on the bump stop, run
+// a track segment's kind by its point's state (scene.ground.kinds, wheelStates): 1 in the air, 2 on the bump stop, drive
 // round 154: 3 the bump stop fully pressed in, 4 a hit on the body
 const TRACK_KINDS = [null, 'air', 'bump', 'travelend', 'bodyhit'];
 const TOUCH_SPAN = 0.1; // drive round 122: how far along the car each way from a touching floor point its red stretch goes (m)

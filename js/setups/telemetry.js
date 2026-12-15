@@ -5,7 +5,7 @@
 // With the app's newer records (drive round 139) each record is followed by the first bytes of the game's "graphics"
 // page, which hold the stage clock as text; it becomes the column `stageMs`.
 // Also here: the app's stretches cut and joined into the runs the page lists, the columns of a
-// run's parts joined into one, the marks for the timeline, the ground the wheels ran on, the
+// run's parts joined into one, the marks for the timeline, the ground under the wheels, the
 // line driven for the map, and the timeline's zoom.
 
 import { dateLocale, sentences, withNodes, tr } from '../i18n.js';
@@ -354,8 +354,8 @@ export function runs(stretches, recording, now, clockNow) {
 export function noRunText(keepSeconds) {
   const minutes = typeof keepSeconds === 'number' && Number.isFinite(keepSeconds) ? Math.floor(keepSeconds / 60) : 0;
   return sentences(tr('No run recorded yet.'), minutes >= 1
-    ? tr('The companion app keeps the last {0} minutes of driving while the game runs.', minutes)
-    : tr('The companion app keeps the newest driving while the game runs.'));
+    ? tr('The companion app keeps the last {0} minutes of driving while the game is open.', minutes)
+    : tr('The companion app keeps the newest driving while the game is open.'));
 }
 
 /** Drive round 142 part C: the line under a list of runs, what keeps a run. keepSeconds as noRunText reads it (whole

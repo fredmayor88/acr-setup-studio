@@ -1350,7 +1350,7 @@ function floorPoints(L) {
 /**
  * Drive round 121: what the ride-height labels take from the floor's contact with the ground (BodySim.floorTouch, `z`
  * the axles along the car): `depth`, the deepest point's depth under the ground (m, 0 when none touches); `grounded`,
- * per axle and side, whether a point that touches is counted for that label: on that side (the sign of its x; run
+ * per axle and side, whether a point that touches is counted for that label: on that side (the sign of its x; drive
  * round 129: a point of the middle lane, x = 0, on both sides) and nearer that axle than the other; `give` (fix 1), per
  * axle and side, how far that label is raised to hide the ground's give: the deepest of the points counted for it, or
  * with none the deepest overall (a car pressed flat onto its lowest point reads 0 mm at the other axle too, not less).
@@ -3897,7 +3897,7 @@ function saveRun() {
       }
     } },
     h('h2', { id: 'rundlg-title' }, tr('Save this run')),
-    h('label', { class: 'runlabel' }, h('span', {}, tr('File name')), h('span', { class: 'drivename' }, name, h('span', {}, RUN_FILE_EXT))),
+    h('label', { class: 'runlabel' }, h('span', {}, tr('File name')), h('span', { class: 'runname' }, name, h('span', {}, RUN_FILE_EXT))),
     h('p', { class: 'rundir' }, tr('Folder: {0}', dir)),
     err,
     h('div', { class: 'dlgbtns' },

@@ -21,7 +21,7 @@ factor is fitted, not read — see below.
 
 **`<slug>/setups/`**, reached by the **Gearing · Setups** tabs under the car's name. All 20 cars
 have one. The Lancia Stratos is the car it was built on; each car that offers the replay of a run was
-checked against the running game; what differs on the other cars is listed under "What differs from car to car".
+checked in the game; what differs on the other cars is listed under "What differs from car to car".
 
 - **Left:** a collapsible list: the game's default setups, and the player's own, from the game
   through the [companion app](#companion-app) or from a save file opened by hand, flagged when a
@@ -162,7 +162,7 @@ checked against the running game; what differs on the other cars is listed under
   (from a companion app that hands over the game's stage clock; never while the run goes on). A
   loaded run plays, forward or backwards, in the 3D view in
   slow motion (0.5% to 100%, 10% at first): each wheel's travel, the front wheels' steering, the
-  body's pitch and roll, the ground each wheel ran on (coloured where a wheel was in the air or on
+  body's pitch and roll, the ground under each wheel (coloured where a wheel was in the air or on
   its bump stop, pink where the bump stop of the wheel was fully pressed in, and both tracks yellow where the body of
   the car hit something) with a line along the middle between the two tracks, lines across the road that
   bend with the slope the game recorded under each wheel (so a crowned or a dished road shows between
@@ -390,7 +390,7 @@ files over 100 MB.
 A small Windows program that reads and writes the game's save file for the page, over HTTP on
 `127.0.0.1` (ports 48620 to 48622), so a setup goes straight into the game: no file picker. It is
 the only way the page saves a setup. The app keeps a backup of the file before each write and refuses to
-write while the game runs. The page also saves a run into the app's runs folder, and lists and
+write while the game is open. The page also saves a run into the app's runs folder, and lists and
 opens the runs in it. Its repository is
 [fredmayor88/acr-car-lab-companion](https://github.com/fredmayor88/acr-car-lab-companion); the
 page's client is `js/setups/companion.js`, the wiring the "companion app" section of
@@ -747,7 +747,7 @@ them on the path) and never writes there.
      that means a tyre asset stopped resolving.
    - Spot-check one top speed in game. The Stratos on gear set 1, top gear, stock final
      drive, dry tarmac should read 214 km/h. If it has drifted, the rolling factor needs
-     refitting rather than the code changing: add the new runs to `calibration.json`, run
+     refitting rather than the code changing: add the new top speeds to `calibration.json`, run
      `python tools/gearing-charts/calibration.py` to refit, set `LOADED_RADIUS_FACTOR` in
      `tools/gearing-charts/gearing.py` to the printed value (the acr-setup-engineer tests and
      `tools/car-lab/tests` here fail until the two agree), and set `DEFAULT_FACTOR` in this repo's `js/gearing.js` to the same

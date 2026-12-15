@@ -6,7 +6,7 @@ import { _queue, resetTracking, track } from '../js/tracking.js';
 import { formulaExpression, formulaNote } from '../js/charts/finalDrive.js';
 import { DEFAULT_FACTOR } from '../js/gearing.js';
 
-/** A stand-in IntersectionObserver the test runs by hand. */
+/** A stand-in IntersectionObserver the test drives by hand. */
 function fakeObserver() {
   const made = [];
   class Fake {
@@ -30,7 +30,7 @@ beforeEach(() => {
   globalThis.window = {};
 });
 
-/** A scroll source the test runs by hand. */
+/** A scroll source the test drives by hand. */
 function fakeScroll() {
   const s = { fns: [], unsubscribed: false };
   s.onScroll = fn => { s.fns.push(fn); return () => { s.unsubscribed = true; }; };

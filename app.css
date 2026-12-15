@@ -737,8 +737,8 @@ body.scrubbing,body.scrubbing *{cursor:ew-resize !important;user-select:none}
 .savedlg .replacenote{margin:0 0 10px;color:var(--warn-text)}
 .savedlg .replacenote[hidden]{display:none}
 /* the dialog that saves a run: .acrdrive beside the name, the folder (a long path) wraps anywhere */
-.savedlg .drivename{display:flex;align-items:center;gap:4px;min-width:0}
-.savedlg .drivename input{flex:1;min-width:0}
+.savedlg .runname{display:flex;align-items:center;gap:4px;min-width:0}
+.savedlg .runname input{flex:1;min-width:0}
 .savedlg .rundir{margin:0 0 10px;color:var(--muted-text);overflow-wrap:anywhere}
 /* its label column as wide as the label, so "Nombre del archivo" stays on one line (the other dialogs keep 70px) */
 .savedlg label.runlabel{grid-template-columns:max-content minmax(0,1fr)}
