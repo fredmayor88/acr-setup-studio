@@ -736,6 +736,10 @@ body.scrubbing,body.scrubbing *{cursor:ew-resize !important;user-select:none}
 .savedlg .savemsg:empty{display:none}
 .savedlg .replacenote{margin:0 0 10px;color:var(--warn-text)}
 .savedlg .replacenote[hidden]{display:none}
+/* the dialog that saves a drive: .acrdrive beside the name, the folder (a long path) wraps anywhere */
+.savedlg .drivename{display:flex;align-items:center;gap:4px;min-width:0}
+.savedlg .drivename input{flex:1;min-width:0}
+.savedlg .drivedir{margin:0 0 10px;color:var(--muted-text);overflow-wrap:anywhere}
 .dlgbtns{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:16px}
 
 /* the bar under the 3D view: drag to make the view taller */

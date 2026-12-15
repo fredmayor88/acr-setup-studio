@@ -1991,13 +1991,18 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   assert.match(noDrive, /DF\.error \? h\('p', \{ class: 'replayline bad' \}, DF\.error\)/);
   // the save button directly before Close, in the control row; the open button is not there
   const ctl = bar.slice(bar.indexOf('} else {'));
-  assert.match(ctl, /h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-save', title: 'Save this drive to a file', onclick: saveDrive \}, 'Save to a file…'\),\s*h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-close'/);
+  // task 7 (S2): the button reads Save…, its title as before
+  assert.match(ctl, /h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-save', title: 'Save this drive to a file', onclick: saveDrive \}, 'Save…'\),\s*h\('button', \{ type: 'button', class: 'linkbtn', id: 'replay-close'/);
   assert.ok(!ctl.includes('replay-openfile'), 'not shown with a drive');
-  // the four sentences, the labels and the dialog's type name, each once
+  // the sentences and the labels, each once
   // round 88: read in English (shown); the one with the car is a key with its value
   for (const s of ["'This file is not a saved drive.'", "'This file was saved by a newer version of this page. Reload the page, then open the file again.'",
-    "tr('This drive was recorded with another car: {0}.', drive.carModel)", "'The drive could not be saved to that file.'", "'Open a drive file…'", "'Save to a file…'",
-    "'Save this drive to a file'", "'ACR Car Lab drive'"]) assert.equal(srcShown.split(s).length, 2, s);
+    "tr('This drive was recorded with another car: {0}.', drive.carModel)", "'The drive could not be saved.'", "'Open a drive file…'", "'Save…'",
+    "'Save this drive to a file'"]) assert.equal(srcShown.split(s).length, 2, s);
+  // task 7 (S2): the browser's Save as dialog, the download and their texts are gone
+  for (const s of ['showSaveFilePicker', 'URL.createObjectURL', "'Save to a file…'", "'The drive could not be saved to that file.'", "'ACR Car Lab drive'"]) {
+    assert.ok(!srcShown.includes(s), s);
+  }
   // opening: the picker takes the extension from the module, one file; the car before useReplay; keepReplay; run guard; no app
   const open = body('openDriveFile');
   assert.match(open, /await pickFiles\(DRIVE_FILE_EXT, false\)/);
@@ -2009,39 +2014,275 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   assert.ok(!/companion\./.test(open), 'the app is asked nothing');
   assert.deepEqual([...open.matchAll(/trackEvent\(('[^']*')\)/g)].map(m => m[1]), ["'setups-replay-open-file'"], 'the one event of round 58, no other');
   assert.match(src, /import \{ DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup \} from '\.\/drivefile\.js';/);
-  // saving: the dialog before the bytes, the name from the module, the download otherwise, an abort shows nothing
+  // saving (task 7, S2): through the app (the runs are in the task 7 tests below), the drive built at the press, the
+  // bytes at Save, the name from the module
   const save = shown(body('saveDrive'));
-  const dialog = save.indexOf('window.showSaveFilePicker({ suggestedName: driveFileName(drive),');
-  assert.ok(dialog > 0 && dialog < save.indexOf('encodeDrive('), 'the dialog is opened before the bytes are built');
-  assert.match(save, /typeof window\.showSaveFilePicker === 'function'/);
-  assert.match(save, /types: \[\{ description: 'ACR Car Lab drive', accept: \{ 'application\/octet-stream': \[DRIVE_FILE_EXT\] \} \}\]/);
-  assert.match(save, /createWritable\(\)[^]*?\.write\(encodeDrive\(drive\)\)[^]*?\.close\(\)/);
-  assert.match(save, /URL\.createObjectURL\(new Blob\(\[encodeDrive\(drive\)\][^]*?download: driveFileName\(drive\)[^]*?URL\.revokeObjectURL/);
-  assert.match(save, /if \(e\?\.name === 'AbortError'\) return;/);
-  assert.ok(save.indexOf("e?.name === 'AbortError'") < save.indexOf("DF.saveError = 'The drive could not be saved"), 'an abort sets no line');
-  assert.match(save, /console\.warn\(/);
   assert.match(save, /const drive = \{ cols: R\.cols, carModel: S\.game\.replay\.carModel, track: R\.drive\.track, started: R\.drive\.started, setup, setupName: setup\?\.name, app: R\.drive\.app \};/);
-  assert.ok(!/companion\./.test(save), 'the app is asked nothing');
+  assert.ok(save.indexOf('const drive = ') < save.indexOf("h('dialog'"), 'the drive is built before the dialog opens');
+  assert.match(save, /companion\.writeDrive\(typed \+ DRIVE_FILE_EXT, encodeDrive\(drive\)\)/);
+  assert.match(save, /value: driveFileName\(drive\)\.slice\(0, -DRIVE_FILE_EXT\.length\)/);
+  assert.match(save, /console\.warn\('The drive could not be saved:', e\);/);
+  assert.ok(!/window\.|URL\.|Blob/.test(save), 'no Save as dialog of the browser and no download');
   // no file handle or anything of the save is kept in the page's state or storage
   assert.ok(!/(?:S|RL|RP)\.[a-zA-Z]*(?:handle|file|save)[a-zA-Z]* =/i.test(save + open), 'nothing stored in S, RL or RP');
   assert.ok(!/store\.|localStorage/.test(save), 'nothing in store or localStorage from the save');
   assert.ok(!/localStorage|store\.put|DF\.name|file\.name/.test(open), 'nothing about the opened file is kept');
-  assert.match(save, /const handle = await window\.showSaveFilePicker/, 'the handle is a local');
-  assert.ok(!/\.\s*handle\s*=|DF\.handle|\[[^\]]*handle[^\]]*\]\s*=/.test(save), 'and is not stored anywhere');
   // the lines go with a new file, a drive loaded or closed, the list opening or closing
   for (const name of ['useReplay', 'closeReplay']) {
-    assert.match(body(name), /DF\.error = '';\s*DF\.saveError = '';\s*DF\.loading = 0;/, name);
+    assert.match(body(name), /DF\.error = '';\s*DF\.saveError = '';\s*DF\.saved = '';\s*DF\.loading = 0;/, name);
   }
   assert.match(body('toggleReplayList'), /DF\.error = '';/);
   assert.match(body('openReplayList'), /DF\.error = '';/);
   assert.match(open, /DF\.error = '';\s*DF\.loading = run;/);
-  assert.match(save, /DF\.saveError = '';\s*showSaveError\(\);/, 'gone at the next save');
+  assert.match(save, /DF\.saveError = '';\s*DF\.saved = '';/, 'gone at the next save');
   assert.match(body('replayLines'), /DF\.saveError && h\('p', \{ class: 'replayline bad' \}, DF\.saveError\)/);
+  assert.match(body('replayLines'), /DF\.saved && h\('p', \{ class: 'replayline hint', role: 'status' \}, tr\('Saved as \{0\}\.', DF\.saved\)\)/);
   // css: the row's right end (drive round 159: Open a file…, Save, Close) is pushed by its first button; the old rule that pushed only Close is gone
   assert.match(css, /#replay-openother\{margin-left:auto\}/);
   assert.ok(!css.includes('#replay-close{margin-left:auto}'));
   // the section's comment says what is new
-  assert.match(src, /A loaded drive can also be saved to a file the player chooses/);
+  assert.match(src, /A loaded drive can also be saved into the companion app's drives folder/);
+});
+
+// ------------------------------------------------------------------ task 7 (S2): a drive is saved through the app
+
+const DRIVE_DIR = 'C:\\Users\\Someone\\Documents\\ACR Car Lab\\Drives';
+
+/** A drive on screen, as saveDrive reads it: the fixture's columns, the app connected. `replay` and `S` add to it. */
+async function driveState({ replay = {}, ...rest } = {}) {
+  const { columns } = await import('../js/setups/telemetry.js');
+  const cols = columns(readFileSync(new URL('./fixtures/replay-drive.bin', import.meta.url)));
+  return { replay: { cols, check: null, drive: { track: 'T', started: new Date(2026, 11, 7, 17, 5), app: null }, ...replay },
+    game: { replay: { carModel: 'Lancia Stratos HF' } }, current: { kind: 'save', key: 'k', name: 'Mine', surface: 'Gravel', values: { a: 1 }, base: { a: 1 } },
+    compound: 'GravelHard', comp: { state: 'connected' }, ...rest };
+}
+
+/**
+ * saveDrive run on stand-ins, with the real file module: the page's state S, the app (`on`: COMPANION; drivesDir answers
+ * `dir`, writeDrive answers `write(name, bytes)`), a DOM of plain objects. -> { saveDrive, DF, log, dialog(): the dialog
+ * in the page (null when none), parts(): its pieces, with press() (the form submitted) }
+ */
+async function driveSaveRun(S, { on = true, dir = DRIVE_DIR, write = async name => ({ name, path: `${DRIVE_DIR}\\${name}` }) } = {}) {
+  const { driveFileName, encodeDrive, DRIVE_FILE_EXT } = await import('../js/setups/drivefile.js');
+  const log = { sent: [], warned: [], lines: 0, shown: 0, focus: 0, selection: null, selected: 0 };
+  let dlg = null;
+  const h = (tag, attrs = {}, ...kids) => {
+    const n = { tag, attrs, kids: kids.flat().filter(k => k != null && k !== false), value: attrs.value, disabled: false, open: false, textContent: '',
+      listeners: {},
+      addEventListener(type, fn) { (n.listeners[type] ??= []).push(fn); },
+      showModal() { n.open = true; log.shown++; },
+      close() { if (!n.open) return; n.open = false; for (const fn of n.listeners.close ?? []) fn(); },
+      remove() { if (dlg === n) dlg = null; },
+      focus() { log.focus++; },
+      select() { log.selected++; },
+      setSelectionRange(a, b) { log.selection = [a, b]; } };
+    return n;
+  };
+  const all = n => [n, ...n.kids.filter(k => typeof k === 'object').flatMap(all)];
+  const text = n => (typeof n === 'string' ? n : n.textContent || n.kids.map(text).join(''));
+  const parts = () => {
+    if (!dlg) return null;
+    const nodes = all(dlg);
+    const one = test => nodes.find(test);
+    const form = one(n => n.tag === 'form');
+    const input = one(n => n.tag === 'input');
+    const label = one(n => n.tag === 'label');
+    const buttons = nodes.filter(n => n.tag === 'button');
+    return { dlg, form, input, label, buttons, text, title: one(n => n.tag === 'h2'), err: one(n => n.attrs.class === 'savemsg'),
+      folder: nodes.find(n => n.tag === 'p' && text(n).startsWith('Folder:')),
+      submit: buttons.find(b => b.attrs.type === 'submit'), cancel: buttons.find(b => b.attrs.type === 'button'),
+      press: () => form.attrs.onsubmit({ preventDefault() {} }) };
+  };
+  const DF = { loading: 0, error: '', saveError: '', saved: '', progress: null };
+  const companion = {
+    drivesDir: () => dir,
+    writeDrive: async (name, bytes) => { log.sent.push({ name, bytes, disabled: parts()?.submit.disabled }); return write(name, bytes); },
+  };
+  const saveDrive = pageFunction('S', 'DF', 'COMPANION', 'companion', 'showSaveError', 'driveFileName', 'encodeDrive', 'DRIVE_FILE_EXT',
+    'h', 'document', 'console', 'say', `${body('saveDrive')}\nreturn saveDrive;`)(S, DF, on, on ? companion : null, () => { log.lines++; },
+    driveFileName, encodeDrive, DRIVE_FILE_EXT, h, { body: { append: d => { dlg = d; } } }, { warn: (...a) => log.warned.push(a) },
+    (el, t, bad) => { el.textContent = t; el.bad = !!bad; });
+  return { saveDrive, DF, log, dialog: () => dlg, parts };
+}
+
+test('task 7 (S2): Save… opens the dialog: heading, the file name without .acrdrive, the extension beside it, the folder, an empty line, Cancel and Save', async () => {
+  const S = await driveState();
+  const r = await driveSaveRun(S);
+  r.saveDrive();
+  const d = r.parts();
+  assert.ok(d, 'a dialog in the page');
+  assert.equal(d.dlg.tag, 'dialog');
+  assert.deepEqual(d.dlg.attrs, { class: 'savedlg', 'aria-labelledby': 'drivedlg-title' });
+  assert.ok(d.dlg.open && r.log.shown === 1, 'shown with showModal');
+  assert.deepEqual([d.title.attrs.id, d.text(d.title)], ['drivedlg-title', 'Save this drive']);
+  assert.equal(d.text(d.label.kids[0]), 'File name');
+  assert.equal(d.input.attrs.id, 'drivedlg-name');
+  assert.equal(d.input.attrs.type, 'text');
+  assert.equal(d.input.value, 'Lancia Stratos HF - T - Mine 2026-12-07 17-05', 'driveFileName without the extension');
+  // the fixed .acrdrive right after the input, in the label
+  const box = all => all.kids.find(k => typeof k === 'object' && k.kids.includes(d.input));
+  const holder = box(d.label);
+  assert.ok(holder, 'the input and the extension together, in the label');
+  assert.equal(d.text(holder.kids[holder.kids.indexOf(d.input) + 1]), '.acrdrive');
+  assert.equal(d.text(d.folder), `Folder: ${DRIVE_DIR}`);
+  assert.equal(d.text(d.err), '', 'the error line is empty at first');
+  assert.deepEqual(d.buttons.map(b => [d.text(b), b.attrs.type]), [['Cancel', 'button'], ['Save', 'submit']]);
+  // the cursor at the end of the name, nothing selected
+  assert.equal(r.log.focus, 1);
+  assert.deepEqual(r.log.selection, [d.input.value.length, d.input.value.length]);
+  assert.equal(r.log.selected, 0);
+  assert.equal(r.log.sent.length, 0, 'nothing is sent before Save');
+  // Cancel: the dialog goes, nothing is sent, nothing is said
+  d.cancel.attrs.onclick();
+  assert.equal(r.dialog(), null, 'removed on close');
+  assert.equal(r.log.sent.length, 0);
+  assert.deepEqual([r.DF.saveError, r.DF.saved], ['', '']);
+});
+
+test('task 7 (S2): Save sends the trimmed name with .acrdrive and the drive\'s bytes, the button disabled meanwhile; the line says the name the app answered', async () => {
+  const { decodeDrive } = await import('../js/setups/drivefile.js');
+  const S = await driveState();
+  const r = await driveSaveRun(S, { write: async name => ({ name: name.replace('.acrdrive', ' (2).acrdrive'), path: 'p' }) });
+  r.DF.saveError = 'an old failure';
+  r.saveDrive();
+  assert.equal(r.DF.saveError, '', 'gone when another save starts');
+  const d = r.parts();
+  d.input.value = '  My drive  ';
+  const pressed = d.press();
+  assert.equal(d.submit.disabled, true, 'disabled while the request runs');
+  await pressed;
+  assert.equal(r.log.sent.length, 1);
+  assert.equal(r.log.sent[0].name, 'My drive.acrdrive');
+  assert.equal(r.log.sent[0].disabled, true);
+  const back = decodeDrive(r.log.sent[0].bytes);
+  assert.equal(back.setup.name, 'Mine');
+  assert.equal(back.cols.n, S.replay.cols.n);
+  assert.equal(r.dialog(), null, 'the dialog closes');
+  assert.equal(r.DF.saved, 'My drive (2).acrdrive', 'the name the app answered');
+  assert.equal(r.DF.saveError, '');
+  assert.ok(r.log.lines >= 2, 'the lines under the timeline are drawn again');
+  // another save clears the line at its start
+  r.saveDrive();
+  assert.equal(r.DF.saved, '');
+  // the line itself
+  assert.match(body('replayLines'), /DF\.saved && h\('p', \{ class: 'replayline hint', role: 'status' \}, tr\('Saved as \{0\}\.', DF\.saved\)\)/);
+  assert.equal(i18n.tr('Saved as {0}.', 'x.acrdrive'), 'Saved as x.acrdrive.');
+});
+
+test('task 7 (S2): a name that cannot be used keeps the dialog open with its line; an empty one is not sent', async () => {
+  const { CompanionError } = await import('../js/setups/companion.js');
+  const S = await driveState();
+  let refuse = true;
+  const r = await driveSaveRun(S, { write: async name => { if (refuse) throw new CompanionError('bad-name'); return { name, path: 'p' }; } });
+  r.saveDrive();
+  const d = r.parts();
+  d.input.value = '   ';
+  await d.press();
+  assert.equal(r.log.sent.length, 0, 'an empty name is never sent');
+  assert.equal(d.text(d.err), 'This name cannot be used as a file name.');
+  assert.ok(d.dlg.open && r.dialog() === d.dlg, 'the dialog stays open');
+  d.input.value = 'CON';
+  await d.press();
+  assert.equal(r.log.sent.length, 1);
+  assert.equal(r.log.sent[0].name, 'CON.acrdrive');
+  assert.equal(d.text(d.err), 'This name cannot be used as a file name.');
+  assert.ok(d.dlg.open && r.dialog() === d.dlg, 'the dialog stays open');
+  assert.equal(d.submit.disabled, false, 'Save can be pressed again');
+  assert.deepEqual([r.DF.saveError, r.DF.saved, r.log.warned.length], ['', '', 0]);
+  refuse = false;
+  d.input.value = 'Mine';
+  await d.press();
+  assert.equal(r.dialog(), null);
+  assert.equal(r.DF.saved, 'Mine.acrdrive');
+});
+
+test('task 7 (S2): any other failure closes the dialog; the line says the app\'s reason when it gave one; a drive closed meanwhile hears nothing', async () => {
+  const { CompanionError } = await import('../js/setups/companion.js');
+  const fail = async (err, during = () => {}) => {
+    const S = await driveState();
+    const r = await driveSaveRun(S, { write: async () => { during(S); throw err; } });
+    r.saveDrive();
+    await r.parts().press();
+    return { ...r, S };
+  };
+  const reason = await fail(new CompanionError('failed', 'The companion app could not write the drive', 'The disk is full'));
+  assert.equal(reason.dialog(), null, 'the dialog closes');
+  assert.equal(reason.DF.saveError, 'The drive could not be saved: The disk is full');
+  assert.equal(reason.DF.saved, '');
+  assert.equal(reason.log.warned.length, 1);
+  assert.equal(reason.log.warned[0][0], 'The drive could not be saved:');
+  for (const e of [new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('too-large'), new CompanionError('no-drives'),
+    new CompanionError('failed', 'x'), new Error('boom')]) {
+    const r = await fail(e);
+    assert.equal(r.dialog(), null, e.code);
+    assert.equal(r.DF.saveError, 'The drive could not be saved.', e.code);
+    assert.equal(r.log.warned.length, 1, e.code);
+  }
+  // the folder (it holds the Windows user name) is never logged
+  assert.ok(!reason.log.warned.flat().some(a => String(a).includes(DRIVE_DIR)));
+  // closed or replaced while the app was writing: nothing is said, after a failure or a success
+  for (const gone of [S => { S.replay = null; }, S => { S.replay = { ...S.replay }; }]) {
+    const r = await fail(new CompanionError('failed', 'x', 'why'), gone);
+    assert.equal(r.dialog(), null);
+    assert.deepEqual([r.DF.saveError, r.DF.saved], ['', '']);
+    const S = await driveState();
+    const ok = await driveSaveRun(S, { write: async name => { gone(S); return { name, path: 'p' }; } });
+    ok.saveDrive();
+    await ok.parts().press();
+    assert.equal(ok.dialog(), null);
+    assert.deepEqual([ok.DF.saveError, ok.DF.saved], ['', '']);
+  }
+});
+
+test('task 7 (S2): without the app connected, or an app that keeps no drives, no dialog: the line says what is needed', async () => {
+  const NEED = 'Saving a drive needs the ACR Car Lab Companion app, version 0.4.0 or newer.';
+  for (const [what, S, opts] of [
+    ['not connected', await driveState({ comp: { state: 'lost' } }), {}],
+    ['never connected', await driveState({ comp: { state: 'idle' } }), {}],
+    ['development mode', await driveState(), { on: false }],
+    ['an app without a drives folder', await driveState(), { dir: null }]]) {
+    const r = await driveSaveRun(S, opts);
+    r.DF.saved = 'Before.acrdrive';
+    r.saveDrive();
+    assert.equal(r.dialog(), null, what);
+    assert.equal(r.log.shown, 0, what);
+    assert.equal(r.log.sent.length, 0, what);
+    assert.equal(r.DF.saveError, NEED, what);
+    assert.equal(r.DF.saved, '', what);
+    assert.ok(r.log.lines >= 1, what);
+  }
+  const save = body('saveDrive');
+  assert.match(save, /COMPANION && S\.comp\.state === 'connected' \? companion\.drivesDir\(\) : null/);
+  // no event and no console line carries the file's name or the folder
+  assert.doesNotMatch(save, /trackEvent/);
+  assert.doesNotMatch(save, /console\.[a-z]+\([^)]*(?:dir|typed|name|done)/);
+});
+
+test('task 7 (S2): the new texts\' Spanish and Japanese are the approved ones; the keys of the old save are gone', () => {
+  const want = {
+    'Save…': ['Guardar…', '保存…'],
+    'Save this drive': ['Guardar esta pasada', 'この走行を保存'],
+    'File name': ['Nombre del archivo', 'ファイル名'],
+    'Folder: {0}': ['Carpeta: {0}', 'フォルダー: {0}'],
+    'This name cannot be used as a file name.': ['Este nombre no se puede usar como nombre de archivo.', 'この名前はファイル名として使えません。'],
+    'Saved as {0}.': ['Guardada como {0}.', '{0} として保存しました。'],
+    'The drive could not be saved.': ['No se ha podido guardar la pasada.', '走行を保存できませんでした。'],
+    'The drive could not be saved: {0}': ['No se ha podido guardar la pasada: {0}', '走行を保存できませんでした: {0}'],
+    'Saving a drive needs the ACR Car Lab Companion app, version 0.4.0 or newer.': ['Para guardar una pasada hace falta la app ACR Car Lab Companion, versión 0.4.0 o posterior.',
+      '走行を保存するには、ACR Car Lab Companion アプリのバージョン 0.4.0 以降が必要です。'],
+  };
+  for (const [i, lang] of ['es', 'ja'].entries()) {
+    const table = JSON.parse(readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8'));
+    for (const [en, t] of Object.entries(want)) assert.equal(table[en], t[i], `${lang}: ${en}`);
+    for (const gone of ['Save to a file…', 'The drive could not be saved to that file.', 'ACR Car Lab drive']) assert.ok(!(gone in table), `${lang}: ${gone}`);
+  }
+});
+
+test('task 7 (S2): the README says Save… writes into the companion app\'s drives folder, with no Save as dialog and no download', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(readme.includes('**Save…** opens a small dialog that saves the drive into the companion app\'s drives folder (version 0.4.0 or newer, connected)'));
+  assert.ok(readme.includes('the line under the timeline says the name it was saved as'));
+  assert.ok(!readme.includes('**Save to a file…**') && !readme.includes('Save as dialog where it has one'));
 });
 
 test('drive round 39: the car triangle on the map is 13 px wide and 18 px high, nose up', () => {
@@ -3101,25 +3342,18 @@ test('drive round 141 part C: the map\'s style: 300 px square when big, the butt
 test('drive round 61: a saved drive holds the setup on screen when Save is pressed, and its name is in the file\'s name, unless the check says off', async () => {
   const save = body('saveDrive');
   assert.match(save, /const setup = R\.check\?\.state === 'off' \? null\s*: \{ name: S\.current\.name, surface: S\.current\.surface \?\? '', values: \{ \.\.\.S\.current\.values \}, compound: S\.compound \};/);
-  // run on stand-ins, with the real file module
-  const { decodeDrive, driveFileName, encodeDrive, DRIVE_FILE_EXT } = await import('../js/setups/drivefile.js');
-  const { columns } = await import('../js/setups/telemetry.js');
-  const cols = columns(readFileSync(new URL('./fixtures/replay-drive.bin', import.meta.url)));
+  // run on stand-ins, with the real file module (task 7, S2: through the app's dialog)
+  const { decodeDrive } = await import('../js/setups/drivefile.js');
   const run = async (check, during = () => {}) => {
-    const got = {};
-    const S = { replay: { cols, check, drive: { track: 'Greece Loutraki - Aghii Theodori', started: new Date(2026, 11, 7, 23, 35) } },
-      game: { replay: { carModel: 'Lancia Stratos HF' } },
-      current: { kind: 'save', key: 'k', name: 'Gravel · Balanced', surface: 'Gravel', values: { a: 1, b: 'X' }, base: { a: 2, b: 'X' } },
-      compound: 'GravelHard' };
-    const window = { showSaveFilePicker: async ({ suggestedName }) => {
-      got.name = suggestedName;
-      during(S);
-      return { createWritable: async () => ({ write: async b => { got.bytes = b; }, close: async () => {} }) };
-    } };
-    const saveDrive = pageFunction('S', 'DF', 'showSaveError', 'driveFileName', 'encodeDrive', 'DRIVE_FILE_EXT', 'window', 'h', 'console',
-      `${save}\nreturn saveDrive;`)(S, { saveError: '' }, () => {}, driveFileName, encodeDrive, DRIVE_FILE_EXT, window, () => ({}), console);
-    await saveDrive();
-    return { name: got.name, setup: decodeDrive(got.bytes).setup };
+    const S = await driveState({ replay: { check, drive: { track: 'Greece Loutraki - Aghii Theodori', started: new Date(2026, 11, 7, 23, 35) } },
+      current: { kind: 'save', key: 'k', name: 'Gravel · Balanced', surface: 'Gravel', values: { a: 1, b: 'X' }, base: { a: 2, b: 'X' } } });
+    const r = await driveSaveRun(S);
+    r.saveDrive();
+    const d = r.parts();
+    const name = `${d.input.value}.acrdrive`;
+    during(S); // while the dialog is open
+    await d.press();
+    return { name, setup: decodeDrive(r.log.sent[0].bytes).setup };
   };
   const named = 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 23-35.acrdrive';
   const held = { name: 'Gravel · Balanced', surface: 'Gravel', values: { a: 1, b: 'X' }, compound: 'GravelHard' };
@@ -5503,20 +5737,14 @@ test('drive round 137: the version travels with the drive: read from the app aft
   assert.match(body('keepReplay'), /app: R\.drive\.app/);
   assert.match(body('saveDrive'), /setup, setupName: setup\?\.name, app: R\.drive\.app \}/);
   assert.match(src, /import \{[^}]*appVersionText[^}]*\} from '\.\/drivefile\.js';/);
-  // Save, run on stand-ins with the real file module
-  const { decodeDrive, driveFileName, encodeDrive, DRIVE_FILE_EXT } = await import('../js/setups/drivefile.js');
-  const { columns } = await import('../js/setups/telemetry.js');
-  const cols = columns(readFileSync(new URL('./fixtures/replay-drive.bin', import.meta.url)));
+  // Save, run on stand-ins with the real file module (task 7, S2: through the app's dialog)
+  const { decodeDrive } = await import('../js/setups/drivefile.js');
   const saved = async app => {
-    let bytes;
-    const S = { replay: { cols, check: null, drive: { track: 'Greece Loutraki - Aghii Theodori', started: new Date(2026, 11, 7, 23, 35), app } },
-      game: { replay: { carModel: 'Lancia Stratos HF' } },
-      current: { kind: 'save', key: 'k', name: 'Mine', surface: 'Gravel', values: { a: 1 }, base: { a: 1 } }, compound: 'GravelHard' };
-    const window = { showSaveFilePicker: async () => ({ createWritable: async () => ({ write: async b => { bytes = b; }, close: async () => {} }) }) };
-    const saveDrive = pageFunction('S', 'DF', 'showSaveError', 'driveFileName', 'encodeDrive', 'DRIVE_FILE_EXT', 'window', 'h', 'console',
-      `${body('saveDrive')}\nreturn saveDrive;`)(S, { saveError: '' }, () => {}, driveFileName, encodeDrive, DRIVE_FILE_EXT, window, () => ({}), console);
-    await saveDrive();
-    return decodeDrive(bytes).app;
+    const S = await driveState({ replay: { drive: { track: 'Greece Loutraki - Aghii Theodori', started: new Date(2026, 11, 7, 23, 35), app } } });
+    const r = await driveSaveRun(S);
+    r.saveDrive();
+    await r.parts().press();
+    return decodeDrive(r.log.sent[0].bytes).app;
   };
   assert.equal(await saved('0.2.1'), '0.2.1', 'a drive from the app, or from a file that had it');
   assert.equal(await saved(null), null, 'a file without one is saved without');
@@ -5720,18 +5948,20 @@ test('drive round 139: the look: the word muted, the times in the time\'s font a
 
 test('drive round 139: Save puts the stage time into the file\'s name and the column into the file', async () => {
   assert.match(body('saveDrive'), /drive\.stageMs = R\.stage\?\.result \?\? null;/);
-  const { decodeDrive, driveFileName, encodeDrive, DRIVE_FILE_EXT } = await import('../js/setups/drivefile.js');
+  const { decodeDrive } = await import('../js/setups/drivefile.js');
   const { columns } = await import('../js/setups/telemetry.js');
   const base = columns(readFileSync(new URL('./fixtures/replay-drive.bin', import.meta.url)));
+  // task 7 (S2): through the app's dialog; the name is the one the dialog offers, with the extension
   const saved = async (stageMs, withColumn) => {
-    let bytes, name;
     const cols = withColumn ? { ...base, stageMs: new Int32Array(base.n).fill(stageMs ?? -1) } : base;
-    const S = { replay: { cols, check: null, stage: stageMs === undefined ? undefined : { times: null, result: stageMs }, drive: { track: 'T', started: new Date(2026, 11, 7, 17, 5), app: null } },
-      game: { replay: { carModel: 'Lancia Stratos HF' } }, current: { kind: 'save', key: 'k', name: 'Mine', surface: 'Gravel', values: { a: 1 }, base: { a: 1 } }, compound: 'GravelHard' };
-    const window = { showSaveFilePicker: async o => { name = o.suggestedName; return { createWritable: async () => ({ write: async b => { bytes = b; }, close: async () => {} }) }; } };
-    const run = pageFunction('S', 'DF', 'showSaveError', 'driveFileName', 'encodeDrive', 'DRIVE_FILE_EXT', 'window', 'h', 'console', `${body('saveDrive')}\nreturn saveDrive;`);
-    await run(S, { saveError: '' }, () => {}, driveFileName, encodeDrive, DRIVE_FILE_EXT, window, () => ({}), console)();
-    return { name, back: decodeDrive(bytes).cols };
+    const S = await driveState({ replay: { cols, stage: stageMs === undefined ? undefined : { times: null, result: stageMs } } });
+    const r = await driveSaveRun(S);
+    r.saveDrive();
+    const d = r.parts();
+    const name = `${d.input.value}.acrdrive`;
+    await d.press();
+    assert.equal(r.log.sent[0].name, name, 'the offered name is the one sent');
+    return { name, back: decodeDrive(r.log.sent[0].bytes).cols };
   };
   const done = await saved(160127, true);
   assert.equal(done.name, 'Lancia Stratos HF - T - Mine 2026-12-07 17-05 2m40.127s.acrdrive');
@@ -7259,7 +7489,7 @@ test('drive round 154: the README says the new marks, the three checkboxes with 
 
 test('drive round 156: the README says the snapping to a mark in the replay\'s part', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save to a file…**'));
+  const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save…**'));
   assert.ok(replay.includes('A click or a drag on the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to the start of that mark'));
   // drive round 157 (C): two checkboxes
   assert.ok(replay.includes('not to the marks of **Stops** or **Air**, nor to marks that are hidden'));
@@ -7502,7 +7732,7 @@ test('drive round 157: the translations of the two sentences', () => {
 
 test('drive round 157: the README says the click on a track, the dot within 10 px, and that playing goes on, in the replay\'s part', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save to a file…**'));
+  const replay = readme.slice(readme.indexOf('- **Replay a drive**'), readme.indexOf('**Save…**'));
   assert.ok(replay.includes('A click on a track in the 3D view jumps to the moment its wheel was at that place, and a dot shows the place while the pointer is within 10 px of a track; playing goes on, or stays paused.'));
   assert.ok(!replay.includes('4 m'));
 });
@@ -7560,7 +7790,7 @@ test('drive round 157 (C): the README says four checkboxes, Stops (on the bump s
 
 // ------------------------------------------------------------------ drive round 159: open another drive file while a drive is open
 
-test('drive round 159: the open drive\'s row has Open a file… directly before Save to a file…, the three together at the right end', () => {
+test('drive round 159: the open drive\'s row has Open a file… directly before Save…, the three together at the right end', () => {
   const bar = shown(body('renderReplayBar'));
   const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
   const ctl = bar.slice(bar.indexOf('} else {'));
@@ -7918,7 +8148,7 @@ test('drive round 160: the file\'s line shows the share of a demo and a picked f
   assert.match(noDrive, /DF\.loading && DF\.loading === replayRun\s*\? h\('p', \{ class: 'replayline hint', id: 'replayfileline', role: 'status' \}, typeof DF\.progress === 'number' \? fileProgressText\(\) : 'Loading…'\)/);
   assert.match(src, /const fileProgressText = \(\) => tr\('Loading… \{0\}%', Math\.floor\(100 \* DF\.progress\)\);/);
   assert.match(body('openDriveFile'), /DF\.loading = run;\s*DF\.progress = null;/, 'a file has no share');
-  assert.match(src, /const DF = \{ loading: 0, error: '', saveError: '', progress: null \};/);
+  assert.match(src, /const DF = \{ loading: 0, error: '', saveError: '', saved: '', progress: null \};/);
   // drive round 163: the demo's code sends three fixed names (and the one with the id), the rest of the page's events are as they were
   const names = [...src.matchAll(/trackEvent\('([^']*)'\)/g)].map(m => m[1]);
   assert.deepEqual(names.filter(n => /demo/.test(n)), ['setups-demo-click', 'setups-demo-open', 'setups-demo-error']);
@@ -8425,7 +8655,7 @@ test('drive round 163: one source of the sentences: the help panel\'s lines are 
   assert.ok(!/average/i.test(shown(body('readoutTexts'))));
 });
 
-const KEYS164 = 724; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones
+const KEYS164 = 730; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old drive save and the nine of the new one
 test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');

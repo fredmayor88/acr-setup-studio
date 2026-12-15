@@ -2837,9 +2837,9 @@ function stopSim() {
 // drive is loaded. The run loaded last is kept in the browser (store.js), each tab's under a key of its own (drive round
 // 146, claimTab): its columns and its car, stage and start (and the setup its file held), never the raw records. While a
 // run is loaded press and lift is off.
-// A loaded drive can also be saved to a file the player chooses (the browser's "Save as" dialog where it has one,
-// else a download) and opened again later with the ordinary file picker (js/setups/drivefile.js): all in the
-// page, the app is not asked, and the page keeps no list, handle or folder of those files. The file holds the setup
+// A loaded drive can also be saved into the companion app's drives folder (a small dialog to change the file's name;
+// the app writes the file) and opened again later with the ordinary file picker (js/setups/drivefile.js), with the
+// app or without it; the page keeps no list, handle or folder of those files. The file holds the setup
 // on screen when it was saved; opening it selects that setup (see "a drive file's setup" above).
 
 // the skip buttons and Ctrl+Left / Ctrl+Right: seconds of the drive's own time. The buttons' labels are made from it;
@@ -3268,6 +3268,7 @@ function useReplay({ cols, drive, setup = null }, { choose = false } = {}) {
   hideChartTip(); // drive round 163: the tooltips and the help box of the panel do not outlive the drive they were shown for
   DF.error = '';
   DF.saveError = '';
+  DF.saved = '';
   DF.loading = 0;
   CLICKS.length = 0; // a note of the drive before is not for this one
   PRESSES.length = 0;
@@ -3445,6 +3446,7 @@ function closeReplay() {
   abortDemo();
   DF.error = '';
   DF.saveError = '';
+  DF.saved = '';
   DF.loading = 0;
   stopStepRepeat();
   RP.on = false;
@@ -3639,8 +3641,8 @@ async function loadDrive(d) {
 }
 
 // What the page says about a drive file, nothing more: loading holds the replayRun of a file being read (so a later
-// load, restore or Close ends it), progress the share of a demo drive fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline.
-const DF = { loading: 0, error: '', saveError: '', progress: null };
+// load, restore or Close ends it), progress the share of a demo drive fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline, saved the name the app saved the drive as (the line under the timeline).
+const DF = { loading: 0, error: '', saveError: '', saved: '', progress: null };
 
 /** Open a drive file: the ordinary file picker, then the same as a drive from the app. */
 async function openDriveFile() {
@@ -3748,11 +3750,15 @@ function showFileLine(whole = false) {
   else renderReplayBar();
 }
 
-/** Save the loaded drive to a file the player chooses: the "Save as" dialog first (inside the click), where the
- *  browser has it, else an ordinary download. The drive is the one loaded when the button was pressed, and the file
- *  holds the setup and tyres on screen then (with their unsaved changes), its name in the file's name; not when the
- *  check says it is most likely not the setup driven. */
-async function saveDrive() {
+/** Save the loaded drive into the companion app's drives folder: a small dialog in the save dialog's pattern, where
+ *  the player can change the file's name (.acrdrive is added), then the app writes it. The app never overwrites: the
+ *  name it answers is the one written, and the line under the timeline says it. A name the app refuses keeps the
+ *  dialog open with its line; any other failure closes it and says so under the timeline. The drive is the one loaded
+ *  when the button was pressed, and the file holds the setup and tyres on screen then (with their unsaved changes),
+ *  its name in the file's name; not when the check says it is most likely not the setup driven. Without the app
+ *  connected, or an app that keeps no drives, no dialog: the line says what is needed. The folder holds the Windows
+ *  user name: it is shown in the dialog, never logged or counted. */
+function saveDrive() {
   const R = S.replay;
   if (!R) return;
   const setup = R.check?.state === 'off' ? null
@@ -3760,29 +3766,50 @@ async function saveDrive() {
   const drive = { cols: R.cols, carModel: S.game.replay.carModel, track: R.drive.track, started: R.drive.started, setup, setupName: setup?.name, app: R.drive.app };
   drive.stageMs = R.stage?.result ?? null; // the final stage time goes into the file's name (the column goes with cols)
   DF.saveError = '';
+  DF.saved = '';
+  const dir = COMPANION && S.comp.state === 'connected' ? companion.drivesDir() : null;
+  if (!dir) DF.saveError = tr('Saving a drive needs the ACR Car Lab Companion app, version 0.4.0 or newer.');
   showSaveError();
-  try {
-    if (typeof window.showSaveFilePicker === 'function') {
-      const handle = await window.showSaveFilePicker({ suggestedName: driveFileName(drive),
-        types: [{ description: tr('ACR Car Lab drive'), accept: { 'application/octet-stream': [DRIVE_FILE_EXT] } }] });
-      const file = await handle.createWritable();
-      await file.write(encodeDrive(drive));
-      await file.close();
-    } else {
-      const url = URL.createObjectURL(new Blob([encodeDrive(drive)], { type: 'application/octet-stream' }));
-      const link = h('a', { href: url, download: driveFileName(drive), hidden: true });
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-    }
-  } catch (e) {
-    if (e?.name === 'AbortError') return; // the dialog was cancelled
-    console.warn('The drive could not be saved:', e);
-    if (S.replay !== R) return; // closed or replaced meanwhile: nothing to say on this page
-    DF.saveError = tr('The drive could not be saved to that file.');
-    showSaveError();
-  }
+  if (!dir) return;
+  const name = h('input', { type: 'text', id: 'drivedlg-name', autocomplete: 'off', value: driveFileName(drive).slice(0, -DRIVE_FILE_EXT.length) });
+  const err = h('p', { class: 'savemsg', role: 'status' });
+  const submit = h('button', { type: 'submit', class: 'act' }, tr('Save'));
+  const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'drivedlg-title' },
+    h('form', { onsubmit: async e => {
+      e.preventDefault();
+      if (submit.disabled) return; // a save is under way: a second press must not write the drive twice
+      const typed = name.value.trim();
+      if (!typed) return say(err, tr('This name cannot be used as a file name.'), true);
+      submit.disabled = true;
+      try {
+        const done = await companion.writeDrive(typed + DRIVE_FILE_EXT, encodeDrive(drive));
+        dlg.close();
+        if (S.replay !== R) return; // closed or replaced meanwhile: nothing to say on this page
+        DF.saved = done.name;
+        showSaveError();
+      } catch (e) {
+        if (e?.code === 'bad-name') return say(err, tr('This name cannot be used as a file name.'), true);
+        dlg.close();
+        console.warn('The drive could not be saved:', e);
+        if (S.replay !== R) return;
+        DF.saveError = e?.reason ? tr('The drive could not be saved: {0}', e.reason) : tr('The drive could not be saved.');
+        showSaveError();
+      } finally {
+        submit.disabled = false;
+      }
+    } },
+    h('h2', { id: 'drivedlg-title' }, tr('Save this drive')),
+    h('label', {}, h('span', {}, tr('File name')), h('span', { class: 'drivename' }, name, h('span', {}, DRIVE_FILE_EXT))),
+    h('p', { class: 'drivedir' }, tr('Folder: {0}', dir)),
+    err,
+    h('div', { class: 'dlgbtns' },
+      h('button', { type: 'button', class: 'linkbtn', onclick: () => dlg.close() }, tr('Cancel')),
+      submit)));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  name.focus(); // the cursor at the end of the name, nothing selected
+  name.setSelectionRange(name.value.length, name.value.length);
 }
 
 /** The lines under the timeline, again (they hold the line about a save that failed, and about a file being read or refused). */
@@ -3855,6 +3882,7 @@ function replayLines() {
     edited && h('p', { class: 'replayline need' },
       tr('This is the recorded motion drawn with your edited setup, not a prediction of how the car would drive.')),
     DF.saveError && h('p', { class: 'replayline bad' }, DF.saveError),
+    DF.saved && h('p', { class: 'replayline hint', role: 'status' }, tr('Saved as {0}.', DF.saved)),
     // a drive file being read, or why it was not opened, while a drive is open
     DF.loading && DF.loading === replayRun && h('p', { class: 'replayline hint', role: 'status' }, tr('Loading…')),
     DF.error && h('p', { class: 'replayline bad' }, DF.error),
@@ -4018,7 +4046,7 @@ function renderReplayBar() {
             : h('span', { class: 'replaystage' }, gameText('stage', R.drive.track)),
           ...(distanceText(R.lengthM) ? [h('span', { class: 'replaylen', id: 'replay-length', title: tr('Length of this drive') }, distanceText(R.lengthM))] : []),
           h('button', { type: 'button', class: 'linkbtn', id: 'replay-openother', title: tr('Open another drive from a file'), onclick: openDriveFile }, tr('Open a file…')),
-          h('button', { type: 'button', class: 'linkbtn', id: 'replay-save', title: tr('Save this drive to a file'), onclick: saveDrive }, tr('Save to a file…')),
+          h('button', { type: 'button', class: 'linkbtn', id: 'replay-save', title: tr('Save this drive to a file'), onclick: saveDrive }, tr('Save…')),
           h('button', { type: 'button', class: 'linkbtn', id: 'replay-close', title: tr('Close this drive'),
             onclick: closeReplay }, tr('Close'))),
         timeline),

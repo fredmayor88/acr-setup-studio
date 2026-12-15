@@ -226,9 +226,11 @@ checked against the running game; what differs on the other cars is listed under
   and brings it back. The page keeps the drive loaded last in the browser (IndexedDB,
   `js/setups/store.js`), so it is there after a reload and without the app. Each browser tab keeps its own drive, and a
   new tab shows the newest drive of its car that a closed tab left behind. A drive left by a tab that is gone stays for a
-  later visit, and is removed once it is more than 14 days old. **Save to a file…** writes the drive to a file
-  you choose (`.acrdrive`; the browser's Save as dialog where it has one, else a download), and **Open a drive file…**
-  reads it again, with the app connected or not. With a drive open, **Open a file…** opens another drive file in its place. The page keeps no list of those files. The file also holds the setup
+  later visit, and is removed once it is more than 14 days old. **Save…** opens a small dialog that saves the drive
+  into the companion app's drives folder (version 0.4.0 or newer, connected): the file's name can be changed there,
+  `.acrdrive` is added, and the folder is shown. The app never overwrites a file: it adds " (2)" to a name that is
+  taken, and the line under the timeline says the name it was saved as. Without the app the line says what is
+  needed. **Open a drive file…** reads it again, with the app connected or not. With a drive open, **Open a file…** opens another drive file in its place. The page keeps no list of those files. The file also holds the setup
   selected on the page when it was saved (its name, surface, values with any unsaved changes, and the tyres), and the
   file's name holds the setup's name after the stage; when the line under the drive says it is most likely not the
   setup that was driven, the file holds no setup. A file saved from a drive that came from the app, or from a file

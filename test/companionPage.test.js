@@ -21,12 +21,12 @@ function section() {
 }
 
 /** Anything that touches the companion: its state, its functions, the client. */
-const USE = /S\.comp\b|\b(?:connectCompanion|connectOnLoad|refreshOnFocus|disconnectCompanion|companionLine|saveDirect)\(|\bcompanion\.(?:find|status|readSave|writeSave|telemetryIndex|telemetryRecords)\(|\bsaveThrough\(/;
+const USE = /S\.comp\b|\b(?:connectCompanion|connectOnLoad|refreshOnFocus|disconnectCompanion|companionLine|saveDirect)\(|\bcompanion\.(?:find|status|readSave|writeSave|telemetryIndex|telemetryRecords|drivesDir|writeDrive)\(|\bsaveThrough\(/;
 const SWITCH = /\bCOMPANION\b/;
 
 // and the replay's: its row, the list of drives, loading one
 const GATED = ['boot', 'renderStatus', 'needsApp', 'saveClicked', 'saveToGame', 'renderList',
-  'renderReplayBar', 'openReplayList', 'loadDrive'];
+  'renderReplayBar', 'openReplayList', 'loadDrive', 'saveDrive'];
 
 test('the companion line is part of the page, except in development mode', () => {
   assert.match(src, /const COMPANION = !DEV;/);
@@ -184,9 +184,9 @@ test('saving goes only through the companion app: the page never downloads the s
   for (const gone of ['download(', 'Save and download', 'downloaded', "'setups-save'"]) {
     assert.ok(!src.includes(gone), `no ${gone}`);
   }
-  // round 38: a saved drive (not the setup save file) goes out as a download where the browser has no Save as dialog
-  assert.equal(src.split('URL.createObjectURL').length, 2, 'one place makes a download');
-  assert.ok(body('saveDrive').includes('URL.createObjectURL'), 'and it is the drive file\'s');
+  // task 7 (S2): a saved drive goes through the app as well, into its drives folder: nothing is a download
+  assert.ok(!src.includes('URL.createObjectURL'), 'no download anywhere');
+  assert.ok(body('saveDrive').includes('companion.writeDrive('), 'the drive file is written by the app');
   assert.match(body('saveToGame'), /return saveDirect\(/);
   assert.match(body('openSaveDialog'), /h\('button', \{ type: 'submit', class: 'act' \}, tr\('Save'\)\)/);
   assert.match(src, /const STOPPED = sentences\(tr\('The companion app stopped answering\.'\), tr\('Start it again, then press Connect\.'\)\);/);
