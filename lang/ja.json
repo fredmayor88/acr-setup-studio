@@ -1,6 +1,6 @@
 {
   "{0} — ACR Car Lab": "{0} — ACR Car Lab",
-  "Gearing calculator and setup editor for Assetto Corsa Rally: gear ratios, power, suspension and a replay of your run, read from the game files.": "Assetto Corsa Rallyのギア比計算ツールとセットアップエディター：ギア比、パワー、サスペンション、走行のリプレイ。データはゲームファイルから読み取っています。",
+  "Gearing calculator and setup studio for Assetto Corsa Rally: gear ratios, power, suspension and a replay of your run, read from the game files.": "Assetto Corsa Rallyのギア比計算ツールとセットアップスタジオ：ギア比、パワー、サスペンション、走行のリプレイ。データはゲームファイルから読み取っています。",
   "Dark": "ダーク",
   "Light": "ライト",
   "Gearing and setups for Assetto Corsa Rally": "Assetto Corsa Rallyのギア比とセットアップ",
@@ -14,8 +14,8 @@
   "Setups": "セットアップ",
   "Loading…": "読み込み中…",
   "{0} setups — Assetto Corsa Rally": "{0}のセットアップ — Assetto Corsa Rally",
-  "Setups for the {0} in Assetto Corsa Rally: the running gear in 3D, ride height, toe in degrees, wheel rates, and every setup value checked against the game.": "Assetto Corsa Rallyの{0}のセットアップ：足回りの3D表示、車高、トー角（度）、ホイールレート、ゲームと照合済みの全セットアップ値。",
-  "Setups for Assetto Corsa Rally": "Assetto Corsa Rallyのセットアップ",
+  "Setup studio for the {0} in Assetto Corsa Rally: the running gear in 3D, ride height, toe in degrees, wheel rates, and every setup value checked against the game.": "Assetto Corsa Rallyの{0}のセットアップスタジオ：足回りの3D表示、車高、トー角（度）、ホイールレート、ゲームと照合済みの全セットアップ値。",
+  "Setup studio for Assetto Corsa Rally": "Assetto Corsa Rallyのセットアップスタジオ",
   "This is an approximation of the game's physics, not the game itself.": "これはゲームの物理演算を近似したもので、ゲームそのものではありません。",
   "Power and torque": "パワーとトルク",
   "Engine output against revs. Hover or tap for the values and how far off peak they are.": "回転数に対するエンジン出力です。ホバーまたはタップすると、その点の値とピークからの差が表示されます。",

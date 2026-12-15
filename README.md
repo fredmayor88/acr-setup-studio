@@ -9,8 +9,8 @@ final drive, where each gear tops out, shift points, and speed against revs. And
 at **`<slug>/setups/`**: the suspension in 3D, what each setting does to the car, the player's
 own setups from the game, saved straight into the game through a small
 [companion app](#companion-app), and a recorded run played back in slow motion on the car's
-suspension (see *Setups tab* below). The site is in English, Spanish and Japanese (see
-*Languages*).
+suspension (see *Setups tab* below). The site is in English, Spanish, Japanese,
+French, German, Italian and Simplified Chinese (see *Languages*).
 
 `<slug>/` forwards to `<slug>/gears/`, keeping the hash, for links from before the move.
 
@@ -752,8 +752,8 @@ them on the path) and never writes there.
      `tools/gearing-charts/gearing.py` to the printed value (the acr-setup-engineer tests and
      `tools/car-lab/tests` here fail until the two agree), and set `DEFAULT_FACTOR` in this repo's `js/gearing.js` to the same
      value (`node --test` fails until it matches).
-   - `node tools/build_game_labels.mjs`: the game's own Spanish for the labels the site shows from
-     the game (*Languages*, *The game's labels*). Read its report and `git diff lang/`.
+   - `node tools/build_game_labels.mjs`: the game's own words, in each language it has, for the labels
+     the site shows from the game (*Languages*, *The game's labels*). Read its report and `git diff lang/`.
    - `node --test` and `npm run test:build` here: the tests read the generated pages too.
 
    - Read `car-changelogs.json`. On the first export of a new game version every car gets an entry:
@@ -842,11 +842,14 @@ where they are written; the texts already in the generated HTML are translated o
 `translatePage()`. A text with no translation, or a file that does not load within 4 s, stays in
 English.
 
-The site has English, Spanish (of Spain, `es`) and Japanese (`ja`). Any Spanish the browser asks
-for (`es`, `es-ES`, `es-MX`, `es-419`) gets Spanish on a first visit, as any Japanese gets Japanese.
+The site has English, Spanish (of Spain, `es`), Japanese (`ja`), French (`fr`), German (`de`),
+Italian (`it`) and Simplified Chinese (`zh`). Only the part before the `-` counts on a first visit:
+any Spanish the browser asks for (`es`, `es-ES`, `es-MX`, `es-419`) gets Spanish, and any Chinese
+(`zh-CN`, `zh-TW`) gets Simplified Chinese. The companion app has the same languages in the same
+order, and a test of its own names them.
 
 The switcher is a row of small flags at the right end of the footer (`<site-footer>`), in the
-order of `LANGS`: English, Español, 日本語. A click
+order of `LANGS`: English, Español, 日本語, Français, Deutsch, Italiano, 简体中文. A click
 stores the choice and reloads the page, so nothing has to redraw itself. So that a visitor in
 another language never sees the English page first, every page carries a second inline script
 in its head, after the theme script (`LANG_HEAD` in `tools/car-lab/layout.py`; the hand-written
@@ -911,9 +914,12 @@ Rules for wrapping texts:
   right on the page. A text that a test checks with a table put in force (`_useTable`) is built
   when it is asked for: in a function, or a getter (`SURFACES[i].label`).
 - A width estimated from a text's length (SVG labels and readout boxes, before they are drawn)
-  counts a character above U+2E7F as two (`charUnits()` in `js/svg.js`): Japanese characters are
-  about twice as wide as Latin ones. A font stack written in JavaScript gets the same Japanese
-  fonts as `app.css` (`"Hiragino Sans","Yu Gothic UI","Meiryo"` before `sans-serif`).
+  counts a character above U+2E7F as two (`charUnits()` in `js/svg.js`): Japanese and Chinese
+  characters are about twice as wide as Latin ones.
+- Every font stack of `app.css` has `var(--wide-fonts)` before `sans-serif`: the Japanese fonts, and
+  on a Chinese page (`:root[data-lang="zh"]`) Chinese ones, because the two languages draw many of the
+  same characters in their own way. On a Chinese page the monospace lists that hold words have them too. A font stack written in JavaScript takes the same fonts from
+  `wideFonts()` in `js/i18n.js`; a language names its own with `wideFonts` in `LANGS`.
 - Text drawn on a canvas takes its font from one constant with those fonts (`CANVAS_FONT` in
   `js/setups/page.js`, `WORD_FONT` in `js/setups/view3d.js`), and a choice made by a text's width
   (the sideways chart's long or short words) measures the translated text.
@@ -935,8 +941,8 @@ Rules for wrapping texts:
 - A sentence or label of the site's own that names one of the game's labels writes it as players
   see it in the game in that language. `Gear set` is one: the site's own label and sentences are
   keys, as every text of the site is. The game has Spanish, so Spanish writes its word, `Conjunto
-  de cambios`; the game has no Japanese, so Japanese writes `Gear set` as the label is (a test
-  checks both files). A gear set's name that the data gives by its place (`Gear set 1`) is shown
+  de cambios`, and French, German, Italian and Chinese write the game's word in theirs; the game has
+  no Japanese, so Japanese writes `Gear set` as the label is (a test checks every file). A gear set's name that the data gives by its place (`Gear set 1`) is shown
   through the key `Gear set {0}` (`setName` in `js/gearing.js`), which Spanish writes `Conjunto de
   cambios {0}` and Japanese `Gear set {0}`: the menu, the bar, the lanes, both charts and Copy
   settings. A set's name inside an English sentence is lower case (`gear set 1`): that is the key
@@ -957,7 +963,7 @@ default setups' names, the stages and their locations, and on the Gearing tab th
 setting names (`Primary Gear`, `Differential Ratio Rear`). Each is shown through
 `gameText(kind, english)` in `js/i18n.js`, where `kind` is one of `setting`, `section`, `option`,
 `compound`, `surface`, `preset`, `stage`, `location` and `english` is the label as the data has
-it. For a language the game ships (`game: true` in `LANGS`: Spanish) it gives the game's own
+it. For a language the game ships (`game: true` in `LANGS`: all but Japanese) it gives the game's own
 words from `lang/<code>.game.json`, which `boot` loads beside `lang/<code>.json`; for English,
 for Japanese (the game has none), for a label the table lacks and when the file does not load,
 it gives the English back, so those pages are what they were.
@@ -970,8 +976,9 @@ it gives the English back, so those pages are what they were.
 - A default setup's name is its surface and its preset, each the game's word, joined as the data
   joins them: `Asfalto · Equilibrado` (`shownName` in `js/setups/page.js`).
 - A setting the game shows as a row under a panel head (Front, Rear, Center) is one label: the
-  row, then the head in lower case in brackets (`Rigidez de los muelles (frontal)`). The game never
-  writes the two on one line; this form is the site's, the same in every language.
+  row, then the head in lower case in brackets (`Rigidez de los muelles (frontal)`); German, which
+  writes every noun with a capital, keeps the head's (`Federsteifigkeit (Heck)`). The game never
+  writes the two on one line; this form is the site's (`PANEL_FORM` in `tools/build_game_labels.mjs`).
 - An adjustment of two settings (`Differential Ratio Front + Differential Ratio Rear`) is each
   setting's name, joined the same way (`adjustmentName` in `js/charts/finalDrive.js`).
 - `lang/<code>.game.json` is the game's own text, copied by a tool: never edited by hand, never
@@ -999,15 +1006,19 @@ Adding a language:
 
 1. Copy `lang/ja.json` to `lang/<code>.json` (the language's two-letter code).
 2. Translate the right side of every line.
-3. Add the language, with its own name and its flag, to `LANGS` in `js/i18n.js`.
+3. Add the language, with its own name and its flag, to `LANGS` in `js/i18n.js`. If its wide
+   characters need other fonts than the Japanese ones, give it `wideFonts`, and the same fonts to
+   `--wide-fonts` in `app.css`.
 4. Add its code to `LANG_FILES` in `tools/car-lab/layout.py`.
 5. Run `python tools/car-lab/export_car_data.py --pages`. This also rewrites `sitemap.xml` with
    the new language's addresses. Then copy the new language script line from any generated page
    into the head of the hand-written `changelog/index.html`, in place of the old one.
-6. If the game has the language, give its entry in `LANGS` `game: true`, write its words into
+6. If the game has the language, give its entry in `LANGS` `game: true` (and `culture`, the game's
+   name for the language, where that is not the code: `zh-Hans` for `zh`), write its words into
    the `same` marks of `tools/game-label-keys.json` where the build tool asks for them, and run
    `node tools/build_game_labels.mjs`: it writes `lang/<code>.game.json`.
 7. Run the tests: `npm test` and `npm run test:build`.
+8. Add the same language to the companion app (the *Languages* section of its README).
 
 Nothing more is needed for search engines: `test/sitemap.test.js` fails while the sitemap lacks
 a language of `LANGS`.
@@ -1041,7 +1052,7 @@ a language of `LANGS`.
 | `js/sitefooter.js` | `<site-footer>`: the line that closes every page, from `footer.js`, and the language switcher at its right end. Every page holds only the tag. |
 | `js/i18n.js` | Languages: the list, the choice, the translation file's loading, `tr()`, `translatePage()`, and `gameText()` for the labels that come from the game. Every entry module imports it first. A page has exactly one entry module (one `<script type="module">`, checked by `test/oneEntryModule.test.js`): it loads the language with a top-level await, and in WebKit (Safari, every browser on an iPhone) only the first of several module scripts that import it runs. See *Languages*. |
 | `js/home.js` | The home page's one entry module: imports `theme.js`, `sitefooter.js` and `news.js`, each of which runs itself when imported. |
-| `lang/` | One translation file per language (`es.json`, `ja.json`), English text to translation, and a README for translators; and for a language the game ships, the game's own words for its labels (`es.game.json`), written by `tools/build_game_labels.mjs`, never by hand. |
+| `lang/` | One translation file per language but English (`es.json`, `ja.json` and so on), English text to translation, and a README for translators; and for a language the game ships, the game's own words for its labels (`es.game.json` and so on), written by `tools/build_game_labels.mjs`, never by hand. |
 | `tools/langKeys.mjs` | Lists every key the site uses and checks the language files against it; `--write` brings them in line. |
 | `tools/build_game_labels.mjs` | Writes `lang/<code>.game.json` from the installed game, with `tools/game_strings.mjs` (the reader of the game's pak and string tables) and `tools/game-label-keys.json` (each label's key in the game). See *Languages*, *The game's labels*. |
 | `js/theme.js` | Light and dark theme toggle, shared by every page. |

@@ -34,7 +34,7 @@ function constant(name) {
 }
 
 // what page.js takes from js/i18n.js, handed to every function run here (the old code ignores them)
-const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText'];
+const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText', 'wideFonts'];
 const i18nValues = () => I18N.map(n => i18n[n]);
 
 /** Runs `code` (function sources, then a `return`) with `names` bound to `values`, and the i18n names. */
@@ -1493,7 +1493,7 @@ test('in another language: the sideways chart measures the translated words, and
   assert.deepEqual((await slideWordsDrawn(200)).map(([s, align]) => [s, align]), [['左側のコーナー', 'left'], ['右側のコーナー', 'right']]);
   assert.deepEqual((await slideWordsDrawn(180)).map(([s, align]) => [s, align]), [['左', 'left'], ['右', 'right']]);
   const font = (await slideWordsDrawn(200))[0][2];
-  assert.match(font, /"Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif$/);
+  assert.match(font, /"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif$/);
 }));
 
 test('the sideways chart in English measures its own words the same way', async () => {
@@ -1503,9 +1503,9 @@ test('the sideways chart in English measures its own words the same way', async 
   assert.deepEqual((await slideWordsDrawn(180)).map(([s]) => s), ['Left turn', 'Right turn']);
 });
 
-test('the press and lift words over the 3D view take a font constant with the Japanese fonts before the generic family', () => {
+test('the press and lift words over the 3D view take a font constant with the fonts for wide characters before the generic family', () => {
   const v3 = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
-  assert.ok(v3.includes(`\nconst WORD_FONT = '12px "SF Mono",Menlo,Consolas,"Hiragino Sans","Yu Gothic UI","Meiryo",monospace';\n`));
+  assert.ok(v3.includes('\nconst WORD_FONT = `12px "SF Mono",Menlo,Consolas,${wideFonts()},monospace`;\n'));
   const lift = v3.slice(v3.indexOf('ctx.font = WORD_FONT;'));
   assert.ok(lift.length > 0 && lift.indexOf("tr('press {0} N ({1} kg)'") > 0 && lift.indexOf("tr('press {0} N ({1} kg)'") < 300, 'set just before the words are drawn');
   assert.equal([...v3.matchAll(/ctx\.font = /g)].length, 2, 'the other font draws numbers only');
@@ -5166,7 +5166,7 @@ test('drive round 164: the spring\'s own stiffness: the derivative of the spring
   assert.match(body('drawReadout'), /springText\(spring, /);
 });
 
-test('drive round 164 (fix round 1): the heads are broken by the page, at a space or a U+200B only: the lines of each head in both states, in English, Spanish and Japanese, none wider than its column; the elements stay; no U+200B on the page', async () => {
+test('drive round 164 (fix round 1): the heads are broken by the page, at a space or a U+200B only: the lines of each head in both states, in every language, none wider than its column; the elements stay; no U+200B on the page', async () => {
   const lang = l => JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
   const { charUnits } = await import('../js/svg.js');
   const lines = th => { const out = []; let line = ''; for (const k of th.kids) { if (typeof k === 'object') { out.push(line); line = ''; } else line += k; } out.push(line); return out; };
@@ -5175,6 +5175,10 @@ test('drive round 164 (fix round 1): the heads are broken by the page, at a spac
     en: [{}, [['Spring', 'at wheel'], ['Wheel rate']], [['Spring', 'force'], ['Spring rate']], 66.5],
     es: [lang('es'), [['Muelle en', 'la rueda'], ['Rigidez en', 'la rueda']], [['Fuerza', 'del muelle'], ['Rigidez', 'del muelle']], 74.5],
     ja: [lang('ja'), [['ホイール位置の', 'スプリング'], ['ホイール', 'レート']], [['スプリングの力'], ['スプリング', 'レート']], 75.5],
+    fr: [lang('fr'), [['Ressort', 'à la roue'], ['Rigidité', 'à la roue']], [['Force du', 'ressort'], ['Rigidité', 'du ressort']], 70.5],
+    de: [lang('de'), [['Federkraft', 'am Rad'], ['Federrate', 'am Rad']], [['Kraft', 'der Feder'], ['Rate der', 'Feder']], 71.5],
+    it: [lang('it'), [['Molla', 'alla ruota'], ['Rigidità', 'alla ruota']], [['Forza', 'della molla'], ['Rigidità', 'della molla']], 74.5],
+    zh: [lang('zh'), [['车轮处弹簧力'], ['车轮刚度']], [['弹簧力'], ['弹簧刚度']], 64.5],
   };
   const seen = [];
   for (const [l, [table, unticked, ticked, total]] of Object.entries(want)) {
@@ -5209,9 +5213,9 @@ test('drive round 164 (fix round 1): the heads are broken by the page, at a spac
       assert.ok(!text(page.parts().details).includes('\u200b'), `${l}: no U+200B written`);
     });
   }
-  assert.deepEqual(seen, ['en', 'es', 'ja']);
+  assert.deepEqual(seen, i18n.LANGS.map(l => l.code));
   // the language files: a U+200B only in Japanese, only in the three heads that need it
-  assert.ok(!readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8').includes('\u200b'));
+  for (const l of ['es', 'fr', 'de', 'it', 'zh']) assert.ok(!readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8').includes('\u200b'), l);
   const ja = lang('ja');
   assert.deepEqual(Object.entries(ja).filter(([, v]) => v.includes('\u200b')).map(([k]) => k), ['Spring at wheel', 'Wheel rate', 'Spring rate']);
   assert.ok(!src.includes('\u200b') && !/\\u200b/i.test(body('setHead')), 'the page never writes it');

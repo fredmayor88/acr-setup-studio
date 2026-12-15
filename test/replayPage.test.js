@@ -14,7 +14,7 @@ const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
 
 // page.js's functions call tr and the other helpers they take from js/i18n.js: a harness made with
 // pageFunction (as new Function: the names, then the code) gets the real ones
-const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText'];
+const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText', 'wideFonts'];
 const pageFunction = (...args) => new Function(...I18N,
   `return function (${args.slice(0, -1).join(', ')}) {\n${args.at(-1)}\n};`)(...I18N.map(n => i18n[n]));
 
@@ -2871,7 +2871,7 @@ test('drive round 42: drawSlide places every layer with one helper, the car at t
   assert.match(g, /Math\.min\(R0 - 10, \(cx - half\) \/ Math\.abs\(sin\)\)/);
   // round 88: the charts' font, with Japanese's fonts before the generic family
   assert.match(g, /ctx\.font = CANVAS_FONT;/);
-  assert.match(src, /\nconst CANVAS_FONT = '10px -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif';\n/);
+  assert.match(src, /\nconst CANVAS_FONT = `10px -apple-system,"Segoe UI",\$\{wideFonts\(\)\},sans-serif`;\n/);
   // the car: a small triangle
   assert.match(g, /ctx\.moveTo\(cx, cy - 6\); ctx\.lineTo\(cx \+ 4, cy \+ 5\); ctx\.lineTo\(cx - 4, cy \+ 5\); ctx\.closePath\(\); ctx\.fill\(\)/);
   assert.match(g, /ctx\.arc\(x, y, 3, 0, 2 \* Math\.PI\)/);
@@ -3143,7 +3143,7 @@ test('drive round 50: a click on a row sets the replay time to the slide\'s star
 
 test('drive round 50: the css: the button at the right end of the 22 px score line, the panel right of the box, bottom-aligned, no taller, scrolling', () => {
   // the button looks like the size button and sits at the right end of the score line, out of its flow
-  assert.match(css, /\.ggbar \.ggsize,\.slidescore \.ggsize\{font:12px -apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;color:var\(--muted-text\)/);
+  assert.match(css, /\.ggbar \.ggsize,\.slidescore \.ggsize\{font:12px -apple-system,"Segoe UI",var\(--wide-fonts\),sans-serif;color:var\(--muted-text\)/);
   assert.match(css, /\.ggbar \.ggsize:hover,\.slidescore \.ggsize:hover\{color:var\(--accent-text\);border-color:var\(--accent-edge\)\}/);
   assert.match(css, /\.ggbar \.ggsize:focus-visible,\.slidescore \.ggsize:focus-visible\{outline:2px solid var\(--accent\)/);
   assert.match(css, /\.slidescore\{box-sizing:border-box;height:22px;[^}]*position:relative\}/);
@@ -5516,7 +5516,7 @@ test('drive round 101: the car\'s tooltip, from the view under the panel, inside
   }
   assert.ok(body('layout').includes("$('.viewstage').addEventListener('dblclick', trailDoubleClick, { capture: true });"));
   // the box: opaque, over every box in the view, letting the pointer through, the numbers' font, hidden by [hidden]
-  assert.match(css, /\.charttip\{position:absolute;left:0;top:0;z-index:7;pointer-events:none;white-space:nowrap;[^}]*font:11\.5px "SF Mono",Menlo,Consolas,"Hiragino Sans","Yu Gothic UI","Meiryo",monospace;[^}]*background:var\(--surface\);border:1px solid var\(--line\)/);
+  assert.match(css, /\.charttip\{position:absolute;left:0;top:0;z-index:7;pointer-events:none;white-space:nowrap;[^}]*font:11\.5px "SF Mono",Menlo,Consolas,var\(--wide-fonts\),monospace;[^}]*background:var\(--surface\);border:1px solid var\(--line\)/);
   assert.match(css, /\.charttip\[hidden\]\{display:none\}/);
   const z = [...css.matchAll(/z-index:(\d+)/g)].map(m => Number(m[1])).filter(v => v < 50);
   assert.equal(Math.max(...z), 7, 'above every box over the view (the page\'s own tip box, 50, is fixed and not in the stage)');
@@ -5886,20 +5886,27 @@ test('drive round 105 fix 7: the tab\'s dot is a box of 14 px of its own with it
   for (const sel of ['.charttab .glat', '.charttab .glong']) assert.ok(!/padding|margin/.test(css.match(new RegExp(`\\n${sel.replace(/\./g, '\\.')}\\{[^}]*\\}`))[0]), sel);
 });
 
-test('drive round 105 fix 8: the values at 11.5 px, and the open row\'s contents at most 146 px (font-file measure) in English and in Japanese', () => {
+test('drive round 105 fix 8: the values at 11.5 px, and the open row\'s contents at most 146 px (font-file measure) in every language', () => {
   assert.equal(cssDecl('.glat', 'font').split(' ')[0], '11.5px');
   // Measured with fontTools from the Windows font files, no kerning: Consolas advance 1126/2048 em, 11.5 px
   const ch = 1126 / 2048 * 11.5;
   // Segoe UI / Yu Gothic UI at 11.5 px: Lat g + Long g, G lat + G long, 横G + 前後G
-  const labels = { en: 25.08 + 35.35, es: 23.57 + 33.84, ja: 19.39 + 30.89 };
-  const rooms = { en: 6 + 5, es: 6 + 5, ja: 7 + 5 }; // gRooms (round 104's test): in ch
+  // (Microsoft YaHei UI for 横G + 纵G); the French and the Italian words are the Spanish ones
+  const labels = { en: 25.08 + 35.35, es: 23.57 + 33.84, ja: 19.39 + 30.89, fr: 23.57 + 33.84, de: 25.19 + 29.42, it: 23.57 + 33.84, zh: 20.05 + 20.05 };
+  const rooms = { en: 6 + 5, es: 6 + 5, ja: 7 + 5, fr: 6 + 5, de: 6 + 5, it: 6 + 5, zh: 7 + 5 }; // gRooms (round 104's test): in ch
   const ggnow = cssDecl('.ggnow', 'padding'), pad = Number.parseFloat(ggnow.split(' ')[1]);
   const gap = cssDecl('.ggnow', 'gap'), inner = cssDecl('.ggnow>span', 'gap');
   assert.deepEqual([ggnow, gap, inner], ['2px 3px', '3px', '3px'], 'the row\'s spacing: 3 px padding, 3 px gaps');
   const spacing = 2 * pad + Number.parseFloat(gap) + 2 * Number.parseFloat(inner);
-  const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8'));
-  assert.deepEqual([es['Lat g'], es['Long g']], ['G lat', 'G long'], 'the Spanish words measured here');
-  for (const lang of ['en', 'es', 'ja']) {
+  const words = { es: ['G lat', 'G long'], fr: ['G lat', 'G long'], de: ['Quer', 'Längs'], it: ['G lat', 'G long'], zh: ['横G', '纵G'] };
+  for (const [l, want] of Object.entries(words)) {
+    const table = JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
+    assert.deepEqual([table['Lat g'], table['Long g']], want, `the words measured here: ${l}`);
+    // the room of the sideways value: its direction's letter, arrow or character
+    assert.equal(Math.max(...['{0} L', '{0} R'].map(k => charUnits(table[k].replace('{0}', '0.00')))), rooms[l] - 5, l);
+  }
+  assert.deepEqual(Object.keys(labels), i18n.LANGS.map(l => l.code));
+  for (const lang of Object.keys(labels)) {
     const width = labels[lang] + rooms[lang] * ch + spacing;
     assert.ok(width <= 146, `${lang}: ${width.toFixed(2)} px`);
   }

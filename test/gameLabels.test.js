@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LANGS, _useGameTable, _useTable, gameText } from '../js/i18n.js';
 import { LOCRES_MAGIC, PAK_FOOTER, PAK_MAGIC, openPak, pakEntry, parseLocres } from '../tools/game_strings.mjs';
-import { KINDS, LOCRES_PATH, PANEL_FORM, gameTable, readKeys, siteLabels, tableText, unlisted, unused }
+import { KINDS, LOCRES_PATH, PANEL_FORM, cultureOf, gameTable, readKeys, siteLabels, tableText, unlisted, unused }
   from '../tools/build_game_labels.mjs';
 import { langFiles } from '../tools/langKeys.mjs';
 import { RATIO_LABELS, isGearingParam } from '../js/gearSync.js';
@@ -156,9 +156,11 @@ test('a pak entry: 64-bit offsets, and compressed blocks found after the entry\'
 
 // --- the build tool -----------------------------------------------------------------------------------
 
-test('PANEL_FORM: the row, then the panel head in brackets and in lower case', () => {
+test('PANEL_FORM: the row, then the panel head in brackets and in lower case, in German with its capital', () => {
   assert.equal(PANEL_FORM('Rigidez de los muelles', 'Frontal', 'es'), 'Rigidez de los muelles (frontal)');
   assert.equal(PANEL_FORM('Precarga del LSD', 'Centro', 'es'), 'Precarga del LSD (centro)');
+  assert.equal(PANEL_FORM('Rigidité du ressort', 'Avant', 'fr'), 'Rigidité du ressort (avant)');
+  assert.equal(PANEL_FORM('Federsteifigkeit', 'Heck', 'de'), 'Federsteifigkeit (Heck)', 'a German noun');
 });
 
 test('gameTable: the game\'s words by kind, an English one left out, the "same" marks checked both ways, the English compared', () => {
@@ -209,8 +211,8 @@ test('siteLabels, unlisted, unused: a label of the data with no entry, an entry 
 
 // --- lang/es.game.json ------------------------------------------------------------------------------------
 
-test('lang/es.game.json: each entry of the key table in the game\'s Spanish or marked the same, nothing else; written as the tool writes it', () => {
-  const text = read('lang/es.game.json');
+for (const { code } of LANGS.filter(l => l.game)) test(`lang/${code}.game.json: each entry of the key table in the game's own words or marked the same, nothing else; written as the tool writes it`, () => {
+  const text = read(`lang/${code}.game.json`);
   const table = JSON.parse(text);
   assert.equal(tableText(table), text, 'two spaces, a final newline');
   assert.doesNotMatch(text, /\r|\\u[0-9a-f]{4}/i);
@@ -220,12 +222,16 @@ test('lang/es.game.json: each entry of the key table in the game\'s Spanish or m
   for (const kind of KINDS) {
     const entries = keys[kind];
     for (const e of entries) {
-      const same = (e.same ?? []).includes('es');
+      const same = (e.same ?? []).includes(code);
       assert.equal(Object.hasOwn(table[kind] ?? {}, e.en), !same, `${kind} ${e.en}`);
       if (!same) assert.notEqual(table[kind][e.en], e.en);
     }
     assert.deepEqual(Object.keys(table[kind] ?? {}).filter(en => !entries.some(e => e.en === en)), [], kind);
   }
+});
+
+test('lang/es.game.json: a setting under a panel head, and the snow tyres\' compound, as the game names them', () => {
+  const table = json('lang/es.game.json');
   // the controller's form for a setting under a panel head; the snow tyres' compound as the game names it
   assert.equal(table.setting['Spring Stiffness Front'], 'Rigidez de los muelles (frontal)');
   assert.equal(table.setting['Center Ratio to Rear'], 'Relación central a trasera');
@@ -233,10 +239,12 @@ test('lang/es.game.json: each entry of the key table in the game\'s Spanish or m
   assert.equal(table.location.Greece, 'Grecia');
 });
 
-test('LANGS: the game ships Spanish, not Japanese; only a language it ships has a game table', () => {
-  assert.deepEqual(LANGS.map(l => [l.code, !!l.game]), [['en', false], ['es', true], ['ja', false]]);
+test('LANGS: the game ships every language but Japanese; only a language it ships has a game table; its Chinese is zh-Hans', () => {
+  assert.deepEqual(LANGS.map(l => [l.code, !!l.game]), [['en', false], ['es', true], ['ja', false],
+    ['fr', true], ['de', true], ['it', true], ['zh', true]]);
+  assert.deepEqual(LANGS.map(cultureOf), ['en', 'es', 'ja', 'fr', 'de', 'it', 'zh-Hans']);
   const tables = readdirSync(new URL('lang/', ROOT)).filter(f => f.endsWith('.game.json')).sort();
-  assert.deepEqual(tables, LANGS.filter(l => l.game).map(l => `${l.code}.game.json`));
+  assert.deepEqual(tables, LANGS.filter(l => l.game).map(l => `${l.code}.game.json`).sort());
 });
 
 test('langFiles leaves the game tables out: they hold the game\'s words, not the site\'s keys', () => {
@@ -247,7 +255,7 @@ test('langFiles leaves the game tables out: they hold the game\'s words, not the
 });
 
 const haveGame = existsSync(PAKS);
-test('lang/es.game.json is what the installed game gives, and the game ships every key', { skip: !haveGame && 'needs the game install' }, async () => {
+test('every lang/<code>.game.json is what the installed game gives, and the game ships every key', { skip: !haveGame && 'needs the game install' }, async () => {
   let pak = null;
   for (const name of readdirSync(PAKS).filter(n => n.endsWith('.pak')).sort()) {
     const p = openPak(join(PAKS, name));
@@ -258,9 +266,11 @@ test('lang/es.game.json is what the installed game gives, and the game ships eve
   try {
     const bare = code => Object.fromEntries(Object.entries(parseLocres(pak.read(LOCRES_PATH(code))).table)
       .map(([k, v]) => [k.replace(/^[^/]*\//, ''), v]));
-    const r = gameTable(readKeys(), bare('en'), bare('es'), 'es');
-    assert.deepEqual([r.missing, r.same], [[], []]);
-    assert.deepEqual(r.table, json('lang/es.game.json'));
+    for (const l of LANGS.filter(x => x.game)) {
+      const r = gameTable(readKeys(), bare('en'), bare(cultureOf(l)), l.code);
+      assert.deepEqual([r.missing, r.same], [[], []], l.code);
+      assert.deepEqual(r.table, json(`lang/${l.code}.game.json`), l.code);
+    }
     assert.ok(!pak.files.has(LOCRES_PATH('ja')), 'the game has no Japanese');
   } finally {
     pak.close();

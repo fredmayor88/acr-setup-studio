@@ -49,7 +49,8 @@ test('the OS dark block and the forced dark block are the same palette', () => {
 });
 
 test('dark defines every colour token light does, and no others', () => {
-  const tokens = o => Object.keys(o).filter(k => k.startsWith('--')).sort();
+  // --wide-fonts is the one token that is no colour
+  const tokens = o => Object.keys(o).filter(k => k.startsWith('--') && k !== '--wide-fonts').sort();
   assert.deepEqual(tokens(osDark), tokens(light));
   assert.equal(light['color-scheme'], 'light');
   assert.equal(osDark['color-scheme'], 'dark');

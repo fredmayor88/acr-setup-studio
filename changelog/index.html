@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <script>(function(){try{var t=localStorage.getItem('acr-car-lab-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}})()</script>
-<script>(function(){try{var k=['en','es','ja'],d=document.documentElement,c=[new URLSearchParams(location.search).get('lang')],n=navigator.languages||[navigator.language],i,l;try{c.push(localStorage.getItem('acr-car-lab-lang'))}catch(e){}for(i=0;i<n.length;i++)c.push(n[i]);for(i=0;i<c.length;i++){l=String(c[i]||'').split('-')[0].trim().toLowerCase();if(k.indexOf(l)>=0){if(l!=='en'){d.lang=l;d.setAttribute('data-lang',l)}return}}}catch(e){}})()</script>
+<script>(function(){try{var k=['en','es','ja','fr','de','it','zh'],d=document.documentElement,c=[new URLSearchParams(location.search).get('lang')],n=navigator.languages||[navigator.language],i,l;try{c.push(localStorage.getItem('acr-car-lab-lang'))}catch(e){}for(i=0;i<n.length;i++)c.push(n[i]);for(i=0;i<c.length;i++){l=String(c[i]||'').split('-')[0].trim().toLowerCase();if(k.indexOf(l)>=0){if(l!=='en'){d.lang=l;d.setAttribute('data-lang',l)}return}}}catch(e){}})()</script>
 <title>Changelog — ACR Car Lab</title>
 <meta name="description" content="What changed on ACR Car Lab: gearing and setups for Assetto Corsa Rally.">
 <link rel="stylesheet" href="../app.css">
@@ -31,6 +31,8 @@
 <p class="cap">Changes to the site. What changed in a car's own data is on that car's changelog, linked at the bottom of its page.</p>
 <h2>2026-12-15</h2>
 <ul>
+<li>The site is now also in French, German, Italian and Simplified Chinese. Choose the language with the flags at the bottom of the page.</li>
+<li>Setups: the companion app 0.5.0 is in the same languages as the site. It starts in the language of Windows, and you can choose another one in its tray menu.</li>
 <li>Setups: what the companion app records and the page replays is now called a run, on the page and in the app. The buttons read Replay a run, Open a run file… and Save this run. The files still end in .acrdrive.</li>
 <li>Setups: Save… now saves a run into the runs folder of the companion app. You can change the file name before saving. This needs companion app 0.4.0 or newer.</li>
 <li>Setups: Open a run file… lists the runs in the runs folder. Move run files you saved earlier into that folder to see them: Documents\ACR Car Lab\Runs, unless you chose another folder in the app.</li>

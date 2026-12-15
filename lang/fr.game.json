@@ -1,0 +1,101 @@
+{
+  "setting": {
+    "Gear Set": "Ensemble de rapports",
+    "Primary Gear": "Engrenage principal",
+    "Adjuster Ring Front": "Bague de réglage (avant)",
+    "Spring Stiffness Front": "Rigidité du ressort (avant)",
+    "Adjuster Ring Rear": "Bague de réglage (arrière)",
+    "Spring Stiffness Rear": "Rigidité du ressort (arrière)",
+    "Slow Bump Front": "Butée lente (avant)",
+    "Slow Rebound Front": "Détente lente (avant)",
+    "Fast Bump Front": "Butée rapide (avant)",
+    "Fast Rebound Front": "Détente rapide (avant)",
+    "Bump Transition Front": "Transition de compression (avant)",
+    "Rebound Transition Front": "Transition de détente (avant)",
+    "Slow Bump Rear": "Butée lente (arrière)",
+    "Slow Rebound Rear": "Détente lente (arrière)",
+    "Fast Bump Rear": "Butée rapide (arrière)",
+    "Fast Rebound Rear": "Détente rapide (arrière)",
+    "Bump Transition Rear": "Transition de compression (arrière)",
+    "Rebound Transition Rear": "Transition de détente (arrière)",
+    "Anti-roll Bar Stiffness Front": "Rigidité de la barre antiroulis (avant)",
+    "Anti-roll Bar Stiffness Rear": "Rigidité de la barre antiroulis (arrière)",
+    "Differential Ratio Front": "Rapport de différentiel (avant)",
+    "LSD Power/Coast Ramp Front": "Rampe d'accélération/décélération du différentiel à glissement limité (avant)",
+    "LSD Preload Front": "Précharge du différentiel à glissement limité (avant)",
+    "Plates Number Front": "Nombre de disques (avant)",
+    "Center Differential Ratio": "Rapport du différentiel central",
+    "Center Ratio to Rear": "Rapport de couple centre/arrière",
+    "Center Ratio to Front": "Rapport de couple centre/avant",
+    "Differential Ratio Rear": "Rapport de différentiel (arrière)",
+    "LSD Power/Coast Ramp Center": "Rampe d'accélération/décélération du différentiel à glissement limité (centre)",
+    "LSD Preload Center": "Précharge du différentiel à glissement limité (centre)",
+    "Plates Number Center": "Nombre de disques (centre)",
+    "LSD Power/Coast Ramp Rear": "Rampe d'accélération/décélération du différentiel à glissement limité (arrière)",
+    "LSD Preload Rear": "Précharge du différentiel à glissement limité (arrière)",
+    "Plates Number Rear": "Nombre de disques (arrière)",
+    "Pressure Front": "Pression des pneus (avant)",
+    "Camber Front": "Angle de carrossage (avant)",
+    "Toe Front": "Pincement et ouverture (avant)",
+    "Pressure Rear": "Pression des pneus (arrière)",
+    "Camber Rear": "Angle de carrossage (arrière)",
+    "Toe Rear": "Pincement et ouverture (arrière)",
+    "Brake Discs Front": "Disques de frein (avant)",
+    "Brake Calipers Front": "Étriers (avant)",
+    "Brake Pads Front": "Plaquettes/Mâchoires (avant)",
+    "Proportioning Ratio": "Rapport de proportion",
+    "Front Bias": "Répartition avant",
+    "Proportioning Preload": "Précharge de la valve de proportion",
+    "Master Cylinder": "Maître-cylindre",
+    "Front Cylinder": "Maître-cylindre avant",
+    "Rear Cylinder": "Maître-cylindre arrière",
+    "Handbrake Force": "Force du frein à main",
+    "Brake Discs Rear": "Disques de frein (arrière)",
+    "Brake Calipers Rear": "Étriers (arrière)",
+    "Brake Pads Rear": "Plaquettes/Mâchoires (arrière)"
+  },
+  "section": {
+    "Gearbox": "Boîte de vitesse",
+    "Dampers": "Amortisseurs",
+    "Axles": "Essieux",
+    "Differentials": "Différentiels",
+    "Wheels": "Roues",
+    "Brakes": "Freins"
+  },
+  "option": {
+    "Soft": "Doux",
+    "Medium": "Moyen",
+    "Hard": "Dur"
+  },
+  "compound": {
+    "Tarmac Soft": "Asphalte tendre",
+    "Tarmac Medium": "Asphalte médian",
+    "Tarmac Hard": "Asphalte dur",
+    "Tarmac Wet": "Asphalte mouillé",
+    "Tarmac Winter": "Asphalte hivernal",
+    "Tarmac Snow": "Asphalte enneigé",
+    "Gravel Soft": "Terre meuble",
+    "Gravel Medium": "Terre intermédiaire",
+    "Gravel Hard": "Terre dure",
+    "Snow (Studs)": "Neige"
+  },
+  "surface": {
+    "Tarmac": "Asphalte",
+    "Gravel": "Terre",
+    "Snow": "Neige"
+  },
+  "preset": {
+    "Balanced": "Équilibré",
+    "Aggressive": "Agressive"
+  },
+  "stage": {
+    "Ice Track": "Piste glacée"
+  },
+  "location": {
+    "Wales": "Pays de Galles",
+    "Livigno Circuit": "Circuit de Livigno",
+    "Monte Carlo": "Monte-Carlo",
+    "Greece": "Grèce",
+    "Sweden": "Suède"
+  }
+}

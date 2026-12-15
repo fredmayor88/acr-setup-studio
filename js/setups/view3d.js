@@ -5,14 +5,14 @@
 // centre of gravity. Each corner is built from its solved kinematic state (kinematics.js) in
 // the suspension's own frame (x inboard), mirrored for the left side.
 
-import { tr } from '../i18n.js';
+import { tr, wideFonts } from '../i18n.js';
 import { Corner, add, len, rotation, scale, sub } from './kinematics.js';
 import { floorProfileAt } from './derived.js';
 
 const TAU = Math.PI * 2;
-// the press and lift words drawn over the view (with their numbers): monospace, with the fonts app.css gives Japanese
-// before the generic family, as a monospace font has no Japanese characters
-const WORD_FONT = '12px "SF Mono",Menlo,Consolas,"Hiragino Sans","Yu Gothic UI","Meiryo",monospace';
+// the press and lift words drawn over the view (with their numbers): monospace, with the fonts app.css gives wide
+// characters before the generic family, as a monospace font has no Japanese or Chinese characters
+const WORD_FONT = `12px "SF Mono",Menlo,Consolas,${wideFonts()},monospace`;
 const rotate = (R, v) => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2],
   R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
 const VIEWS = {

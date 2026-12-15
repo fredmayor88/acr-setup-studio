@@ -361,7 +361,7 @@ INDEX_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {theme_head}
 <title>{tagline} — ACR Car Lab</title>
-<meta name="description" content="Gearing calculator and setup editor for Assetto Corsa \
+<meta name="description" content="Gearing calculator and setup studio for Assetto Corsa \
 Rally: gear ratios, power, suspension and a replay of your run, read from the game files.">
 <link rel="canonical" href="./">
 <link rel="stylesheet" href="app.css">
@@ -435,7 +435,7 @@ SETUPS_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {theme_head}
 <title>{name} setups — Assetto Corsa Rally</title>
-<meta name="description" content="Setups for the {name} in Assetto Corsa Rally: the running gear in 3D, ride height, toe in degrees, wheel rates, and every setup value checked against the game.">
+<meta name="description" content="Setup studio for the {name} in Assetto Corsa Rally: the running gear in 3D, ride height, toe in degrees, wheel rates, and every setup value checked against the game.">
 <link rel="canonical" href="./">
 <link rel="stylesheet" href="{root}app.css">
 <link rel="icon" href="{root}favicon.svg" type="image/svg+xml">
@@ -454,7 +454,7 @@ SETUPS_PAGE = """<!doctype html>
     </div>
     <h1>{name}</h1>
     <div class="subs">
-      <p class="sub">Setups for Assetto Corsa Rally</p>
+      <p class="sub">Setup studio for Assetto Corsa Rally</p>
       <p class="sub">This is an approximation of the game's physics, not the game itself.</p>
     </div>
     <nav class="tabs" aria-label="Pages of this car">

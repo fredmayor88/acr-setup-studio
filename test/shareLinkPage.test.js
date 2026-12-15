@@ -30,7 +30,7 @@ function constant(name) {
 
 // page.js's functions call tr and the other helpers they take from js/i18n.js: a harness made with
 // pageFunction (as new Function: the names, then the code) gets the real ones
-const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText'];
+const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText', 'wideFonts'];
 const pageFunction = (...args) => new Function(...I18N,
   `return function (${args.slice(0, -1).join(', ')}) {\n${args.at(-1)}\n};`)(...I18N.map(n => i18n[n]));
 

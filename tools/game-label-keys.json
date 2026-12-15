@@ -25,8 +25,8 @@
     {"en": "LSD Preload Front", "key": "CARSETUP_LSD_PRELOAD", "panel": "SETUP_FRONT"},
     {"en": "Plates Number Front", "key": "CARSETUP_PLATES_NUMBER", "panel": "SETUP_FRONT"},
     {"en": "Center Differential Ratio", "key": "CARSETUP_GEARBOXFINALRATIO", "note": "Named for the gearbox, but it is the centre differential ratio of the Differentials tab."},
-    {"en": "Center Ratio to Rear", "key": "CARSETUP_CENTERRATIOTOREAR"},
-    {"en": "Center Ratio to Front", "key": "CARSETUP_CENTERATIOTOFRONT", "note": "Spelled CENTERATIO in the game."},
+    {"en": "Center Ratio to Rear", "key": "CARSETUP_CENTERRATIOTOREAR", "same": ["de"]},
+    {"en": "Center Ratio to Front", "key": "CARSETUP_CENTERATIOTOFRONT", "note": "Spelled CENTERATIO in the game.", "same": ["de"]},
     {"en": "Differential Ratio Rear", "key": "CARSETUP_DIFFERENTIAL_RATIO", "panel": "SETUP_REAR"},
     {"en": "LSD Power/Coast Ramp Center", "key": "CARSETUP_LSD_RAMP", "panel": "SETUP_CENTER"},
     {"en": "LSD Preload Center", "key": "CARSETUP_LSD_PRELOAD", "panel": "SETUP_CENTER"},
@@ -56,7 +56,7 @@
   ],
   "section": [
     {"en": "Gearbox", "key": "CARSETUP_GEARBOX"},
-    {"en": "Suspensions", "key": "CARSETUP_SUSPENSIONS"},
+    {"en": "Suspensions", "key": "CARSETUP_SUSPENSIONS", "same": ["fr"]},
     {"en": "Dampers", "key": "CARSETUP_DAMPERS"},
     {"en": "Axles", "key": "CARSETUP_AXELS"},
     {"en": "Differentials", "key": "CARSETUP_DIFFERENCIALS"},
@@ -90,23 +90,23 @@
     {"en": "Aggressive", "key": "CARSETUP_AGGRESSIVE"}
   ],
   "stage": [
-    {"en": "Vallée de Munster", "key": "TRACK_STAGE_ALSACE_MUNSTER", "same": ["es"]},
-    {"en": "Saverne", "key": "TRACK_STAGE_ALSACE_SAVERNE", "same": ["es"]},
-    {"en": "Hafren South", "key": "TRACK_STAGE_WALES_HAFRENSOUTH", "same": ["es"]},
-    {"en": "Hafren North", "key": "TRACK_STAGE_WALES_HAFRENNORTH", "same": ["es"]},
+    {"en": "Vallée de Munster", "key": "TRACK_STAGE_ALSACE_MUNSTER", "same": ["es", "fr", "de", "it"]},
+    {"en": "Saverne", "key": "TRACK_STAGE_ALSACE_SAVERNE", "same": ["es", "fr", "de", "it"]},
+    {"en": "Hafren South", "key": "TRACK_STAGE_WALES_HAFRENSOUTH", "same": ["es", "fr", "de"]},
+    {"en": "Hafren North", "key": "TRACK_STAGE_WALES_HAFRENNORTH", "same": ["es", "fr", "de"]},
     {"en": "Ice Track", "key": "TRACK_TEST_LIVIGNO_TRACK01"},
-    {"en": "Col de Turini", "key": "TRACK_STAGE_MONTECARLO_COLDETURINI", "same": ["es"]},
-    {"en": "Sisteron", "key": "TRACK_STAGE_MONTECARLO_SISTERON", "same": ["es"]},
-    {"en": "Loutraki", "key": "TRACK_STAGE_GREECE_LOUTRAKI", "same": ["es"]},
-    {"en": "Elatia", "key": "TRACK_STAGE_GREECE_ELATIA", "same": ["es"]},
-    {"en": "Vargåsen", "key": "TRACK_STAGE_SWEDEN_VARGASEN", "same": ["es"]},
-    {"en": "Fredriksberg", "key": "TRACK_STAGE_SWEDEN_FREDRIKSBERG", "same": ["es"]}
+    {"en": "Col de Turini", "key": "TRACK_STAGE_MONTECARLO_COLDETURINI", "same": ["es", "fr", "de", "it"]},
+    {"en": "Sisteron", "key": "TRACK_STAGE_MONTECARLO_SISTERON", "same": ["es", "fr", "de", "it"]},
+    {"en": "Loutraki", "key": "TRACK_STAGE_GREECE_LOUTRAKI", "same": ["es", "fr", "de", "it"]},
+    {"en": "Elatia", "key": "TRACK_STAGE_GREECE_ELATIA", "same": ["es", "fr", "de", "it"]},
+    {"en": "Vargåsen", "key": "TRACK_STAGE_SWEDEN_VARGASEN", "same": ["es", "fr", "de", "zh", "it"]},
+    {"en": "Fredriksberg", "key": "TRACK_STAGE_SWEDEN_FREDRIKSBERG", "same": ["es", "fr", "de", "zh", "it"]}
   ],
   "location": [
-    {"en": "Alsace", "key": "TRACK_LOCATION_ALSACE"},
-    {"en": "Wales", "key": "TRACK_LOCATION_WALES"},
+    {"en": "Alsace", "key": "TRACK_LOCATION_ALSACE", "same": ["fr", "de"]},
+    {"en": "Wales", "key": "TRACK_LOCATION_WALES", "same": ["de"]},
     {"en": "Livigno Circuit", "key": "TRACK_LOCATION_LIVIGNO"},
-    {"en": "Monte Carlo", "key": "TRACK_LOCATION_MONTECARLO"},
+    {"en": "Monte Carlo", "key": "TRACK_LOCATION_MONTECARLO", "same": ["de"]},
     {"en": "Greece", "key": "TRACK_LOCATION_GRECE", "note": "Spelled GRECE in the game; DT_TracksLocations names it."},
     {"en": "Sweden", "key": "TRACK_LOCATION_SWEDEN"}
   ]

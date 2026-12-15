@@ -1,12 +1,13 @@
 # Translations
 
 Each file here holds the site's texts in one language: `es.json` is Spanish (of Spain), `ja.json`
-is Japanese.
+Japanese, `fr.json` French, `de.json` German, `it.json` Italian and `zh.json` Simplified Chinese.
 
-`es.game.json` is not a translation: it is the game's own Spanish for the labels the site shows
-from the game (the setup screen's settings, sections and options, the tyre compounds, the
-surfaces, the default setups, the stages and their locations), copied out of the game by
-`tools/build_game_labels.mjs`. Do not edit it; the tool writes it again after each game update.
+`es.game.json` is not a translation, and neither are the other files with `.game` in their names:
+it is the game's own Spanish for the labels the site shows from the game (the setup screen's
+settings, sections and options, the tyre compounds, the surfaces, the default setups, the stages
+and their locations), copied out of the game by `tools/build_game_labels.mjs`. Do not edit it; the
+tool writes it again after each game update.
 
 Every line is one pair: the English text on the left, the translation on the right.
 
@@ -26,7 +27,9 @@ Every line is one pair: the English text on the left, the translation on the rig
   the game in your language. The game has Spanish: Spanish writes the game's Spanish exactly
   (`Gear set` is `Conjunto de cambios`, `Camber` is `Ángulo de caída`, `Tarmac` is `Asfalto`),
   and uses the game's words for the rest too (setup is `configuración`, stage `etapa`, replay
-  `repetición`). The game has no Japanese, so players see these labels in English: Japanese
+  `repetición`). French, German, Italian and Chinese do the same with the game's words in theirs
+  (`Gear set` is `Ensemble de rapports`, `Getriebesatz`, `Set di ingranaggi`, `齿轮组`). The game has
+  no Japanese, so players see these labels in English: Japanese
   writes `Gear set` and `Gear set 1` in its sentences, as the game does.
 - **These stay in English:** the names of cars; units such as `km/h`, `rpm`, `Nm`, `hp`, `kg`,
   `mm` and `°`; `ACR Car Lab`, `Assetto Corsa Rally` and `YouTube`; file names and file formats.
@@ -38,14 +41,15 @@ Every line is one pair: the English text on the left, the translation on the rig
 - **The first two lines are what a search engine shows** for the site in your language, so they
   should read well on their own: `{0} — ACR Car Lab` is the home page's title (`{0}` is its
   heading, `Gearing and setups for Assetto Corsa Rally`, a few lines further down), and
-  `Gearing calculator and setup editor for Assetto Corsa Rally: …` is its description.
+  `Gearing calculator and setup studio for Assetto Corsa Rally: …` is its description.
 
 ## Lines with few or no words
 
 Some lines are not sentences. They are small pieces that the site fits together: a word, or a
 pattern that only says how words are joined. Read the line on its own and you cannot tell where
 it goes, so here is each one, where it is on the page, and what the finished text looks like.
-The examples are from the Gearing page (`…/gears/`).
+The examples are from the Gearing page (`…/gears/`), in English and in two of the languages; the
+files hold the others.
 
 **The engine, under the car's name.** The site joins the engine's words with these patterns. Each
 `{0}`, `{1}`, `{2}` is a word that is translated on its own line (`inline-4`, `turbo`,

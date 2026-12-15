@@ -30,17 +30,39 @@ const SVG_GB = '<clipPath id="flag-gb-red"><path d="M30,15h30v15zv15h-30zh-30v-1
 const SVG_ES = '<rect width="20" height="14" fill="#AA151B"/><rect y="3.5" width="20" height="7" fill="#F1BF00"/>';
 // the disc's diameter is three fifths of the flag's height: 8.4 of 14
 const SVG_JP = '<rect width="20" height="14" fill="#fff"/><circle cx="10" cy="7" r="4.2" fill="#BC002D"/>';
+// three upright stripes of the same width
+const SVG_FR = '<rect width="30" height="20" fill="#fff"/><rect width="10" height="20" fill="#000091"/>'
+  + '<rect x="20" width="10" height="20" fill="#E1000F"/>';
+// three level stripes of the same height
+const SVG_DE = '<rect width="30" height="18" fill="#000"/><rect y="6" width="30" height="12" fill="#D00"/>'
+  + '<rect y="12" width="30" height="6" fill="#FFCE00"/>';
+// three upright stripes of the same width
+const SVG_IT = '<rect width="30" height="20" fill="#fff"/><rect width="10" height="20" fill="#009246"/>'
+  + '<rect x="20" width="10" height="20" fill="#CE2B37"/>';
+// the large star, a tenth of the flag's width in radius, and the four small ones, each with a point to its middle
+const SVG_CN = '<rect width="30" height="20" fill="#EE1C25"/>'
+  + '<path fill="#FF0" d="M5,2L5.67,4.07 7.85,4.07 6.09,5.35 6.76,7.43 5,6.15 3.24,7.43 3.91,5.35 2.15,4.07 4.33,4.07z"/>'
+  + '<path fill="#FF0" d="M9.14,2.51L9.62,1.97 9.25,1.34 9.91,1.63 10.39,1.08 10.33,1.8 11,2.09 10.29,2.25 10.22,2.97 9.85,2.35zM11.01,4.14L11.66,3.82 11.56,3.1 12.07,3.62 12.72,3.3 12.38,3.95 12.88,4.47 12.17,4.34 11.83,4.99 11.73,4.27z"/>'
+  + '<path fill="#FF0" d="M11.04,6.73L11.76,6.7 11.96,6 12.21,6.68 12.94,6.66 12.37,7.1 12.62,7.79 12.01,7.38 11.44,7.83 11.64,7.13zM9.22,8.38L9.9,8.63 10.35,8.06 10.32,8.79 11,9.05 10.3,9.24 10.26,9.96 9.87,9.36 9.16,9.55 9.62,8.98z"/>';
 
 /**
  * The site's languages, English first, in the switcher's order. `name` is the language's own name,
  * never translated. `flag` is drawn by the switcher in a 20 x 14 px box: `viewBox` and the SVG
  * `shapes` inside it (the Union Jack is drawn 60 x 30 and stretched to the box). `game: true`: the
  * game ships this language, so its labels have a table of their own, lang/<code>.game.json (gameText).
+ * `culture` is the game's name for the language, where it is not `code` (tools/build_game_labels.mjs).
+ * `wideFonts`: the fonts for its wide characters (wideFonts()), where they are not the Japanese ones.
  */
 export const LANGS = Object.freeze([
   Object.freeze({ code: 'en', name: 'English', flag: Object.freeze({ viewBox: '0 0 60 30', shapes: SVG_GB }) }),
   Object.freeze({ code: 'es', name: 'Español', game: true, flag: Object.freeze({ viewBox: '0 0 20 14', shapes: SVG_ES }) }),
   Object.freeze({ code: 'ja', name: '日本語', flag: Object.freeze({ viewBox: '0 0 20 14', shapes: SVG_JP }) }),
+  Object.freeze({ code: 'fr', name: 'Français', game: true, flag: Object.freeze({ viewBox: '0 0 30 20', shapes: SVG_FR }) }),
+  Object.freeze({ code: 'de', name: 'Deutsch', game: true, flag: Object.freeze({ viewBox: '0 0 30 18', shapes: SVG_DE }) }),
+  Object.freeze({ code: 'it', name: 'Italiano', game: true, flag: Object.freeze({ viewBox: '0 0 30 20', shapes: SVG_IT }) }),
+  // Simplified Chinese; any Chinese the browser asks for gets it
+  Object.freeze({ code: 'zh', name: '简体中文', game: true, culture: 'zh-Hans',
+    wideFonts: '"PingFang SC","Microsoft YaHei UI","Microsoft YaHei"', flag: Object.freeze({ viewBox: '0 0 30 20', shapes: SVG_CN }) }),
 ]);
 
 /** The stored choice. The head script in every page reads the same key. */
@@ -262,6 +284,15 @@ export function _useGameTable(entries) {
  * so the month names and the clock read in the page's language.
  */
 export const dateLocale = () => (tableLang === 'en' ? undefined : tableLang);
+
+/** The fonts for wide characters when the language in force names none of its own: Japanese. */
+const WIDE_FONTS = '"Hiragino Sans","Yu Gothic UI","Meiryo"';
+/**
+ * The fonts for wide characters in the language in force, for a font written in JavaScript (a
+ * canvas), as app.css has them in --wide-fonts. Chinese and Japanese share characters that each
+ * draws in its own way, so a Chinese page names Chinese fonts.
+ */
+export const wideFonts = () => LANGS.find(l => l.code === tableLang)?.wideFonts ?? WIDE_FONTS;
 
 /** How long the language file may take before the page gives up and stays in English. */
 export const LOAD_TIMEOUT = 4000;

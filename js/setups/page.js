@@ -8,7 +8,7 @@
 // game-file reader in js/game/ on the local install). The page needs no game files of its own.
 
 // first: the language is in force before any module that imports it runs
-import { dateLocale, gameText, isWide, sentences, withNodes, tr } from '../i18n.js';
+import { dateLocale, gameText, isWide, sentences, wideFonts, withNodes, tr } from '../i18n.js';
 import '../theme.js';
 import '../sitefooter.js';
 import { markSeen as markNewsSeen } from '../news.js';
@@ -4972,8 +4972,8 @@ function gRooms() {
   return { lat: units([tr('{0} L', '0.00'), tr('{0} R', '0.00')]), long: units(['+0.00', '−0.00']) };
 }
 
-// The words and numbers drawn on the charts' canvases: the page's sans-serif, with the fonts app.css gives Japanese
-const CANVAS_FONT = '10px -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif';
+// The words and numbers drawn on the charts' canvases: the page's sans-serif, with the fonts app.css gives wide characters
+const CANVAS_FONT = `10px -apple-system,"Segoe UI",${wideFonts()},sans-serif`;
 
 // ------------------------------------------------------------------ the g-g chart
 //

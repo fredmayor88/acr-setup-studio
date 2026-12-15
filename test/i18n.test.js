@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { LANGS, LOAD_TIMEOUT, STORAGE_KEY, _useGameTable, _useTable, boot, dateLocale, gameText, isWide, lang, parts, pickLang,
+import { LANGS, LOAD_TIMEOUT, STORAGE_KEY, _useGameTable, _useTable, boot, dateLocale, gameText, isWide, lang, parts, pickLang, wideFonts,
   sentences, setLang, tr, translatePage, withNodes, withoutLang } from '../js/i18n.js';
 import { buildLangSwitcher } from '../js/sitefooter.js';
 import { KEEP, ROOT, checkEntries, duplicateKeys, formatEntries, jsFiles, langFiles, main, pageTexts,
@@ -13,8 +13,9 @@ const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'
 
 // --- the language list and the choice ------------------------------------------------------------
 
-test('LANGS: English first, then Spanish, then Japanese, each with its own name and a flag; frozen', () => {
-  assert.deepEqual(LANGS.map(l => [l.code, l.name]), [['en', 'English'], ['es', 'Español'], ['ja', '日本語']]);
+test('LANGS: English first, then the languages in the order they came, each with its own name and a flag; frozen', () => {
+  assert.deepEqual(LANGS.map(l => [l.code, l.name]), [['en', 'English'], ['es', 'Español'], ['ja', '日本語'],
+    ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['zh', '简体中文']]);
   assert.ok(Object.isFrozen(LANGS) && LANGS.every(l => Object.isFrozen(l) && Object.isFrozen(l.flag)));
   for (const l of LANGS) assert.match(l.flag.viewBox, /^0 0 \d+ \d+$/, l.code);
   assert.equal(STORAGE_KEY, 'acr-car-lab-lang');
@@ -30,8 +31,8 @@ test('pickLang: the address wins over the stored choice, which wins over the bro
 
 test('pickLang: ja-JP is ja, an unknown language anywhere is skipped, nothing is English', () => {
   assert.equal(pickLang({ browser: ['ja-JP'] }), 'ja');
-  assert.equal(pickLang({ query: 'fr', stored: 'de', browser: ['fr-FR', 'ja-JP'] }), 'ja');
-  assert.equal(pickLang({ browser: ['fr-FR', 'de'] }), 'en');
+  assert.equal(pickLang({ query: 'pt', stored: 'pl', browser: ['pt-BR', 'ja-JP'] }), 'ja');
+  assert.equal(pickLang({ browser: ['pt-BR', 'pl'] }), 'en');
   assert.equal(pickLang({}), 'en');
   assert.equal(pickLang(), 'en');
 });
@@ -40,9 +41,17 @@ test('pickLang: Spanish from the address, the stored choice or any Spanish of th
   assert.equal(pickLang({ query: 'es', stored: 'ja', browser: ['ja-JP'] }), 'es');
   assert.equal(pickLang({ query: null, stored: 'es', browser: ['en-GB'] }), 'es');
   for (const b of ['es', 'es-ES', 'es-419', 'es-MX', 'ES-es']) assert.equal(pickLang({ browser: [b] }), 'es', b);
-  assert.equal(pickLang({ browser: ['fr-FR', 'es-ES', 'ja-JP'] }), 'es', 'the first one the site has');
+  assert.equal(pickLang({ browser: ['pt-BR', 'es-ES', 'ja-JP'] }), 'es', 'the first one the site has');
   assert.equal(pickLang({ browser: ['ja-JP', 'es-ES'] }), 'ja');
   assert.equal(pickLang({ query: 'en', stored: 'es', browser: ['es-ES'] }), 'en');
+});
+
+test('pickLang: French, German, Italian, and Simplified Chinese for any Chinese of the browser', () => {
+  for (const [b, code] of [['fr-FR', 'fr'], ['fr-CA', 'fr'], ['de-AT', 'de'], ['it-IT', 'it'],
+    ['zh-CN', 'zh'], ['zh-Hans-CN', 'zh'], ['zh-TW', 'zh'], ['zh-Hant-HK', 'zh'], ['zh', 'zh']]) {
+    assert.equal(pickLang({ browser: [b] }), code, b);
+    assert.deepEqual(runHead({ browser: [b] }), { lang: code, data: code }, `${b} in the head script`);
+  }
 });
 
 test('withoutLang takes only lang out of the query, every other parameter as it was', () => {
@@ -402,7 +411,7 @@ test('the language files hold every used key and nothing else, all translated, {
   const used = usedKeys();
   assert.ok(used.includes('Loading…') && used.includes('{0} setups — Assetto Corsa Rally'), 'the scan reaches the pages');
   const files = langFiles();
-  assert.deepEqual(files.map(f => f.split(/[\\/]/).pop()), LANGS.slice(1).map(l => `${l.code}.json`));
+  assert.deepEqual(files.map(f => f.split(/[\\/]/).pop()), LANGS.slice(1).map(l => `${l.code}.json`).sort());
   for (const file of files) {
     const textOf = readFileSync(file, 'utf8');
     const r = checkEntries(JSON.parse(textOf), used);
@@ -815,11 +824,11 @@ function runHead({ search = '', stored = null, browser = [], storage = 'ok' } = 
 const JA = { lang: 'ja', data: 'ja' };
 const UNTOUCHED = { lang: 'en', data: null };
 
-test('the head script: stored ja, ?lang=ja, browser ja-JP mark the page Japanese; fr-FR leaves it alone', () => {
+test('the head script: stored ja, ?lang=ja, browser ja-JP mark the page Japanese; pt-BR leaves it alone', () => {
   assert.deepEqual(runHead({ stored: 'ja', browser: ['en-GB'] }), JA);
   assert.deepEqual(runHead({ search: '?dev&lang=ja', stored: 'en' }), JA);
   assert.deepEqual(runHead({ browser: ['ja-JP'] }), JA);
-  assert.deepEqual(runHead({ browser: ['fr-FR'] }), UNTOUCHED);
+  assert.deepEqual(runHead({ browser: ['pt-BR'] }), UNTOUCHED);
   assert.deepEqual(runHead({ search: '?lang=en', stored: 'ja', browser: ['ja'] }), UNTOUCHED);
 });
 
@@ -828,7 +837,7 @@ test('the head script knows es: stored es, ?lang=es, browser es-ES, es-419 or es
   assert.deepEqual(runHead({ stored: 'es', browser: ['ja-JP'] }), ES);
   assert.deepEqual(runHead({ search: '?dev&lang=es', stored: 'ja' }), ES);
   for (const b of ['es-ES', 'es-419', 'es-MX', 'es']) assert.deepEqual(runHead({ browser: [b] }), ES, b);
-  assert.deepEqual(runHead({ browser: ['fr-FR', 'es-ES', 'ja-JP'] }), ES);
+  assert.deepEqual(runHead({ browser: ['pt-BR', 'es-ES', 'ja-JP'] }), ES);
   assert.deepEqual(runHead({ search: '?lang=en', stored: 'es', browser: ['es-ES'] }), UNTOUCHED);
 });
 
@@ -840,9 +849,9 @@ test('the head script: storage that throws, or none at all, breaks nothing', () 
 });
 
 test('the head script picks what pickLang picks, for every mix of address, storage and browser', () => {
-  for (const query of [null, 'ja', 'es', 'en', 'fr']) {
-    for (const stored of [null, 'ja', 'es', 'en', 'de']) {
-      for (const browser of [[], ['ja-JP'], ['fr-FR', 'ja'], ['en-US', 'ja-JP'], ['de'], ['es-419'], ['fr-FR', 'es-ES', 'ja']]) {
+  for (const query of [null, 'ja', 'es', 'en', 'zh', 'pt']) {
+    for (const stored of [null, 'ja', 'es', 'en', 'de', 'pl']) {
+      for (const browser of [[], ['ja-JP'], ['pt-BR', 'ja'], ['en-US', 'ja-JP'], ['de'], ['es-419'], ['zh-TW', 'en'], ['pt-BR', 'es-ES', 'ja']]) {
         const want = pickLang({ query, stored, browser });
         const got = runHead({ search: query === null ? '' : `?lang=${query}`, stored, browser });
         assert.deepEqual(got, want === 'en' ? UNTOUCHED : { lang: want, data: want },
@@ -871,17 +880,16 @@ test('the switcher: one named button per language, the one in force pressed', ()
   assert.equal(group.className, 'langs');
   assert.deepEqual([group.attrs.role, group.attrs['aria-label']], ['group', 'Language']);
   assert.deepEqual(group.children.map(b => [b.tag, b.type, b.attrs['aria-label'], b.attrs.title, b.attrs['aria-pressed']]),
-    [['button', 'button', 'English', 'English', 'true'], ['button', 'button', 'Español', 'Español', 'false'],
-      ['button', 'button', '日本語', '日本語', 'false']]);
-  const es = buildLangSwitcher(fakeDoc(), 'es', () => {});
-  assert.deepEqual(es.children.map(b => b.attrs['aria-pressed']), ['false', 'true', 'false']);
-  const ja = buildLangSwitcher(fakeDoc(), 'ja', () => {});
-  assert.deepEqual(ja.children.map(b => b.attrs['aria-pressed']), ['false', 'false', 'true']);
+    LANGS.map(l => ['button', 'button', l.name, l.name, l.code === 'en' ? 'true' : 'false']));
+  for (const { code } of LANGS) {
+    const pressed = buildLangSwitcher(fakeDoc(), code, () => {}).children.filter(b => b.attrs['aria-pressed'] === 'true');
+    assert.deepEqual(pressed.map(b => b.attrs.lang), [code]);
+  }
 });
 
 test('the switcher: each button carries lang, so its name is read in its own language', () => {
-  for (const inForce of ['en', 'es', 'ja']) {
-    assert.deepEqual(buildLangSwitcher(fakeDoc(), inForce, () => {}).children.map(b => b.attrs.lang), ['en', 'es', 'ja']);
+  for (const { code: inForce } of LANGS) {
+    assert.deepEqual(buildLangSwitcher(fakeDoc(), inForce, () => {}).children.map(b => b.attrs.lang), ['en', 'es', 'ja', 'fr', 'de', 'it', 'zh']);
   }
 });
 
@@ -895,7 +903,7 @@ test('the switcher: a click on another language calls the reload path, on the on
   assert.deepEqual(chosen, ['es', 'ja']);
   const fromEs = [];
   buildLangSwitcher(fakeDoc(), 'es', code => fromEs.push(code)).children.forEach(b => b.handlers.click());
-  assert.deepEqual(fromEs, ['en', 'ja']);
+  assert.deepEqual(fromEs, ['en', 'ja', 'fr', 'de', 'it', 'zh']);
 });
 
 test('the switcher draws each flag at 20 x 14: the Union Jack, Spain\'s red and yellow and Japan\'s red disc', () => {
@@ -944,16 +952,28 @@ test('css: with forced colours the pressed language keeps a ring, drawn as an ou
 test('css: a page marked data-lang stays hidden until data-lang-ready, at most 1.5 s', () => {
   assert.match(css, /html\[data-lang\]:not\(\[data-lang-ready\]\) body\{visibility:hidden;animation:lang-wait 0s 1\.5s forwards\}/);
   assert.match(css, /@keyframes lang-wait\{to\{visibility:visible\}\}/);
-  // nothing else looks at the language: English pages are untouched
-  assert.equal(css.match(/data-lang/g).length, 2);
+  // the other rules that look at the language name the Chinese fonts: English pages are untouched
+  assert.deepEqual(css.replace(/\/\*[^]*?\*\//g, '').match(/[^\n{]*data-lang[^{]*(?=\{)/g),
+    [':root[data-lang="zh"]', ':root[data-lang="zh"] :is(select,.mono,.formula,.simtable,.arbline,.glat,.glong)',
+      'html[data-lang]:not([data-lang-ready]) body']);
 });
 
-test('css: every proportional font stack has the Japanese fonts before sans-serif; monospace ends in monospace', () => {
+test('css: every proportional font stack has the fonts for wide characters before sans-serif; monospace ends in monospace; the fonts are Japanese, on a Chinese page Chinese, and wideFonts() names the same', () => {
   const stacks = [...css.matchAll(/font(?:-family)?:([^;}]*)/g)].map(m => m[1]).filter(s => /,/.test(s));
   assert.ok(stacks.length > 30);
   for (const s of stacks) {
     if (/monospace/.test(s)) assert.match(s, /,monospace$/, s);
-    else assert.match(s, /,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif$/, s);
+    else assert.match(s, /,var\(--wide-fonts\),sans-serif$/, s);
+  }
+  const [japanese, chinese, ...more] = [...css.matchAll(/--wide-fonts:([^;}]*)/g)].map(m => m[1]);
+  assert.deepEqual([japanese, chinese, more], ['"Hiragino Sans","Yu Gothic UI","Meiryo"', '"PingFang SC","Microsoft YaHei UI","Microsoft YaHei"', []]);
+  try {
+    for (const { code } of LANGS) {
+      _useTable(code, {});
+      assert.equal(wideFonts(), code === 'zh' ? chinese : japanese, code);
+    }
+  } finally {
+    _useTable(null);
   }
 });
 
@@ -992,7 +1012,7 @@ test('the frame and the home page go through the language file', () => {
   const used = new Set(usedKeys());
   for (const key of ['All cars', 'Dark', 'Light', 'Switch to light theme', 'Switch to dark theme',
     'Gearing', 'Setups', 'Pages of this car', 'Gearing calculator for Assetto Corsa Rally',
-    'Setups for Assetto Corsa Rally', "This is an approximation of the game's physics, not the game itself.",
+    'Setup studio for Assetto Corsa Rally', "This is an approximation of the game's physics, not the game itself.",
     'Loading…', '{0} gearing — Assetto Corsa Rally', '{0} setups — Assetto Corsa Rally', '{0} — ACR Car Lab',
     'Gearing and setups for Assetto Corsa Rally', 'Gearing calculator and setup studio, based on real game data.',
     'If this tool helps you, <a>subscribing to my YouTube channel</a> helps me a lot.', 'Changelog',
@@ -1227,6 +1247,30 @@ test('lang/es.json names Gear set as the game\'s Spanish does, Conjunto de cambi
   assert.equal(es['gear set {0}'], 'conjunto de cambios {0}');
 });
 
+test('the other language files name Gear set with one word each, the game\'s own', () => {
+  for (const [code, word] of [['fr', /ensembles? de rapports/i], ['de', /Getriebes[äa]tze?/], ['it', /set di ingranaggi/i], ['zh', /齿轮组/]]) {
+    const table = JSON.parse(read(`lang/${code}.json`));
+    const naming = Object.keys(table).filter(k => /gear set/i.test(k));
+    assert.ok(naming.length >= 8, naming.join(' | '));
+    for (const key of naming) assert.match(table[key], word, `${code}: ${key}`);
+    assert.deepEqual(Object.keys(table).filter(k => /Gear set/.test(table[k])), [], code);
+  }
+});
+
+test('every translation holds each number of its English, with a decimal comma where the language writes one', () => {
+  const numbers = t => [...t.replace(/<[^>]*>|\{\d\}/g, ' ').matchAll(/\d+(?:[.,]\d+)*/g)].map(m => m[0].replace(/,/g, '.'));
+  for (const file of langFiles()) {
+    for (const [key, text] of Object.entries(JSON.parse(readFileSync(file, 'utf8')))) {
+      if (/^(inline|boxer)-\d$/.test(key)) continue; // German writes the engine's layout in one word: Reihenvierzylinder
+      const left = numbers(text); // a translation may write a digit where the English has a word: 2 for two
+      for (const n of numbers(key)) {
+        assert.ok(left.includes(n), `${file}: ${n} of "${key}" is not in "${text}"`);
+        left.splice(left.indexOf(n), 1);
+      }
+    }
+  }
+});
+
 test('the changelog line and the names of the surfaces are read in the language in force', withGearing(async () => {
   const { CHANGELOG } = await import('../js/footer.js');
   const { SURFACES } = await import('../js/gearing.js');
@@ -1260,6 +1304,7 @@ const NOT_VISITOR_TEXT = new Map([
   ['no answer in {0} ms', 'console warning text'],
   ['lang/{0} did not load, so {1} in English:', 'console warning text'],
   ['the page stays', 'console warning text'],
+  ['"Hiragino Sans","Yu Gothic UI","Meiryo"', 'canvas font names'],
   ["the game's labels stay", 'console warning text'],
   ['The page language could not be set up, so the page stays in English:', 'console warning text'],
 ]);
@@ -1526,9 +1571,7 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['rideRefOfLanes: no lane reaches the {0} axle', 'thrown programming error'],
   ['{0} (other side)', 'internal joint name'],
   ['Length {0} is not a whole number of {1}-byte records', 'thrown programming error'],
-  ['12px "SF Mono",Menlo,Consolas,"Hiragino Sans","Yu Gothic UI","Meiryo",monospace', 'canvas font names'],
   // page.js (round 88)
-  ['10px -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif', 'canvas font names'],
   ['The kept setup from a run file or a link could not be restored:', 'console warning text'],
   ['The save file could not be kept in the browser:', 'console warning text'],
   ['The link could not be read:', 'console warning text'],

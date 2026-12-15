@@ -17,18 +17,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEFAULT_PAKS = 'C:/Program Files (x86)/Steam/steamapps/common/Assetto Corsa Rally/acr/Content/Paks';
-/** Where a culture's table of the game's own texts is inside the pak. */
+/** Where a culture's table of the game's own texts is inside the pak (`code`: the game's name for it, cultureOf). */
 export const LOCRES_PATH = code => `acr/Content/Localization/Game/${code}/Game.locres`;
+
+/** The game's name for a language of LANGS: its code, or the `culture` it names ('zh-Hans' for Chinese). */
+export const cultureOf = l => l.culture ?? l.code;
 
 /** The kinds of label, in the order the files list them. */
 export const KINDS = Object.freeze(['setting', 'section', 'option', 'compound', 'surface', 'preset', 'stage', 'location']);
 
 /**
  * A setting the game shows as a row under a panel head, written on one line: the row, then the
- * panel head in brackets and in lower case ('Rigidez de los muelles (frontal)'). The game never
- * writes the two together; this is the site's form, the same for every language.
+ * panel head in brackets and in lower case ('Rigidez de los muelles (frontal)'); in German, which
+ * writes every noun with a capital, the head stays as the game has it ('Federsteifigkeit (Heck)').
+ * The game never writes the two together; this is the site's form.
  */
-export const PANEL_FORM = (row, panel, code) => `${row} (${panel.toLocaleLowerCase(code)})`;
+export const PANEL_FORM = (row, panel, code) => `${row} (${code === 'de' ? panel : panel.toLocaleLowerCase(code)})`;
 
 /** A label as the game writes it in one culture (`strings`: bare key -> text), or null when a key is missing. */
 function gameWords(entry, strings, code) {
@@ -180,16 +184,17 @@ async function main() {
     const en = read('en');
     let reported = false;
     for (const l of LANGS.filter(x => x.code !== 'en')) {
-      const ships = cultures.includes(l.code);
+      const culture = cultureOf(l);
+      const ships = cultures.includes(culture);
       if (ships !== !!l.game) {
         problems.push(ships ? `The game ships ${l.code}, but its entry in LANGS (js/i18n.js) has no game: true`
-          : `LANGS says the game ships ${l.code}, but the game has no ${LOCRES_PATH(l.code)}`);
+          : `LANGS says the game ships ${l.code}, but the game has no ${LOCRES_PATH(culture)}`);
       }
       if (!ships) {
         console.log(`${l.code}: the game does not ship it; its pages show the game's labels in English`);
         continue;
       }
-      const { table, missing, same, differs } = gameTable(keys, en, read(l.code), l.code);
+      const { table, missing, same, differs } = gameTable(keys, en, read(culture), l.code);
       if (missing.length) problems.push(`Keys missing in the game:\n  ${missing.join('\n  ')}`);
       if (same.length) problems.push(same.join('\n'));
       if (!reported) {

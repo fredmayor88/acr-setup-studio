@@ -1,0 +1,98 @@
+{
+  "setting": {
+    "Gear Set": "Getriebesatz",
+    "Primary Gear": "Primärgetriebe",
+    "Adjuster Ring Front": "Einstellring (Front)",
+    "Spring Stiffness Front": "Federsteifigkeit (Front)",
+    "Adjuster Ring Rear": "Einstellring (Heck)",
+    "Spring Stiffness Rear": "Federsteifigkeit (Heck)",
+    "Slow Bump Front": "Langsame Druckstufe (Front)",
+    "Slow Rebound Front": "Langsame Zugstufe (Front)",
+    "Fast Bump Front": "Schnelle Druckstufe (Front)",
+    "Fast Rebound Front": "Fast Rebound (Front)",
+    "Bump Transition Front": "Stoßübergang (Front)",
+    "Rebound Transition Front": "Rebound Transition (Front)",
+    "Slow Bump Rear": "Langsame Druckstufe (Heck)",
+    "Slow Rebound Rear": "Langsame Zugstufe (Heck)",
+    "Fast Bump Rear": "Schnelle Druckstufe (Heck)",
+    "Fast Rebound Rear": "Fast Rebound (Heck)",
+    "Bump Transition Rear": "Stoßübergang (Heck)",
+    "Rebound Transition Rear": "Rebound Transition (Heck)",
+    "Anti-roll Bar Stiffness Front": "Stabilisatorsteifigkeit (Front)",
+    "Anti-roll Bar Stiffness Rear": "Stabilisatorsteifigkeit (Heck)",
+    "Differential Ratio Front": "Differenzialübersetzung (Front)",
+    "LSD Power/Coast Ramp Front": "LSD Power/Coast Ramp (Front)",
+    "LSD Preload Front": "LSD-Vorspannung (Front)",
+    "Plates Number Front": "Scheibenanzahl (Front)",
+    "Center Differential Ratio": "Mitteldifferenzial-Übersetzung",
+    "Differential Ratio Rear": "Differenzialübersetzung (Heck)",
+    "LSD Power/Coast Ramp Center": "LSD Power/Coast Ramp (Mitte)",
+    "LSD Preload Center": "LSD-Vorspannung (Mitte)",
+    "Plates Number Center": "Scheibenanzahl (Mitte)",
+    "LSD Power/Coast Ramp Rear": "LSD Power/Coast Ramp (Heck)",
+    "LSD Preload Rear": "LSD-Vorspannung (Heck)",
+    "Plates Number Rear": "Scheibenanzahl (Heck)",
+    "Pressure Front": "Druck (Front)",
+    "Camber Front": "Sturz (Front)",
+    "Toe Front": "Spur (Front)",
+    "Pressure Rear": "Druck (Heck)",
+    "Camber Rear": "Sturz (Heck)",
+    "Toe Rear": "Spur (Heck)",
+    "Brake Discs Front": "Bremsscheiben (Front)",
+    "Brake Calipers Front": "Bremssättel (Front)",
+    "Brake Pads Front": "Bremsbeläge/Bremsbacken (Front)",
+    "Proportioning Ratio": "Bremskraftverhältnis",
+    "Front Bias": "Vorverlegte Bremskraftverteilung",
+    "Proportioning Preload": "Voreinstellung der Bremskraftverteilung",
+    "Master Cylinder": "Hauptbremszylinder",
+    "Front Cylinder": "Hauptbremszylinder vorne",
+    "Rear Cylinder": "Hauptbremszylinder hinten",
+    "Handbrake Force": "Handbremskraft",
+    "Brake Discs Rear": "Bremsscheiben (Heck)",
+    "Brake Calipers Rear": "Bremssättel (Heck)",
+    "Brake Pads Rear": "Bremsbeläge/Bremsbacken (Heck)"
+  },
+  "section": {
+    "Gearbox": "Getriebe",
+    "Suspensions": "Federung",
+    "Dampers": "Stoßdämpfer",
+    "Axles": "Achsen",
+    "Differentials": "Differenziale",
+    "Wheels": "Räder",
+    "Brakes": "Bremsen"
+  },
+  "option": {
+    "Soft": "Weich",
+    "Medium": "Mittel",
+    "Hard": "Schwer"
+  },
+  "compound": {
+    "Tarmac Soft": "Weiche Asphaltreifen",
+    "Tarmac Medium": "Medium-Asphaltreifen",
+    "Tarmac Hard": "Harte Asphaltreifen",
+    "Tarmac Wet": "Asphalt-Nass-Reifen",
+    "Tarmac Winter": "Asphalt-Winter-Reifen",
+    "Tarmac Snow": "Asphalt-Schnee-Reifen",
+    "Gravel Soft": "Schotter, weich",
+    "Gravel Medium": "Schotter, mittel",
+    "Gravel Hard": "Schotter, hart",
+    "Snow (Studs)": "Schnee"
+  },
+  "surface": {
+    "Tarmac": "Asphalt",
+    "Gravel": "Schotter",
+    "Snow": "Schnee"
+  },
+  "preset": {
+    "Balanced": "Ausgeglichen",
+    "Aggressive": "Aggressiv"
+  },
+  "stage": {
+    "Ice Track": "Eisstrecke"
+  },
+  "location": {
+    "Livigno Circuit": "Livigno-Strecke",
+    "Greece": "Griechenland",
+    "Sweden": "Schweden"
+  }
+}
