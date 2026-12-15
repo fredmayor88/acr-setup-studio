@@ -1572,6 +1572,7 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['cap changedline', 'CSS class names'],
   ['ctl tyrectl', 'CSS class names'],
   ['readsvg readtop', 'CSS class names'],
+  ['savedlg runfiles', 'CSS class names'], // the dialog that lists the run files, wider than the other dialogs
 ]);
 
 /** The Setups tab's modules this net covers: every module under js/setups/, the page itself included (round 88). */

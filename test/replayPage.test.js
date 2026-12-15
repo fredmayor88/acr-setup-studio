@@ -2422,7 +2422,7 @@ test('task 8 (S3): with the app keeping runs, the open buttons show the runs fol
   const d = r.parts();
   assert.ok(d, 'a dialog in the page');
   assert.equal(d.dlg.tag, 'dialog');
-  assert.deepEqual(d.dlg.attrs, { class: 'savedlg', 'aria-labelledby': 'runfilesdlg-title' });
+  assert.deepEqual(d.dlg.attrs, { class: 'savedlg runfiles', 'aria-labelledby': 'runfilesdlg-title' });
   assert.ok(d.dlg.open && r.log.shown === 1, 'shown with showModal');
   assert.deepEqual([d.title.attrs.id, d.text(d.title)], ['runfilesdlg-title', 'Run files']);
   assert.equal(d.text(d.folder), `Folder: ${RUNS_DIR}`);
@@ -2704,6 +2704,10 @@ test('task 8 (S3): the README and the page\'s comment say the open buttons list 
   // the dialogs' look: the list of files taller than the bar's list; the save dialog's label column fits "Nombre del archivo"
   assert.match(css, /\.savedlg \.replaylist\{overflow-wrap:anywhere;max-height:min\(55vh,420px\)\}/);
   assert.match(css, /\.savedlg label\.runlabel\{grid-template-columns:max-content minmax\(0,1fr\)\}/);
+  // the owner's hand test: the dialog that lists the run files is wider than the other dialogs, so a long file name fits
+  assert.match(css, /\.savedlg\.runfiles\{width:min\(720px,92vw\)\}/);
+  assert.match(css, /\.savedlg\{[^}]*width:min\(460px,92vw\)/, 'the other dialogs as wide as they were');
+  assert.match(body('openRunFile'), /h\('dialog', \{ class: 'savedlg runfiles', 'aria-labelledby': 'runfilesdlg-title' \}/);
   assert.match(css, /\.savedlg label\{display:grid;grid-template-columns:70px minmax\(0,1fr\);/, 'the other dialogs as they were');
   assert.match(body('saveRun'), /h\('label', \{ class: 'runlabel' \}, h\('span', \{\}, tr\('File name'\)\)/);
 });

@@ -3672,7 +3672,7 @@ async function openRunFile() {
   const title = h('h2', { id: 'runfilesdlg-title', tabindex: '-1' }, tr('Run files'));
   // the folder of the last status until the list comes: then the one the app listed (it may have been changed in the app)
   const folder = h('p', { class: 'rundir' }, tr('Folder: {0}', dir));
-  const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'runfilesdlg-title' },
+  const dlg = h('dialog', { class: 'savedlg runfiles', 'aria-labelledby': 'runfilesdlg-title' },
     title,
     folder,
     box,

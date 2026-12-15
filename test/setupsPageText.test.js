@@ -3978,7 +3978,7 @@ test('drive round 143: the rename dialog is built as the save dialog is: heading
   const P = editPage();
   P.fns.openRenameDialog(P.keyOf('Beta'), 'Beta');
   const d = P.dialog();
-  assert.equal(d.dlg.attrs.class, 'savedlg', 'the class loseCompanion closes');
+  assert.ok(d.dlg.attrs.class.split(' ').includes('savedlg'), 'the class loseCompanion closes');
   assert.equal(text(find(d.dlg, n => n.tag === 'h2')[0]), 'Rename setup');
   assert.deepEqual([d.input.attrs.maxlength, d.input.attrs.type, d.input.value], [15, 'text', 'Beta']);
   assert.equal(P.log.selected, 1);
@@ -5319,7 +5319,7 @@ test('task 8 (S3): the runs folder\'s dialog: its heading, the folder, each line
   const files = [{ name: 'Mine 2026-12-14 21-05.acrdrive', size: 1, modified: '2026-12-14T21:07:00Z' }];
   const ok = await dlgRun(async () => ({ dir: 'D:\\Runs', files }));
   const when = new Date(files[0].modified).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  assert.equal(ser(ok), `<dialog.savedlg><h2>Run files</h2><p.rundir>Folder: D:\\Runs</p><div><ul.replaylist><li><button><span.t>Mine 2026-12-14 21-05</span>`
+  assert.equal(ser(ok), `<dialog.savedlg.runfiles><h2>Run files</h2><p.rundir>Folder: D:\\Runs</p><div><ul.replaylist><li><button><span.t>Mine 2026-12-14 21-05</span>`
     + `<span.s> · ${when}</span></button></li></ul></div><div.dlgbtns><button.linkbtn>Close</button></div></dialog>`);
   const lineOf = dlg => text(find(dlg, n => n.tag === 'p')[1]);
   assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Runs', files: [] }))), 'No runs in this folder yet.');
