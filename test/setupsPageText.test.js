@@ -5296,3 +5296,48 @@ test('drive round 164 (amendment 2): Spring only also switches the Spring cell: 
   page.draw(snap, { front: 0, rear: 0 });
   assert.deepEqual(classes(), a);
 });
+
+// ------------------------------------------------------------------ task 8 (S3): the list of the app's drives folder
+
+test('task 8 (S3): the drives folder\'s dialog: its heading, the folder, each line it can show, in English and in another language', async () => {
+  // wait: the dialog as it is once openDriveFile has ended; false: as it is while the app has not answered yet (the
+  // call is only started: a list that never answers would keep it from ending)
+  const dlgRun = async (list, wait = true) => {
+    let dlg = null;
+    const el = (...args) => {
+      const n = h(...args);
+      return Object.assign(n, { addEventListener() {}, replaceChildren(...k) { n.kids = k.flat().filter(x => x != null && x !== false); }, showModal() { n.open = true; },
+        close() { n.open = false; }, focus() {} });
+    };
+    const done = scoped(body('openDriveFile'), {
+      h: el, S: { game: { replay: {} }, comp: { state: 'connected' } }, COMPANION: true, DRIVE_FILE_EXT: '.acrdrive',
+      companion: { drivesDir: () => 'D:\\Drives', listDrives: list }, document: { body: { append: d => { dlg = d; } } },
+    }, 'openDriveFile()');
+    await (wait ? done : new Promise(r => setImmediate(r)));
+    return dlg;
+  };
+  const files = [{ name: 'Mine 2026-12-14 21-05.acrdrive', size: 1, modified: '2026-12-14T21:07:00Z' }];
+  const ok = await dlgRun(async () => ({ dir: 'D:\\Drives', files }));
+  const when = new Date(files[0].modified).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  assert.equal(ser(ok), `<dialog.savedlg><h2>Drive files</h2><p.drivedir>Folder: D:\\Drives</p><div><ul.replaylist><li><button><span.t>Mine 2026-12-14 21-05</span>`
+    + `<span.s> · ${when}</span></button></li></ul></div><div.dlgbtns><button.linkbtn>Close</button></div></dialog>`);
+  const lineOf = dlg => text(find(dlg, n => n.tag === 'p')[1]);
+  assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Drives', files: [] }))), 'No drives in this folder yet.');
+  assert.equal(lineOf(await dlgRun(async () => { throw new CompanionError('failed'); })), 'The companion app could not list the drive files. Try again, or restart the app.');
+  assert.equal(lineOf(await dlgRun(() => new Promise(() => {}), false)), 'Loading…');
+  return withTable({
+    'Drive files': '走行ファイル',
+    'Folder: {0}': 'フォルダー: {0}',
+    'No drives in this folder yet.': 'まだない。',
+    'The companion app could not list the drive files.': '一覧なし。',
+    'Try again, or restart the app.': '再起動。',
+    'Close': '閉じる',
+  }, async () => {
+    const fail = await dlgRun(async () => { throw new CompanionError('unreachable'); });
+    assert.equal(text(find(fail, n => n.tag === 'h2')[0]), '走行ファイル');
+    assert.equal(text(find(fail, n => n.tag === 'p')[0]), 'フォルダー: D:\\Drives');
+    assert.equal(lineOf(fail), '一覧なし。再起動。', 'no space after a Japanese sentence');
+    assert.equal(text(find(fail, n => n.tag === 'button')[0]), '閉じる');
+    assert.equal(lineOf(await dlgRun(async () => ({ dir: 'D:\\Drives', files: [] }))), 'まだない。');
+  });
+});

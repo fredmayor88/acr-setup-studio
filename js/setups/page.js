@@ -21,7 +21,7 @@ import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
 import { Corner } from './kinematics.js';
 import { changed, check, decimals, format, isNumeric, options, parse, problems, rangeTip, settle, step } from './model.js';
 import { addSetup, listSetups, parseSave, removeSetup, renameSetup, sameNamed, serializeSave, setupSurface, valuesFromSave } from './savefile.js';
-import { connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
+import { CompanionError, connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
 import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, driveLine, drives, noDriveText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
@@ -2838,8 +2838,9 @@ function stopSim() {
 // 146, claimTab): its columns and its car, stage and start (and the setup its file held), never the raw records. While a
 // run is loaded press and lift is off.
 // A loaded drive can also be saved into the companion app's drives folder (a small dialog to change the file's name;
-// the app writes the file) and opened again later with the ordinary file picker (js/setups/drivefile.js), with the
-// app or without it; the page keeps no list, handle or folder of those files. The file holds the setup
+// the app writes the file) and opened again later from a list of the app's drives folder (asked from the app each time
+// the open button is pressed, shown in a dialog, never kept), or without the app with the ordinary file picker
+// (js/setups/drivefile.js); the page keeps no handle or folder of those files. The file holds the setup
 // on screen when it was saved; opening it selects that setup (see "a drive file's setup" above).
 
 // the skip buttons and Ctrl+Left / Ctrl+Right: seconds of the drive's own time. The buttons' labels are made from it;
@@ -3641,18 +3642,69 @@ async function loadDrive(d) {
 }
 
 // What the page says about a drive file, nothing more: loading holds the replayRun of a file being read (so a later
-// load, restore or Close ends it), progress the share of a demo drive fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline, saved the name the app saved the drive as (the line under the timeline).
+// load, restore or Close ends it), progress the share of a demo drive, or of a file from the app's drives folder, fetched so far (0 to 1; null for a file read from disk), error the line under the open button (no drive open) or under the timeline (a drive open), saveError the line under the timeline, saved the name the app saved the drive as (the line under the timeline).
 const DF = { loading: 0, error: '', saveError: '', saved: '', progress: null };
 
-/** Open a drive file: the ordinary file picker, then the same as a drive from the app. */
+/** Open a drive file. With the companion app connected and keeping drives: a small dialog in the save dialog's pattern
+ *  lists the files in its drives folder, newest first as the app sends them, each with its date and time; a click on
+ *  one closes the dialog and reads that file from the app. Closing it opens nothing and changes nothing. Without such
+ *  an app: the ordinary file picker. Either way the bytes then take the same path (openDriveBytes). The folder and the
+ *  files' names hold the Windows user name and setups' names: shown in the dialog, never logged or counted. */
 async function openDriveFile() {
   if (!S.game?.replay) return;
-  const [file] = await pickFiles(DRIVE_FILE_EXT, false);
-  if (!file) return;
+  const dir = COMPANION && S.comp.state === 'connected' ? companion.drivesDir() : null;
+  if (!dir) {
+    const [file] = await pickFiles(DRIVE_FILE_EXT, false);
+    if (!file) return;
+    await openDriveBytes(() => file.arrayBuffer());
+    return;
+  }
+  const status = h('p', { class: 'hint', role: 'status' }, tr('Loading…'));
+  const box = h('div', {}, status);
+  const dlg = h('dialog', { class: 'savedlg', 'aria-labelledby': 'drivefilesdlg-title' },
+    h('h2', { id: 'drivefilesdlg-title' }, tr('Drive files')),
+    h('p', { class: 'drivedir' }, tr('Folder: {0}', dir)),
+    box,
+    h('div', { class: 'dlgbtns' }, h('button', { type: 'button', class: 'linkbtn', onclick: () => dlg.close() }, tr('Close'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  let files;
+  try {
+    ({ files } = await companion.listDrives());
+  } catch {
+    if (dlg.open) box.replaceChildren(h('p', { class: 'savemsg bad', role: 'status' },
+      sentences(tr('The companion app could not list the drive files.'), tr('Try again, or restart the app.'))));
+    return;
+  }
+  if (!dlg.open) return; // closed while the app answered
+  if (!files.length) {
+    box.replaceChildren(h('p', { class: 'hint', role: 'status' }, tr('No drives in this folder yet.')));
+    return;
+  }
+  // the date and time as the status line shows the save file's
+  const when = iso => {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '' : ` · ${d.toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  };
+  const buttons = files.map(f => h('button', { type: 'button', onclick: () => {
+    dlg.close();
+    openDriveBytes(onProgress => companion.readDrive(f.name, { onProgress }));
+  } }, h('span', { class: 't' }, f.name.toLowerCase().endsWith(DRIVE_FILE_EXT) ? f.name.slice(0, -DRIVE_FILE_EXT.length) : f.name),
+  h('span', { class: 's' }, when(f.modified))));
+  box.replaceChildren(h('ul', { class: 'replaylist' }, ...buttons.map(b => h('li', {}, b))));
+  buttons[0].focus(); // the newest: Enter opens it, Tab goes on through the list
+}
+
+/** Put a drive file's bytes on the page, the same for a picked file and one from the app's drives folder. read(onProgress)
+ *  gives a promise of the bytes; onProgress(received, total) is called while they arrive, where the source can say so,
+ *  and shows the share on the line. A newer load, a restore or Close makes this one stale (replayRun): it then applies
+ *  nothing and says nothing. */
+async function openDriveBytes(read) {
   const run = ++replayRun;
-  abortDemo(); // a demo still being fetched is not wanted now (a cancelled picker leaves it)
+  abortDemo(); // a demo still being fetched is not wanted now (a cancelled picker or a closed dialog leaves it)
   listRun++; // a list still being made is not wanted now
-  // what the pick drops from the bar (a drive being loaded from the app, with its line, or a list still being made) is
+  // what the file drops from the bar (a drive being loaded from the app, with its line, or a list still being made) is
   // drawn by the whole bar; a list that is open stays as it is, so it needs nothing
   const dropped = RL.progress !== null || RL.state === 'loading';
   RL.progress = null;
@@ -3661,11 +3713,19 @@ async function openDriveFile() {
   DF.loading = run;
   DF.progress = null;
   showFileLine(dropped);
+  // only the line's text changes as the bytes arrive, when the source says how many there are
+  const onProgress = (received, total) => {
+    if (run !== replayRun || !(total > 0)) return;
+    DF.progress = Math.min(1, received / total);
+    const line = document.getElementById('replayfileline');
+    if (line) line.textContent = fileProgressText();
+  };
   let taken = false; // set right before the drive is put on the page: after it, a failure drops the new drive
   try {
-    const drive = decodeDrive(await file.arrayBuffer());
+    const drive = decodeDrive(await read(onProgress));
     if (run !== replayRun) return;
     DF.loading = 0;
+    DF.progress = null;
     if (drive.carModel !== S.game.replay.carModel) {
       DF.error = tr('This drive was recorded with another car: {0}.', drive.carModel);
       showFileLine();
@@ -3678,10 +3738,15 @@ async function openDriveFile() {
   } catch (e) {
     if (run !== replayRun) return;
     DF.loading = 0;
-    if (!(e instanceof DriveFileError)) console.warn('The drive file could not be read:', e);
-    DF.error = e instanceof DriveFileError && e.code === 'newer'
-      ? sentences(tr('This file was saved by a newer version of this page.'), tr('Reload the page, then open the file again.'))
-      : tr('This file is not a saved drive.');
+    DF.progress = null;
+    // the app's failures by their code only: the reason it gives can hold the file's path, so its name
+    if (e instanceof CompanionError) {
+      if (e.code !== 'no-file') console.warn('The companion app could not hand over the drive file:', e.code);
+    } else if (!(e instanceof DriveFileError)) console.warn('The drive file could not be read:', e);
+    DF.error = e instanceof CompanionError && e.code === 'no-file' ? tr('That file is no longer in the folder.')
+      : e instanceof DriveFileError && e.code === 'newer'
+        ? sentences(tr('This file was saved by a newer version of this page.'), tr('Reload the page, then open the file again.'))
+        : tr('This file is not a saved drive.');
     if (taken) { // a drive that cannot be shown: nothing of it stays
       S.replay = null;
       forgetKeptReplay();
@@ -3884,7 +3949,8 @@ function replayLines() {
     DF.saveError && h('p', { class: 'replayline bad' }, DF.saveError),
     DF.saved && h('p', { class: 'replayline hint', role: 'status' }, tr('Saved as {0}.', DF.saved)),
     // a drive file being read, or why it was not opened, while a drive is open
-    DF.loading && DF.loading === replayRun && h('p', { class: 'replayline hint', role: 'status' }, tr('Loading…')),
+    DF.loading && DF.loading === replayRun && h('p', { class: 'replayline hint', id: 'replayfileline', role: 'status' },
+      typeof DF.progress === 'number' ? fileProgressText() : tr('Loading…')),
     DF.error && h('p', { class: 'replayline bad' }, DF.error),
   ];
 }

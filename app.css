@@ -740,6 +740,8 @@ body.scrubbing,body.scrubbing *{cursor:ew-resize !important;user-select:none}
 .savedlg .drivename{display:flex;align-items:center;gap:4px;min-width:0}
 .savedlg .drivename input{flex:1;min-width:0}
 .savedlg .drivedir{margin:0 0 10px;color:var(--muted-text);overflow-wrap:anywhere}
+/* the dialog that lists the drives folder: the look of the list of drives, a long file name wraps anywhere */
+.savedlg .replaylist{overflow-wrap:anywhere}
 .dlgbtns{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:16px}
 
 /* the bar under the 3D view: drag to make the view taller */

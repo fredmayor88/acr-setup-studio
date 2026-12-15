@@ -1539,6 +1539,7 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['The drive could not be loaded:', 'console warning text'],
   ['The demo drive could not be loaded:', 'console warning text'], // drive round 160
   ['The drive file could not be read:', 'console warning text'],
+  ['The companion app could not hand over the drive file:', 'console warning text'],
   ['The drive could not be saved:', 'console warning text'],
   ['The drive could not be drawn with this setup:', 'console warning text'],
   ['Snow', 'game surface id'],

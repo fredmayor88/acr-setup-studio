@@ -21,12 +21,12 @@ function section() {
 }
 
 /** Anything that touches the companion: its state, its functions, the client. */
-const USE = /S\.comp\b|\b(?:connectCompanion|connectOnLoad|refreshOnFocus|disconnectCompanion|companionLine|saveDirect)\(|\bcompanion\.(?:find|status|readSave|writeSave|telemetryIndex|telemetryRecords|drivesDir|writeDrive)\(|\bsaveThrough\(/;
+const USE = /S\.comp\b|\b(?:connectCompanion|connectOnLoad|refreshOnFocus|disconnectCompanion|companionLine|saveDirect)\(|\bcompanion\.(?:find|status|readSave|writeSave|telemetryIndex|telemetryRecords|drivesDir|writeDrive|listDrives|readDrive)\(|\bsaveThrough\(/;
 const SWITCH = /\bCOMPANION\b/;
 
 // and the replay's: its row, the list of drives, loading one
 const GATED = ['boot', 'renderStatus', 'needsApp', 'saveClicked', 'saveToGame', 'renderList',
-  'renderReplayBar', 'openReplayList', 'loadDrive', 'saveDrive'];
+  'renderReplayBar', 'openReplayList', 'loadDrive', 'saveDrive', 'openDriveFile'];
 
 test('the companion line is part of the page, except in development mode', () => {
   assert.match(src, /const COMPANION = !DEV;/);

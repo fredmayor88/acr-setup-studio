@@ -2003,16 +2003,18 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   for (const s of ['showSaveFilePicker', 'URL.createObjectURL', "'Save to a file…'", "'The drive could not be saved to that file.'", "'ACR Car Lab drive'"]) {
     assert.ok(!srcShown.includes(s), s);
   }
-  // opening: the picker takes the extension from the module, one file; the car before useReplay; keepReplay; run guard; no app
-  const open = body('openDriveFile');
+  // opening: the picker takes the extension from the module, one file; the car before useReplay; keepReplay; run guard;
+  // task 8 (S3): the bytes, picked or from the app's folder, go through openDriveBytes, which asks the app nothing
+  const open = body('openDriveFile'), take = body('openDriveBytes');
   assert.match(open, /await pickFiles\(DRIVE_FILE_EXT, false\)/);
-  assert.ok(open.indexOf('S.game.replay.carModel') > 0 && open.indexOf('S.game.replay.carModel') < open.indexOf('useReplay('), 'the car is compared before useReplay');
-  assert.ok(open.indexOf('keepReplay()') > open.indexOf('useReplay('));
-  assert.match(open, /if \(run !== replayRun\) return;/);
-  assert.equal(open.split('run !== replayRun').length, 3, 'guarded after the read and in the catch');
-  assert.match(open, /e\.code === 'newer'/);
-  assert.ok(!/companion\./.test(open), 'the app is asked nothing');
-  assert.deepEqual([...open.matchAll(/trackEvent\(('[^']*')\)/g)].map(m => m[1]), ["'setups-replay-open-file'"], 'the one event of round 58, no other');
+  assert.ok(take.indexOf('S.game.replay.carModel') > 0 && take.indexOf('S.game.replay.carModel') < take.indexOf('useReplay('), 'the car is compared before useReplay');
+  assert.ok(take.indexOf('keepReplay()') > take.indexOf('useReplay('));
+  assert.match(take, /if \(run !== replayRun\) return;/);
+  assert.equal(take.split('run !== replayRun').length, 4, 'guarded in the share, after the read and in the catch');
+  assert.match(take, /e\.code === 'newer'/);
+  assert.ok(!/companion\./.test(take), 'the shared path asks the app nothing');
+  assert.deepEqual([...take.matchAll(/trackEvent\(('[^']*')\)/g)].map(m => m[1]), ["'setups-replay-open-file'"], 'the one event of round 58, no other');
+  assert.doesNotMatch(open, /trackEvent/);
   assert.match(src, /import \{ DRIVE_FILE_EXT, DriveFileError, appVersionText, decodeDrive, driveFileName, encodeDrive, readDriveSetup \} from '\.\/drivefile\.js';/);
   // saving (task 7, S2): through the app (the runs are in the task 7 tests below), the drive built at the press, the
   // bytes at Save, the name from the module
@@ -2024,16 +2026,16 @@ test('drive round 38: a drive is saved to a file and opened again, all in the pa
   assert.match(save, /console\.warn\('The drive could not be saved:', e\);/);
   assert.ok(!/window\.|URL\.|Blob/.test(save), 'no Save as dialog of the browser and no download');
   // no file handle or anything of the save is kept in the page's state or storage
-  assert.ok(!/(?:S|RL|RP)\.[a-zA-Z]*(?:handle|file|save)[a-zA-Z]* =/i.test(save + open), 'nothing stored in S, RL or RP');
+  assert.ok(!/(?:S|RL|RP)\.[a-zA-Z]*(?:handle|file|save)[a-zA-Z]* =/i.test(save + open + take), 'nothing stored in S, RL or RP');
   assert.ok(!/store\.|localStorage/.test(save), 'nothing in store or localStorage from the save');
-  assert.ok(!/localStorage|store\.put|DF\.name|file\.name/.test(open), 'nothing about the opened file is kept');
+  assert.ok(!/localStorage|store\.put|DF\.name|file\.name/.test(open + take), 'nothing about the opened file is kept');
   // the lines go with a new file, a drive loaded or closed, the list opening or closing
   for (const name of ['useReplay', 'closeReplay']) {
     assert.match(body(name), /DF\.error = '';\s*DF\.saveError = '';\s*DF\.saved = '';\s*DF\.loading = 0;/, name);
   }
   assert.match(body('toggleReplayList'), /DF\.error = '';/);
   assert.match(body('openReplayList'), /DF\.error = '';/);
-  assert.match(open, /DF\.error = '';\s*DF\.loading = run;/);
+  assert.match(take, /DF\.error = '';\s*DF\.loading = run;/);
   assert.match(save, /DF\.saveError = '';\s*DF\.saved = '';/, 'gone at the next save');
   assert.match(body('replayLines'), /DF\.saveError && h\('p', \{ class: 'replayline bad' \}, DF\.saveError\)/);
   assert.match(body('replayLines'), /DF\.saved && h\('p', \{ class: 'replayline hint', role: 'status' \}, tr\('Saved as \{0\}\.', DF\.saved\)\)/);
@@ -2285,6 +2287,315 @@ test('task 7 (S2): the README says Save… writes into the companion app\'s driv
   assert.ok(!readme.includes('**Save to a file…**') && !readme.includes('Save as dialog where it has one'));
 });
 
+// ------------------------------------------------------------------ task 8 (S3): a drive is opened from the app's drives folder
+
+const DRIVE_FILES = [
+  { name: 'Lancia Stratos HF - Loutraki - Mine 2026-12-14 21-05.acrdrive', size: 1200, modified: '2026-12-14T21:07:00Z' },
+  { name: 'Older one.ACRDRIVE', size: 900, modified: '2026-12-01T08:00:00Z' },
+];
+/** A file's date and time in the list: as the status line shows the save file's. */
+const fileWhen = iso => new Date(iso).toLocaleString(i18n.dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** A drive file's bytes, as the picker or the app hands them over: the fixture's drive, recorded with `carModel`. */
+async function driveFileBytes(carModel = 'Lancia Stratos HF') {
+  const { encodeDrive } = await import('../js/setups/drivefile.js');
+  const S = await driveState();
+  return encodeDrive({ cols: S.replay.cols, carModel, track: 'Loutraki', started: new Date(2026, 11, 14, 21, 5),
+    setup: { name: 'Mine', surface: 'Gravel', values: { a: 2 }, compound: 'GravelHard' }, app: '0.4.0' });
+}
+
+/**
+ * openDriveFile run on stand-ins, with the real file module and the page's own openDriveBytes, showFileLine and
+ * fileProgressText: the page's state S (driveState's; `noDrive`: none open), the app (`on`: COMPANION; drivesDir answers
+ * `dir`, listDrives `list()`, readDrive `read(name, { onProgress })`), the picker answering `picked`, a DOM of plain objects.
+ * -> { openDriveFile, DF, RL, log, dialog(): the dialog in the page (null when none), parts(): its pieces, run(), bump() }
+ */
+async function driveOpenRun(S, { on = true, dir = DRIVE_DIR, list = async () => ({ dir: DRIVE_DIR, files: DRIVE_FILES }),
+  read = async () => { throw new Error('not asked'); }, picked = [], noDrive = false } = {}) {
+  const { decodeDrive, DriveFileError, DRIVE_FILE_EXT } = await import('../js/setups/drivefile.js');
+  const { CompanionError } = await import('../js/setups/companion.js');
+  if (noDrive) S.replay = null;
+  const log = { used: [], kept: 0, forgot: 0, all: 0, warned: [], events: [], shown: 0, listed: 0, read: [], picks: 0, bars: [], lines: 0,
+    line: { textContent: '' }, focused: null };
+  let dlg = null;
+  const h = (tag, attrs = {}, ...kids) => {
+    const n = { tag, attrs, kids: kids.flat().filter(k => k != null && k !== false), open: false, textContent: '', listeners: {},
+      addEventListener(type, fn) { (n.listeners[type] ??= []).push(fn); },
+      replaceChildren(...k) { n.kids = k.flat().filter(x => x != null && x !== false); n.textContent = ''; },
+      showModal() { n.open = true; log.shown++; },
+      close() { if (!n.open) return; n.open = false; for (const fn of n.listeners.close ?? []) fn(); },
+      remove() { if (dlg === n) dlg = null; },
+      focus() { log.focused = n; } };
+    return n;
+  };
+  const all = n => [n, ...n.kids.filter(k => typeof k === 'object').flatMap(all)];
+  const text = n => (typeof n === 'string' ? n : n.textContent || n.kids.map(text).join(''));
+  const parts = () => {
+    if (!dlg) return null;
+    const nodes = all(dlg);
+    const list = nodes.find(n => n.tag === 'ul');
+    return { dlg, text, title: nodes.find(n => n.tag === 'h2'), folder: nodes.find(n => n.tag === 'p' && text(n).startsWith('Folder:')),
+      status: nodes.find(n => n.tag === 'p' && !text(n).startsWith('Folder:')), list,
+      files: list ? all(list).filter(n => n.tag === 'button') : [],
+      close: nodes.find(n => n.tag === 'button' && n.attrs.class === 'linkbtn') };
+  };
+  const DF = { loading: 0, error: '', saveError: '', saved: '', progress: null };
+  const RL = { state: 'closed', progress: null };
+  const companion = {
+    drivesDir: () => dir,
+    listDrives: async () => { log.listed++; return list(); },
+    readDrive: (name, opts) => { log.read.push(name); return read(name, opts); },
+  };
+  const code = `let replayRun = 0, listRun = 0;\n${DEMO_PRELUDE()}${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('showFileLine')}\n`
+    + `${body('openDriveBytes')}\n${body('openDriveFile')}\nreturn { openDriveFile, run: () => replayRun, bump: () => ++replayRun };`;
+  const page = pageFunction('S', 'DF', 'RL', 'COMPANION', 'companion', 'h', 'document', 'console', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive',
+    'DriveFileError', 'CompanionError', 'useReplay', 'keepReplay', 'forgetKeptReplay', 'renderAll', 'renderReplayBar', 'showSaveError', 'trackEvent', code)(
+    S, DF, RL, on, on ? companion : null, h,
+    { body: { append: d => { dlg = d; } }, getElementById: id => (id === 'replayfileline' ? log.line : null) },
+    { warn: (...a) => log.warned.push(a) },
+    async (accept, multiple) => { log.picks++; assert.deepEqual([accept, multiple], [DRIVE_FILE_EXT, false]); return picked; },
+    DRIVE_FILE_EXT, decodeDrive, DriveFileError, CompanionError,
+    (d, o) => { log.used.push([d, o]); S.replay = { taken: d }; DF.error = ''; DF.loading = 0; }, () => { log.kept++; }, () => { log.forgot++; },
+    () => { log.all++; }, () => { log.bars.push({ error: DF.error, loading: DF.loading, progress: DF.progress }); }, () => { log.lines++; },
+    name => log.events.push(name));
+  return { ...page, DF, RL, S, log, dialog: () => dlg, parts };
+}
+const nextTurn = () => new Promise(r => setImmediate(r));
+
+test('task 8 (S3): with the app keeping drives, the open buttons show the drives folder\'s files in a dialog, newest first as sent; nothing else changes', async () => {
+  let answer;
+  const S = await driveState();
+  const r = await driveOpenRun(S, { list: () => new Promise(res => { answer = res; }) });
+  const before = { replay: S.replay, run: r.run() };
+  const opened = r.openDriveFile();
+  await nextTurn();
+  const d = r.parts();
+  assert.ok(d, 'a dialog in the page');
+  assert.equal(d.dlg.tag, 'dialog');
+  assert.deepEqual(d.dlg.attrs, { class: 'savedlg', 'aria-labelledby': 'drivefilesdlg-title' });
+  assert.ok(d.dlg.open && r.log.shown === 1, 'shown with showModal');
+  assert.deepEqual([d.title.attrs.id, d.text(d.title)], ['drivefilesdlg-title', 'Drive files']);
+  assert.equal(d.text(d.folder), `Folder: ${DRIVE_DIR}`);
+  assert.equal(d.text(d.status), 'Loading…', 'until the app answers');
+  assert.equal(d.status.attrs.role, 'status');
+  assert.equal(d.list, undefined);
+  assert.equal(d.text(d.close), 'Close');
+  assert.equal(d.close.attrs.type, 'button');
+  assert.equal(r.log.listed, 1);
+  answer({ dir: DRIVE_DIR, files: DRIVE_FILES });
+  await opened;
+  const e = r.parts();
+  assert.equal(e.status, undefined, 'the loading line goes');
+  assert.ok(e.list, 'a list');
+  assert.deepEqual(e.files.map(b => b.attrs.type), ['button', 'button']);
+  // the name without its extension (in any letter case), then its date and time, in the order the app sent them
+  assert.deepEqual(e.files.map(b => b.kids.map(e.text)), [
+    ['Lancia Stratos HF - Loutraki - Mine 2026-12-14 21-05', ` · ${fileWhen(DRIVE_FILES[0].modified)}`],
+    ['Older one', ` · ${fileWhen(DRIVE_FILES[1].modified)}`]]);
+  assert.equal(r.log.focused, e.files[0], 'the newest file has the focus');
+  // nothing on the page changed: no load started, no line, no bar, no picker, no event
+  assert.deepEqual([S.replay, r.run()], [before.replay, before.run]);
+  assert.deepEqual([r.DF.loading, r.DF.error, r.DF.progress], [0, '', null]);
+  assert.deepEqual([r.log.bars.length, r.log.lines, r.log.picks, r.log.read.length, r.log.events.length, r.log.warned.length], [0, 0, 0, 0, 0, 0]);
+  // Close: the dialog goes, still nothing changed
+  e.close.attrs.onclick();
+  assert.equal(r.dialog(), null, 'removed on close');
+  assert.deepEqual([S.replay, r.run(), r.log.bars.length, r.log.lines], [before.replay, before.run, 0, 0]);
+  // Escape is the dialog's own (showModal): nothing stops it
+  assert.equal(d.dlg.listeners.cancel, undefined);
+});
+
+test('task 8 (S3): the folder\'s list: empty, the app\'s failure, and an answer after Close draws nothing', async () => {
+  const { CompanionError } = await import('../js/setups/companion.js');
+  const empty = await driveOpenRun(await driveState(), { list: async () => ({ dir: DRIVE_DIR, files: [] }) });
+  await empty.openDriveFile();
+  assert.equal(empty.parts().text(empty.parts().status), 'No drives in this folder yet.');
+  assert.equal(empty.parts().list, undefined);
+  for (const err of [new CompanionError('failed', 'The companion app could not list the drives', `C:\\Users\\Someone\\x`), new CompanionError('unreachable'),
+    new CompanionError('no-drives'), new Error('boom')]) {
+    const r = await driveOpenRun(await driveState(), { list: async () => { throw err; } });
+    await r.openDriveFile();
+    const d = r.parts();
+    assert.equal(d.text(d.status), 'The companion app could not list the drive files. Try again, or restart the app.', err.code);
+    assert.ok(d.dlg.open, 'the dialog stays, with its Close');
+    assert.equal(d.list, undefined);
+    assert.ok(!r.log.warned.flat().some(a => String(a).includes('Someone')), 'no folder in the console');
+    assert.deepEqual([r.DF.error, r.log.bars.length, r.log.lines], ['', 0, 0], 'nothing on the page');
+  }
+  // closed before the app answered: nothing more is drawn into it
+  let answer;
+  const late = await driveOpenRun(await driveState(), { list: () => new Promise(res => { answer = res; }) });
+  const opened = late.openDriveFile();
+  await nextTurn();
+  const d = late.parts();
+  d.close.attrs.onclick();
+  answer({ dir: DRIVE_DIR, files: DRIVE_FILES });
+  await opened;
+  assert.equal(late.dialog(), null);
+  assert.ok(!all(d.dlg).some(n => n.tag === 'ul'), 'no list drawn into the closed dialog');
+  function all(n) { return [n, ...n.kids.filter(k => typeof k === 'object').flatMap(all)]; }
+});
+
+test('task 8 (S3): a click on a file closes the dialog and loads it through readDrive, with the share line, to the same state as the same file picked', async () => {
+  const bytes = await driveFileBytes();
+  // the picked file, with the app not there
+  const P = await driveState();
+  const picked = await driveOpenRun(P, { on: false, picked: [{ arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }] });
+  await picked.openDriveFile();
+  assert.equal(picked.log.used.length, 1);
+  // the same file from the folder
+  let finish, progress;
+  const S = await driveState();
+  const r = await driveOpenRun(S, { read: (name, { onProgress }) => { progress = onProgress; return new Promise(res => { finish = () => res(bytes); }); } });
+  await r.openDriveFile();
+  const d = r.parts();
+  d.files[0].attrs.onclick();
+  assert.equal(r.dialog(), null, 'the dialog closes');
+  assert.deepEqual(r.log.read, [DRIVE_FILES[0].name], 'the file\'s whole name, as the app sent it');
+  assert.equal(r.DF.loading, r.run(), 'loading');
+  assert.equal(r.DF.progress, null, 'no share before the first piece');
+  assert.equal(r.log.lines, 1, 'a drive is open: only the lines under its timeline are drawn');
+  progress(300, 1200);
+  assert.equal(r.DF.progress, 0.25);
+  assert.equal(r.log.line.textContent, 'Loading… 25%');
+  progress(5, 0); // no size announced: the share stays as it was
+  assert.equal(r.DF.progress, 0.25);
+  finish();
+  await nextTurn();
+  assert.equal(r.log.used.length, 1);
+  assert.deepEqual(r.log.used[0], picked.log.used[0], 'useReplay gets the same drive, setup and { choose: true }');
+  assert.deepEqual(r.log.used[0][1], { choose: true });
+  assert.deepEqual([r.log.kept, picked.log.kept], [1, 1]);
+  assert.deepEqual(r.log.events, ['setups-replay-open-file'], 'the one event, without a name or a folder');
+  assert.deepEqual(picked.log.events, ['setups-replay-open-file']);
+  assert.deepEqual([r.DF.loading, r.DF.progress, r.DF.error], [0, null, '']);
+  assert.deepEqual(r.log.warned, []);
+  // with no drive open the whole bar draws the line (its share too)
+  const N = await driveOpenRun(await driveState(), { noDrive: true, read: async (name, { onProgress }) => { onProgress(600, 1200); return bytes; } });
+  await N.openDriveFile();
+  N.parts().files[1].attrs.onclick();
+  await nextTurn();
+  assert.deepEqual(N.log.read, [DRIVE_FILES[1].name]);
+  assert.ok(N.log.bars.length >= 1 && N.log.bars[0].loading > 0, 'the bar with the loading line');
+  assert.equal(N.log.line.textContent, 'Loading… 50%');
+  assert.equal(N.log.used.length, 1);
+});
+
+test('task 8 (S3): from the folder, another car\'s drive is refused as a picked one is; a file gone from the folder, and the app\'s other failures, say so', async () => {
+  const { CompanionError } = await import('../js/setups/companion.js');
+  const other = await driveFileBytes('Alpine A110');
+  const pick = async (read, opts = {}) => {
+    const S = await driveState();
+    const r = await driveOpenRun(S, { read, ...opts });
+    const open = S.replay;
+    await r.openDriveFile();
+    r.parts().files[0].attrs.onclick();
+    await nextTurn();
+    return { ...r, open };
+  };
+  const car = await pick(async () => other);
+  assert.equal(car.DF.error, 'This drive was recorded with another car: Alpine A110.');
+  assert.equal(car.S.replay, car.open, 'the open drive stays');
+  assert.deepEqual([car.log.used.length, car.log.kept, car.log.events.length], [0, 0, 0]);
+  const gone = await pick(async () => { throw new CompanionError('no-file', 'There is no such drive'); });
+  assert.equal(gone.DF.error, 'That file is no longer in the folder.');
+  assert.equal(gone.S.replay, gone.open);
+  assert.equal(gone.log.warned.length, 0);
+  for (const err of [new CompanionError('failed', 'The companion app could not hand over the drive', `open C:\\Users\\Someone\\${DRIVE_FILES[0].name}: denied`),
+    new CompanionError('unreachable', 'The companion app did not answer'), new CompanionError('no-drives'), new CompanionError('bad-name')]) {
+    const r = await pick(async () => { throw err; });
+    assert.equal(r.DF.error, 'This file is not a saved drive.', err.code);
+    assert.equal(r.S.replay, r.open, err.code);
+    // the console never holds the file's name or the folder (the app's reason can hold both)
+    assert.ok(!r.log.warned.flat().some(a => /Someone|Loutraki - Mine/.test(String(a))), err.code);
+    assert.deepEqual(r.log.events, [], err.code);
+  }
+  // with no drive open: the line under the open button, in the bar
+  const none = await pick(async () => { throw new CompanionError('no-file'); }, { noDrive: true });
+  assert.equal(none.log.bars.at(-1).error, 'That file is no longer in the folder.');
+});
+
+test('task 8 (S3): without the app connected, or an app that keeps no drives, the file picker as before; the folder is never asked', async () => {
+  for (const [what, S, opts] of [
+    ['not connected', await driveState({ comp: { state: 'lost' } }), {}],
+    ['never connected', await driveState({ comp: { state: 'idle' } }), {}],
+    ['development mode', await driveState(), { on: false }],
+    ['an app without a drives folder', await driveState(), { dir: null }]]) {
+    const r = await driveOpenRun(S, opts);
+    await r.openDriveFile();
+    assert.equal(r.log.picks, 1, what);
+    assert.equal(r.dialog(), null, what);
+    assert.deepEqual([r.log.listed, r.log.read.length, r.log.shown], [0, 0, 0], what);
+  }
+  const open = body('openDriveFile');
+  assert.match(open, /COMPANION && S\.comp\.state === 'connected' \? companion\.drivesDir\(\) : null/);
+  // no event and no console line in the dialog's code: the names and the folder stay on the page
+  assert.doesNotMatch(open, /trackEvent|console\./);
+  assert.doesNotMatch(body('openDriveBytes'), /trackEvent\([^)]*(?:name|dir)/);
+});
+
+test('task 8 (S3): a newer load makes a file still coming from the folder stale: it applies nothing, and its share no longer moves the line', async () => {
+  const bytes = await driveFileBytes();
+  let finish, progress;
+  const S = await driveState();
+  const r = await driveOpenRun(S, { read: (name, { onProgress }) => { progress = onProgress; return new Promise(res => { finish = () => res(bytes); }); } });
+  const open = S.replay;
+  await r.openDriveFile();
+  r.parts().files[0].attrs.onclick();
+  await nextTurn();
+  r.bump(); // a newer load, a restore or Close took the run
+  r.DF.loading = 0;
+  progress(600, 1200);
+  assert.equal(r.DF.progress, null, 'the stale load does not write the share');
+  assert.equal(r.log.line.textContent, '');
+  finish();
+  await nextTurn();
+  assert.deepEqual([r.log.used.length, r.log.kept, r.log.events.length], [0, 0, 0], 'nothing applied');
+  assert.equal(S.replay, open);
+  assert.equal(r.DF.error, '');
+  // and a failure that comes after a newer load says nothing
+  const { CompanionError } = await import('../js/setups/companion.js');
+  let fail;
+  const f = await driveOpenRun(await driveState(), { read: () => new Promise((_, rej) => { fail = () => rej(new CompanionError('no-file')); }) });
+  await f.openDriveFile();
+  f.parts().files[0].attrs.onclick();
+  await nextTurn();
+  f.bump();
+  fail();
+  await nextTurn();
+  assert.equal(f.DF.error, '');
+  // the shared path is the one each source takes: the picked file and the folder's both call it, and it asks the app nothing
+  const take = body('openDriveBytes');
+  assert.match(body('openDriveFile'), /openDriveBytes\(\(\) => file\.arrayBuffer\(\)\)/);
+  assert.match(body('openDriveFile'), /openDriveBytes\(onProgress => companion\.readDrive\(f\.name, \{ onProgress \}\)\)/);
+  assert.doesNotMatch(take, /companion\.|pickFiles/);
+  assert.match(take, /const run = \+\+replayRun;/);
+});
+
+test('task 8 (S3): the new texts\' Spanish and Japanese are the approved ones', () => {
+  const want = {
+    'Drive files': ['Archivos de pasadas', '走行ファイル'],
+    'No drives in this folder yet.': ['Todavía no hay pasadas en esta carpeta.', 'このフォルダーにはまだ走行がありません。'],
+    'The companion app could not list the drive files.': ['La app complementaria no ha podido listar los archivos de pasadas.',
+      'コンパニオンアプリが走行ファイルの一覧を取得できませんでした。'],
+    'That file is no longer in the folder.': ['Ese archivo ya no está en la carpeta.', 'そのファイルはもうフォルダーにありません。'],
+  };
+  for (const [i, lang] of ['es', 'ja'].entries()) {
+    const table = JSON.parse(readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), 'utf8'));
+    for (const [en, t] of Object.entries(want)) assert.equal(table[en], t[i], `${lang}: ${en}`);
+  }
+  for (const s of ["'Drive files'", "'No drives in this folder yet.'", "'That file is no longer in the folder.'",
+    "'The companion app could not list the drive files. Try again, or restart the app.'"]) assert.equal(srcShown.split(s).length, 2, s);
+});
+
+test('task 8 (S3): the README and the page\'s comment say the open buttons list the app\'s drives folder; no "keeps no list" is left', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(readme.includes('**Open a drive file…** reads it again: with the app connected (version 0.4.0 or newer), it lists the drive files in the app\'s drives folder, newest first, each with its date and time, and a click opens one; without the app, the browser\'s file dialog opens.'));
+  assert.ok(!readme.includes('The page keeps no list of those files.'));
+  assert.ok(!src.includes('the page keeps no list'));
+  assert.match(src, /opened again later from a list of the app's drives folder/);
+});
+
 test('drive round 39: the car triangle on the map is 13 px wide and 18 px high, nose up', () => {
   const draw = body('drawMap');
   assert.ok(/ctx\.moveTo\(cx, cy - 11\);\s+ctx\.lineTo\(cx \+ 6\.5, cy \+ 7\);\s+ctx\.lineTo\(cx - 6\.5, cy \+ 7\);\s+ctx\.closePath\(\);\s+ctx\.fill\(\);/.test(draw), 'the three points');
@@ -2292,10 +2603,13 @@ test('drive round 39: the car triangle on the map is 13 px wide and 18 px high, 
 });
 
 test('drive round 38 fix 1: a chosen file takes over cleanly, a drive that cannot be shown is a refused file, the lines look right', () => {
-  const open = body('openDriveFile');
+  // task 8 (S3): the picked file's bytes go through openDriveBytes, only once a file is chosen
+  const open = body('openDriveBytes');
   const take = open.slice(open.indexOf('++replayRun'));
   // B: what the file cancels leaves nothing behind, and only once a file is chosen
-  assert.ok(open.indexOf('pickFiles(') < open.indexOf('RL.progress = null'), 'nothing is cancelled before a file is chosen');
+  const pick = body('openDriveFile');
+  assert.ok(pick.indexOf('pickFiles(') < pick.indexOf('if (!file) return;') && pick.indexOf('if (!file) return;') < pick.indexOf('openDriveBytes('),
+    'nothing is cancelled before a file is chosen');
   assert.match(take, /listRun\+\+;[\s\S]*RL\.progress = null;/);
   assert.match(take, /if \(RL\.state === 'loading'\) RL\.state = 'closed';/);
   assert.ok(take.indexOf('RL.progress = null') < take.indexOf('showFileLine('), 'before the first draw');
@@ -3012,7 +3326,8 @@ test('drive round 52: the list scrolls under a sticky, opaque heading; the place
 // ------------------------------------------------------------------ round 58: three more counted events
 
 test('drive round 58: a drive put on the page from a file sends setups-replay-open-file, once, right after keepReplay()', () => {
-  const f = body('openDriveFile');
+  // task 8 (S3): in openDriveBytes, the path of a picked file and of one from the app's drives folder
+  const f = body('openDriveBytes');
   assert.equal([...src.matchAll(/'setups-replay-open-file'/g)].length, 1);
   assert.equal([...f.matchAll(/trackEvent\(/g)].length, 1);
   const keep = f.indexOf('keepReplay();');
@@ -3020,7 +3335,8 @@ test('drive round 58: a drive put on the page from a file sends setups-replay-op
   assert.ok(keep > 0 && ev > keep, 'after keepReplay()');
   assert.match(f.slice(keep, ev), /^keepReplay\(\);\s*$/, 'directly after it');
   // not before a file is known, not before the other-car return, not in the catch
-  assert.ok(ev > f.indexOf('if (!file) return;'), 'a file was picked');
+  assert.ok(body('openDriveFile').indexOf('if (!file) return;') < body('openDriveFile').indexOf('openDriveBytes('), 'a file was picked');
+  assert.doesNotMatch(body('openDriveFile'), /trackEvent/);
   assert.ok(ev > f.indexOf('another car'), 'after the other-car return');
   assert.ok(ev > f.indexOf('useReplay('), 'after the drive is on the page');
   assert.ok(ev < f.indexOf('} catch (e) {'), 'not in the catch');
@@ -3041,8 +3357,8 @@ test('drive round 163: openDemoDrive sends setups-demo-click, setups-demo-open, 
   const newer = c.indexOf('if (run !== replayRun) return;'), ev = c.indexOf("trackEvent('setups-demo-error');"), text = c.indexOf("tr('The demo drive could not be loaded.')");
   assert.ok(newer >= 0 && ev > newer, 'never for a load that a newer action ended');
   assert.ok(text > 0 && Math.abs(ev - text) < 120, 'on the path that shows the error text');
-  // openDriveFile still sends exactly one event
-  assert.equal([...body('openDriveFile').matchAll(/trackEvent\(/g)].length, 1);
+  // openDriveBytes (task 8: the path openDriveFile's files take) still sends exactly one event
+  assert.equal([...body('openDriveBytes').matchAll(/trackEvent\(/g)].length, 1);
 });
 
 test('drive round 58: the click that opens the slide list sends setups-slide-list-open, a click that closes it does not, the page itself does not', () => {
@@ -3435,7 +3751,7 @@ test('drive round 131: opening a file whose setup was saved with an empty surfac
 });
 
 test('drive round 61: opening a file puts its setup on screen through pick (asked first), before the run is built; nothing else does', () => {
-  const open = body('openDriveFile');
+  const open = body('openDriveBytes');
   assert.match(open, /useReplay\(\{ cols: drive\.cols, drive: \{ track: drive\.track, started: drive\.started, app: drive\.app \}, setup: drive\.setup \}, \{ choose: true \}\);/);
   const use = body('useReplay');
   assert.match(use, /function useReplay\(\{ cols, drive, setup = null \}, \{ choose = false \} = \{\}\)/);
@@ -5731,8 +6047,8 @@ test('drive round 136: viewClick does what Space without Shift does: plays or pa
 test('drive round 137: the version travels with the drive: read from the app after its records, from the file, kept and restored, written by Save', async () => {
   const load = body('loadDrive');
   assert.ok(load.indexOf('companion.version()') > load.indexOf('telemetryRecords('), 'asked after the records were loaded');
-  assert.match(body('openDriveFile'), /app: drive\.app/);
-  assert.doesNotMatch(body('openDriveFile'), /companion\.version/, 'a file\'s drive never takes the connected app\'s version');
+  assert.match(body('openDriveBytes'), /app: drive\.app/);
+  assert.doesNotMatch(body('openDriveFile') + body('openDriveBytes'), /companion\.version/, 'a file\'s drive never takes the connected app\'s version');
   assert.match(body('restoreReplay'), /app: appVersionText\(kept\.app\)/);
   assert.match(body('keepReplay'), /app: R\.drive\.app/);
   assert.match(body('saveDrive'), /setup, setupName: setup\?\.name, app: R\.drive\.app \}/);
@@ -5988,7 +6304,7 @@ test('drive round 139: a kept drive carries stageMs (the columns are kept whole)
 });
 
 test('drive round 139: a drive opened from a file carries stageMs through the same useReplay', () => {
-  assert.match(body('openDriveFile'), /useReplay\(\{ cols: drive\.cols,/);
+  assert.match(body('openDriveBytes'), /useReplay\(\{ cols: drive\.cols,/);
 });
 
 test('drive round 139: the new key is in both language files, in source order (the span comes before the stage button)', () => {
@@ -7024,7 +7340,7 @@ test('drive round 146: boot settles the tab\'s key before the kept drive is read
   assert.match(src, /\nconst TAB_ID_KEY = 'acr-car-lab-tab';/);
   assert.doesNotMatch(src, /store\.(?:get|put|remove)\('replay'\)/, 'no read, write or removal of the one key left');
   assert.match(body('forgetKeptReplay'), /tabDriveKey\.then\(key => store\.remove\(key\)\)/);
-  for (const name of ['closeReplay', 'openDriveFile']) assert.match(body(name), /forgetKeptReplay\(\);/, name);
+  for (const name of ['closeReplay', 'openDriveBytes']) assert.match(body(name), /forgetKeptReplay\(\);/, name);
   assert.match(body('restoreReplay'), /const key = await tabDriveKey;/);
   // no new text: the tab's own key adds nothing to the page
   assert.doesNotMatch(body('claimTab') + body('holdLock') + body('removeLeft') + body('copyKept'), /\btr\(/);
@@ -7806,16 +8122,18 @@ test('drive round 159: the open drive\'s row has Open a file… directly before 
 });
 
 test('drive round 159: openDriveFile no longer stops on an open drive; the file\'s line is drawn under the timeline, without a new bar', () => {
-  const open = body('openDriveFile');
-  assert.match(open, /if \(!S\.game\?\.replay\) return;/);
-  assert.doesNotMatch(open, /S\.replay\) return/);
-  assert.doesNotMatch(open, /renderReplayBar\(\)/, 'the line is drawn by showFileLine');
+  // task 8 (S3): the file's bytes are put on the page by openDriveBytes
+  const open = body('openDriveBytes');
+  assert.match(body('openDriveFile'), /if \(!S\.game\?\.replay\) return;/);
+  assert.doesNotMatch(body('openDriveFile') + open, /S\.replay\) return/);
+  assert.doesNotMatch(body('openDriveFile') + open, /renderReplayBar\(\)/, 'the line is drawn by showFileLine');
   assert.match(open, /let taken = false;/);
   assert.ok(open.indexOf('taken = true;') < open.indexOf('useReplay('), 'the flag is set right before useReplay');
   assert.match(open, /if \(taken\) \{/);
   assert.match(body('showFileLine'), /if \(S\.replay && !whole\) showSaveError\(\);\s*else renderReplayBar\(\);/);
   const lines = body('replayLines');
-  assert.match(lines, /DF\.loading && DF\.loading === replayRun && h\('p', \{ class: 'replayline hint', role: 'status' \}, tr\('Loading…'\)\),/);
+  // task 8 (S3): with the share of a file coming from the app, under the timeline too
+  assert.match(lines, /DF\.loading && DF\.loading === replayRun && h\('p', \{ class: 'replayline hint', id: 'replayfileline', role: 'status' \},\s*typeof DF\.progress === 'number' \? fileProgressText\(\) : tr\('Loading…'\)\),/);
   assert.match(lines, /DF\.error && h\('p', \{ class: 'replayline bad' \}, DF\.error\),/);
 });
 
@@ -7833,9 +8151,10 @@ test('drive round 159: opening a file with a drive open: refusals leave the driv
     const document = { getElementById: id => (id === 'replaylines' ? { replaceChildren: (...k) => shownLines.push(k) } : null) };
     const lineText = () => shownLines.at(-1).map(p => `${p.attrs.class}|${p.attrs.role ?? ''}|${p.kids.join('')}`);
     const code = `${DEMO_PRELUDE()}let replayRun = 0, listRun = 0;\n${body('checkText')}\n${body('shownName')}\n${body('replayLines')}\n${body('showSaveError')}\n${body('showFileLine')}\n`
-      + `${body('openDriveFile')}\nreturn { openDriveFile, run: () => replayRun };`;
-    const page = pageFunction('S', 'DF', 'RL', 'h', 'document', 'P', 'changed', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive', 'DriveFileError', 'useReplay',
-      'keepReplay', 'forgetKeptReplay', 'renderAll', 'renderReplayBar', 'trackEvent', 'console', code)(S, DF, RL, h, document, () => [], () => new Set(),
+      + `${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('openDriveBytes')}\n${body('openDriveFile')}\nreturn { openDriveFile, run: () => replayRun };`;
+    // task 8 (S3): no app (COMPANION false): the picker, as before
+    const page = pageFunction('S', 'DF', 'RL', 'COMPANION', 'CompanionError', 'h', 'document', 'P', 'changed', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive', 'DriveFileError', 'useReplay',
+      'keepReplay', 'forgetKeptReplay', 'renderAll', 'renderReplayBar', 'trackEvent', 'console', code)(S, DF, RL, false, class {}, h, document, () => [], () => new Set(),
       async () => { calls.push('pick'); return picked; }, '.acrdrive', decode, DriveFileError,
       (d, o) => { calls.push(['useReplay', d, o]); S.replay = { replaced: true }; if (useFails) throw new Error('cannot be shown'); }, () => calls.push('keepReplay'), () => calls.push('forgetKeptReplay'),
       () => calls.push('renderAll'), () => { calls.push('renderReplayBar'); bars.push({ error: DF.error, progress: RL.progress, state: RL.state }); }, name => calls.push(['trackEvent', name]), { warn() {} });
@@ -8147,7 +8466,8 @@ test('drive round 160: the file\'s line shows the share of a demo and a picked f
   const noDrive = bar.slice(bar.indexOf('if (!R) {'), bar.indexOf('} else {'));
   assert.match(noDrive, /DF\.loading && DF\.loading === replayRun\s*\? h\('p', \{ class: 'replayline hint', id: 'replayfileline', role: 'status' \}, typeof DF\.progress === 'number' \? fileProgressText\(\) : 'Loading…'\)/);
   assert.match(src, /const fileProgressText = \(\) => tr\('Loading… \{0\}%', Math\.floor\(100 \* DF\.progress\)\);/);
-  assert.match(body('openDriveFile'), /DF\.loading = run;\s*DF\.progress = null;/, 'a file has no share');
+  // task 8 (S3): no share until a file from the app's drives folder sends one (openDriveBytes's onProgress)
+  assert.match(body('openDriveBytes'), /DF\.loading = run;\s*DF\.progress = null;/, 'a file has no share at first');
   assert.match(src, /const DF = \{ loading: 0, error: '', saveError: '', saved: '', progress: null \};/);
   // drive round 163: the demo's code sends three fixed names (and the one with the id), the rest of the page's events are as they were
   const names = [...src.matchAll(/trackEvent\('([^']*)'\)/g)].map(m => m[1]);
@@ -8197,12 +8517,13 @@ test('drive round 160 fix 1: abortDemo ends the fetch of the demo being loaded, 
 
 test('drive round 160 fix 1: each place that bumps replayRun for a new load or a restore ends the demo fetch; a cancelled picker does not', async () => {
   // every place that bumps the run (a new load, a restore, Close, the list opening over a demo): none is left out of the pins below
-  assert.equal([...src.matchAll(/\+\+replayRun|replayRun\+\+/g)].length, 6, 'restoreReplay, closeReplay, loadDrive, openDriveFile, openDemoDrive, openReplayList');
+  assert.equal([...src.matchAll(/\+\+replayRun|replayRun\+\+/g)].length, 6, 'restoreReplay, closeReplay, loadDrive, openDriveBytes, openDemoDrive, openReplayList');
   assert.match(body('openDemoDrive'), /\+\+replayRun;\s*listRun\+\+;[^]*?abortDemo\(\);\s*const abort = demoAbort = new AbortController\(\);/);
-  for (const name of ['restoreReplay', 'closeReplay', 'loadDrive', 'openDriveFile']) assert.match(body(name), /(?:\+\+replayRun|replayRun\+\+);\s*(?:\/\/[^\n]*\n\s*)?abortDemo\(\);/, name);
+  for (const name of ['restoreReplay', 'closeReplay', 'loadDrive', 'openDriveBytes']) assert.match(body(name), /(?:\+\+replayRun|replayRun\+\+);\s*(?:\/\/[^\n]*\n\s*)?abortDemo\(\);/, name);
   // the picked file ends it only once a file is chosen
   const open = body('openDriveFile');
-  assert.ok(open.indexOf('if (!file) return;') < open.indexOf('abortDemo()'), 'a cancelled picker leaves the demo loading');
+  assert.ok(open.indexOf('if (!file) return;') < open.indexOf('openDriveBytes('), 'a cancelled picker leaves the demo loading');
+  assert.doesNotMatch(open, /abortDemo|replayRun/, 'the dialog of the app\'s drives folder ends nothing either');
   // opening the app's list ends a demo that is loading, and the line goes with it
   assert.match(body('openReplayList'), /if \(demoAbort\) \{[^\n]*\n\s*abortDemo\(\);\s*replayRun\+\+;\s*DF\.loading = 0;\s*DF\.progress = null;\s*\}/);
   // an aborted load is silent: the stale run returns before the error line and the warning
@@ -8219,10 +8540,11 @@ test('drive round 160 fix 1: a picked file ends the demo fetch; opening the list
     const S = { game: { replay: { carModel: 'Car A' } }, replay: null };
     const DF = { loading: 0, error: '', saveError: '', progress: null };
     const RL = { state: 'closed', progress: null };
-    const code = `let replayRun = 0, listRun = 0, demoAbort = null;\n${body('abortDemo')}\n${body('showFileLine')}\n${body('openDriveFile')}\nreturn { openDriveFile, set: s => { demoAbort = s; }, abort: () => demoAbort };`;
+    const code = `let replayRun = 0, listRun = 0, demoAbort = null;\n${body('abortDemo')}\n${body('showFileLine')}\n${body('openDriveBytes')}\n${body('openDriveFile')}\n`
+      + 'return { openDriveFile, set: s => { demoAbort = s; }, abort: () => demoAbort };';
     const bars = [];
-    const page = pageFunction('S', 'DF', 'RL', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive', 'DriveFileError', 'useReplay', 'keepReplay', 'forgetKeptReplay', 'renderAll',
-      'renderReplayBar', 'trackEvent', 'showSaveError', 'console', code)(S, DF, RL, async () => picked, '.acrdrive', () => { throw new DriveFileError('bad'); }, DriveFileError,
+    const page = pageFunction('S', 'DF', 'RL', 'COMPANION', 'CompanionError', 'pickFiles', 'DRIVE_FILE_EXT', 'decodeDrive', 'DriveFileError', 'useReplay', 'keepReplay', 'forgetKeptReplay', 'renderAll',
+      'renderReplayBar', 'trackEvent', 'showSaveError', 'console', code)(S, DF, RL, false, class {}, async () => picked, '.acrdrive', () => { throw new DriveFileError('bad'); }, DriveFileError,
       () => {}, () => {}, () => {}, () => {}, () => bars.push(1), () => {}, () => {}, { warn() {} });
     const controller = new AbortController();
     page.set(controller);
@@ -8655,7 +8977,7 @@ test('drive round 163: one source of the sentences: the help panel\'s lines are 
   assert.ok(!/average/i.test(shown(body('readoutTexts'))));
 });
 
-const KEYS164 = 730; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old drive save and the nine of the new one
+const KEYS164 = 734; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old drive save and the nine of the new one; task 8 (S3): the four texts of the drives folder's list
 test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');

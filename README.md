@@ -230,7 +230,10 @@ checked against the running game; what differs on the other cars is listed under
   into the companion app's drives folder (version 0.4.0 or newer, connected): the file's name can be changed there,
   `.acrdrive` is added, and the folder is shown. The app never overwrites a file: it adds " (2)" to a name that is
   taken, and the line under the timeline says the name it was saved as. Without the app the line says what is
-  needed. **Open a drive file…** reads it again, with the app connected or not. With a drive open, **Open a file…** opens another drive file in its place. The page keeps no list of those files. The file also holds the setup
+  needed. **Open a drive file…** reads it again: with the app connected (version 0.4.0 or newer), it lists the drive
+  files in the app's drives folder, newest first, each with its date and time, and a click opens one; without the app,
+  the browser's file dialog opens. With a drive open, **Open a file…** opens another drive file in its place. The page
+  asks the app for the list each time and keeps none of it. The file also holds the setup
   selected on the page when it was saved (its name, surface, values with any unsaved changes, and the tyres), and the
   file's name holds the setup's name after the stage; when the line under the drive says it is most likely not the
   setup that was driven, the file holds no setup. A file saved from a drive that came from the app, or from a file
