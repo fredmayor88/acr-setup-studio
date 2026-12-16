@@ -1,13 +1,14 @@
 // What happens in a run, and where: jumps, landings, stop contact, bottoming out, hits, slides, lock-ups, wheelspin,
-// spins and stalls, inside the stage (run.from..run.to: an event starts there; a launch's wheelspin that began just
-// before the clock is taken from the clock's start). The page's own detections give the ones the page shows, so the
+// spins and stalls, inside the stage: the run holds the stage's records alone (run.js), so an event is found on them
+// only: one that began before the start (a launch's wheelspin) begins at the start, one that goes on after the finish ends
+// there. The page's own detections give the ones the page shows (over the whole recording), so the
 // page and the analysis name the same events: the timeline's marks (telemetry.js runMarks: air, bump stop, fully pressed
 // stop, body hit) and the slides (telemetry.js slides, the page's list of them). Pure: no browser and no Node; each kind
 // worked out once per run (run.memo).
 //
 // events(run, { kinds }) -> { events: [event], missing: [{ kind, why }] }: the kinds asked for (all of EVENT_KINDS when
 //   none), each event { kind, from, to (records), x, y (m: place.js placeOf at `from`, NaN where it has none), time,
-//   distance (along.js timeOf and distanceOf at `from`), seconds (the time from `from` to `to`), strength, unit, wheels
+//   distance (along.js timeOf and distanceOf at `from`), seconds (the stage time from `from` to `to`), strength, unit, wheels
 //   (of 'fl', 'fr', 'rl', 'rr'; [] for the whole car), launch (wheelspin only, true at the start line) }, in time order.
 //   A kind this run cannot tell is in `missing`, with the reason; the others still answer.
 //   - jump: every wheel without load (the four wheels' air marks at once) for AIR_S (0.03 s) or longer. from: the first
@@ -106,8 +107,8 @@ function recordAt(T, s) {
 
 /** An event of the run: the shared fields from its records. */
 function eventOf(run, kind, from, to, strength, unit, wheels, more = {}) {
-  const T = timeOf(run), D = distanceOf(run), P = placeOf(run), t = run.cols.t;
-  return { kind, from, to, x: P.x[from], y: P.y[from], time: T[from], distance: D[from], seconds: t[to] - t[from], strength, unit, wheels, ...more };
+  const T = timeOf(run), D = distanceOf(run), P = placeOf(run);
+  return { kind, from, to, x: P.x[from], y: P.y[from], time: T[from], distance: D[from], seconds: T[to] - T[from], strength, unit, wheels, ...more };
 }
 const inStage = (run, i) => i >= run.from && i <= run.to;
 
@@ -137,7 +138,7 @@ function overlapping(perWheel) {
   return out.map(p => ({ a: p.a, b: p.b, wheels: [...p.ws].sort() }));
 }
 
-/** The records of the whole run where the body was hit or the car landed after a jump, one per knock: a hit and a
+/** The records of the stage where the body was hit or the car landed after a jump, one per knock: a hit and a
  *  landing (or two of either) at most LANDING_S apart are one (a landing often hits the body as well). corners.js counts
  *  them. */
 export function hitsAndLandings(run) {
@@ -148,7 +149,7 @@ export function hitsAndLandings(run) {
   });
 }
 
-/** The jumps of the whole run: the four wheels' air marks at once, AIR_S or longer. -> [{ a, b }] records. */
+/** The jumps of the stage: the four wheels' air marks at once, AIR_S or longer. -> [{ a, b }] records. */
 function jumpsOf(run) {
   return run.memo('events:jumps', () => {
     const T = run.cols.t, air = marks(run.cols, null, null).filter(m => m.kind === 'air');
@@ -170,7 +171,7 @@ function pageMarks(run) {
 }
 const hitsOf = run => run.memo('events:hits', () => hitMarks(run.cols, bodyPush(run.cols)));
 
-/** The spins of the whole run (see the top of this file): [{ from, to, peak }] records and degrees. */
+/** The spins of the stage (see the top of this file): [{ from, to, peak }] records and degrees. */
 export function spins(run) {
   return run.memo('events:spins', () => {
     const { n, t: T, gear } = run.cols, pts = slidePoints(run.cols), count = pts.ahead.length, out = [];
@@ -300,7 +301,7 @@ function stopEvents(run, kind, mark, stop) {
   });
 }
 
-/** Each wheel's pieces [{ a, b }] of a lock-up or wheelspin (see the top of this file), over the whole run; brake: true for
+/** Each wheel's pieces [{ a, b }] of a lock-up or wheelspin (see the top of this file), over the stage; brake: true for
  *  a lock-up, which needs the brake pedal, false for the same without it (the handbrake's), null for wheelspin. */
 function slipPieces(run, kind, on, brake) {
   const { wheelLoad: L, speedKmh: V, gear: G, brake: B } = run.cols, R = wheelSlipRatio(run.cols), D = distanceOf(run);
@@ -313,13 +314,13 @@ function slipPieces(run, kind, on, brake) {
 }
 
 /** Each wheel's lock-ups (the lockUp events' own pieces, before they are joined across wheels and kept by where
- *  they start), over the whole run: [[{ a, b (the first record after) }] x 4]. Needs the tyres' values. */
+ *  they start), over the stage: [[{ a, b (the first record after) }] x 4]. Needs the tyres' values. */
 export function lockUpPieces(run) {
   run.need('tyres');
   return run.memo('events:lockUpPieces', () => slipPieces(run, 'lockUp', s => s <= LOCK_SLIP, true));
 }
 
-/** Each wheel's wheelspin pieces, over the whole run, as lockUpPieces. Needs the tyres' values. */
+/** Each wheel's wheelspin pieces, over the stage, as lockUpPieces. Needs the tyres' values. */
 export function wheelspinPieces(run) {
   run.need('tyres');
   return run.memo('events:wheelspinPieces', () => slipPieces(run, 'wheelspin', s => s >= WHEELSPIN_SLIP, null));
@@ -334,8 +335,7 @@ function slipEvents(run, kind, on, brake = null) {
   const perWheel = kind === 'lockUp' && brake === true ? lockUpPieces(run) : kind === 'wheelspin' ? wheelspinPieces(run) : slipPieces(run, kind, on, brake);
   const out = [];
   for (const p of overlapping(perWheel)) {
-    let a = p.a;
-    if (kind === 'wheelspin' && a < run.from && p.b >= run.from) a = run.from; // the launch began just before the clock
+    const a = p.a;
     if (!inStage(run, a)) continue;
     let most = 0;
     for (const w of p.wheels) for (let i = p.a; i < p.b; i++) if (wheelHasLoad(L[i * 4 + w]) && on(R[i * 4 + w])) most = Math.max(most, Math.abs(R[i * 4 + w]) * 100);

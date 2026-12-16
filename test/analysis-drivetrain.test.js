@@ -33,25 +33,26 @@ test('the driven wheels are the axles with a differential setting: rear, front, 
 
 test('drivetrain.engineSpeed is the game\'s revs', () => {
   const made = madeRun(), run = open(made), E = values(run, 'drivetrain.engineSpeed');
-  assert.equal(E[at(run, 10)], made.cols.rpms[at(run, 10)]);
+  assert.equal(E[at(run, 10)], run.cols.rpms[at(run, 10)]);
   assert.deepEqual(measurement('drivetrain.engineSpeed').needs, []);
 });
 
 test('drivetrain.engineOverWheels is the revs over the driven wheels\' mean speed in rpm', () => {
-  const made = madeRun(), run = open(made), R = values(run, 'drivetrain.engineOverWheels'), w = made.cols.wheelAngularSpeed;
+  const made = madeRun(), run = open(made), R = values(run, 'drivetrain.engineOverWheels'), w = run.cols.wheelAngularSpeed;
   // the Stratos drives its rear wheels: in the corner at 10 s, by hand from the columns
   const i = at(run, 10), rear = (w[i * 4 + 2] + w[i * 4 + 3]) / 2 * RPM;
-  near(R[i], made.cols.rpms[i] / rear, 1e-4, 'Stratos in the corner');
-  // standing: the wheels do not turn, no value
-  assert.ok(Number.isNaN(R[at(run, 1)]));
+  near(R[i], run.cols.rpms[i] / rear, 1e-4, 'Stratos in the corner');
+  // standing before the start (a run without the stage clock holds it): the wheels do not turn, no value
+  const whole = open(madeRun({ stage: false }));
+  assert.ok(Number.isNaN(values(whole, 'drivetrain.engineOverWheels')[at(whole, 1)]));
   // the Mini drives its front wheels
-  const mini = madeRun({ slug: 'mini-cooper-s-1964' }), m = open(mini), M = values(m, 'drivetrain.engineOverWheels'), v = mini.cols.wheelAngularSpeed;
+  const mini = madeRun({ slug: 'mini-cooper-s-1964' }), m = open(mini), M = values(m, 'drivetrain.engineOverWheels'), v = m.cols.wheelAngularSpeed;
   const j = at(m, 10);
-  near(M[j], mini.cols.rpms[j] / ((v[j * 4] + v[j * 4 + 1]) / 2 * RPM), 1e-4, 'Mini in the corner');
+  near(M[j], m.cols.rpms[j] / ((v[j * 4] + v[j * 4 + 1]) / 2 * RPM), 1e-4, 'Mini in the corner');
 });
 
 test('drivetrain.wheelSpeedDifference is each axle\'s left wheel\'s speed less its right one\'s, in rpm', () => {
-  const made = madeRun(), run = open(made), D = values(run, 'drivetrain.wheelSpeedDifference'), w = made.cols.wheelAngularSpeed, i = at(run, 10);
+  const made = madeRun(), run = open(made), D = values(run, 'drivetrain.wheelSpeedDifference'), w = run.cols.wheelAngularSpeed, i = at(run, 10);
   // a right-hand corner: the left wheels run on the outside, faster
   near(D[i * 2], (w[i * 4] - w[i * 4 + 1]) * RPM, 1e-3, 'front');
   near(D[i * 2 + 1], (w[i * 4 + 2] - w[i * 4 + 3]) * RPM, 1e-3, 'rear');
@@ -64,9 +65,9 @@ test('drivetrain.engineOverWheels says it is given in neutral and with the clutc
 });
 
 test('drivetrain.axleSpeedDifference is the front driven axle\'s mean wheel speed less the rear\'s, on a car that drives both', () => {
-  const made = madeRun({ slug: 'audi-quattro-gr4-1981' }), run = open(made), D = values(run, 'drivetrain.axleSpeedDifference'), w = made.cols.wheelAngularSpeed;
+  const made = madeRun({ slug: 'audi-quattro-gr4-1981' }), run = open(made), D = values(run, 'drivetrain.axleSpeedDifference'), w = run.cols.wheelAngularSpeed;
   assert.equal(D.length, run.cols.n);
-  for (const t of [1, 10, 13]) {
+  for (const t of [2, 10, 13]) { // 2 s: the start
     const i = at(run, t);
     near(D[i], ((w[i * 4] + w[i * 4 + 1]) / 2 - (w[i * 4 + 2] + w[i * 4 + 3]) / 2) * RPM, 1e-3, `at ${t} s`);
   }

@@ -16,9 +16,9 @@
 // OFF_LINE_M whose stage time is nearest the second run's, so a stage that passes a place twice is matched right.
 // Two times. The rows' s and other_s are each run's time from its own stage's start (along.js timeOf), the
 // time corners, events and series give, so a place in this answer can be found in theirs. otherBehind_s is the difference
-// on the game's stage clock (telemetry.js stageTimes, the page's: the clock's steps of 10 ms filled in by the recorded time),
-// so a run that does not show the stage's start, or stands in a pause, counts as the game counts; on the real runs the
-// recorded time drifts from the clock by up to 0.1 s over a stage, so otherBehind_s is not exactly other_s less s. A
+// on the game's stage clock: for a run that holds the stage's start that same time (along.js timeOf, the clock), so it is
+// other_s less s; for a run that does not, the clock as the game shows it (telemetry.js stageTimes, the page's: the clock's
+// steps of 10 ms filled in by the recorded time), where its s counts from its first record. A
 // match's times on the first run are the line's, interpolated between its two points; otherBehind_s is the second run's
 // clock less that: positive, the second run is slower there (it reached the place later). At a finish both runs hold, it
 // equals the difference of the two stage times (the check C26 checks it within CHECK_S).
@@ -64,9 +64,9 @@ export const UNITS = Object.freeze({
   s: 'the first run\'s time there (s) from its stage\'s start, the time corners, events and series give',
   other_s: 'the second run\'s time at the same place (s) from its own stage\'s start, the time corners, events and series give for it',
   otherBehind_s: 'the second run\'s time less the first\'s at the same place (s) by the game\'s stage clock: positive, the second run is '
-    + 'behind (slower so far); its change from one row to the next is the time lost (+) or gained (-) in between. It can differ from '
-    + 'other_s less s by up to about 0.1 s over a stage (the recorded time drifts from the clock), and by more for a run that does not hold '
-    + 'the stage\'s start: its time counts from its first record on the stage, its clock from the game\'s start',
+    + 'behind (slower so far); its change from one row to the next is the time lost (+) or gained (-) in between. It is other_s less s '
+    + 'when both runs hold the stage\'s start; for a run that does not hold the stage\'s start, its time counts from its first record on the '
+    + 'stage and its clock from the game\'s start',
   otherLost_s: 'per corner of the first run: the time the second run lost in it (s), from the start of its braking to its end; negative: gained',
   values: 'per value and part: the time-weighted mean of the first run\'s records in the step, and with " other" the second run\'s records '
     + 'matched to the step, both without the records where the car stood; null: no number there',
@@ -126,10 +126,12 @@ function onSegment(line, k, x, y) {
 
 // ------------------------------------------------------------------ the stage times
 
-/** A run's stage time per record: the game's stage clock (telemetry.js stageTimes, NaN where it shows none), kept with the run. */
+/** A run's stage time per record on the game's stage clock: along.js timeOf for a run that holds the stage's start, else
+ *  telemetry.js stageTimes (NaN where the clock shows none); kept with the run. */
 function stageClockOf(run) {
   return run.memo('compare:clock', () => {
     const S = stageTimes(run.cols);
+    if (S && run.startSeen) return timeOf(run);
     if (!S) {
       throw new AnalysisError('not-known', `${run.name} was saved without the game's stage clock, so its stage time at each place is not `
         + 'known and it cannot be compared with another run.');

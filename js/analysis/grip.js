@@ -98,7 +98,7 @@
 
 import { AnalysisError } from './errors.js';
 import { SLIDE_SMOOTH_S, slideShares } from './slide.js';
-import { GAP_S, distanceOf, holesWhy, timeOf } from './along.js';
+import { GAP_S, distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
 import { cornerKeys, straightThrough } from './corners.js';
 import { WHEEL_SURE_MS, wheelAlong } from '../setups/telemetry.js';
@@ -192,15 +192,8 @@ function checked(run, args) {
 
 // ------------------------------------------------------------------ the limit
 
-/** The seconds each record stands for here: the time up to the next record, none before a step of more than GAP_S
- *  (a hole in the recording) and for the last record. */
-function stepWeights(run) {
-  return run.memo('grip:weights', () => {
-    const { n, t: T } = run.cols, out = new Float64Array(n);
-    for (let i = 0; i + 1 < n; i++) { const dt = T[i + 1] - T[i]; out[i] = dt > 0 && dt <= GAP_S + 1e-9 ? dt : 0; }
-    return out;
-  });
-}
+/** The seconds each record stands for (along.js weightsOf). */
+const stepWeights = run => weightsOf(run);
 
 /** The weighted least-squares line y = a + b x over points from p0 to p1 (not included): { a, b } or null when x does not
  *  vary (or no point weighs anything). */

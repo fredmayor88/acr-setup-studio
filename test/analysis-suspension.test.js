@@ -32,14 +32,15 @@ const compressionAt = (run, w, t) => { const a = run.given.axles[w], s = run.giv
 
 test('suspension.springCompression is the game\'s spring compression in millimetres', () => {
   const run = open(made), X = values(run, 'suspension.springCompression'), i = at(run, 10);
-  for (let k = 0; k < 4; k++) near(X[i * 4 + k], made.cols.suspensionTravel[i * 4 + k] * 1000, 1e-3, `wheel ${k}`);
+  for (let k = 0; k < 4; k++) near(X[i * 4 + k], run.cols.suspensionTravel[i * 4 + k] * 1000, 1e-3, `wheel ${k}`);
   assert.deepEqual(measurement('suspension.springCompression').needs, []);
 });
 
 test('suspension.wheelTravel is 0 at rest and the droop stop less the rest travel, plus 3 mm, in the air', () => {
   const run = open(made), W = values(run, 'suspension.wheelTravel');
-  // standing before the start: every wheel on its load at rest, so at the travel at rest
-  for (let k = 0; k < 4; k++) near(W[at(run, 1) * 4 + k], 0, 0.3, `standing, wheel ${k}`);
+  // standing before the start (a run without the stage clock holds it): every wheel on its load at rest, so at the travel at rest
+  const whole = open(madeRun({ stage: false })), Ww = values(whole, 'suspension.wheelTravel');
+  for (let k = 0; k < 4; k++) near(Ww[at(whole, 1) * 4 + k], 0, 0.3, `standing, wheel ${k}`);
   // in the air the made-up run puts each spring 3 mm short of the droop stop
   const i = at(run, 14.7);
   for (const [w, k] of [['front', 0], ['rear', 2]]) {
@@ -73,7 +74,7 @@ test('the stops by the page\'s rules: a wheel pressed onto its bump stop, then f
 
 test('suspension.springForce is the game\'s spring formula at the recorded compression', () => {
   const run = open(made), F = values(run, 'suspension.springForce'), i = at(run, 10), hub = run.given.axles.front.hub;
-  const x = made.cols.suspensionTravel[i * 4], k = run.given.setup.front.k;
+  const x = run.cols.suspensionTravel[i * 4], k = run.given.setup.front.k;
   near(F[i * 4], k * x + 0.5 * (hub.ProgressiveK || 0) * x * x, 0.5, 'by hand');
   near(F[i * 4], springForce(hub, k, x), 1e-3, 'derived.js');
 });
@@ -171,7 +172,8 @@ test('suspension.wheelRate is the page\'s wheel rate at the wheel\'s travel, in 
   near(W[i * 4], stiffnessAt(profile, travel[i * 4]) / 1000, 1e-3, 'the page\'s functions');
   // standing: the wheel rate at rest of the page's measures (Axle.measure)
   const M = measuresOf({ car: run.car.game, axles: run.car.axles, values: run.setup.values, compound: run.setup.compound });
-  near(W[at(run, 1) * 4], M.front.m.wheelRate / 1000, 0.02 * M.front.m.wheelRate / 1000, 'at rest');
+  const whole = open(madeRun({ stage: false })); // standing before the start (a run without the stage clock holds it)
+  near(values(whole, 'suspension.wheelRate')[at(whole, 1) * 4], M.front.m.wheelRate / 1000, 0.02 * M.front.m.wheelRate / 1000, 'at rest');
 });
 
 test('suspension.wheelRate has no value while a bump stop or a droop stop touches: the stops\' rubber is not confirmed', () => {

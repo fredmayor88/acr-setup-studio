@@ -28,7 +28,7 @@ const ground = fn => edited({}, cols => {
 });
 /** A record on the first straight at full speed (7 to 8.5 s) and its direction of travel in the world (x, z). */
 function onStraight(run) {
-  const i = Math.round(7.75 / 0.003), v = run.cols.velocity, s = Math.hypot(v[i * 3], v[i * 3 + 2]);
+  const i = Math.round(7.75 / 0.003) - run.fileFrom, v = run.cols.velocity, s = Math.hypot(v[i * 3], v[i * 3 + 2]);
   return { i, fx: v[i * 3] / s, fz: v[i * 3 + 2] / s };
 }
 
@@ -38,7 +38,7 @@ test('stage.time and stage.distance are the seconds and metres from the stage\'s
   for (let i = 0; i < run.cols.n; i += 101) { near(T[i], t[i], 1e-3, 'time'); near(D[i], d[i], 1e-2, 'distance'); }
   assert.equal(T[run.from], 0);
   const a = measure(run, { values: ['stage.time', 'stage.distance'], stats: ['max'] });
-  near(a.rows[0]['stage.time_s'].max, t[run.to], 0.002, 'the stage\'s time');
+  near(a.rows[0]['stage.time_s'].max, t[run.to], 0.005, 'the stage\'s time, to 4 significant digits');
   const ms = listMeasurements({ group: 'stage' }).map(m => m.id);
   assert.deepEqual(ms, ['stage.time', 'stage.distance']);
 });
@@ -52,7 +52,7 @@ test('road.airTemp and road.roadTemp in °C from the game\'s kelvin', () => {
 
 test('road.height is the height of the middle of the contact points: the made-up road drops 1.226 m at the jump', () => {
   const made = madeRun(), run = open(made), H = values(run, 'road.height'), K = made.known;
-  const before = Math.round((K.jump.from - 0.2) / 0.003), after = Math.round((K.landing.to + 0.2) / 0.003);
+  const before = Math.round((K.jump.from - 0.2) / 0.003) - run.fileFrom, after = Math.round((K.landing.to + 0.2) / 0.003) - run.fileFrom;
   near(H[before] - H[after], K.jump.drop, 1e-3, 'the drop');
   const P = run.cols.tyreContactPoint;
   near(H[1000], (P[12000 + 1] + P[12000 + 4] + P[12000 + 7] + P[12000 + 10]) / 4, 1e-5, 'the middle');

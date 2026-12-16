@@ -51,7 +51,7 @@ test('one record put far away has no place, and the records around it keep their
     const i = Math.round(7.5 / K.step);
     for (let w = 0; w < 4; w++) cols.tyreContactPoint[i * 12 + w * 3] += 477;
   });
-  const run = open(made), X = values(run, 'motion.positionX'), Y = values(run, 'motion.positionY'), i = Math.round(7.5 / made.known.step);
+  const run = open(made), X = values(run, 'motion.positionX'), Y = values(run, 'motion.positionY'), i = Math.round(7.5 / made.known.step) - run.fileFrom;
   assert.ok(Number.isNaN(X[i]) && Number.isNaN(Y[i]), 'the stray record has no place');
   assert.ok(Number.isFinite(X[i - 1]) && Number.isFinite(X[i + 1]), 'its neighbours have one');
 });

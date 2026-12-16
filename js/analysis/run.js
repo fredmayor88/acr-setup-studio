@@ -16,12 +16,14 @@
 //   player's own setup of setupName when the car also has a default setup of that name.
 //
 // Run = {
-//   name, cols (runfile.js decodeRun's columns), carModel, track, started (Date),
+//   name, cols (runfile.js decodeRun's columns, cut to the stage's records: only the stage counts, so nothing the car did
+//     before the start or after the finish reaches an answer), carModel, track, started (Date),
 //   slug: the car's slug | null (not known, or not decided: why('car')),
 //   carDecided: the sentence saying the car was told from the setup's values in the file, when its car name fits more
 //     than one car (both Delta S4s); null otherwise,
 //   car: { data, game (the car as the page prepares it: given.js prepareCar), axles, stages, gearing (carData's, or null) } | null,
-//   from, to, stageMs: the stage, from the game's stage clock (stageMs). The clock's records are cut into attempts at
+//   from, to: the stage's first and last record in cols, so 0 and cols.n - 1; fileFrom, fileTo: the same records in the
+//     run file. stageMs and the stage: from the game's stage clock (stageMs). The clock's records are cut into attempts at
 //     each drop (a time smaller than the one before, or -1 after a time, unless that -1 stands at most CLOCK_BLANK_S
 //     (0.1 s) and the time after it is not smaller than the one before it); a record of -1 belongs to none, and an attempt
 //     whose clock does not rise is none (a time left standing from the run before). An attempt starts at its last record
@@ -33,9 +35,9 @@
 //     time that have a place; none: not moved): nobody knows whether the game
 //     goes on sending the last speed in a pause. Nobody stops on a stage's finish line, and in a pause the car does not
 //     move: a pause before a restart is no finish. The stage is the last finished
-//     attempt, else the attempt whose clock rose most: from and to (both included) are its start and end, stageMs its
+//     attempt, else the attempt whose clock rose most: fileFrom and fileTo (both included) are its start and end, stageMs its
 //     final time in whole ms when it is finished, else null. For a run that ends with its finish stageMs is telemetry.js
-//     stageResult's. Without a stage clock, or one that never rises, from..to is the whole run (why('stage')),
+//     stageResult's. Without a stage clock, or one that never rises, the stage is the whole run (why('stage')),
 //   startSeen: true when the run holds the stage's start (its attempt starts at a record of 0), false when it does not,
 //     null without a stage clock that rises,
 //   stageNote: null, or a sentence when the run holds more than one attempt: how many, and which one counts (also for a
@@ -46,8 +48,9 @@
 //     the car does not have, a setting the car lacks, or one of the car's settings missing, as in a file of an older
 //     page: never filled in from a default), and when the check refuses it,
 //   check: replay.js checkSetup's result for the named setup, else for the file's (also when it refused it), else null
-//     (no setup, or a file setup the car does not take),
-//   given: given.js replayGiven's for `setup` | null, replay: replay.js buildReplay's for `setup` | null,
+//     (no setup, or a file setup the car does not take). It reads the whole run file: the standstill it holds the springs
+//     against is mostly the wait before the start; the share of records held at an end of the travel counts the stage's,
+//   given: given.js replayGiven's for `setup` | null, replay: replay.js buildReplay's for `setup` over the stage | null,
 //   why(need) -> null, or one or two plain sentences on why values that need it are not known in this run;
 //     need: 'tyres' (the tyres' forces and slip in the file) | 'car' (the car's data) | 'model' (a car and a setup) |
 //     'stage' (the stage's start and finish),
@@ -306,6 +309,19 @@ function stageOf(cols) {
   return { from: st.from, to: st.to, ms: st.finished ? st.ms : null, startSeen: st.startSeen, problem: sentences.length ? sentences.join(' ') : null, note };
 }
 
+/** The records from..to (both included) of a run's columns: every column with one or more values per record cut to them,
+ *  the recorded time as it is. */
+function stagePart(cols, from, to) {
+  const n = Math.max(0, to - from + 1), out = { ...cols, n };
+  if (!cols.n) return out;
+  for (const [k, v] of Object.entries(cols)) {
+    if (!ArrayBuffer.isView(v) || v.length % cols.n) continue;
+    const w = v.length / cols.n;
+    out[k] = v.slice(from * w, (from + n) * w);
+  }
+  return out;
+}
+
 /** Open a saved run (see the top of this file). Throws AnalysisError. */
 export function openRun({ name, bytes, carData = {}, setups = {}, setupName, carSlug, setupOwn = false } = {}) {
   if (bytes === null || bytes === undefined) {
@@ -329,7 +345,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
     }
     throw new AnalysisError('not-a-run', `"${name}" is not a saved run, or the file is damaged.`);
   }
-  const { cols, carModel, track, started } = decoded;
+  const { carModel, track, started } = decoded, all = decoded.cols;
   const found = findCar({ carModel, fileSetup: decoded.setup, carData, carSlug, named: setupName !== undefined && setupName !== null });
   const car = found.car ?? null, carProblem = found.problem ?? null;
   const own = car && Array.isArray(setups?.[car.slug]) ? setups[car.slug] : [];
@@ -341,7 +357,9 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
   const tried = named ?? file?.setup ?? null;
   const givenOf = s => replayGiven({ car: car.game, axles: car.axles, values: s.values, compound: s.compound });
   const triedGiven = tried ? givenOf(tried) : null;
-  const stage = stageOf(cols);
+  const stage = stageOf(all);
+  // only the stage counts: everything after this reads the stage's records alone (the check reads the whole run, above)
+  const cols = stagePart(all, stage.from, stage.to);
   const cache = new Map();
   // the check and the replay, worked out on first use (apart from memo)
   let check, checked = false, replay, built = false;
@@ -351,7 +369,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
     slug: car?.slug ?? null,
     carDecided: found.decided ?? null,
     car: car ? { data: car.data, game: car.game, axles: car.axles, stages: car.stages, gearing: car.gearing } : null,
-    stageMs: stage.ms, from: stage.from, to: stage.to, startSeen: stage.startSeen, stageNote: stage.note,
+    stageMs: stage.ms, from: 0, to: cols.n - 1, fileFrom: stage.from, fileTo: stage.to, startSeen: stage.startSeen, stageNote: stage.note,
     // Where a named setup came from ('default' or 'own', null when none was named), whether the car has a
     // default setup and the player an own one of its name, and whether the player's own setups (the save file) count for
     // this run: a named setup of theirs or of that name, or a file saved before the page knew the setup's surface
@@ -364,7 +382,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
       return value;
     },
     get check() {
-      if (!checked) { check = triedGiven ? checkSetup(cols, triedGiven) : null; checked = true; }
+      if (!checked) { check = triedGiven ? checkSetup(all, triedGiven, { from: stage.from, to: stage.to }) : null; checked = true; }
       return check;
     },
     get setupSource() { return named ? 'named' : tried && run.check?.state !== 'off' ? 'file' : null; },

@@ -331,13 +331,13 @@ test('one record far off (a wheel\'s contact point at 0, 0, 0) makes no corner a
   const made = edited({ bends: [] }, cols => { const i = Math.round(10 / 0.003); cols.tyreContactPoint.fill(0, i * 12 + 3, i * 12 + 6); });
   const run = open(made);
   assert.deepEqual(corners(run), []);
-  const P = placeOf(run), i = Math.round(10 / 0.003);
+  const P = placeOf(run), i = Math.round(10 / 0.003) - run.fileFrom; // the run holds the stage's records
   assert.ok(Number.isNaN(P.x[i]) && Number.isNaN(P.y[i]), 'that record has no place');
   assert.ok(Number.isFinite(P.x[i - 1]) && Number.isFinite(P.x[i + 1]));
   // a record pushed 300 m away and back: no corner either, and no place
   const far = open(edited({ bends: [] }, cols => { const i = Math.round(11 / 0.003); for (let w = 0; w < 4; w++) cols.tyreContactPoint[i * 12 + w * 3] += 300; }));
   assert.deepEqual(corners(far), []);
-  assert.ok(Number.isNaN(placeOf(far).x[Math.round(11 / 0.003)]));
+  assert.ok(Number.isNaN(placeOf(far).x[Math.round(11 / 0.003) - far.fileFrom]));
 });
 
 test('placeOf: the middle of the four contact points from above, x = -(the game\'s x), y = the game\'s z, so a left bend turns left', () => {

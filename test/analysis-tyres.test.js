@@ -54,9 +54,9 @@ test('tyre.forceOverLoad is the size of the tyre\'s recorded force over its reco
   assert.ok(Number.isNaN(F[at(run, 14.6) * 4]), 'in the air');
   // fx 600 N and fy 800 N on a load of 2000 N: 1000 / 2000 = 0.5; the same forces on 1100 N: under 1200 N, none
   const set = load => open(edited({}, cols => { const i = Math.round(7.5 / 0.003); cols.fx[i * 4] = 600; cols.fy[i * 4] = 800; cols.wheelLoad[i * 4] = load; }));
-  const i = Math.round(7.5 / 0.003);
-  near(values(set(2000), 'tyre.forceOverLoad')[i * 4], 0.5, 1e-6, 'hypot(600, 800) / 2000');
-  assert.ok(Number.isNaN(values(set(1100), 'tyre.forceOverLoad')[i * 4]), 'under 1200 N');
+  const i = Math.round(7.5 / 0.003), r2000 = set(2000), r1100 = set(1100); // a record of the file; the run holds the stage's
+  near(values(r2000, 'tyre.forceOverLoad')[(i - r2000.fileFrom) * 4], 0.5, 1e-6, 'hypot(600, 800) / 2000');
+  assert.ok(Number.isNaN(values(r1100, 'tyre.forceOverLoad')[(i - r1100.fileFrom) * 4]), 'under 1200 N');
   const m = measurement('tyre.forceOverLoad');
   assert.deepEqual([...m.needs], ['tyres']);
   assert.match(m.text, /game's own/);
@@ -95,7 +95,7 @@ test('slideShares smooths an axle over 0.1 s, its tyres weighted by load', () =>
     const i = Math.round(7.5 / 0.003), lim = carData['lancia-stratos'].game.car.compounds[madeRun().setup.compound].front.tyre.grip.limitAngle;
     cols.slipAngle[i * 4] = lim / DEG;
   });
-  const run = open(made), S = slideShares(run, madeRun().setup.compound), i = Math.round(7.5 / 0.003);
+  const run = open(made), S = slideShares(run, madeRun().setup.compound), i = Math.round(7.5 / 0.003) - run.fileFrom;
   near(S.wheel[i * 4], 1, 1e-6, 'at the limit angle the tyre\'s share is 1');
   // by hand: 0.1 s at one record every 0.003 s is the records within 0.05 s each way: 33 of them (16 or 17 each way, by
   // rounding); both front tyres carry the same load on the straight, so the axle's share is 1 / (2 x the records)

@@ -9,11 +9,12 @@ import { rodOf } from '../js/setups/given.js';
 import { answer } from '../js/analysis/tools.js';
 import { AnalysisError, ERROR_CODES, pastTheLinks } from '../js/analysis/errors.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
-import { encodeRun } from '../js/setups/runfile.js';
+import { decodeRun, encodeRun } from '../js/setups/runfile.js';
 import { columns, FIELDS, stageResult } from '../js/setups/telemetry.js';
 
 const carData = allCarData();
-const open = (made, more = {}) => openRun({ name: made.name, bytes: made.bytes, carData, setups: {}, ...more });
+// the run, and the run file's whole columns as `file` (the run holds the stage's records alone)
+const open = (made, more = {}) => Object.assign(openRun({ name: made.name, bytes: made.bytes, carData, setups: {}, ...more }), { file: decodeRun(made.bytes).cols });
 const throwsCode = (fn, code, what) => assert.throws(fn, e => {
   assert.ok(e instanceof AnalysisError, `${what}: an AnalysisError, not ${e}`);
   assert.equal(e.code, code, what);
@@ -49,15 +50,19 @@ test('a run with everything: its car, the setup of its file checked and used, th
   assert.equal(run.slug, STRATOS);
   assert.equal(run.track, made.track);
   assert.equal(run.started.getTime(), made.started.getTime());
-  assert.equal(run.cols.n, made.cols.n);
-  assert.deepEqual([...run.cols.speedKmh.slice(0, 50)], [...made.cols.speedKmh.slice(0, 50)]);
   // the stage: from the record before the clock's first step to the first record of the final time
   assert.equal(run.stageMs, made.known.stage.ms);
-  assert.equal(run.from, made.known.stage.from);
-  assert.equal(run.to, made.known.stage.to);
+  assert.equal(run.fileFrom, made.known.stage.from);
+  assert.equal(run.fileTo, made.known.stage.to);
+  // the run holds the stage's records alone, as the file holds them
+  const K = made.known.stage;
+  assert.deepEqual([run.from, run.to, run.cols.n], [0, K.to - K.from, K.to - K.from + 1]);
+  assert.deepEqual([...run.cols.speedKmh.slice(0, 50)], [...made.cols.speedKmh.slice(K.from, K.from + 50)]);
+  assert.deepEqual([...run.cols.wheelLoad.slice(-8)], [...made.cols.wheelLoad.slice(K.to * 4 - 4, K.to * 4 + 4)]);
+  assert.equal(run.cols.t[0], made.cols.t[K.from]);
   const late = run.cols.t[run.from] - made.known.stage.start;
   assert.ok(late >= 0 && late < 0.01, `the start within one step of the clock (10 ms): ${late}`);
-  assert.ok(run.cols.speedKmh[run.from - 5] === 0 && run.cols.speedKmh[run.from] < 1, 'from standing');
+  assert.ok(made.cols.speedKmh[K.from - 5] === 0 && run.cols.speedKmh[run.from] < 1, 'from standing');
   assert.ok(Math.abs(run.cols.t[run.to] - run.cols.t[run.from] - made.known.stage.ms / 1000) < 0.02);
   // the file's setup, made a setup of the car as the page makes it, checked against the run and used
   assert.equal(run.setupSource, 'file');
@@ -138,7 +143,7 @@ test('no setup in the file: the recorded values are there, why(\'model\') says h
   assert.equal(run.replay, null);
   assert.equal(run.slug, STRATOS);
   assert.equal(run.why('car'), null);
-  assert.deepEqual([...run.cols.speedKmh], [...made.cols.speedKmh]);
+  assert.deepEqual([...run.file.speedKmh], [...made.cols.speedKmh]);
   const why = run.why('model');
   plain(why, 'model');
   assert.match(why, /holds no setup/);
@@ -270,7 +275,7 @@ test('an unknown car: the recorded values are there, the car and the model are n
   assert.equal(run.given, null);
   assert.equal(run.check, null);
   assert.equal(run.replay, null);
-  assert.deepEqual([...run.cols.speedKmh], [...made.cols.speedKmh]);
+  assert.deepEqual([...run.file.speedKmh], [...made.cols.speedKmh]);
   const why = run.why('car');
   plain(why, 'car');
   assert.match(why, /"Lancia Rally 999"/);
@@ -366,9 +371,9 @@ test('a damaged file, a file of a newer version, no bytes: a plain sentence and 
 
 test('without the stage clock, or without its finish, from..to is the whole run (from its first record to its last) and why(\'stage\') says so', () => {
   const none = open(madeRun({ stage: false }));
-  assert.equal(none.cols.stageMs, undefined);
-  assert.equal(none.from, 0);
-  assert.equal(none.to, none.cols.n - 1);
+  assert.equal(none.file.stageMs, undefined);
+  assert.equal(none.fileFrom, 0);
+  assert.equal(none.fileTo, none.file.n - 1);
   assert.equal(none.stageMs, null);
   plain(none.why('stage'), 'stage');
   assert.match(none.why('stage'), /stage clock/);
@@ -376,10 +381,10 @@ test('without the stage clock, or without its finish, from..to is the whole run 
   throwsCode(() => none.need('stage'), 'not-known', 'need stage');
   const made = madeRun({ finish: false });
   const open1 = open(made);
-  assert.equal(open1.from, made.known.stage.from, 'the start is known');
+  assert.equal(open1.fileFrom, made.known.stage.from, 'the start is known');
   // To the first record of the clock's last time (the run's last records may share it)
-  assert.equal(open1.to, lastTime(open1.cols));
-  assert.ok(open1.cols.n - 1 - open1.to < 0.01 / made.known.step + 1);
+  assert.equal(open1.fileTo, lastTime(open1.file));
+  assert.ok(open1.file.n - 1 - open1.fileTo < 0.01 / made.known.step + 1);
   assert.equal(open1.stageMs, null);
   plain(open1.why('stage'), 'no finish');
   assert.match(open1.why('stage'), /finish/);
@@ -408,24 +413,24 @@ test('the clock cut into attempts at each drop; the stage is the last finished a
   const K = madeRun().known.stage;
   // one aborted attempt (0.2 to 1.2 s), then the wait at the start
   const one = open(withClock((i, t, was) => (t >= 0.2 && t < 1.2 ? ms10(t - 0.2) : was)));
-  assert.deepEqual([one.from, one.to, one.stageMs, one.why('stage')], [K.from, K.to, K.ms, null]);
+  assert.deepEqual([one.fileFrom, one.fileTo, one.stageMs, one.why('stage')], [K.from, K.to, K.ms, null]);
   plain(one.stageNote, 'two attempts');
   assert.match(one.stageNote, /2 attempts/);
   assert.match(one.stageNote, /attempt 2 counts/);
   // two of them
   const two = open(withClock((i, t, was) => (t >= 0.2 && t < 0.8 ? ms10(t - 0.2) : t >= 1 && t < 1.6 ? ms10(t - 1) : was)));
-  assert.deepEqual([two.from, two.to, two.stageMs, two.why('stage')], [K.from, K.to, K.ms, null]);
+  assert.deepEqual([two.fileFrom, two.fileTo, two.stageMs, two.why('stage')], [K.from, K.to, K.ms, null]);
   assert.match(two.stageNote, /3 attempts/);
   assert.match(two.stageNote, /attempt 3 counts/);
   // the stage driven to its finish, then an attempt and the clock at 0: the stage, its time, and a note
   const after = open(withClock((i, t, was) => (t >= 20.6 && t < 21.6 ? ms10(t - 20.6) : t >= 21.6 ? 0 : was)));
-  assert.deepEqual([after.from, after.to, after.stageMs, after.why('stage')], [K.from, K.to, K.ms, null]);
+  assert.deepEqual([after.fileFrom, after.fileTo, after.stageMs, after.why('stage')], [K.from, K.to, K.ms, null]);
   assert.match(after.stageNote, /2 attempts/);
   assert.match(after.stageNote, /attempt 1 counts/);
   plain(after.stageNote, 'after');
   // a pause of 5 s inside the stage: the clock stands, then goes on; one attempt
   const pause = open(withClock((i, t, was) => (t >= 8 && t < 13 ? ms10(6) : t >= 13 ? was - 5000 : was)));
-  assert.deepEqual([pause.from, pause.to, pause.stageMs, pause.why('stage'), pause.stageNote], [K.from, K.to, K.ms - 5000, null, null]);
+  assert.deepEqual([pause.fileFrom, pause.fileTo, pause.stageMs, pause.why('stage'), pause.stageNote], [K.from, K.to, K.ms - 5000, null, null]);
   // the made-up run itself: one attempt, nothing said
   assert.equal(open(madeRun()).stageNote, null);
 });
@@ -435,20 +440,20 @@ test('a time that stands still is no attempt: a time left from the run before, a
   // 48367 ms from the run before, held 6 s, then 0, then an attempt of 3 s up to the run's end: that attempt
   const stale = withClock((i, t) => (t < 6 ? 48367 : t < END - 3 ? 0 : ms10(t - (END - 3))));
   const s = open(stale);
-  const S = s.cols.stageMs, start = S.findIndex(v => v > 0 && v < 48367) - 1;
+  const S = s.file.stageMs, start = S.findIndex(v => v > 0 && v < 48367) - 1;
   assert.equal(S[start], 0);
-  assert.deepEqual([s.from, s.to, s.stageMs], [start, lastTime(s.cols), null]);
+  assert.deepEqual([s.fileFrom, s.fileTo, s.stageMs], [start, lastTime(s.file), null]);
   assert.match(s.why('stage'), /finish/);
   assert.doesNotMatch(s.why('stage'), /start/);
   assert.equal(s.stageNote, null, 'one attempt');
   // the same left-over time on the first 17 records before the stage without a finish
   const first = open(withClock((i, t, was) => (i < 17 ? 48367 : was), { finish: false }));
-  assert.deepEqual([first.from, first.to, first.stageMs, first.stageNote], [K.from, lastTime(first.cols), null, null]);
+  assert.deepEqual([first.fileFrom, first.fileTo, first.stageMs, first.stageNote], [K.from, lastTime(first.file), null, null]);
   assert.doesNotMatch(first.why('stage'), /start/);
   // a left-over time alone, and a clock at 0 throughout: the clock never runs, the whole run counts
   for (const [what, clock] of [['left-over time alone', (i, t) => (t < 6 ? 48367 : 0)], ['0 throughout', () => 0], ['one time throughout', () => 5000]]) {
     const r = open(withClock(clock));
-    assert.deepEqual([r.from, r.to, r.stageMs, r.stageNote], [0, r.cols.n - 1, null, null], what);
+    assert.deepEqual([r.fileFrom, r.fileTo, r.stageMs, r.stageNote], [0, r.file.n - 1, null, null], what);
     plain(r.why('stage'), what);
     assert.match(r.why('stage'), /never r/, what);
   }
@@ -458,22 +463,22 @@ test('an attempt starts at its last 0; one that begins above 0 (the clock alread
   const K = madeRun().known.stage;
   // a higher time running into the stage, back to 10 ms without a 0: two attempts, the stage's start not in the run
   const drop = open(withClock((i, t, was) => (t < K.start + 0.01 ? 30000 + ms10(t) : was)));
-  const first = drop.cols.stageMs.findIndex(v => v < 30000);
-  assert.deepEqual([drop.from, drop.to, drop.stageMs], [first, K.to, K.ms]);
+  const first = drop.file.stageMs.findIndex(v => v < 30000);
+  assert.deepEqual([drop.fileFrom, drop.fileTo, drop.stageMs], [first, K.to, K.ms]);
   assert.match(drop.why('stage'), /start/);
   assert.doesNotMatch(drop.why('stage'), /finish/);
   assert.match(drop.stageNote, /2 attempts/);
   // the clock already running at the first record
   const running = open(withClock((i, t, was) => (t < K.start + 0.01 ? 5000 + ms10(t) : was + 7010)));
-  assert.deepEqual([running.from, running.to, running.stageMs, running.stageNote], [0, K.to, K.ms + 7010, null]);
+  assert.deepEqual([running.fileFrom, running.fileTo, running.stageMs, running.stageNote], [0, K.to, K.ms + 7010, null]);
   plain(running.why('stage'), 'no start');
   assert.match(running.why('stage'), /start/);
   // -1 (no time shown) before the 0 at the start: as before
   const unknown = open(withClock((i, t, was) => (t < 1 ? -1 : was)));
-  assert.deepEqual([unknown.from, unknown.to, unknown.stageMs, unknown.why('stage')], [K.from, K.to, K.ms, null]);
+  assert.deepEqual([unknown.fileFrom, unknown.fileTo, unknown.stageMs, unknown.why('stage')], [K.from, K.to, K.ms, null]);
   // -1 right up to the clock's first step
   const late = open(withClock((i, t, was) => (was === 0 && t < K.start + 0.01 ? -1 : was)));
-  assert.equal(late.from, K.from + 1);
+  assert.equal(late.fileFrom, K.from + 1);
   assert.match(late.why('stage'), /start/);
 });
 
@@ -484,15 +489,15 @@ test('a short piece of -1 (up to 0.1 s) inside the stage, the clock going on fro
   for (const [what, clock] of [['one record', (i, t, was) => (i === Math.round(10 / 0.003) ? -1 : was)], ['0.05 s', hole(10, 0.05)], ['0.1 s', hole(10, 0.1)],
     ['0.1 s while the clock stands at the finish', hole(K.finish + 0.5, 0.1)]]) {
     const r = open(withClock(clock));
-    assert.deepEqual([r.from, r.to, r.stageMs, r.why('stage'), r.stageNote], [K.from, K.to, K.ms, null, null], what);
+    assert.deepEqual([r.fileFrom, r.fileTo, r.stageMs, r.why('stage'), r.stageNote], [K.from, K.to, K.ms, null, null], what);
   }
   // -1 at the clock's 0 before the start (no time shown, then 0 again): as before
   const before = open(withClock(hole(1, 0.05)));
-  assert.deepEqual([before.from, before.to, before.stageMs, before.stageNote], [K.from, K.to, K.ms, null]);
+  assert.deepEqual([before.fileFrom, before.fileTo, before.stageMs, before.stageNote], [K.from, K.to, K.ms, null]);
   // 0.2 s of -1: two attempts, the stage's first part lost
   const long = open(withClock(hole(10, 0.2)));
-  assert.equal(long.to, K.to);
-  assert.ok(long.from > Math.round(10 / 0.003), 'the second attempt counts');
+  assert.equal(long.fileTo, K.to);
+  assert.ok(long.fileFrom > Math.round(10 / 0.003), 'the second attempt counts');
   assert.match(long.stageNote, /2 attempts/);
   // a short -1, then a smaller time than before it: cut there
   const back = open(withClock((i, t, was) => (t >= 10 && t < 10.05 ? -1 : t >= 10.05 ? was - 3000 : was)));
@@ -504,9 +509,9 @@ test('a clock that stands inside a run is a finish only when the car drives on t
   // an attempt from 17 s; its clock stands 1.2 s from 20.8 s, the car standing still since 20.677 s (a pause); then 0
   // and a restart up to the run's end
   const pause = open(withClock((i, t) => (t < 17 ? 0 : t < 20.8 ? ms10(t - 17) : t < 22 ? ms10(3.8) : t < 22.2 ? 0 : ms10(t - 22.2))));
-  const S = pause.cols.stageMs, start = S.findIndex(v => v > 0) - 1, stood = S.indexOf(ms10(3.8));
-  assert.equal(pause.cols.speedKmh[stood], 0, 'the car stands');
-  assert.deepEqual([pause.from, pause.to, pause.stageMs], [start, stood, null], 'not a finish: no stage time');
+  const S = pause.file.stageMs, start = S.findIndex(v => v > 0) - 1, stood = S.indexOf(ms10(3.8));
+  assert.equal(pause.file.speedKmh[stood], 0, 'the car stands');
+  assert.deepEqual([pause.fileFrom, pause.fileTo, pause.stageMs], [start, stood, null], 'not a finish: no stage time');
   const why = pause.why('stage');
   plain(why, 'pause');
   assert.match(why, /finish/);
@@ -516,18 +521,18 @@ test('a clock that stands inside a run is a finish only when the car drives on t
   assert.doesNotMatch(pause.stageNote, /reaches the finish \(/);
   // the finish driven through (36 km/h, the car rolls on 15 m while the clock stands 2.4 s), then a restart: finished
   const after = open(withClock((i, t, was) => (t >= 20.6 && t < 21.6 ? ms10(t - 20.6) : t >= 21.6 ? 0 : was)));
-  assert.ok(after.cols.speedKmh[K.to] > 20);
-  assert.deepEqual([after.from, after.to, after.stageMs, after.why('stage')], [K.from, K.to, K.ms, null]);
+  assert.ok(after.file.speedKmh[K.to] > 20);
+  assert.deepEqual([after.fileFrom, after.fileTo, after.stageMs, after.why('stage')], [K.from, K.to, K.ms, null]);
   assert.match(after.stageNote, /attempt 1 counts, the last one that reaches the finish \(the one after it does not\)/);
   // two finished attempts: one stood 1.5 s at 43 km/h and up (5 to 6.5 s), then 0 and the second to the made-up finish
   const two = open(withClock((i, t, was) => (t < 2 ? 0 : t < 5 ? ms10(t - 2) : t < 6.5 ? 3000 : t < 7 ? 0 : t < K.finish ? ms10(t - 7) : ms10(K.finish - 7))));
-  const T = two.cols.stageMs, second = T.findIndex((v, i) => i > 0 && v > 0 && T[i - 1] === 0 && two.cols.t[i] > 6.5) - 1;
-  assert.deepEqual([two.from, two.to, two.stageMs, two.why('stage')], [second, T.indexOf(ms10(K.finish - 7)), ms10(K.finish - 7), null]);
+  const T = two.file.stageMs, second = T.findIndex((v, i) => i > 0 && v > 0 && T[i - 1] === 0 && two.file.t[i] > 6.5) - 1;
+  assert.deepEqual([two.fileFrom, two.fileTo, two.stageMs, two.why('stage')], [second, T.indexOf(ms10(K.finish - 7)), ms10(K.finish - 7), null]);
   assert.match(two.stageNote, /2 attempts/);
   assert.match(two.stageNote, /attempt 2 counts, the last one, which reaches the finish/);
   // the first alone (the second cut off at its start): it is the stage, finished, though the run goes on after it
   const first = open(withClock((i, t) => (t < 2 ? 0 : t < 5 ? ms10(t - 2) : t < 6.5 ? 3000 : t < 7 ? 0 : t < 7.5 ? ms10(t - 7) : 0)));
-  assert.deepEqual([first.from, first.stageMs, first.why('stage')], [K.from, 3000, null]);
+  assert.deepEqual([first.fileFrom, first.stageMs, first.why('stage')], [K.from, 3000, null]);
 });
 
 test('a clock that stands while the speed shows 72 km/h but the car does not move is a pause, not a finish', () => {
@@ -543,7 +548,7 @@ test('a clock that stands while the speed shows 72 km/h but the car does not mov
     if (t >= 5 && t < 6.5) { cols.speedKmh[i] = 72; cols.tyreContactPoint.copyWithin(i * 12, i5 * 12, i5 * 12 + 12); }
   }
   const frozen = open({ name: 'frozen.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
-  assert.equal(frozen.from, K.from);
+  assert.equal(frozen.fileFrom, K.from);
   assert.equal(frozen.stageMs, null, 'not a finish');
   assert.match(frozen.why('stage'), /pause/);
 });
@@ -565,7 +570,7 @@ test('the finish check reads the place guarded against a contact point at 0, 0, 
   for (let j = 0; j < cols.n * 4; j++) cols.tyreContactPoint[j * 3] += 100;
   cols.tyreContactPoint.fill(0, last * 12 + 3, last * 12 + 6);
   const run = open({ name: 'zero.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
-  assert.equal(run.from, K.from);
+  assert.equal(run.fileFrom, K.from);
   assert.equal(run.stageMs, null, 'not a finish');
   assert.match(run.why('stage'), /pause/);
 });
@@ -574,8 +579,8 @@ test('a run that ends 0.5 s after the clock stopped: not sure the finish is in i
   const K = madeRun().known.stage;
   const stop = END - 0.5;
   const r = open(withClock((i, t) => (t < K.start ? 0 : ms10(Math.min(t, stop) - K.start))));
-  assert.deepEqual([r.from, r.to, r.stageMs, r.stageNote], [K.from, lastTime(r.cols), null, null]);
-  assert.ok(Math.abs(r.cols.t[r.to] - stop) < 0.011);
+  assert.deepEqual([r.fileFrom, r.fileTo, r.stageMs, r.stageNote], [K.from, lastTime(r.file), null, null]);
+  assert.ok(Math.abs(r.file.t[r.fileTo] - stop) < 0.011);
   const why = r.why('stage');
   plain(why, 'stopped');
   assert.match(why, /ends 0\.5 s after the game's stage clock stopped/);
@@ -594,9 +599,9 @@ test('for a run that ends with its finish, stageMs is telemetry.js stageResult\'
   clocks.push((i, t, was) => was, (i, t, was) => (t >= 0.2 && t < 1.2 ? ms10(t - 0.2) : was), (i, t, was) => (t < 1 ? -1 : was));
   let held = 0;
   for (const clock of clocks) {
-    const r = open(withClock(clock)), want = stageResult(r.cols);
+    const r = open(withClock(clock)), want = stageResult(r.file);
     if (want !== null) held++;
-    assert.equal(r.stageMs, want, `${[...r.cols.stageMs.slice(-3)]}`);
+    assert.equal(r.stageMs, want, `${[...r.file.stageMs.slice(-3)]}`);
   }
   assert.equal(held, 5);
   for (const made of [madeRun({ finish: false }), madeRun({ stage: false }), madeRun({ tyres: false })]) assert.equal(open(made).stageMs, stageResult(made.cols));
@@ -621,8 +626,8 @@ test('recordings of the game: no stage clock, not every packet kept, the setup t
   assert.ok(run.cols.t[1] - run.cols.t[0] > 10 * run.cols.step, 'not every packet of the game is a record');
   const a = open(run);
   assert.equal(a.slug, STRATOS);
-  assert.equal(a.from, 0);
-  assert.equal(a.to, a.cols.n - 1);
+  assert.equal(a.fileFrom, 0);
+  assert.equal(a.fileTo, a.file.n - 1);
   assert.match(a.why('stage'), /stage clock/);
   assert.equal(a.why('tyres'), null, 'the game sent the tyres\' values');
   assert.equal(a.check.state, 'unchecked', 'no standstill');
@@ -672,7 +677,7 @@ test('every made-up run file reads back as it was made; the columns of the made-
   const run = open(made);
   for (const [name, col] of Object.entries(made.cols)) {
     if (typeof col === 'number') continue;
-    assert.deepEqual([...run.cols[name]], [...col], name);
+    assert.deepEqual([...run.file[name]], [...col], name);
   }
 });
 

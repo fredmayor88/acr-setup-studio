@@ -8,7 +8,7 @@ import { openRun } from '../js/analysis/run.js';
 import { AnalysisError } from '../js/analysis/errors.js';
 import { AXLES, GROUPS, MEASUREMENTS, WHEELS, keyOf, listMeasurements, measurement, valuesOf } from '../js/analysis/measurements.js';
 import { MOST_CHARACTERS, MOST_POINTS, NO_VALUE, STATS, measure, series, statisticsOf } from '../js/analysis/query.js';
-import { TRAVEL_HOLE_S, runDistances, runLengthM, wheelHasLoad } from '../js/setups/telemetry.js';
+import { TRAVEL_HOLE_S, runDistances, runLengthM, stageTimes, wheelHasLoad } from '../js/setups/telemetry.js';
 import { readFileSync } from 'node:fs';
 import { GAP_S, distanceOf, timeOf, weightsOf } from '../js/analysis/along.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
@@ -43,12 +43,14 @@ function clean(answer, what, { nullsAllowed = false } = {}) {
 
 const made = madeRun();
 const run = open(made);
-const T0 = run.cols.t[run.from];
-const at = t => +(t - T0).toFixed(6); // a time of the made-up run (t from its first record) as the questions count it
 const K = made.known;
+const T0 = K.stage.start; // the stage clock's 0, in t of the made-up run
+const at = t => +(t - T0).toFixed(6); // a time of the made-up run (t from its first record) as the questions count it: stage time
 const STEP = K.step;
-// the stage's seconds as the records weigh them: each record up to the next one, from `from` to `to`
-const STAGE_S = (run.to + 1 - run.from) * STEP;
+// the run holds the stage's records alone: the record of the made-up run at t
+const rec = t => Math.round(t / STEP) - run.fileFrom;
+// the stage's seconds as the records weigh them: each record up to the next one on the stage clock, from the start to the finish
+const STAGE_S = K.stage.ms / 1000;
 
 // ------------------------------------------------------------------ the table
 
@@ -89,14 +91,15 @@ test('every measurement has its id, group, unit, values per record, source, sign
 });
 
 test('the recorded values in the units a player uses: percent, degrees, °C, the gear as the dashboard shows it', () => {
-  const c = run.cols, i = Math.round(10 / STEP); // in the corner, t = 10 s
+  const c = run.cols, i = rec(10); // in the corner, t = 10 s
   const v = (id, k = 0) => valuesOf(run, measurement(id))[i * { car: 1, axle: 2, wheel: 4 }[measurement(id).per] + k];
   near(v('motion.speed'), 72, 1e-3, 'km/h');
   near(v('driver.throttle'), 45, 1e-4, 'throttle in percent');
   near(v('driver.brake'), 0, 0, 'brake');
   near(v('driver.clutch'), 100, 1e-4, 'clutch engaged: 100 %');
   assert.equal(v('driver.gear'), 3, 'the game\'s 4 is third gear');
-  assert.equal(valuesOf(run, measurement('driver.gear'))[0], 0, 'standing in neutral: the game\'s 1 is 0');
+  const whole = open(madeRun({ stage: false })); // no stage clock: the whole run, standing in neutral before the start
+  assert.equal(valuesOf(whole, measurement('driver.gear'))[0], 0, 'standing in neutral: the game\'s 1 is 0');
   // the steering: the game's value in percent, positive to the right; the corner turns right
   const wheelbase = carData['lancia-stratos'].game.car.wheelbase;
   near(v('driver.steering'), Math.atan(wheelbase / 50) / (33 * Math.PI / 180) * 100, 1e-3, 'steering percent');
@@ -105,8 +108,8 @@ test('the recorded values in the units a player uses: percent, degrees, °C, the
   near(v('motion.gSideways'), -K.corner.latG, 1e-4, 'sideways g');
   near(v('motion.yawRate'), -20 / 50 * 180 / Math.PI, 1e-3, 'yaw rate in °/s');
   near(v('motion.gAlong'), 0, 1e-6, 'steady speed');
-  near(valuesOf(run, measurement('motion.gAlong'))[Math.round(17 / STEP)], -8 / 9.81, 1e-4, 'braking: negative');
-  near(valuesOf(run, measurement('motion.gVertical'))[Math.round(14.6 / STEP)], -1, 1e-6, 'in the air: -1 g');
+  near(valuesOf(run, measurement('motion.gAlong'))[rec(17)], -8 / 9.81, 1e-4, 'braking: negative');
+  near(valuesOf(run, measurement('motion.gVertical'))[rec(14.6)], -1, 1e-6, 'in the air: -1 g');
   near(v('motion.pitch'), 0, 0, 'level');
   // the tyres: their own columns, converted
   for (let k = 0; k < 4; k++) {
@@ -158,23 +161,55 @@ test('time and distance count from the stage\'s start; each record weighs the ti
   near(time[run.to], K.stage.ms / 1000, 0.011, 'the finish');
   // the distance driven from the start to the finish, worked out from the speeds when the run was made
   near(dist[run.to], K.stage.distance, K.stage.distance * 0.002, 'the stage\'s distance');
-  assert.ok(dist[0] <= 0 && time[0] < 0, 'before the start: negative');
+  assert.ok(dist[0] === 0 && time[0] === 0, 'the run holds the stage alone: its first record is the start');
   for (let i = 1; i < run.cols.n; i++) assert.ok(dist[i] >= dist[i - 1], 'never backwards');
   // the corner: 90 degrees of a 50 m radius, 78.54 m
-  const ci = t => Math.round(t / STEP);
-  near(dist[ci(K.corner.to)] - dist[ci(K.corner.from)], K.corner.length, 0.2, 'the corner\'s length');
-  near(w[5], STEP, 1e-9, 'a record weighs up to the next');
+  near(dist[rec(K.corner.to)] - dist[rec(K.corner.from)], K.corner.length, 0.2, 'the corner\'s length');
+  for (const i of [5, 1000, 3000]) assert.equal(w[i], time[i + 1] - time[i], 'a record weighs up to the next, on the stage clock');
+  near(w.reduce((a, b) => a + b, 0), STAGE_S, 1e-9, 'the records weigh the stage time');
   assert.equal(w[run.cols.n - 1], 0, 'the last record weighs nothing');
   // a gap in the records: a record before a gap of more than 0.1 s weighs nothing, and no distance is counted across it
   const cols = { ...made.cols, t: made.cols.t.slice() };
   for (let i = 3000; i < cols.n; i++) cols.t[i] += 0.5;
   const gapped = openRun({ name: 'gap.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started,
     setup: made.setup }), carData });
-  const wg = weightsOf(gapped);
-  assert.equal(wg[2999], 0);
-  near(wg[2998], STEP, 1e-9, 'before the gap');
-  assert.equal(distanceOf(gapped)[3000], distanceOf(gapped)[2999], 'nothing across the gap, as the page');
-  near(distanceOf(gapped)[3001] - distanceOf(gapped)[3000], 20 * STEP, 1e-3, 'after the gap: the speed again');
+  const wg = weightsOf(gapped), g = i => i - gapped.fileFrom, tg = timeOf(gapped);
+  assert.equal(wg[g(2999)], 0);
+  assert.equal(wg[g(2998)], tg[g(2999)] - tg[g(2998)], 'before the gap: up to the next record');
+  assert.equal(distanceOf(gapped)[g(3000)], distanceOf(gapped)[g(2999)], 'nothing across the gap, as the page');
+  near(distanceOf(gapped)[g(3001)] - distanceOf(gapped)[g(3000)], 20 * STEP, 1e-3, 'after the gap: the speed again');
+});
+
+test('the time is the game\'s stage clock: never falling, no NaN, a short -1 filled in by the recorded time; without the start or the clock, the recorded time from the first record', () => {
+  const ok = (r, what) => {
+    const T = timeOf(r);
+    assert.equal(T.length, r.cols.n, what);
+    for (let i = 0; i < T.length; i++) assert.ok(Number.isFinite(T[i]) && (i === 0 || T[i] >= T[i - 1]), `${what}: record ${i}`);
+    return T;
+  };
+  // the clock as the page fills it in, on every record of the stage; at the finish the final time, which the overview gives too
+  const T = ok(run, 'the made-up run'), S = stageTimes(run.cols);
+  for (let i = 0; i < T.length; i++) assert.equal(T[i], S[i], `record ${i}`);
+  assert.equal(T[0], 0);
+  assert.equal(T[run.to], K.stage.ms / 1000);
+  // a clock that shows -1 for 0.05 s inside the stage (not cut there): the time before it plus the recorded time
+  const hole = (i, was) => (Math.abs(made.cols.t[i] - 10) < 0.025 ? -1 : was);
+  const holed = remade({ ...made.cols, stageMs: Int32Array.from(made.cols.stageMs, (was, i) => hole(i, was)) }, 'hole.acrdrive');
+  const H = ok(holed, 'a short -1'), Sh = stageTimes(holed.cols), t = holed.cols.t;
+  assert.equal(holed.stageMs, K.stage.ms, 'one attempt');
+  let filled = 0;
+  for (let i = 1; i < H.length; i++) {
+    if (Number.isNaN(Sh[i])) { filled++; assert.equal(H[i], H[i - 1] + (t[i] - t[i - 1])); } else assert.equal(H[i], Math.max(Sh[i], H[i - 1]));
+  }
+  assert.ok(filled > 10, `${filled} records without a time`);
+  // no start in the run (the clock shows no time before 3 s of t): the recorded time from its first record
+  const late = remade({ ...made.cols, stageMs: Int32Array.from(made.cols.stageMs, (was, i) => (made.cols.t[i] < 3 ? -1 : was)) }, 'late.acrdrive');
+  assert.equal(late.startSeen, false);
+  const L = ok(late, 'no start');
+  for (let i = 0; i < L.length; i += 50) assert.equal(L[i], late.cols.t[i] - late.cols.t[0]);
+  // no stage clock: the same, over the whole run
+  const none = open(madeRun({ stage: false })), N = ok(none, 'no clock');
+  for (let i = 0; i < N.length; i += 50) assert.equal(N[i], none.cols.t[i] - none.cols.t[0]);
 });
 
 test('the distance is the page\'s, record by record, and the gap is the analysis\' one hole', () => {
@@ -211,7 +246,7 @@ test('measure without a range covers the stage from its start to its finish and 
   assert.equal(a.rows.length, 1);
   const s = a.rows[0]['motion.speed_kmh'];
   near(s.max, 72 * Math.hypot(20, 9.81 * 0.5) / 20, 0.1, 'the highest: in the air, falling');
-  near(s.min, 4 * (T0 - 2) * 3.6, 0.01, 'the lowest: at the start');
+  near(s.min, 4 * (run.cols.t[0] - 2) * 3.6, 0.01, 'the lowest: at the start');
   assert.deepEqual(Object.keys(s).sort(), ['max', 'mean', 'min'], 'mean, min and max unless asked');
   assert.ok(!('missing' in a) && !('note' in a), 'nothing missing, the stage known');
   clean(a, 'stage');
@@ -429,7 +464,7 @@ test('requests that are wrong name what is allowed', () => {
   bad(null, 'values', 'no request');
   // an empty range names the run's own time and distance
   throwsCode(() => measure(run, { values: ['motion.speed'], range: { distance: [5000, 6000] } }), 'bad-request', 'an empty distance range',
-    [`${-T0} s to `, ' m to ']);
+    ['from 0 s to ', ' m to ']);
 });
 
 // ------------------------------------------------------------------ series
@@ -623,9 +658,13 @@ test('the time never steps back in a run the analysis opens; records that share 
   const same = made.cols.t.slice();
   same[3000] = same[2999];
   const r = remade({ ...made.cols, t: same }, 'same.acrdrive');
-  const time = timeOf(r);
-  assert.equal(measure(r, { values: ['motion.speed'], range: { time: [time[2999], time[3001]] } }).range.records, 3);
-  assert.equal(measure(r, { values: ['motion.speed'], range: { time: [time[2999] - 1e-6, time[2999] + 1e-6] } }).range.records, 2);
+  const time = timeOf(r), f = i => i - r.fileFrom;
+  assert.equal(measure(r, { values: ['motion.speed'], range: { time: [time[f(2999)], time[f(3001)]] } }).range.records,
+    time.filter(v => v >= time[f(2999)] && v <= time[f(3001)]).length);
+  // records that share a stage time (the clock filled in up to its next step of 10 ms stands until that step)
+  const k = time.findIndex((v, i) => i > 0 && v === time[i - 1]), shared = time.filter(v => Math.abs(v - time[k]) <= 1e-6).length;
+  assert.ok(k > 0 && shared >= 2, `records that share a stage time: ${shared}`);
+  assert.equal(measure(r, { values: ['motion.speed'], range: { time: [time[k] - 1e-6, time[k] + 1e-6] } }).range.records, shared);
   // a distance that falls (a speed below 0, never seen in a recording) is not searched: not known, and said why
   const speed = made.cols.speedKmh.slice();
   speed[3000] = -50;

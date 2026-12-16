@@ -105,6 +105,9 @@ test('the tools, their descriptions and inputs', () => {
   assert.equal(shared.tyreConfirmed.description, 'Only after a refusal that names a value here: ask the player again which tyres were fitted, '
     + 'and when the player is sure, send that value. Never without asking the player.');
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
+  // said once, in the tool to start with: only the stage counts, and every time is stage time
+  const once = 'only the driving between the start line and the finish counts, and every time is the stage time the player sees';
+  assert.deepEqual(TOOLS.filter(t => t.description.includes(once)).map(t => t.name), ['run_overview']);
   // every value id a description quotes is one the tools know
   const ids = new Set(listMeasurements().map(x => x.id));
   const texts = TOOLS.flatMap(t => [t.description, ...Object.values(t.input.properties).map(p => JSON.stringify(p))]).join(' ');
@@ -231,6 +234,8 @@ test('run_overview: the setup and how it was found, the check, the tyres, and wh
   assert.equal(a.car, STRATOS);
   assert.equal(a.track, made.track);
   near(a.stage.time_s, made.known.stage.ms / 1000, 0.001, 'stage time');
+  assert.equal(a.stage.seconds, a.stage.time_s, 'one number for the stage\'s time: the seconds on the stage clock are the stage time');
+  assert.equal(a.stage.records, made.known.stage.to - made.known.stage.from + 1);
   near(a.stage.length_m, made.known.stage.distance, 1, 'length');
   assert.equal(a.setup.name, made.setup.name);
   assert.equal(a.setup.source, 'file');

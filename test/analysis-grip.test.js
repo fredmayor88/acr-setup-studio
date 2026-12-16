@@ -139,13 +139,13 @@ test('an axle reached its limit with 2 s at a slide share of 0.8 to 1.5, over 12
     assert.equal(none[a].seconds, 0, a);
   }
   // the limit run: every tyre at a share of 1 from 8.6 to 12.3 s; by hand, each axle's two tyres' time added and halved is
-  // the window's records times 0.003 s
+  // the window's records times 0.003 s, within a step of the stage clock (10 ms) on which the records are weighed
   const run = limitRun(), lim = limitReached(run, DRY);
   let records = 0;
   each(run.cols, 8.6, 12.3, () => records++);
   for (const a of ['front', 'rear']) {
     assert.equal(lim[a].reached, true, a);
-    near(lim[a].seconds, records * 0.003, 1e-6, `${a}: seconds at the limit`);
+    near(lim[a].seconds, records * 0.003, 0.01, `${a}: seconds at the limit`);
   }
   // under 1200 N it does not count: the same run with every load in the corner at 1100 N
   const light = edited({}, cols => each(cols, 8.6, 12.3, i => {

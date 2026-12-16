@@ -91,7 +91,8 @@ export const TOOLS = [
     name: 'run_overview',
     description: 'One run: car, stage, stage time and length, the setup the physics model works with and how it was found, the setup check, '
       + 'the tyres, the number of corners and of each kind of event, and what this run cannot tell, in groups with one reason each. '
-      + 'Start here for a run. The first question about a run reads its file.',
+      + 'Start here for a run. The first question about a run reads its file. In every tool only the driving between the start line and '
+      + 'the finish counts, and every time is the stage time the player sees.',
     input: object(RUN_ARGS, ['run']),
   },
   {
@@ -599,7 +600,7 @@ function overview(run, own) {
   if (own.note) notes.push(own.note);
   if (notes.length) out.notes = notes;
   out.units = { 'stage.time_s': 's, the game\'s stage clock at the finish (null: no finish in this run)', 'stage.length_m': 'm driven from the stage\'s start',
-    'stage.seconds': 's from the stage\'s start to its end in this run', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference' };
+    'stage.seconds': 's of stage time from the stage\'s start to its end in this run (time_s when the run holds its start and finish)', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference' };
   return out;
 }
 
