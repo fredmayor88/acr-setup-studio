@@ -173,7 +173,7 @@ export const TOOLS = [
       other: { ...RUN, description: `The second run, the one set against the first. ${RUN.description}` },
       otherCar: { ...CAR, description: `For the second run: ${CAR.description}` },
       otherSetup: { ...SETUP, description: `For the second run: ${SETUP.description}` },
-      values: { ...VALUES, minItems: 0 },
+      values: { ...VALUES, description: `${VALUES.description} Left out: no values, only the times.` },
       points: POINTS(DEFAULT_POINTS),
       range: { type: 'object', description: 'Only part of the stage: { "distance": [from, to] } in metres along the first run from its stage\'s start.' },
       road: ROAD,
@@ -256,6 +256,9 @@ function argsOf(tool, argsJson) {
     if (p.enum && !p.enum.includes(v)) throw bad(`"${k}" is one of ${list(p.enum.map(quote), 'or')}, not ${quote(v)}.`);
     if (p.type === 'integer' && ((given(p.minimum) && v < p.minimum) || (given(p.maximum) && v > p.maximum))) {
       throw bad(`"${k}" is a whole number from ${p.minimum}${given(p.maximum) ? ` to ${p.maximum}` : ''}, not ${v}.`);
+    }
+    if (p.type === 'array' && ((given(p.minItems) && v.length < p.minItems) || (given(p.maxItems) && v.length > p.maxItems))) {
+      throw bad(`"${k}" is a list of ${p.minItems ?? 0} to ${p.maxItems ?? 'any number of'} items, not ${v.length}: ${p.description}`);
     }
     if (p.type === 'array' && p.items?.enum) {
       const wrong = v.filter(x => !p.items.enum.includes(x));

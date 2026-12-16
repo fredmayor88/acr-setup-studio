@@ -343,6 +343,46 @@ test('task 11: compare_runs: values side by side, the same stage only, another c
   refused(ask(hostOf([made, clockless]), 'compare_runs', { run: made.name, other: clockless.name }), 'not-known', 'no clock', ['stage clock']);
 });
 
+test('task 11 fix 1: compare_runs: the rows\' times are each run\'s own, the difference is the clock\'s; past the line\'s end is beyond; one car name', () => {
+  const made = madeRun();
+  const cols = decodeRun(made.bytes).cols;
+  // the second run without its first 2.5 s: its stage clock already shows 0.5 s at its first record
+  const late = remade(made, cutCols(cols, 0, 2.5, false), { minutes: 1 });
+  const c = ask(hostOf([made, late]), 'compare_runs', { run: made.name, other: late.name, points: 20 });
+  for (const r of c.rows) {
+    near(r[3], 0, 0.01, `the same clock at ${r[0]} m`);
+    near(r[2], r[1] - 0.5, 0.01, `the second run's own time counts from its first record, at ${r[0]} m`);
+  }
+  // values: 1 or more, or left out for none
+  assert.equal(TOOLS.find(t => t.name === 'compare_runs').input.properties.values.minItems, 1);
+  assert.match(TOOLS.find(t => t.name === 'compare_runs').input.properties.values.description, /Left out: no values/);
+  refused(ask(hostOf([made, late]), 'compare_runs', { run: made.name, other: late.name, values: [] }), 'bad-request', 'no values', ['1 to 10']);
+  assert.match(c.units.s, /corners, events and series/);
+  assert.match(c.units.otherBehind_s, /stage clock/);
+  assert.match(c.units.otherBehind_s, /does not hold the stage's start/);
+  // the first run cut short at 15 s: the second run goes on past the end of its line, which is beyond it, not off it
+  const short = remade(made, cutCols(cols, 15, 100, false), { minutes: 2 });
+  const s = ask(hostOf([short, made]), 'compare_runs', { run: short.name, other: made.name, points: 20 });
+  assert.doesNotMatch(s.note, /further than/);
+  assert.match(s.note, /past the end of that line/);
+  // one car name: different cars only when both are known and differ; a car not known is said
+  const s4 = madeRun({ slug: 'lancia-delta-s4-1986', setup: null });
+  const s4b = remade(s4, decodeRun(s4.bytes).cols, { setup: null, minutes: 1 });
+  const host = hostOf([s4, s4b]);
+  const one = ask(host, 'compare_runs', { run: s4.name, car: 'lancia-delta-s4-1986', other: s4b.name, points: 5 });
+  assert.equal(one.car, 'lancia-delta-s4-1986');
+  assert.equal(one.otherCar, undefined);
+  assert.doesNotMatch(one.note, /different cars/);
+  assert.match(one.note, /Both runs were recorded with the car name "Lancia Delta S4"\. The second run's car is not known: /);
+  const both = ask(host, 'compare_runs', { run: s4.name, car: 'lancia-delta-s4-1986', other: s4b.name, otherCar: 'lancia-delta-s4-1986', points: 5 });
+  assert.doesNotMatch(both.note, /not known|different cars/);
+  const two = ask(host, 'compare_runs', { run: s4.name, car: 'lancia-delta-s4-1986', other: s4b.name, otherCar: 'lancia-delta-s4-evo2-italtecnica-2021', points: 5 });
+  assert.equal(two.otherCar, 'lancia-delta-s4-evo2-italtecnica-2021');
+  assert.match(two.note, /different cars/);
+  const none = ask(host, 'compare_runs', { run: s4.name, other: s4b.name, points: 5 });
+  assert.match(none.note, /The car of neither run is known/);
+});
+
 test('task 11: setup: the page\'s numbers at rest, the values with range and default, what is not known', () => {
   const made = madeRun();
   const host = hostOf();
