@@ -18,8 +18,9 @@ import { measurement, valuesOf } from '../js/analysis/measurements.js';
 import { distanceOf } from '../js/analysis/along.js';
 import { corners } from '../js/analysis/corners.js';
 import { events } from '../js/analysis/events.js';
-import { levelFrame } from '../js/setups/replay.js';
-import { tyreStiffness } from '../js/setups/given.js';
+import { WHEELS, levelFrame, levers, wheelForces } from '../js/setups/replay.js';
+import { damperForce } from '../js/setups/dynamics.js';
+import { setupFor, tyreStiffness } from '../js/setups/given.js';
 import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
 import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
 import { tyreRadiusCheck } from '../js/analysis/slide.js';
@@ -367,6 +368,69 @@ CHECKS.push({
     const r = tyreRadiusCheck(run, run.setup.compound), mm = x => (x * 1000).toFixed(2);
     return { pass: r.front.state === 'fits' && r.rear.state === 'fits',
       text: `${run.setup.compound}: front ${mm(r.front.measured)} against ${mm(r.front.data)} mm (${r.front.records}), rear ${mm(r.rear.measured)} against ${mm(r.rear.data)} mm (${r.rear.records})` };
+  },
+});
+
+// C22 (Task 9): suspension.damperSpeed, through the balance of forces at each wheel. The tyre's recorded load against what
+// the model puts on it: the spring and the stops at the wheel (replay.js wheelForces), the anti-roll bar (its rate times
+// this wheel's travel less the other's, pushing up on the more compressed wheel), the damper (dynamics.js damperForce at
+// suspension.damperSpeed, with the setup's settings, times its motion ratio), the hub's weight with the car's vertical g
+// and the hub's own acceleration, less the axle's springExtra. Records with all four wheels loaded, above 30 km/h, a damper
+// at 0.1 m/s or faster and no stop pushing (more than 1 N): the bumps. Wheels pooled; a live axle's two wheels as their mean.
+// The limit was written before it first ran. Kept as findings (Task 9 report), the same balance in other cases: standing
+// (median error within 300 N on all 25 runs with a model), straight on a smooth road (fails on one, b-6, slope 1.117),
+// in corners without fast dampers (fails on 9 of 24: slope to 1.211 and r to 0.830, so the links' push, which the model does
+// not hold, matters there), on the stops (fails on 5). The damper force's own scale (a least-squares fit of the load on the
+// rest of the balance and the damper force, limit 1 +- 0.15 on every run) is 1.079 to 1.181, outside on 7 of 25, and each
+// force's own scale per axle (spring, stops, bar, damper with the links' push as unknowns: spring 0.79 to 1.14, damper 1.03
+// to 1.36, bar 0.47 to 1.62, stops 0.47 to 1.06) fails too: so the damper's, the stops' and the bar's forces are not given.
+const DAMPER_FAST = 0.1; // C22: a damper at least this fast makes a record a bump (m/s)
+CHECKS.push({
+  id: 'C22', values: ['suspension.damperSpeed'],
+  limit: 'in bumps (all four wheels loaded, above 30 km/h, a damper at 0.1 m/s or faster, no stop pushing): the forces at each wheel against its '
+    + 'recorded load, slope 1 +- 0.1, r >= 0.9, median error <= 300 N, at least 200 wheel-records',
+  applies: run => run.why('model'),
+  run(run) {
+    const c = run.cols, given = run.given, travel = run.replay.travel, V = values(run, 'suspension.damperSpeed'), vals = run.setup.values;
+    const A = {};
+    for (const w of ['front', 'rear']) {
+      const ax = given.axles[w], s = given.setup[w], sf = setupFor(given.car, w, vals), hub = ax.hub.Damper;
+      const L = levers(ax), live = ax.corner.axle, d = ax.damper;
+      A[w] = { ax, s, live: L.live, cache: new Map(), ratios: new Map(), along: live && d.hubBody === live.name ? Math.max(0, Math.min(1, d.hubPoint[0] / live.width)) : 0,
+        d: { slowBump: sf.slowBump ?? hub.Slow.Bump, slowRebound: sf.slowRebound ?? hub.Slow.Rebound, fastBump: sf.fastBump ?? hub.Fast.Bump,
+          fastRebound: sf.fastRebound ?? hub.Fast.Rebound, kneeBump: hub.FastThresholdBump, kneeRebound: hub.FastThresholdRebound } };
+    }
+    const ratio = (P, t) => { const mm = Math.round(t * 1000); if (!P.ratios.has(mm)) { let r = Number.NaN; try { r = P.ax.ratio(mm / 1000, P.s.rod, P.ax.damper); } catch { /* past the links */ } P.ratios.set(mm, r); } return P.ratios.get(mm); };
+    const T = c.t, n = c.n, acc = (i, k) => {
+      const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2);
+      if (a === i || b === i) return 0;
+      return ((travel[b * 4 + k] - travel[i * 4 + k]) / (T[b] - T[i]) - (travel[i * 4 + k] - travel[a * 4 + k]) / (T[i] - T[a])) / ((T[b] - T[a]) / 2);
+    };
+    const xs = [], ys = [], errs = [];
+    const sum = new Float64Array(4);
+    for (let i = 0; i < n; i++) {
+      if (!(c.speedKmh[i] > MOVING_KMH)) continue;
+      let ok = true, fast = false, stop = false;
+      for (let k = 0; k < 4; k++) {
+        const j = i * 4 + k, [w] = WHEELS[k], P = A[w], t = travel[j], o = travel[i * 4 + (k ^ 1)];
+        if (!(c.wheelLoad[j] > 0)) { ok = false; break; }
+        const F = wheelForces(P.ax, P.s, t, o, P.cache);
+        if (Math.abs(F.bump - F.droop) > 1) stop = true;
+        if (Math.abs(V[j]) >= DAMPER_FAST) fast = true;
+        const m = ratio(P, (1 - P.along) * t + P.along * o);
+        sum[k] = F.spring + F.bump - F.droop + (P.s.arb ? P.s.arb * (t - o) : 0) + damperForce(V[j], P.d) * m
+          + P.ax.unsprungMass * (G * (1 + c.accG[i * 3 + 1]) + acc(i, k)) - P.ax.springExtra;
+      }
+      if (!ok || stop || !fast) continue;
+      for (const [w, k] of [['front', 0], ['rear', 2]]) {
+        const pairs = A[w].live ? [[(sum[k] + sum[k + 1]) / 2, (c.wheelLoad[i * 4 + k] + c.wheelLoad[i * 4 + k + 1]) / 2]]
+          : [[sum[k], c.wheelLoad[i * 4 + k]], [sum[k + 1], c.wheelLoad[i * 4 + k + 1]]];
+        for (const [x, y] of pairs) { xs.push(x); ys.push(y); errs.push(Math.abs(x - y)); }
+      }
+    }
+    if (xs.length < 200) return { pass: true, text: `not judged: ${xs.length} wheel-records in bumps (fewer than 200)` };
+    const r = slopeR(fit(xs, ys), 0.1, 0.9), e = median(errs);
+    return { pass: r.pass && e <= 300, text: `${r.text}, median error ${Math.round(e)} N` };
   },
 });
 

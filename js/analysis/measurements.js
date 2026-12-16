@@ -26,6 +26,7 @@ import { MEASUREMENTS as MOTION } from './groups/motion.js';
 import { MEASUREMENTS as TYRES } from './groups/tyres.js';
 import { MEASUREMENTS as BALANCE } from './groups/balance.js';
 import { MEASUREMENTS as WEIGHT } from './groups/weight.js';
+import { MEASUREMENTS as SUSPENSION } from './groups/suspension.js';
 import { MEASUREMENTS as ROAD } from './groups/road.js';
 import { MEASUREMENTS as STAGE } from './groups/stage.js';
 
@@ -71,18 +72,28 @@ const ABSENT = [
   ['weight.loadTransfer', 'weight', NOT_CHECKED, 'The load moved across each axle, and its split into springs, anti-roll bars, stops, dampers and links, is not '
     + 'given: record by record the tyres\' loads do not follow the sideways force, and the dampers\' forces are not known. '
     + 'weight.leftMinusRight, weight.leftShare and weight.frontShare give where the recorded loads sit over 0.5 s.'],
+  // Task 9: their checks failed (groups/suspension.js and tools/check_analysis.mjs say how)
+  ['suspension.damperForce', 'suspension', NOT_CHECKED, 'The damper\'s force is not given: with it the forces at each wheel add up to the '
+    + 'tyre\'s recorded load in bumps, but its own scale there is 1.08 to 1.18 on the recorded runs, and the forces do not add up in corners on '
+    + 'every run, so it could not be checked. suspension.damperSpeed and suspension.fastDamping are given.'],
+  ['suspension.bumpStopForce', 'suspension', NOT_CHECKED, 'The stops\' forces are not given: their scale in the forces at each wheel is '
+    + '0.47 to 1.06 on the recorded runs, so they could not be checked. suspension.onBumpStop, bumpStopFull and onDroopStop give when a wheel is on a stop.'],
+  ['suspension.antiRollBarForce', 'suspension', NOT_CHECKED, 'The anti-roll bar\'s force is not given: its scale in the forces at each wheel is '
+    + '0.47 to 1.62 on the recorded runs, so it could not be checked.'],
+  ['suspension.floorClearance', 'suspension', NOT_CHECKED, 'The floor\'s height over the road is not given: the replay works it out only '
+    + 'to draw the car, so the same numbers could not be given here.'],
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
-export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
+export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...SUSPENSION, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
 const ALL = [...MEASUREMENTS, ...ABSENT];
 const BY_ID = new Map(ALL.map(m => [m.id, m]));
 /** The groups that hold something, in their order. */
 export const GROUPS = Object.freeze(GROUP_ORDER.filter(g => ALL.some(m => m.group === g)));
 
 // an answer's key: the id and its unit ('motion.speed_kmh'); the unit's decimals unless a measurement sets its own
-const UNIT_KEY = { '%': 'pct', '%/s': 'pctps', 'km/h': 'kmh', g: 'g', '°/s': 'degps', '°': 'deg', N: 'N', 'N·m': 'Nm', psi: 'psi', '°C': 'C', rpm: 'rpm', m: 'm', s: 's' };
-const UNIT_DECIMALS = { '%': 1, '%/s': 0, 'km/h': 1, g: 3, '°/s': 2, '°': 2, N: 0, 'N·m': 1, psi: 2, '°C': 1, rpm: 0, m: 2, s: 3, '': 2 };
+const UNIT_KEY = { '%': 'pct', '%/s': 'pctps', 'km/h': 'kmh', g: 'g', '°/s': 'degps', '°': 'deg', N: 'N', 'N·m': 'Nm', psi: 'psi', '°C': 'C', rpm: 'rpm', m: 'm', s: 's', mm: 'mm', 'm/s': 'mps' };
+const UNIT_DECIMALS = { '%': 1, '%/s': 0, 'km/h': 1, g: 3, '°/s': 2, '°': 2, N: 0, 'N·m': 1, psi: 2, '°C': 1, rpm: 0, m: 2, s: 3, mm: 1, 'm/s': 3, '': 2 };
 
 const quote = s => `"${s}"`;
 const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
