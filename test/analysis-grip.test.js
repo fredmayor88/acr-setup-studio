@@ -659,3 +659,13 @@ test('a run recorded every 0.06 s lies in holes: its limit, grip, measures and e
   // a run recorded as the game does has no such answer
   assert.equal(holesWhy(other), null);
 });
+
+test('compare_runs gives the notes about the arguments for the second run too, beginning "The second run: "', () => {
+  const a = open(madeRun()), b = open(madeRun({ cgHeight: 0.5 }));
+  const ask = { values: ['axle.slideShare'], points: 5, ...DRY };
+  const own = measure(b, { values: ['axle.slideShare'], ...DRY }).note;
+  const c = compareRuns(a, b, ask);
+  const first = measure(a, { values: ['axle.slideShare'], ...DRY }).note.split('. ')[0];
+  assert.ok(c.note.includes(first), c.note);
+  assert.ok(c.note.includes(`The second run: ${own.split('. ')[0]}`), `${c.note}\n${own}`);
+});

@@ -373,6 +373,7 @@ export function compareRuns(a, b, request = {}) {
     a.stageNote && `The first run: ${a.stageNote}`,
     b.stageNote && `The second run: ${b.stageNote}`,
     ...argNotes(a, both.map(x => x.m), args),
+    ...argNotes(b, both.map(x => x.m), args).map(text => `The second run: ${text}`),
   ].filter(Boolean);
 
   let points = Math.min(asked, MOST_POINTS), answer, size;
