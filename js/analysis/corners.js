@@ -34,8 +34,8 @@
 //   - braking: from the first record with the brake at BRAKE_ON (5 %) or more in the slowing that leads into the bend,
 //     up to where it starts to bend. That slowing holds the last press within APPROACH_M (50 m) before the bend (a car
 //     may speed up again after it, into the bend), and begins at the fastest record (the earliest of equal ones) going
-//     back from that press before the speed is SPED_UP_KMH (3 km/h) below it (the car sped up from there), not before the
-//     end of the corner before's middle (or the stage's start). It may so begin in the corner before's exit: that
+//     back from that press before the speed is SPED_UP_KMH (3 km/h) below it (the car sped up from there) or below
+//     TRAVEL_KMH (never back through a stop), not before the end of the corner before's middle (or the stage's start). It may so begin in the corner before's exit: that
 //     corner's exit, and the corner, end where it begins (brakingInCorner). null without a press in those 50 m (then
 //     whyNot says whether the car braked only once the bend began, in its entry);
 //   - entry: from where it starts to bend up to the middle;
@@ -45,7 +45,8 @@
 //   cut: 'end' when the bend runs into the end of the stage's path (the curvature over 20 m is not known in its last
 //   10 m, nor before a reset of the car), 'start' when into its start. What would need the missing part is null:
 //   length and degrees, and for 'end' the exit and exitKmh (the corner ends with its middle), for 'start' the braking,
-//   the entry and entryKmh (it begins with its middle). Its radius is the tightest seen.
+//   the entry and entryKmh (it begins with its middle). Its radius is the tightest seen, and its lowest speed and where it
+//   is are those of the part seen.
 // cornersAnswer(run, { corner? }) -> the corners tool's answer: the list, or one corner with its phases.
 // cornerRange(run, n, phase?) -> { a, b }: the records of a corner (all its phases) or of one phase, for query.js.
 // cornerKeys(run) -> { corner: Int32Array (n, 0 outside), phase: Int8Array (index in CORNER_PHASES, -1 outside) }.
@@ -204,7 +205,8 @@ export function corners(run) {
         for (let i = x.bendFrom - 1; i > limit && D[x.bendFrom] - D[i] <= APPROACH_M; i--) if (B && B[i] >= BRAKE_ON) { last = i; break; }
         if (last >= 0) {
           let fast = last;
-          for (let i = last - 1; i > limit && S[i] > S[fast] - SPED_UP_KMH; i--) if (S[i] >= S[fast]) fast = i;
+          // never back through a stop: the search ends where the speed is below TRAVEL_KMH
+          for (let i = last - 1; i > limit && S[i] >= TRAVEL_KMH && S[i] > S[fast] - SPED_UP_KMH; i--) if (S[i] >= S[fast]) fast = i;
           for (let i = fast; i <= last; i++) if (B[i] >= BRAKE_ON) { press = i; break; }
         } else if (B) for (let i = x.bendFrom; i < x.m0; i++) if (B[i] >= BRAKE_ON) { late = true; break; } // it brakes only once it bends
       }
@@ -227,7 +229,7 @@ export function corners(run) {
         if (!phases.braking && x.late) whyNot.braking = 'its braking begins only after it starts to bend, so it lies in its entry';
         else if (!phases.braking) {
           whyNot.braking = `the brake was not pressed (${Math.round(BRAKE_ON * 100)} % or more) in the last ${APPROACH_M} m before it starts to bend`
-            + `${x.limit < run.from || D[x.bendFrom] - D[x.limit] < APPROACH_M ? ` (counted from ${x.limit < run.from ? 'the stage\'s start' : `the end of the tightest part of corner ${k}`})` : ''}`;
+            + `${D[x.bendFrom] - D[Math.max(x.limit, run.from)] < APPROACH_M ? ` (counted from ${x.limit < run.from ? 'the stage\'s start' : `the end of the tightest part of corner ${k}`})` : ''}`;
         }
         if (!phases.entry) whyNot.entry = 'its tightest part begins where it starts to bend';
       }
@@ -313,8 +315,8 @@ export function cornersAnswer(run, request = {}) {
     entryKmh: or(c.entryKmh, v => fixed(v, 1)), lowestKmh: fixed(c.lowestKmh, 1), lowestAt: { distance: fixed(c.lowestAt.distance, 1), phase: c.lowestAt.phase },
     exitKmh: or(c.exitKmh, v => fixed(v, 1)), hits: c.hits,
     ...(c.cut ? { cut: c.cut, notKnown: c.cut === 'end'
-      ? 'The stage\'s records end inside this corner: its exit, exit speed, whole angle and length are not known; its radius is the tightest seen.'
-      : 'The stage\'s records begin inside this corner: its braking, entry, entry speed, whole angle and length are not known; its radius is the tightest seen.' } : {}),
+      ? 'The stage\'s records end inside this corner: its exit, exit speed, whole angle and length are not known; its radius is the tightest seen, and its lowest speed and where it is are those of the part seen.'
+      :'The stage\'s records begin inside this corner: its braking, entry, entry speed, whole angle and length are not known; its radius is the tightest seen, and its lowest speed and where it is are those of the part seen.' } : {}),
     ...(phases ? { phases: Object.fromEntries(CORNER_PHASES.map(p => [p, c.phases[p] ? range(c.phases[p]) : null])),
       ...(Object.keys(c.whyNot).length ? { emptyPhases: Object.fromEntries(CORNER_PHASES.filter(p => c.whyNot[p]).map(p => [p, `${c.whyNot[p][0].toUpperCase()}${c.whyNot[p].slice(1)}.`])) } : {}) } : {}),
   });

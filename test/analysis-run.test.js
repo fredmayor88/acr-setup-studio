@@ -530,6 +530,28 @@ test('task 7 fix 1: a clock that stands while the speed shows 72 km/h but the ca
   assert.match(frozen.why('stage'), /pause/);
 });
 
+test('task 7 minor C: the finish check reads the place guarded against a contact point at 0, 0, 0', () => {
+  // as the frozen case above (the clock stands 1.5 s from 5 s while the car does not move), with one wheel's contact point
+  // at 0, 0, 0 on the last record of the time that stands: that point is no place, so the car did not move 5 m
+  const K = madeRun().known.stage;
+  const made = madeRun(), cols = { ...made.cols };
+  for (const k of ['stageMs', 'speedKmh', 'tyreContactPoint']) cols[k] = cols[k].slice();
+  const i5 = made.cols.t.findIndex(t => t >= 5 - 1e-9);
+  let last = -1;
+  for (let i = 0; i < cols.n; i++) {
+    const t = cols.t[i];
+    cols.stageMs[i] = t < 2 ? 0 : t < 5 ? ms10(t - 2) : t < 6.5 ? 3000 : t < 7 ? 0 : t < 7.5 ? ms10(t - 7) : 0;
+    if (t >= 5 && t < 6.5) { cols.speedKmh[i] = 72; cols.tyreContactPoint.copyWithin(i * 12, i5 * 12, i5 * 12 + 12); last = i; }
+  }
+  // the stage 100 m from the world's 0 to one side, so the point at 0, 0, 0 moves the middle of the four by 25 m
+  for (let j = 0; j < cols.n * 4; j++) cols.tyreContactPoint[j * 3] += 100;
+  cols.tyreContactPoint.fill(0, last * 12 + 3, last * 12 + 6);
+  const run = open({ name: 'zero.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
+  assert.equal(run.from, K.from);
+  assert.equal(run.stageMs, null, 'not a finish');
+  assert.match(run.why('stage'), /pause/);
+});
+
 test('fix round 2: a run that ends 0.5 s after the clock stopped: not sure the finish is in it, no stage time', () => {
   const K = madeRun().known.stage;
   const stop = END - 0.5;

@@ -17,6 +17,15 @@ import { contactMiddle } from '../setups/telemetry.js';
 export const JUMP_M = 1; // a record further than its speed allows plus this from the last trusted one is not trusted (m); in the 26 recorded runs only a reset and the one contact point at 0, 0, 0 pass it
 export const PIECE_RECORDS = 30; // this many records in a row, each close to the one before, after a record that is not trusted: the car was put there (0.09 s at 333 a second)
 
+/** The middle of the four contact points of record i from above, { x, y } in metres as placeOf gives it (x = minus the
+ *  game's x, y = the game's z), before placeOf's check against the speed; null where a contact point is exactly 0, 0, 0 or
+ *  the middle is not a number. */
+export function placeAt(P, i) {
+  for (let w = 0; w < 4; w++) { const o = i * 12 + w * 3; if (P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0) return null; }
+  const c = contactMiddle(P, i);
+  return Number.isFinite(c.x) && Number.isFinite(c.z) ? { x: -c.x, y: c.z } : null;
+}
+
 /** Where each record lies on the ground, seen from above (see the top of this file). */
 export function placeOf(run) {
   return run.memo('place', () => {
@@ -25,10 +34,8 @@ export function placeOf(run) {
     // the middle of the four contact points; none where a contact point is exactly 0, 0, 0
     const mx = new Float64Array(n).fill(Number.NaN), my = new Float64Array(n).fill(Number.NaN);
     for (let i = 0; i < n; i++) {
-      let zero = false;
-      for (let w = 0; w < 4; w++) { const o = i * 12 + w * 3; if (P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0) zero = true; }
-      const c = contactMiddle(P, i);
-      if (!zero && Number.isFinite(c.x) && Number.isFinite(c.z)) { mx[i] = -c.x; my[i] = c.z; }
+      const p = placeAt(P, i);
+      if (p) { mx[i] = p.x; my[i] = p.y; }
     }
     // how far the car can have gone from record a to record b, by the speed (either's), plus JUMP_M
     const reach = (a, b) => Math.max(V[a] || 0, V[b] || 0) / 3.6 * Math.max(0, T[b] - T[a]) + JUMP_M;

@@ -149,8 +149,49 @@ test('task 7 fix 1: braking that begins in the corner before: that corner\'s exi
   assert.equal(c1.brakingInCorner, undefined);
   const answer = cornersAnswer(run, { corner: 2 });
   assert.equal(answer.corners[0].brakingInCorner, 1);
-  // corner 1 has no braking: the sentence says since when the brake was not pressed, and it is true
-  throwsCode(() => cornerRangeOf(run, 1, 'braking'), 'not-known', 'no braking', ['stage\'s start']);
+  // corner 1 has no braking: its bend starts about 80 m after the stage's start, so the sentence names no other start than
+  // the 50 m before it (Task 7 minor A)
+  throwsCode(() => cornerRangeOf(run, 1, 'braking'), 'not-known', 'no braking', ['50 m']);
+  assert.doesNotMatch(cornersAnswer(run, { corner: 1 }).corners[0].emptyPhases.braking, /stage's start/);
+});
+
+test('task 7 minor A: corner 1 without braking says "counted from the stage\'s start" only when its bend starts less than 50 m after it', () => {
+  // the stage clock starts 5 s later: the bend (at 8.5 s) starts about 30 m after the stage's start
+  const late = edited({}, cols => { for (let i = 0; i < cols.n; i++) cols.stageMs[i] = Math.max(0, cols.stageMs[i] - 5000); });
+  const run = open(late), D = distanceOf(run), [c] = corners(run);
+  assert.ok(D[c.bendFrom] - D[run.from] < 50, `the bend starts ${D[c.bendFrom] - D[run.from]} m after the start`);
+  assert.equal(c.phases.braking, null);
+  assert.match(cornersAnswer(run, { corner: 1 }).corners[0].emptyPhases.braking, /counted from the stage's start/);
+});
+
+test('task 7 minor B: the search for where the slowing began ends where the speed is below 5 km/h: no braking through a stop', () => {
+  // before the corner (at 8.5 s): braking from 72 km/h to 0 from 7.2 to 7.5 s, standing with the brake held to 8 s, then
+  // off again to 30 km/h at 8.5 s
+  const made = edited({}, cols => {
+    for (let i = 0; i < cols.n; i++) {
+      const t = cols.t[i];
+      if (t >= 7.2 && t < 7.5) { cols.speedKmh[i] = 72 * (7.5 - t) / 0.3; cols.brake[i] = 0.5; }
+      else if (t >= 7.5 && t < 8) { cols.speedKmh[i] = 0; cols.brake[i] = 0.5; }
+      else if (t >= 8 && t < 8.5) cols.speedKmh[i] = 30 * (t - 8) / 0.5;
+    }
+  });
+  const run = open(made), [c] = corners(run), T = run.cols.t;
+  assert.ok(c.phases.braking, 'a press within 50 m before the bend');
+  assert.ok(T[c.phases.braking.from] > 7.5, `the braking begins at ${T[c.phases.braking.from]} s, not before the stop`);
+});
+
+test('task 7 minor D: a corner cut by the stage\'s end or start says its lowest speed and where it is are only of the part seen', () => {
+  const K = madeRun().known.corner, mid = (K.from + K.to) / 2;
+  const ended = edited({}, cols => {
+    const stop = cols.stageMs[at({ cols }, mid)];
+    for (let i = 0; i < cols.n; i++) if (cols.stageMs[i] > stop) cols.stageMs[i] = stop;
+  });
+  assert.match(cornersAnswer(open(ended), { corner: 1 }).corners[0].notKnown, /lowest speed and where it is/);
+  const started = edited({}, cols => {
+    const S = cols.stageMs, last = S[cols.n - 1], finish = cols.t[S.indexOf(last)];
+    for (let i = 0; i < cols.n; i++) S[i] = Math.floor((Math.min(Math.max(cols.t[i], mid), finish) - mid) * 100 + 1e-9) * 10;
+  });
+  assert.match(cornersAnswer(open(started), { corner: 1 }).corners[0].notKnown, /lowest speed and where it is/);
 });
 const cornerRangeOf = (run, corner, phase) => measure(run, { values: ['motion.speed'], range: { corner, phase } });
 

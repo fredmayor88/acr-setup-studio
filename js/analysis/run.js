@@ -25,7 +25,8 @@
 //     of its last time; it is finished when that time stands at least STAGE_DONE_S (1 s), and, when the clock drops after
 //     it (a time that stands inside the run), the car drives on while it stands: at least FINISH_ROLL_M (5 m) from above
 //     FINISH_KMH (20 km/h) at its first record, both by the recorded speed (telemetry.js runDistances) and by where the
-//     car is (telemetry.js contactMiddle, from the first record to the last of that time): nobody knows whether the game
+//     car is (place.js placeAt, guarded against a contact point at 0, 0, 0: from the first record to the last of that
+//     time that have a place; none: not moved): nobody knows whether the game
 //     goes on sending the last speed in a pause. Nobody stops on a stage's finish line, and in a pause the car does not
 //     move: a pause before a restart is no finish. The stage is the last finished
 //     attempt, else the attempt whose clock rose most: from and to (both included) are its start and end, stageMs its
@@ -58,7 +59,8 @@ import { RunFileError, decodeRun } from '../setups/runfile.js';
 import { acceptedValues, paramsForSurface, runSetupOwn, runSetupSurface, saveSetupValues, setupCar, startCompound } from '../setups/runsetup.js';
 import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
-import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S, contactMiddle, runDistances } from '../setups/telemetry.js';
+import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S, runDistances } from '../setups/telemetry.js';
+import { placeAt } from './place.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
 
@@ -230,8 +232,13 @@ function attemptsOf(cols) {
       let rolled = true;
       if (long && b < n - 1) {
         if (!D) D = runDistances(cols);
-        const p = contactMiddle(cols.tyreContactPoint, to), q = contactMiddle(cols.tyreContactPoint, b);
-        rolled = cols.speedKmh[to] > FINISH_KMH && D[b] - D[to] >= FINISH_ROLL_M && Math.hypot(q.x - p.x, q.z - p.z) >= FINISH_ROLL_M;
+        // where the car is, guarded against a contact point at 0, 0, 0 (place.js placeAt): the first and the last record
+        // of that time with a place; none: not known to have moved
+        const P = cols.tyreContactPoint;
+        let p = null, q = null;
+        for (let k = to; k <= b && !p; k++) p = placeAt(P, k);
+        for (let k = b; k >= to && !q; k--) q = placeAt(P, k);
+        rolled = cols.speedKmh[to] > FINISH_KMH && D[b] - D[to] >= FINISH_ROLL_M && !!p && !!q && Math.hypot(q.x - p.x, q.y - p.y) >= FINISH_ROLL_M;
       }
       out.push({ from, to, end: b, startSeen: S[a] === 0, rose: S[b] - S[a], ms: S[b], held, finished: long && rolled, paused: long && !rolled });
     }
