@@ -14,6 +14,8 @@
 // - get(run): one value per record and part, NaN where there is none; through valuesOf it is worked out once per run;
 // - decimals: the most decimals an answer gives (by unit when absent); every number also keeps at most 4 significant
 //   digits;
+// - args: the arguments beside the run the value needs (Task 10: ['road', 'tyre'] for the grip values, which the game does
+//   not send); get(run, args) then has them, and without them answers not-known with the sentence that names them;
 // - wraps: for a value that goes round, a whole turn in its unit (360 for degrees): its statistics are taken by direction
 //   (query.js statisticsOf). Only motion.slideAngle goes round (a car moving backwards is at 180 degrees); the slip angle
 //   stays within 87 degrees on every recorded run, and the heading is not in the table.
@@ -93,7 +95,8 @@ const ABSENT = [
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
-export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...SUSPENSION, ...DRIVETRAIN, ...BRAKES, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
+export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...SUSPENSION, ...DRIVETRAIN, ...BRAKES, ...ROAD, ...STAGE]
+  .map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]), ...(m.args ? { args: Object.freeze([...m.args]) } : {}) })));
 const ALL = [...MEASUREMENTS, ...ABSENT];
 const BY_ID = new Map(ALL.map(m => [m.id, m]));
 /** The groups that hold something, in their order. */
@@ -150,18 +153,21 @@ export function listMeasurements({ group, search } = {}) {
   return ALL.filter(m => (!group || m.group === group) && (!word || `${m.id} ${m.text}`.toLowerCase().includes(word)))
     .map(m => (m.absent ? { id: m.id, group: m.group, absent: m.absent, text: m.text }
       : { id: m.id, group: m.group, unit: m.unit, per: m.per, source: m.source, sign: m.sign, text: m.text, needs: [...m.needs],
-        ...(m.wraps ? { wraps: m.wraps } : {}) }));
+        ...(m.args ? { args: [...m.args] } : {}), ...(m.wraps ? { wraps: m.wraps } : {}) }));
 }
 
 /**
  * The values of a measurement in a run: one per record and part (Float32Array of n * PER_VALUES[per]), worked out once
  * and kept with the run. Throws an AnalysisError with the sentence the run gives when it lacks what the value needs
- * (not-known; unknown-car or ambiguous-car for the car), and not-known with the reason for an absent value.
+ * (not-known; unknown-car or ambiguous-car for the car), and not-known with the reason for an absent value. args: the
+ * arguments beside the run ({ road, tyre }), for a measurement that takes them (m.args); kept per their values.
  */
-export function valuesOf(run, m) {
+export function valuesOf(run, m, args) {
   if (m.absent) throw new AnalysisError('not-known', m.text);
   for (const need of m.needs) run.need(need);
-  return run.memo(`value:${m.id}`, () => m.get(run));
+  if (!m.args) return run.memo(`value:${m.id}`, () => m.get(run));
+  const given = Object.fromEntries(m.args.map(a => [a, args?.[a] ?? null]));
+  return run.memo(`value:${m.id}:${JSON.stringify(given)}`, () => m.get(run, given));
 }
 
 /** An answer's key for a measurement: its id and unit, 'motion.speed_kmh'; the id alone for a value without a unit. */

@@ -68,7 +68,14 @@ test('task 6: every measurement has its id, group, unit, values per record, sour
     plain(m.text, m.id);
     assert.ok(m.text.split(/(?<=\.)\s+(?=[A-Z])/).length <= 2, `${m.id}: one or two sentences: ${m.text}`);
     assert.doesNotMatch(m.text, /\b(soften|stiffen|raise|lower|increase|reduce|improve)\b/i, `${m.id}: no tip`);
-    const v = valuesOf(run, m);
+    // the grip values take the road and the tyres (Task 10); grip used needs an axle at its limit, which the made-up run
+    // never reaches (test/analysis-grip.test.js has its values)
+    const args = m.args ? { road: 'dry', tyre: made.setup.compound } : undefined;
+    if (m.id === 'axle.gripUsed') {
+      assert.throws(() => valuesOf(run, m, args), e => e instanceof AnalysisError && e.code === 'not-known', m.id);
+      continue;
+    }
+    const v = valuesOf(run, m, args);
     assert.ok(v instanceof Float32Array, m.id);
     assert.equal(v.length, run.cols.n * { car: 1, axle: 2, wheel: 4 }[m.per], `${m.id}: values per record`);
   }

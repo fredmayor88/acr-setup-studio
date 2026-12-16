@@ -8,7 +8,7 @@
 // read, so a wrong one is bad-request even where the run lacks a value (not-known). No answer holds more than
 // MOST_CHARACTERS characters: a series gives fewer points and says so, a measure that would be longer is refused.
 //
-// measure(run, { values, where, groupBy, range, stats }) -> {
+// measure(run, { values, where, groupBy, range, stats, road, tyre }) -> {
 //   run, range: { fromS, toS, fromM, toM, records, seconds }, records, seconds, rows, outside?, noValue?, missing?,
 //   linkNote?, note? }
 // - values: 1 to MOST_VALUES measurement ids. A value the run lacks is in `missing` ({ value, why }); the others answer.
@@ -27,6 +27,8 @@
 //   { corner: n, phase? } (corners.js cornerRange: all the corner's phases, or one; a phase this corner lacks is not known). None: the stage, from run.from to run.to. Without a stage start (see
 //   run.why('stage')) the run's first record is 0, and the answer's note says so, with a range of its own too. A run with
 //   more than one attempt at the stage has run.stageNote in the note as well (series too).
+// - road, tyre (Task 10): the arguments the grip values take (measurement.args), handed on to them; road one of grip.js
+//   ROADS, tyre a text. A value that needs them answers not-known without them, in `missing` or as the filter's error.
 // - stats: of mean, median, spread (the standard deviation), min, max, p10, p90 (each value, each part), share and link
 //   (the correlation of the first two values, with its record count). Default: mean, min and max. share gives
 //   share_of_range_pct, the row's seconds in percent of the range's seconds before the filter, and with a grouping
@@ -39,7 +41,7 @@
 // its other statistics as that mean plus each record's difference from it, or `notKnown` with the reason when its records
 // lie half a turn or more apart (statisticsOf).
 //
-// series(run, { values, range, points = 200, by = 'time' }) -> { run, range, by, step_s | step_m, points, columns, rows,
+// series(run, { values, range, points = 200, by = 'time', road, tyre }) -> { run, range, by, step_s | step_m, points, columns, rows,
 //   missing?, note? }: the range cut in equal steps of time or distance, `points` of them (at most MOST_POINTS, and fewer
 //   when that many would not fit in MOST_CHARACTERS: then the note says how many were asked for and given); each row a
 //   step with records: where it starts (s, m), then per value and part its time-weighted mean, lowest and highest. A part
@@ -50,6 +52,7 @@ import { AnalysisError } from './errors.js';
 import { AXLES, PER_VALUES, WHEELS, keyOf, measurement, round, rounded, valuesOf } from './measurements.js';
 import { distanceOf, rises, timeOf, weightsOf } from './along.js';
 import { CORNER_PHASES, CORNERS_NOTE, checkPhase, cornerKeys, cornerRange } from './corners.js';
+import { ROADS } from './grip.js';
 
 export const STATS = Object.freeze(['mean', 'median', 'spread', 'min', 'max', 'p10', 'p90', 'share', 'link']);
 const DEFAULT_STATS = ['mean', 'min', 'max'];
@@ -62,8 +65,8 @@ export const DEFAULT_POINTS = 200;
 export const MOST_CHARACTERS = 24000; // the longest answer, as JSON text (the tool's own limit is 30,000)
 const COMPARE = ['<', '<=', '>', '>=', 'between'];
 const GROUP_BY = ['gear', 'corner', 'phase'];
-const REQUEST_KEYS = ['values', 'where', 'groupBy', 'range', 'stats'];
-const SERIES_KEYS = ['values', 'range', 'points', 'by'];
+const REQUEST_KEYS = ['values', 'where', 'groupBy', 'range', 'stats', 'road', 'tyre'];
+const SERIES_KEYS = ['values', 'range', 'points', 'by', 'road', 'tyre'];
 const CONDITION_KEYS = ['value', 'wheel', 'axle', 'is', 'to', 'unit'];
 const GROUP_VALUE_KEYS = ['value', 'wheel', 'axle', 'steps', 'unit'];
 const RANGE_KINDS = ['time', 'distance', 'corner'];
@@ -93,6 +96,17 @@ const given = v => v !== undefined && v !== null;
 function keysFit(obj, allowed, what) {
   const extra = Object.keys(obj).filter(k => !allowed.includes(k));
   if (extra.length) throw bad(`${what} takes ${list(allowed.map(quote))} only, not ${list(extra.map(quote))}.`);
+}
+
+/** The arguments some measurements take beside the run (measurement.args: Task 10's grip values): { road, tyre }, each
+ *  null when not given. road is one of ROADS and tyre a text; whether the car has that tyre is the value's own answer. */
+function argsAsked(request) {
+  const { road, tyre } = request;
+  if (given(road) && !ROADS.includes(road)) {
+    throw bad(`"road" is ${list(ROADS.map(quote), 'or')}: whether the road was dry, which the game does not send.`);
+  }
+  if (given(tyre) && (typeof tyre !== 'string' || !tyre)) throw bad('"tyre" is the id of one of the car\'s tyres, a text such as "TarmacMedium", or "unknown".');
+  return { road: road ?? null, tyre: tyre ?? null };
 }
 
 /** The measurements asked for: 1 to MOST_VALUES ids, each once. */
@@ -205,10 +219,10 @@ function checkGrouping(groupBy) {
 // ------------------------------------------------------------------ the parts of a request, on the run
 
 /** One part of a measurement for a condition or a grouping: (i) -> number. Throws when the run lacks the value. */
-function reader(run, m, k, what) {
+function reader(run, m, k, what, args) {
   let v;
   try {
-    v = valuesOf(run, m);
+    v = valuesOf(run, m, args);
   } catch (e) {
     if (e instanceof AnalysisError) throw new AnalysisError(e.code, `${what[0].toUpperCase()}${what.slice(1)} on ${m.id} cannot be answered for this run. ${e.message}`);
     throw e;
@@ -251,15 +265,15 @@ function firstAtLeast(A, v) {
 }
 
 /** A condition on the run: (i) -> boolean. */
-function passes(run, { m, k, is, to }) {
-  const at = reader(run, m, k, 'a filter');
+function passes(run, { m, k, is, to }, args) {
+  const at = reader(run, m, k, 'a filter', args);
   if (is === 'between') { const [lo, hi] = to; return i => { const v = at(i); return v >= lo && v <= hi; }; }
   return { '<': i => at(i) < to, '<=': i => at(i) <= to, '>': i => at(i) > to, '>=': i => at(i) >= to }[is];
 }
 
 /** A grouping on the run: { key(i) -> number (NaN: no number, OUTSIDE: outside the edges), keys: fixed keys | null,
  *  label(key) -> group, value: true for a value's, check(key) for a width's }. */
-function grouping(run, spec) {
+function grouping(run, spec, args) {
   if (spec.by) {
     if (spec.by === 'corner') {
       const { corner } = cornerKeys(run);
@@ -272,7 +286,7 @@ function grouping(run, spec) {
     const m = measurement('driver.gear'), v = valuesOf(run, m);
     return { key: i => v[i], keys: null, label: g => ({ [keyOf(m)]: g }), value: false };
   }
-  const { m, k } = spec, at = reader(run, m, k, 'a grouping');
+  const { m, k } = spec, at = reader(run, m, k, 'a grouping', args);
   const name = keyOf(m) + (k < 0 ? '' : ` ${(m.per === 'wheel' ? WHEELS : AXLES)[k]}`);
   if (spec.width) {
     const width = spec.width, edge = v => Number(v.toPrecision(10));
@@ -485,11 +499,11 @@ function link(A, B, idx, w) {
 // ------------------------------------------------------------------ measure
 
 /** The measurements asked for, read: { got: [{ m, v }], missing: [{ value, why }] }. */
-function read(run, ms) {
+function read(run, ms, args) {
   const got = [], missing = [];
   for (const m of ms) {
     try {
-      got.push({ m, v: valuesOf(run, m) });
+      got.push({ m, v: valuesOf(run, m, args) });
     } catch (e) {
       if (!(e instanceof AnalysisError)) throw e;
       missing.push({ value: m.id, why: e.message });
@@ -515,7 +529,7 @@ function rangeOf(run, a, b) {
 /** Answer a question about a run's measurements (see the top of this file). Throws AnalysisError. */
 export function measure(run, request) {
   if (!request || typeof request !== 'object' || Array.isArray(request)) {
-    throw bad(`A question names its values: { "values": a list of 1 to ${MOST_VALUES} measurement ids }, and may add "where", "groupBy", "range" and "stats".`);
+    throw bad(`A question names its values: { "values": a list of 1 to ${MOST_VALUES} measurement ids }, and may add "where", "groupBy", "range", "stats", and "road" and "tyre" for the grip values.`);
   }
   keysFit(request, REQUEST_KEYS, 'A question');
   const ms = valuesAsked(request.values);
@@ -525,12 +539,13 @@ export function measure(run, request) {
   }
   if (stats.includes('link') && ms.length < 2) throw bad('A link needs two values: the first two of "values" are linked.');
   const asked = { range: checkRange(request.range), where: checkConditions(request.where), groupBy: checkGrouping(request.groupBy) };
+  const args = argsAsked(request);
 
   // the request is right: now the run
   const { a, b } = span(run, asked.range);
-  const tests = asked.where.map(c => passes(run, c));
-  const group = asked.groupBy && grouping(run, asked.groupBy);
-  const { got, missing } = read(run, ms);
+  const tests = asked.where.map(c => passes(run, c, args));
+  const group = asked.groupBy && grouping(run, asked.groupBy, args);
+  const { got, missing } = read(run, ms, args);
   const w = weightsOf(run), range = rangeOf(run, a, b), rangeSeconds = secondsOf(w, a, b);
 
   // the records each row holds: kept by every condition, put in their group; each group's seconds before the filter
@@ -608,7 +623,7 @@ export function measure(run, request) {
 /** Values over time or distance, thinned to equal steps (see the top of this file). Throws AnalysisError. */
 export function series(run, request) {
   if (!request || typeof request !== 'object' || Array.isArray(request)) {
-    throw bad(`A series names its values: { "values": a list of 1 to ${MOST_VALUES} measurement ids }, and may add "range", "points" and "by".`);
+    throw bad(`A series names its values: { "values": a list of 1 to ${MOST_VALUES} measurement ids }, and may add "range", "points", "by", and "road" and "tyre" for the grip values.`);
   }
   keysFit(request, SERIES_KEYS, 'A series');
   const ms = valuesAsked(request.values);
@@ -617,11 +632,12 @@ export function series(run, request) {
   const asked = request.points ?? DEFAULT_POINTS;
   if (!Number.isInteger(asked) || asked < 1) throw bad(`"points" is a whole number from 1 to ${MOST_POINTS}.`);
   const rangeAsked = checkRange(request.range);
+  const args = argsAsked(request);
 
   // the request is right: now the run
   const { a, b } = span(run, rangeAsked);
   const axis = axisOf(run, by);
-  const { got, missing } = read(run, ms);
+  const { got, missing } = read(run, ms, args);
   const time = timeOf(run), dist = distanceOf(run), w = weightsOf(run);
   const lo = axis[a], whole = axis[b] - lo;
   if (!(whole > 0)) throw bad(`This range covers no ${by === 'time' ? 'time' : 'distance'}, so it has no steps.`);

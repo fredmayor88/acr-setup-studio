@@ -1,6 +1,7 @@
 // Each tyre as the game recorded it: load, pressure, wheel speed, slip, forces, aligning torque, temperature; and, worked
-// out (Task 8), whether the wheel is off the road and the size of its force over its load. The share of the limit slip is
-// js/analysis/slide.js (Task 10's grip values use it); grip used comes with Task 10. Pure.
+// out (Task 8), whether the wheel is off the road and the size of its force over its load; and (Task 10) the share of the
+// limit slip per tyre and axle (js/analysis/slide.js) and grip used per axle (js/analysis/grip.js), which take the
+// arguments "road" and "tyre" (measurements.js valuesOf). Pure.
 //
 // How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (Task 6 report; game-assumptions.md):
 // - slipAngle: in radians, minus the angle from where the tyre points (tyreContactHeading, backwards) to where its contact
@@ -39,10 +40,14 @@
 // - the tyre's squash: the game's wheel speed and slip ratio go with the unloaded radius, so nothing in the data shows it.
 import { recorded } from './recorded.js';
 import { wheelHasLoad } from '../../setups/telemetry.js';
+import { gripValues } from '../grip.js';
 
 const game = { group: 'tyres', source: 'game', per: 'wheel', needs: [] };
 const tyres = { ...game, needs: ['tyres'] };
 const onTheGround = { column: 'wheelLoad', label: 'wheel loads', rule: wheelHasLoad };
+// the grip values (Task 10, js/analysis/grip.js): they need the road and the tyres, which the game does not send
+const grip = { group: 'tyres', source: 'calculated', needs: ['tyres', 'car'], args: ['road', 'tyre'] };
+const ARGS = 'It needs the arguments "road" (only "dry" is known so far) and "tyre" (the tyres fitted), as the game records neither.';
 
 export const FORCE_LOAD_MIN = 1200; // tyre.forceOverLoad: no value on a smaller load (N), the spec's grip part's number
 
@@ -94,4 +99,17 @@ export const MEASUREMENTS = [
   { ...tyres, source: 'calculated', id: 'tyre.forceOverLoad', unit: '', sign: '', decimals: 3,
     text: 'The size of the tyre\'s force along and across the wheel together (tyre.forceAlong, tyre.forceSideways) divided by its load (tyre.load), all three the game\'s own values; no value under a load of 1200 N, where it is only noise. Record by record the four tyres\' loads do not follow the car\'s vertical acceleration, so it is not the grip the car moves by.',
     get: forceOverLoad },
+  { ...grip, per: 'wheel', id: 'tyre.slideShare', unit: '', sign: '', decimals: 3,
+    text: 'How near the tyre is to its limit slip: hypot(tan(slip angle) / tan(limit angle), slip ratio / limit ratio) with the named tyres\' '
+      + `limits from the game's files, 1 at the limit and 0 rolling freely, no value while the wheel is in the air. ${ARGS}`,
+    get: (run, args) => gripValues(run, args, 'wheel') },
+  { ...grip, per: 'axle', id: 'axle.slideShare', unit: '', sign: '', decimals: 3,
+    text: 'How near the axle is to its limit slip: its two tyres\' slide shares (tyre.slideShare) weighted by their loads over 0.1 s, 1 at the '
+      + `limit. ${ARGS}`,
+    get: (run, args) => gripValues(run, args, 'axle') },
+  { ...grip, per: 'axle', id: 'axle.gripUsed', unit: '%', sign: '', decimals: 0,
+    text: 'The axle\'s tyre forces in percent of the most its tyres gave at that load in this run (a least-squares line of force over load through '
+      + 'the moments at its limit, 2 s or more), both over 0.1 s, at most 100 (at the limit) and in steps of 10 where that most varied in the run; '
+      + `none for a run in which an axle never reached its limit. ${ARGS}`,
+    get: (run, args) => gripValues(run, args, 'used') },
 ];
