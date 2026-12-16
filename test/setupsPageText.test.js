@@ -1343,7 +1343,7 @@ test('in another language: the timeline\'s help panel, its sentences joined as J
 }));
 
 test('in another language: the replay\'s line with the check\'s span after it, no space after a Japanese sentence', () => {
-  const lines = check => scoped(`${body('checkText')}\n${body('shownName')}\n${body('replayLines')}`, {
+  const lines = check => scoped(`${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('replayLines')}`, {
     S: { replay: { check: { state: check } }, data: { compounds: [{ id: 'G', label: 'Gravel Hard' }] }, compound: 'G', current: { name: 'N', values: {}, base: {} } },
     DF: { saveError: '' }, P: () => [], changed: () => new Set() }, 'replayLines()')[0];
   // round 96: with the warning, which says what to select, the older sentence is left out; without it, the line as before
@@ -1567,7 +1567,7 @@ async function panelPage(given = stratosS(), stored = {}) {
   const RP = { weight: null, dirty: false };
   const section = src.slice(src.indexOf('// ------------------------------------------------------------------ round 98: the graphical panel'),
     src.indexOf('/**\n * Called by a ResizeObserver'));
-  const names = ['$', 'h', 'document', 'localStorage', 'WHEELS', 'charUnits', 'signed', 'checkText', 'fitHelps', 'stiffnessProfile',
+  const names = ['$', 'h', 'document', 'localStorage', 'WHEELS', 'charUnits', 'signed', 'checkText', 'setupOff', 'fitHelps', 'stiffnessProfile',
     ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn', 'springStiffness', 'springPush'],
     'RP', 'window', 'getComputedStyle', 'weightPoints', 'ggSpan', 'WEIGHT_WINDOW_S', 'GG_DOT', 'wheelForces', 'hideChartHelp', 'axleValues', 'rodOf'];
   // round 100: the weight trail's canvas a recording one
@@ -1579,7 +1579,8 @@ async function panelPage(given = stratosS(), stored = {}) {
   };
   // the page's colours, the theme's (`now.theme` before each name); an element out of the page has none, as a browser's
   const style = e => ({ getPropertyValue: k => ((e.isConnected === false && !now.outReads) || now.theme === null ? '' : `${now.theme}${k}`) });
-  const values = [$, el, document, localStorage, WHEELS, charUnits, signed, () => now.warn, () => {}, stiffnessProfile,
+  // task 4: greyed with a warning unless a test says otherwise (now.off: the brake bias alone)
+  const values = [$, el, document, localStorage, WHEELS, charUnits, signed, () => now.warn, () => now.off ?? Boolean(now.warn), () => {}, stiffnessProfile,
     ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn', 'springStiffness'].map(n => derived[n]), derived.springForce,
     RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, (...a) => (now.forces ?? replayJs.wheelForces)(...a), () => { helpHides.push(1); }, givenJs.axleValues, givenJs.rodOf];
   const api = run(names, values,
@@ -2005,6 +2006,24 @@ test('drive round 98: the panel collapsed is the table\'s short line; a run that
   assert.deepEqual(fine.kids.map(k => k.attrs.class), ['readpanel']);
   assert.ok(!fine.classes.has('offsetup'));
   assert.deepEqual(decls('.readout.offsetup .readsvg', 'filter'), ['grayscale(1)']);
+});
+
+test('task 4: the brake bias alone off: the panel shows its warning, open and folded, over the chart column, and is not greyed', async () => {
+  const page = await panelPage();
+  page.set({ open: false, S: page.pageS({ replay: { check: { state: 'fits', bias: 'off' } } }) });
+  page.now.warn = 'This is most likely not the setup you drove.';
+  page.now.off = false;
+  const folded = page.draw();
+  assert.deepEqual(folded.kids.map(k => [k.attrs.class, ...k.kids.map(text)]), [['readbar', 'Suspension', 'This is most likely not the setup you drove.']]);
+  assert.ok(folded.classes.has('warned') && !folded.classes.has('offsetup'));
+  page.set({ open: true });
+  const open = page.draw();
+  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readwarn bad', 'readpanel']);
+  assert.ok(open.classes.has('warned') && !open.classes.has('offsetup'));
+  // no warning: neither
+  page.now.warn = '';
+  const fine = page.draw();
+  assert.ok(!fine.classes.has('warned') && !fine.classes.has('offsetup'));
 });
 
 test('drive round 98 fix 2: the drawing keeps its one size in every state; drawing, strip and details in one row inside the box; the warning adds no width', async () => {
@@ -3232,9 +3251,9 @@ async function suspProblems(page) {
   const c = Object.assign(canvas(), { clientWidth: 150, clientHeight: 150, offsetParent: {}, parentElement: box });
   const R = { cols: { n, t, speedKmh }, replay: { travel }, check: {} }, RP = { susp: null };
   const document = { getElementById: id => ({ replaysusp: c, suspwhole: { checked: true } })[id] ?? null, createElement: () => canvas() };
-  const names = ['document', 'window', 'getComputedStyle', 'S', 'RP', 'WHEELS', 'standingBar', 'checkText', 'travelBar',
+  const names = ['document', 'window', 'getComputedStyle', 'S', 'RP', 'WHEELS', 'standingBar', 'setupOff', 'travelBar',
     'ggPieceStarts', 'travelTimes', 'travelDotUnit', 'travelDots', 'pileOffsets', 'CANVAS_FONT'];
-  const values = [document, { devicePixelRatio: 1 }, () => ({ getPropertyValue: k => k }), { replay: R }, RP, WHEELS, w => page.bar(w), () => '',
+  const values = [document, { devicePixelRatio: 1 }, () => ({ getPropertyValue: k => k }), { replay: R }, RP, WHEELS, w => page.bar(w), () => false,
     derived.travelBar, tele.ggPieceStarts, tele.travelTimes, tele.travelDotUnit, tele.travelDots, tele.pileOffsets, '10px sans-serif'];
   const api = run(names, values, `${constant('suspLayout')}${body('suspState')}\n${body('markSusp')}\n${body('drawSusp')}\n`
     + 'return { suspState, markSusp, drawSusp, suspLayout };');
@@ -3548,7 +3567,7 @@ test('drive round 92: the list in the game\'s words: a default\'s name, an own s
 }));
 
 test('drive round 92: the replay\'s line names the default setup and the tyres in the game\'s words', () => withGame(() => {
-  const line = scoped(`${body('checkText')}\n${body('shownName')}\n${body('replayLines')}`, {
+  const line = scoped(`${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('replayLines')}`, {
     S: { replay: { check: { state: 'fits' } }, data: { compounds: [{ id: 'G', label: 'Gravel Hard' }], setups: [TARMAC_DEFAULT] }, compound: 'G',
       current: { kind: 'default', key: TARMAC_DEFAULT.name, name: TARMAC_DEFAULT.name, values: {}, base: {} } },
     DF: { saveError: '' }, P: () => [], changed: () => new Set() }, 'replayLines()')[0];

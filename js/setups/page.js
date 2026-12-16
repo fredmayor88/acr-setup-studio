@@ -2204,7 +2204,9 @@ function drawReadout(snap, arb, front, left) {
     arb = { front: 0, rear: 0 };
   }
   const warn = S.replay ? checkText(S.replay.check) : '';
-  box.classList.toggle('offsetup', Boolean(warn));
+  // greyed when the springs say another setup (setupOff); over the chart column whenever the warning shows (app.css)
+  box.classList.toggle('offsetup', setupOff(S.replay?.check));
+  box.classList.toggle('warned', Boolean(warn));
   const parts = readoutParts();
   // collapsed: one short line, room for the button (outside the box), the word, and the warning whenever there is one
   if (!readoutOpen) {
@@ -3158,11 +3160,12 @@ function replaySpeed() {
   return REPLAY_SPEEDS.includes(v) ? v : REPLAY_FIRST_SPEED;
 }
 
-/** What the replay is built for: the tyres, and per axle the ring, spring, toe and tyre pressure. */
+/** What the replay is built for: the tyres, and per axle the ring, spring, toe and tyre pressure; task 4: and the front
+ *  brake bias, which only the setup check reads (another setup that differs in it alone is checked again). */
 function replayKey() {
   const v = S.current.values;
   return [S.compound, ...['Front', 'Rear'].flatMap(A => [`Suspensions.${A}.AdjusterRing`, `Suspensions.${A}.SpringStiffness`,
-    `Wheels.${A}.Toe`, `Wheels.${A}.TyrePressure`, `Axles.${A}.ARBStiffness`].map(id => v[id]))].join(' ');
+    `Wheels.${A}.Toe`, `Wheels.${A}.TyrePressure`, `Axles.${A}.ARBStiffness`].map(id => v[id])), v['Brakes.BrakesMain.FrontBias']].join(' ');
 }
 
 /**
@@ -3896,12 +3899,21 @@ function lengthText(s) {
 }
 
 /** The setup check's warning: what the check found, what follows from it and what to do; the same three sentences in
- *  the panel of values (open or folded) and in the line under the timeline. Always shown whole: it wraps (app.css). */
+ *  the panel of values (open or folded) and in the line under the timeline. Always shown whole: it wraps (app.css).
+ *  Task 4: with only the brake bias off (checkSetup's bias), the first sentence alone: the bias does not change the
+ *  replay, so it may well be exact. */
 function checkText(c) {
-  // said only when it does not fit (the springs off at standstill, or held at an end too often);
+  // said only when it does not fit (the springs off at standstill, or held at an end too often; or the brake bias);
   // a setup that fits, or a run with nothing to check it against, says nothing
-  return c?.state === 'off' ? sentences(tr('This is most likely not the setup you drove.'), tr('The replay may not be exact.'),
-    tr('Select the setup you drove in the list on the left.')) : '';
+  const first = tr('This is most likely not the setup you drove.');
+  if (c?.state === 'off') return sentences(first, tr('The replay may not be exact.'), tr('Select the setup you drove in the list on the left.'));
+  return c?.bias === 'off' ? first : '';
+}
+
+/** Task 4: the springs say another setup was driven (checkSetup's state): what the replay draws from the setup is greyed
+ *  (the panel of values, the suspension chart). The brake bias alone greys nothing. */
+function setupOff(c) {
+  return c?.state === 'off';
 }
 
 /** The two lines under the timeline: what the run is drawn with and the check; an edited setup. */
@@ -3911,9 +3923,10 @@ function replayLines() {
   const tyres = label ? gameText('compound', label) : S.compound;
   const edited = changed(P(), S.current.values, S.current.base).size > 0;
   const check = checkText(R.check);
-  // with the warning, which says what to select, the older instruction is left out: it is never said twice
+  // with the warning, which says what to select, the older instruction is left out: it is never said twice (task 4: the
+  // warning of the brake bias alone does not say it, so the instruction stays)
   const drawnWith = tr('Drawn with the setup and tyres selected here: "{0}", {1}.', shownName(S.current), tyres);
-  const drawn = check ? drawnWith : sentences(drawnWith, tr('Select what you drove in this run.'));
+  const drawn = setupOff(R.check) ? drawnWith : sentences(drawnWith, tr('Select what you drove in this run.'));
   return [
     // the check's sentence after it, a space between them as sentences puts it (none after a wide character)
     h('p', { class: 'replayline' }, drawn,
@@ -5463,8 +5476,8 @@ function drawSusp() {
   if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
   }
-  // a run that does not fit the setup: greyed, as the graphical panel's values are (app.css)
-  const off = Boolean(checkText(R.check)), box = c.parentElement;
+  // a run that does not fit the setup: greyed, as the graphical panel's values are (app.css); not for the brake bias alone
+  const off = setupOff(R.check), box = c.parentElement;
   if (box.classList.contains('offsetup') !== off) box.classList.toggle('offsetup', off);
   const css = getComputedStyle(c), col = name => css.getPropertyValue(name).trim();
   // the drawing for the size, worked out again when the size changes; the counts with it when its rows did (the whole

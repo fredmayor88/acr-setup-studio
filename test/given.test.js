@@ -88,6 +88,13 @@ test('setupFor: the dampers, ring, spring and toe of the setup; the anti-roll ba
   assert.equal(setupFor({}, 'rear', v).toe, 0, 'no toe setting: 0');
 });
 
+test('task 4: replayGiven gives the setup\'s front brake bias for the setup check; a car without the setting: undefined', () => {
+  assert.equal(replayGiven(caseOf('lancia-stratos', 'Tarmac · Balanced', 'TarmacSoft')).frontBias, 0.53);
+  assert.equal(replayGiven(caseOf('skoda-fabia-rs-rally2-2022', 'Gravel · Balanced', 'GravelSoft')).frontBias, 0.5);
+  const mini = replayGiven(caseOf('mini-cooper-s-1964', 'Tarmac · Balanced', 'TarmacSoft'));
+  assert.ok('frontBias' in mini && mini.frontBias === undefined);
+});
+
 test('axleValues: a setting the car does not have stays undefined; tyreStiffness: the pressure given, else the tyre\'s ideal, else 25 psi', () => {
   assert.deepEqual(axleValues('rear', { 'Suspensions.Rear.SpringStiffness': 1 }), { ring: undefined, k: 1, camber: undefined, toe: undefined });
   const tyre = { stiffnessDeflated: 1000, stiffnessPerPsi: 10, pressureIdeal: 30 };

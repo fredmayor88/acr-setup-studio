@@ -69,7 +69,8 @@ export function measuresOf({ car, axles, values, compound }) {
 }
 
 /** What replay.js needs: the car, its axles, per axle the setup (ring, spring, rod, anti-roll bar) and the tyres and
- *  their pressure. */
+ *  their pressure; and the setup's front brake bias, which only the setup check reads (undefined for a car without the
+ *  setting). */
 export function replayGiven({ car, axles, values, compound }) {
   const comp = compoundOf(car, compound);
   const setup = {}, tyres = {}, pressure = {};
@@ -80,5 +81,5 @@ export function replayGiven({ car, axles, values, compound }) {
     tyres[w] = comp[w].tyre;
     pressure[w] = values[`Wheels.${cap(w)}.TyrePressure`];
   }
-  return { car, axles, setup, tyres, pressure };
+  return { car, axles, setup, tyres, pressure, frontBias: values['Brakes.BrakesMain.FrontBias'] };
 }

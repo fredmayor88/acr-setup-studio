@@ -586,7 +586,7 @@ a.act{text-decoration:none}
 /* round 96 fix 1: while the setup warning shows, and only then, the panel of values (open or folded, with its fold
    button, its ? and its help panel) lies over the chart column (.replayboxes, z-index 1), so no part of the warning is
    ever under a chart. The wrapper and the box still let the pointer through to what is under them */
-.readoutwrap:has(> .readout.offsetup){z-index:2}
+.readoutwrap:has(> .readout.warned){z-index:2}
 .readout{position:static;font-size:11.5px;color:var(--muted-text);
   background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:6px 9px;pointer-events:none}
 .readout[hidden]{display:none}

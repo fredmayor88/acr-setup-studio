@@ -283,6 +283,44 @@ test('27,500 N/m rear springs do not fit, by about 20 mm', () => {
 
 test('no standstill: unchecked', () => assert.equal(checkSetup(air, given).state, 'unchecked'));
 
+// Task 4: the brake bias. The fixtures hold the game's recorded brakeBias (the Stratos' 0.53 as a 32-bit float,
+// 0.5299999713897705); the setup's is given.frontBias (Brakes.BrakesMain.FrontBias, steps of 0.005).
+test('the brake bias: 0.53 against the recorded 0.53 fits, 0.525 is off; the suspension\'s state is untouched by it', () => {
+  assert.equal(still.brakeBias[Math.floor(still.n / 2)], Math.fround(0.53));
+  const plain = checkSetup(still, given);
+  assert.equal(plain.bias, null, 'no setting given: null');
+  const fits = checkSetup(still, { ...given, frontBias: 0.53 }), off = checkSetup(still, { ...given, frontBias: 0.525 });
+  assert.equal(fits.bias, 'fits');
+  assert.equal(off.bias, 'off');
+  assert.equal(checkSetup(still, { ...given, frontBias: 0.535 }).bias, 'off', 'a step up');
+  for (const c of [fits, off]) assert.deepEqual({ ...c, bias: null }, plain, 'state, mm and held as without the bias');
+  // the suspension off and the bias fitting, and both off: each its own result
+  const springs = { ...given, setup: { ...given.setup, rear: { ...given.setup.rear, k: 27500 } } };
+  assert.deepEqual([checkSetup(still, { ...springs, frontBias: 0.53 }).state, checkSetup(still, { ...springs, frontBias: 0.53 }).bias], ['off', 'fits']);
+  assert.deepEqual([checkSetup(still, { ...springs, frontBias: 0.6 }).state, checkSetup(still, { ...springs, frontBias: 0.6 }).bias], ['off', 'off']);
+  // no standstill: the suspension unchecked, the bias checked all the same
+  assert.deepEqual([checkSetup(air, { ...given, frontBias: 0.525 }).state, checkSetup(air, { ...given, frontBias: 0.525 }).bias], ['unchecked', 'off']);
+});
+
+test('the brake bias: more than 0.0025 apart is off; the run\'s middle record counts; no column, no value or no setting: null', () => {
+  const at = (v, set) => {
+    const c = { ...still, brakeBias: new Float32Array(still.n).fill(v) };
+    return checkSetup(c, { ...given, frontBias: set }).bias;
+  };
+  assert.equal(at(0.5, 0.5024), 'fits');
+  assert.equal(at(0.5, 0.5026), 'off');
+  assert.equal(at(0.5, 0.4974), 'off');
+  // the middle record's: other values at the run's ends do not count
+  const ends = { ...still, brakeBias: new Float32Array(still.n).fill(0.53) };
+  ends.brakeBias[0] = 0; ends.brakeBias[still.n - 1] = 0.7;
+  assert.equal(checkSetup(ends, { ...given, frontBias: 0.53 }).bias, 'fits');
+  // a run saved before the file kept the column, a value that is not a number, a car without the setting
+  const { brakeBias, ...none } = still;
+  assert.equal(checkSetup(none, { ...given, frontBias: 0.53 }).bias, null);
+  assert.equal(at(Number.NaN, 0.53), null);
+  assert.equal(checkSetup(still, { ...given, frontBias: undefined }).bias, null);
+});
+
 test('more than 1% held at a table end: off', () => {
   const wrong = withRings(0.06, 0.06);
   assert.ok(buildReplay(air, wrong).held > HELD_SHARE);
@@ -422,8 +460,8 @@ test('what the springs do in the last 2 seconds of the standstill does count', (
 test('a car that settles slowly (running.settleSeconds): on a shorter standstill the check gives no verdict', () => {
   assert.equal(skodaCar.running.settleSeconds, undefined);
   const long = skodaLong();
-  assert.deepEqual(checkSetup(long, settling(10)), { state: 'unchecked', mm: null, held: 0 });
-  assert.deepEqual(checkSetup(skodaStill, settling(2)), { state: 'unchecked', mm: null, held: 0 });
+  assert.deepEqual(checkSetup(long, settling(10)), { state: 'unchecked', mm: null, held: 0, bias: null });
+  assert.deepEqual(checkSetup(skodaStill, settling(2)), { state: 'unchecked', mm: null, held: 0, bias: null });
   // a standstill as long as that or longer: the same verdict as without the key
   assert.deepEqual(checkSetup(long, settling(3)), checkSetup(long, skoda));
   assert.equal(checkSetup(long, settling(3)).state, 'fits');
@@ -555,8 +593,8 @@ test('the Fulvia: with its measured springExtra the driven setup fits; without i
 
 test('the Fulvia: a standstill shorter than its 12 seconds of settling gets no verdict; one of 12 seconds or more is checked (its first run stood 13.2)', () => {
   const first = s => slice(fulviaStill, 0, fulviaStill.t.findIndex(t => t > s));
-  assert.deepEqual(checkSetup(first(11.5), fulvia), { state: 'unchecked', mm: null, held: 0 });
-  assert.deepEqual(checkSetup(first(4), fulvia), { state: 'unchecked', mm: null, held: 0 });
+  assert.deepEqual(checkSetup(first(11.5), fulvia), { state: 'unchecked', mm: null, held: 0, bias: null });
+  assert.deepEqual(checkSetup(first(4), fulvia), { state: 'unchecked', mm: null, held: 0, bias: null });
   for (const s of [12.5, 13.2]) {
     const c = checkSetup(first(s), fulvia);
     assert.equal(c.state, 'fits', `${s} s`); assert.ok(c.mm <= 1.5, `${s} s: ${c.mm} mm`);
@@ -593,7 +631,7 @@ test('the Alpine: with its measured springExtra the driven setup fits; without i
   }
   // a standstill shorter than its 10 seconds of settling gets no verdict
   const first = slice(alpineStill, 0, alpineStill.t.findIndex(t => t > 8));
-  assert.deepEqual(checkSetup(first, alpine), { state: 'unchecked', mm: null, held: 0 });
+  assert.deepEqual(checkSetup(first, alpine), { state: 'unchecked', mm: null, held: 0, bias: null });
 });
 
 test('a measured contactTrack: the replay puts the wheel centres that far apart; without one, at the data\'s track', () => {

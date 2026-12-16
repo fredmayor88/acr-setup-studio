@@ -69,21 +69,23 @@ test('every text of the replay is the approved wording, exactly', () => {
     'Open a run file, or connect the companion app to replay your latest runs.',
     'This companion app is too old for replays. Get the current one.',
     'Replay is not available for this car yet.',
-    // round 96: the check's warning, three keys joined by sentences
-    'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.',
     'This is the recorded motion drawn with your edited setup, not a prediction of how the car would drive.',
     'The companion app could not hand over the runs. Try again, or restart the app.',
     'Close this run',
     'Replay a run',
     'Close',
   ]) assert.ok(shown(src).includes(`'${text}'`), text);
+  // round 96: the check's warning, three keys joined by sentences (task 4: its first key kept in a const, so the text is
+  // the function's)
+  assert.equal(pageFunction(`${body('checkText')}; return checkText;`)()({ state: 'off' }),
+    'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.');
   // the ones with a value in them
   // the line of another car's run: its fallback sentence lives with the function that builds the line
   assert.ok(tele.includes("tr('{0}: replay is not available for this car yet.', carModel)"));
   // round 88: two keys, the first with the setup's name and the tyres; round 96: the second only without the warning
   // round 92: the setup's name as shown (a default setup's in the game's words)
   assert.match(src, /const drawnWith = tr\('Drawn with the setup and tyres selected here: "\{0\}", \{1\}\.', shownName\(S\.current\), tyres\);/);
-  assert.match(src, /const drawn = check \? drawnWith : sentences\(drawnWith, tr\('Select what you drove in this run\.'\)\);/);
+  assert.match(src, /const drawn = setupOff\(R\.check\) \? drawnWith : sentences\(drawnWith, tr\('Select what you drove in this run\.'\)\);/);
   // the wording the owner replaced does not come back
   for (const gone of ['It fits this recording', 'the springs sit', 'no standstill to check', 'It does not fit this recording']) {
     assert.ok(!src.includes(gone), gone);
@@ -94,10 +96,13 @@ test('every text of the replay is the approved wording, exactly', () => {
 test('the README says the check line warns, not whether the setup fits', () => {
   // as one line of text: the paragraph is wrapped in the file
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('and a line under it warns when that is most likely not the setup that was driven (the check sees the adjuster ring, the spring rate and the anti-roll bars only)'));
+  assert.ok(readme.includes('and a line under it warns when that is most likely not the setup that was driven (the check sees the adjuster ring, the spring rate, the anti-roll bars and the brake bias only)'));
+  // task 4: the brake bias alone
+  assert.ok(readme.includes('When only the brake bias differs, the warning is its first sentence alone and nothing is greyed: the bias does not change the replay.'));
+  assert.ok(readme.includes('the file holds no setup, unless only the brake bias differs.'));
   assert.ok(!readme.includes('says whether that setup fits'));
   // round 96: what the warning also says, and that it is shown whole
-  assert.ok(readme.includes('The warning also says that the replay may not be exact and to select the setup that was driven in the list on the left, and it is always shown whole: where it does not fit on one line it wraps onto more.'));
+  assert.ok(readme.includes('Otherwise the warning also says that the replay may not be exact and to select the setup that was driven in the list on the left, and it is always shown whole: where it does not fit on one line it wraps onto more.'));
 });
 
 test('a list or a load that fails shows one fixed line; the detail goes to the console', () => {
@@ -254,6 +259,46 @@ test('the setup check line: the three sentences when it does not fit, nothing ot
   assert.equal(checkText({ state: 'fits', mm: 0.5 }), '');
   assert.equal(checkText({ state: 'unchecked', mm: null }), '');
   assert.equal(checkText(null), '');
+});
+
+test('task 4: the brake bias alone off: the first sentence alone; the springs off: the three sentences, whatever the bias; nothing greyed for the bias', () => {
+  const { checkText, setupOff } = pageFunction(`${body('checkText')}\n${body('setupOff')}\nreturn { checkText, setupOff };`)();
+  const off = 'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.';
+  for (const state of ['fits', 'unchecked']) {
+    assert.equal(checkText({ state, mm: 0.5, held: 0, bias: 'off' }), 'This is most likely not the setup you drove.', state);
+    assert.equal(checkText({ state, mm: 0.5, held: 0, bias: 'fits' }), '', state);
+    assert.equal(checkText({ state, mm: 0.5, held: 0, bias: null }), '', state);
+    assert.equal(setupOff({ state, bias: 'off' }), false, `${state}: not greyed`);
+  }
+  for (const bias of ['off', 'fits', null]) {
+    assert.equal(checkText({ state: 'off', mm: 20, held: 0, bias }), off, `springs off, bias ${bias}`);
+    assert.equal(setupOff({ state: 'off', bias }), true);
+  }
+  assert.equal(setupOff(null), false);
+  // the greying follows setupOff, the panel's place over the charts follows the warning (drawReadout); the suspension chart's greying too
+  const r = body('drawReadout');
+  assert.ok(r.includes("box.classList.toggle('offsetup', setupOff(S.replay?.check));\n  box.classList.toggle('warned', Boolean(warn));"));
+  assert.ok(body('drawSusp').includes('const off = setupOff(R.check), box = c.parentElement;'));
+  // the run's file keeps the setup unless the springs say another setup was driven: the bias does not count there
+  assert.ok(body('saveRun').includes("const setup = R.check?.state === 'off' ? null"));
+  assert.ok(!/bias/i.test(body('saveRun')));
+  // a setup that differs only in its bias is checked again: the bias is in what the replay is built for
+  assert.ok(body('replayKey').includes('Brakes.BrakesMain.FrontBias'));
+});
+
+test('task 4: the line under the timeline with the bias alone off: what it is drawn with, the instruction to select, then the first sentence', () => {
+  const line = check => pageFunction('S', 'DF', 'h', 'P', 'changed', 'replayRun', 'GET_APP', 'trackEvent',
+    `${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('getAppLink')}\n${body('replayLines')}\nreturn replayLines();`)(
+    { replay: { check }, data: { compounds: [] }, compound: 'G', current: { name: 'N', values: {}, base: {} } },
+    { loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '', progress: null },
+    (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat().filter(k => k != null && k !== false) }), () => [], () => new Set(), 0, '', () => {})
+    .filter(Boolean)[0];
+  const text = p => p.kids.map(k => (typeof k === 'string' ? k : k.kids.join(''))).join('');
+  assert.equal(text(line({ state: 'fits', bias: 'off' })),
+    'Drawn with the setup and tyres selected here: "N", G. Select what you drove in this run. This is most likely not the setup you drove.');
+  assert.equal(line({ state: 'fits', bias: 'off' }).kids.at(-1).attrs.class, 'bad');
+  assert.equal(text(line({ state: 'fits', bias: 'fits' })), 'Drawn with the setup and tyres selected here: "N", G. Select what you drove in this run.');
+  assert.equal(text(line({ state: 'off', bias: 'off' })), 'Drawn with the setup and tyres selected here: "N", G. This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.');
 });
 
 test('a run with no records is not loaded: the list is made again', () => {
@@ -1320,7 +1365,9 @@ test('drive round 32: the panel of values says when the setup is not the one dri
   // round 102: drawReadout, on every car
   const b = body('drawReadout');
   assert.match(b, /const warn = S\.replay \? checkText\(S\.replay\.check\) : '';/);
-  assert.match(b, /box\.classList\.toggle\('offsetup', Boolean\(warn\)\);/);
+  // task 4: greyed when the springs say so (setupOff); the warning itself lifts the box (warned)
+  assert.match(b, /box\.classList\.toggle\('offsetup', setupOff\(S\.replay\?\.check\)\);/);
+  assert.match(b, /box\.classList\.toggle\('warned', Boolean\(warn\)\);/);
   // open: the line over the row of the two panels, only when the text is not empty
   assert.ok(b.includes("box.replaceChildren(...(warn ? [h('p', { class: 'readwarn bad' }, warn)] : []), parts.row);"), 'the line before the panels');
   assert.ok(b.indexOf('const warn') < b.indexOf('box.replaceChildren('));
@@ -1668,16 +1715,17 @@ const cssDecl = (sel, prop) => {
 };
 
 test('drive round 96 fix 1: while the warning shows, and only then, the panel of values lies over the chart column', () => {
-  // the chart column over the view at z-index 1 (round 60); the panel's wrapper over it only with the box marked offsetup,
-  // which drawReadout sets exactly when there is a warning (round 32), open or folded (before the folded branch)
+  // the chart column over the view at z-index 1 (round 60); the panel's wrapper over it only with the box marked warned,
+  // which drawReadout sets exactly when there is a warning (round 32; task 4: offsetup only greys, and the brake bias alone
+  // warns without it), open or folded (before the folded branch)
   const charts = Number(cssDecl('.replayboxes', 'z-index'));
   assert.equal(charts, 1);
   const over = cssRules().filter(([s, b]) => /\.readoutwrap/.test(s) && /(^|;)z-index:/.test(b));
-  assert.deepEqual(over.map(([s]) => s), ['.readoutwrap:has(> .readout.offsetup)'], 'one rule, and it needs the warning');
-  assert.ok(Number(cssDecl('.readoutwrap:has(> .readout.offsetup)', 'z-index')) > charts);
+  assert.deepEqual(over.map(([s]) => s), ['.readoutwrap:has(> .readout.warned)'], 'one rule, and it needs the warning');
+  assert.ok(Number(cssDecl('.readoutwrap:has(> .readout.warned)', 'z-index')) > charts);
   assert.equal(cssDecl('.readoutwrap', 'z-index'), undefined, 'no z-index without the warning');
   const r = body('drawReadout');
-  assert.ok(r.indexOf("box.classList.toggle('offsetup', Boolean(warn));") < r.indexOf('if (!readoutOpen)'), 'folded too');
+  assert.ok(r.indexOf("box.classList.toggle('warned', Boolean(warn));") < r.indexOf('if (!readoutOpen)'), 'folded too');
   // the wrapper and the box still let the pointer through to the charts under them; the buttons and the panel take it
   assert.equal(cssDecl('.readoutwrap', 'pointer-events'), 'none');
   assert.equal(cssDecl('.readout', 'pointer-events'), 'none');
@@ -1902,7 +1950,7 @@ test('drive round 96 fix 2: the options row is watched too, so the view\'s help 
   assert.match(body('readoutResized'), /\n {2}fitHelps\(\);\n\}/);
   // the chart column over the table while one of its panels is open, over the warning's 2 too
   assert.equal(cssDecl('.replayboxes:has(.boxhelp:not([hidden]))', 'z-index'), '3');
-  assert.equal(cssDecl('.readoutwrap:has(> .readout.offsetup)', 'z-index'), '2');
+  assert.equal(cssDecl('.readoutwrap:has(> .readout.warned)', 'z-index'), '2');
   assert.equal(cssDecl('.replayboxes', 'z-index'), '1');
 });
 
@@ -2282,7 +2330,7 @@ test('task 7 (S2): without the app connected, or an app that keeps no runs, no d
   // the timeline has it
   const GET = 'https://get.example/latest';
   const lines = DF => pageFunction('S', 'DF', 'h', 'P', 'changed', 'replayRun', 'GET_APP', 'trackEvent',
-    `${body('checkText')}\n${body('shownName')}\n${body('getAppLink')}\n${body('replayLines')}\nreturn replayLines();`)(
+    `${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('getAppLink')}\n${body('replayLines')}\nreturn replayLines();`)(
     { replay: { check: { state: 'fits' } }, data: { compounds: [] }, compound: 'G', current: { name: 'N', values: {}, base: {} } },
     { loading: 0, error: '', saveError: '', saveNeedsApp: false, saved: '', progress: null, ...DF },
     (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat().filter(k => k != null && k !== false) }), () => [], () => new Set(), 0, GET, () => {})
@@ -4764,7 +4812,7 @@ test('drive round 98 fix 1: the suspension chart lies over the bottom right colu
   assert.equal(cssDecl('.replaysuspbox:has(.boxhelp:not([hidden]))', 'z-index'), cssDecl('.replayboxes:has(.boxhelp:not([hidden]))', 'z-index'));
   for (const sel of ['.viewctl', '.viewctl.viewopts', '.viewopts .viewrow']) assert.equal(cssDecl(sel, 'z-index'), undefined, sel);
   assert.ok(Number(cssDecl('.boxhelp', 'z-index')) > 0 && Number(cssDecl('#simhelp', 'z-index')) > 3);
-  assert.equal(cssDecl('.readoutwrap:has(> .readout.offsetup)', 'z-index'), '2');
+  assert.equal(cssDecl('.readoutwrap:has(> .readout.warned)', 'z-index'), '2');
   // the room: from the box's top to 10 px above the stage's bottom, less the box's border and bar; written only when it
   // changes, with the chart drawn again for it; nothing while the box is hidden
   const props = {};
@@ -4895,12 +4943,12 @@ async function suspPage() {
   };
   const classes = new Set(), box = { classList: { contains: k => classes.has(k), toggle: (k, on) => (on ? classes.add(k) : classes.delete(k)) } };
   const c = Object.assign(canvas(), { clientWidth: 150, clientHeight: 150, offsetParent: {}, parentElement: box });
-  const whole = { checked: true }, page = { warn: '' };
+  const whole = { checked: true }, page = { off: false };
   const S = { replay: { cols, replay: { travel }, check: {} } }, RP = { susp: null };
   const document = { getElementById: id => ({ replaysusp: c, suspwhole: whole })[id] ?? null, createElement: () => canvas() };
-  const names = ['document', 'window', 'getComputedStyle', 'S', 'RP', 'WHEELS', 'standingBar', 'checkText', 'travelBar',
+  const names = ['document', 'window', 'getComputedStyle', 'S', 'RP', 'WHEELS', 'standingBar', 'setupOff', 'travelBar',
     'ggPieceStarts', 'travelTimes', 'travelDotUnit', 'travelDots', 'pileOffsets', 'CANVAS_FONT'];
-  const values = [document, { devicePixelRatio: 1 }, () => ({ getPropertyValue: k => k }), S, RP, WHEELS, standingBar, () => page.warn,
+  const values = [document, { devicePixelRatio: 1 }, () => ({ getPropertyValue: k => k }), S, RP, WHEELS, standingBar, () => page.off,
     derived.travelBar, tele.ggPieceStarts, tele.travelTimes, tele.travelDotUnit, tele.travelDots, tele.pileOffsets, '10px sans-serif'];
   const layout = src.slice(src.indexOf('const suspLayout = '), src.indexOf('\n};\n', src.indexOf('const suspLayout = ')) + 3);
   const api = pageFunction(...names, `${layout}\n${body('suspState')}\n${body('markSusp')}\n${body('clearSusp')}\n${body('drawSusp')}\n`
@@ -5015,10 +5063,10 @@ test('drive round 99: drawSusp: double-click clears the part played; another siz
   assert.deepEqual(olds.map(cv => cv.log.length), logs, 'the old ones are left');
   assert.equal(st.base.width, 300);
   // a run that does not fit the setup: the box greyed (app.css .offsetup), and back
-  p.page.warn = 'This is most likely not the setup you drove.';
+  p.page.off = true;
   p.drawSusp();
   assert.ok(p.classes.has('offsetup'));
-  p.page.warn = '';
+  p.page.off = false;
   p.drawSusp();
   assert.ok(!p.classes.has('offsetup'));
   // the replay built again (another setup): a new state, the whole run counted again, the part played cleared
@@ -8295,7 +8343,7 @@ test('drive round 159: opening a file with a run open: refusals leave the run as
     const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
     const document = { getElementById: id => (id === 'replaylines' ? { replaceChildren: (...k) => shownLines.push(k) } : null) };
     const lineText = () => shownLines.at(-1).map(p => `${p.attrs.class}|${p.attrs.role ?? ''}|${p.kids.join('')}`);
-    const code = `${DEMO_PRELUDE()}let replayRun = 0, listRun = 0;\n${body('checkText')}\n${body('shownName')}\n${body('replayLines')}\n${body('showSaveError')}\n${body('showFileLine')}\n`
+    const code = `${DEMO_PRELUDE()}let replayRun = 0, listRun = 0;\n${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('replayLines')}\n${body('showSaveError')}\n${body('showFileLine')}\n`
       + `${src.match(/const fileProgressText = [^\n]*\n/)[0]}${body('openRunBytes')}\n${body('openRunFile')}\nreturn { openRunFile, run: () => replayRun };`;
     // task 8 (S3): no app (COMPANION false): the picker, as before
     const page = pageFunction('S', 'DF', 'RL', 'COMPANION', 'CompanionError', 'h', 'document', 'P', 'changed', 'pickFiles', 'RUN_FILE_EXT', 'decodeRun', 'RunFileError', 'useReplay',
@@ -8388,7 +8436,7 @@ test('drive round 159: opening a file with a run open: refusals leave the run as
 test('drive round 159: the loading and error lines are the last of the lines under the timeline; none with no file', () => {
   const h = (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat() });
   const lines = DF => pageFunction('S', 'DF', 'h', 'P', 'changed', 'replayRun',
-    `${body('checkText')}\n${body('shownName')}\n${body('replayLines')}\nreturn replayLines();`)(
+    `${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('replayLines')}\nreturn replayLines();`)(
     { replay: { check: { state: 'fits' } }, data: { compounds: [] }, compound: 'G', current: { name: 'N', values: {}, base: {} } }, DF, h, () => [], () => new Set(), 7)
     .filter(Boolean).map(p => `${p.attrs.class}|${p.attrs.role ?? ''}|${p.kids.join('')}`);
   assert.equal(lines({ loading: 0, error: '', saveError: '' }).length, 1);

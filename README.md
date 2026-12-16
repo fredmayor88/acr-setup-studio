@@ -208,7 +208,7 @@ checked in the game; what differs on the other cars is listed under "What differ
   how far each spring is
   compressed, not the setup, so the run is drawn with the setup and tyres selected on the page,
   and a line under it warns when that is most likely not the setup that was driven (the check sees
-  the adjuster ring, the spring rate and the anti-roll bars only), judged from the springs at the settled end of a standstill; the panel of values says it too and greys the values worked out from the setup. The warning also says that the replay may not be exact and to select the setup that was driven in the list on the left, and it is always shown whole: where it does not fit on one line it wraps onto more. A changed setup draws the same recorded motion with
+  the adjuster ring, the spring rate, the anti-roll bars and the brake bias only), judged from the springs at the settled end of a standstill and from the brake bias the run recorded; the panel of values says it too and greys the values worked out from the setup. When only the brake bias differs, the warning is its first sentence alone and nothing is greyed: the bias does not change the replay. Otherwise the warning also says that the replay may not be exact and to select the setup that was driven in the list on the left, and it is always shown whole: where it does not fit on one line it wraps onto more. A changed setup draws the same recorded motion with
   other geometry; it is not a prediction. Step one sample (3 ms) back or forward (held, it repeats),
   or click or drag on the timeline: a trace of the largest spring compression of the four wheels,
   with marks where a wheel was in the air (top) and where a bump stop was touched (bottom); scroll
@@ -236,7 +236,7 @@ checked in the game; what differs on the other cars is listed under "What differ
   asks the app for the list each time and keeps none of it. The file also holds the setup
   selected on the page when it was saved (its name, surface, values with any unsaved changes, and the tyres), and the
   file's name holds the setup's name after the stage; when the line under the run says it is most likely not the
-  setup that was driven, the file holds no setup. A file saved from a run that came from the app, or from a file
+  setup that was driven, the file holds no setup, unless only the brake bias differs. A file saved from a run that came from the app, or from a file
   that had it, also holds the version of the companion app that recorded the run; nothing on the page shows it.
   The file holds every value the game sent with the run, also the ones the page does not use yet (the tyres' forces, slip
   angles and temperatures among them); a value that was zero for the whole run is left out.

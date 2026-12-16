@@ -47,6 +47,9 @@ import { tyreStiffness } from './given.js';
 const G = 9.81;
 /** The check: largest spring difference (mm) that still fits; share of held samples that does not. */
 export const FIT_MM = 3, HELD_SHARE = 0.01;
+/** Task 4: the most the recorded brake bias may differ from the setup's and still fit: half a step of the setting
+ *  (Brakes.BrakesMain.FrontBias, steps of 0.005). The game records the setting's own value (0.53 as a 32-bit float). */
+export const BIAS_FIT = 0.0025;
 const STEP = 0.001; // table step, m of wheel travel
 const REACH = 0.15; // on an axle without stops, the travel looked at each way (m)
 const STILL_KMH = 0.5, STILL_S = 0.5; // a standstill: under this speed for at least this long
@@ -477,10 +480,27 @@ export function standstill(cols) {
  * ring, the spring rate and the bars' rates (the bars count when the car stands leaning), not
  * dampers, camber or toe. Independently, more than HELD_SHARE of the records held at an end of
  * the travel table does not fit either.
+ * Task 4: apart from that, the brake bias: the run's recorded `brakeBias` (constant through a run) at its middle
+ * record against the setup's (`given.frontBias`), more than BIAS_FIT apart is off. It does not change the replay, so
+ * it is a result of its own and leaves `state` as it is; null for a run without the column (saved before the file kept
+ * it) or without a number there, and for a car without the setting.
  * -> { state: 'fits' | 'off' | 'unchecked', mm: largest difference (mm, one decimal) | null,
- *      held: share of records with a wheel held at a table end (0..1, as buildReplay's) }
+ *      held: share of records with a wheel held at a table end (0..1, as buildReplay's), bias: 'fits' | 'off' | null }
  */
 export function checkSetup(cols, given) {
+  const bias = biasCheck(cols, given.frontBias);
+  return { ...springCheck(cols, given), bias };
+}
+
+/** Task 4: the recorded brake bias at the run's middle record against the setup's -> 'fits' | 'off' | null (checkSetup). */
+function biasCheck(cols, frontBias) {
+  const recorded = cols.n > 0 ? cols.brakeBias?.[Math.floor(cols.n / 2)] : undefined;
+  if (!Number.isFinite(recorded) || !Number.isFinite(frontBias)) return null;
+  return Math.abs(recorded - frontBias) <= BIAS_FIT ? 'fits' : 'off';
+}
+
+/** checkSetup's springs and held share: { state, mm, held }. */
+function springCheck(cols, given) {
   const { geo, held } = travels(cols, given);
   let still = standstill(cols);
   const settle = given.car?.running?.settleSeconds ?? 0;
