@@ -1690,7 +1690,7 @@ const SLIP_COLOURS = { spin: '--throttle', lock: '--brake' };
 
 /** Round 103: a wheel's spin or lock (wheelSlipAround's value) as the details panel and the wheel's tooltip write it: whole
  *  percents of its size, at most SLIP_MOST, "spin 35%" or "lock 100%"; "0%" for one that rounds to 0; "in the air" for
- *  none (not a number). */
+ *  NaN (not a number; a run without slipRatio gives null, which carTipAt writes as no part at all). */
 function slipText(v) {
   if (!Number.isFinite(v)) return tr('in the air');
   const p = Math.min(SLIP_MOST, Math.round(100 * Math.abs(v)));
@@ -4899,9 +4899,12 @@ function drawMoment() {
   // drawn, from the recorded loads (the Tyre column keeps the moment's own)
   const weight = [R.cols.t, R.cols.wheelLoad, mo.index, WEIGHT_WINDOW_S];
   // round 103: each wheel's spin or lock at the record drawn, the game's own slip ratio (task 2), for the graphical panel's
-  // wheels, its details and the wheels' tooltip (fix round 3 of round 164: smoothed over SLIP_WINDOW_S around the record)
+  // wheels, its details and the wheels' tooltip (fix round 3 of round 164: smoothed over SLIP_WINDOW_S around the record).
+  // A run saved without slipRatio: null, the slip is not known; NaN only for a wheel without load at the record drawn
+  // (in the air, as the details' Tyre cell says it)
   const slips = wheelSlipAround(R.cols, mo.index);
-  for (const c of snap) c.slip = slips[WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)];
+  for (const c of snap) c.slip = R.cols.slipRatio ? slips[WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)]
+    : c.airborne ? Number.NaN : null;
   // round 100: the weight trail's pieces the time passed, marked as the G chart's are, before the panel draws them
   trailMoment(R);
   drawReadout(snap, arb, frontShareAround(...weight), leftShareAround(...weight));
@@ -5770,10 +5773,12 @@ function carTipAt(clientX, clientY) {
   const x = PANEL.carX + (clientX - r.left) * PANEL.carW / r.width, y = PANEL.carY + (clientY - r.top) * PANEL.carH / r.height;
   // round 103: while a run is loaded, over a wheel's block grown by WHEEL_TIP_PX on every side (in the drawing's px),
   // the wheel's letters and its spin or lock at the moment drawn (updatePanel keeps it), in place of the car's
-  // round 105: only while the panel has a slip for it (a number, or NaN for in the air); none yet: the car's tooltip
+  // round 105: only while the panel has a slip for it (a number, NaN for in the air, or null for a run without slipRatio); none yet: the car's tooltip
   const k = S.replay ? wheelAt(x, y) : -1;
   carTipOnWheel = k >= 0 && parts.shape.slip[k] !== undefined;
-  if (carTipOnWheel) return `${WHEEL_LETTERS[WHEELS[k].join(' ')]} ${slipText(parts.shape.slip[k])}`;
+  // a run without slipRatio (null): the letters alone, no spin or lock part
+  if (carTipOnWheel) return parts.shape.slip[k] === null ? WHEEL_LETTERS[WHEELS[k].join(' ')]
+    : `${WHEEL_LETTERS[WHEELS[k].join(' ')]} ${slipText(parts.shape.slip[k])}`;
   if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
   return carTipText(carAt.front(x), carAt.left(y));
 }

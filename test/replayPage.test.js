@@ -5698,7 +5698,8 @@ test('drive round 103: the tooltip on a wheel: its letters and its spin or lock,
   p.carTipMove(at(cx, b.y + 1));
   assert.equal(p.tip.hidden, true, 'off the body: none');
   // the letters outside tr, as the suspension chart's: one template of the letters, a space and the value's text
-  assert.ok(TIP_SECTION().includes('if (carTipOnWheel) return `${WHEEL_LETTERS[WHEELS[k].join(\' \')]} ${slipText(parts.shape.slip[k])}`;'));
+  assert.ok(TIP_SECTION().includes('if (carTipOnWheel) return parts.shape.slip[k] === null ? WHEEL_LETTERS[WHEELS[k].join(\' \')]\n'
+    + '    : `${WHEEL_LETTERS[WHEELS[k].join(\' \')]} ${slipText(parts.shape.slip[k])}`;'));
   assert.ok(src.includes('\nconst WHEEL_TIP_PX = 2;\n'));
 });
 
@@ -5734,7 +5735,7 @@ test('drive round 103: a wheel\'s tooltip follows the moment drawn under a still
 test('drive round 103: drawMoment gives each corner its spin or lock at the record drawn (round 102: on every car); task 2: the game\'s own slip ratio, no tyre radii', () => {
   const d = body('drawMoment');
   assert.ok(d.includes('  const slips = wheelSlipAround(R.cols, mo.index);\n'
-    + '  for (const c of snap) c.slip = slips[WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)];\n'));
+    + '  for (const c of snap) c.slip = R.cols.slipRatio ? slips[WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)]\n'));
   assert.ok(!/newPanel|NEW_PANEL_CARS/.test(src), 'no switch');
   assert.ok(!/slipRadii/.test(src), 'no radii for the slip');
   assert.equal([...src.matchAll(/\bwheelSlipAround\(/g)].length, 1, 'worked out in drawMoment only') && assert.equal([...src.matchAll(/\bwheelSlip\(/g)].length, 0);
@@ -5814,6 +5815,22 @@ test('drive round 105 fix 1: a wheel has no tooltip without a slip to show: the 
   p.readoutKept.shape.slip = [Number.NaN, 0, 0, 0];
   p.carTipMove(ev);
   assert.equal(p.tip.textContent, 'FL in the air');
+});
+
+test('task 2 fix: a run without slipRatio: the wheel\'s tooltip has its letters and no spin or lock part; a wheel without load still says it is in the air', async () => {
+  const p = await tipPage(), P = p.PANEL;
+  const mid = k => { const b = p.wheelBox(k); return [b.x + b.w / 2, b.y + b.h / 2]; };
+  // null: the slip is not known (no column); NaN: in the air
+  p.readoutKept.shape.slip = [null, Number.NaN, null, null];
+  assert.deepEqual([0, 1, 2, 3].map(k => p.carTipAt(300 + mid(k)[0] - P.carX, 200 + mid(k)[1] - P.carY)),
+    ['FL', 'FR in the air', 'RL', 'RR']);
+  // the details' Slip column and the fill: as for a wheel in the air, the dash and no fill
+  const { slipCell } = pageFunction(`${body('slipCell')}\nreturn { slipCell };`)();
+  assert.deepEqual(slipCell(null), { text: '—', look: '' });
+  // drawMoment: the game's slip when the run has the column; else null, or NaN for a wheel without load at the record drawn
+  assert.ok(body('drawMoment').includes('  const slips = wheelSlipAround(R.cols, mo.index);\n'
+    + '  for (const c of snap) c.slip = R.cols.slipRatio ? slips[WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)]\n'
+    + '    : c.airborne ? Number.NaN : null;\n'));
 });
 
 test('drive round 105 fix 2: the refresh at each frame does nothing unless the mouse was over a wheel, and reads no layout then', async () => {
@@ -9320,7 +9337,7 @@ test('drive round 164 (fix round 3): the slip a moment shows is wheelSlipAround\
   // the wheel's fill (updatePanel) and the tooltip (carTipAgain) through c.slip, nowhere else
   const d = body('drawMoment');
   assert.equal([...d.matchAll(/wheelSlipAround\(/g)].length, 1);
-  assert.ok(d.includes('c.slip = slips[WHEELS.findIndex('));
+  assert.ok(d.includes('c.slip = R.cols.slipRatio ? slips[WHEELS.findIndex('));
   assert.ok(!/c\.slip\s*=/.test(src.replace(d, '')), 'no other place gives a corner its slip');
   // the sentence, last in the Slip line and in the wheels' line, in the three languages; no word for an average
   const K = 'The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.';
