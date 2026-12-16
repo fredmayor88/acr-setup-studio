@@ -209,6 +209,14 @@ CHECKS.push({
 // report). C9 (tyre.slipAngleFromMovement against the game's slip angle, slope 1 +- 0.05, r >= 0.95, median difference
 // <= 0.3 deg) failed on b-5 and c-6 (slope 1.71 and 1.54, r 0.67 and 0.73: spins). Both are absent from the table.
 
+// C10 (balance.frontMinusRearSlipAngle, the game's slip angles, against the front wheels' angle less wheelbase x yaw rate /
+// speed: slope 1 +- 0.1, r >= 0.9) failed on b-5, c-6 and stratos-1; C11 (balance.steeringExcess against it: slope
+// 1 +- 0.15, r >= 0.85) on 9 runs, as the two turned their values toward different sides (the push, the turn). Both are
+// absent from the table (Task 8 report, with how they did without the spins).
+// C12 (the delay from steering to turning: the lag, 0 to 400 ms, that best lines -steering up with the path's turning,
+// yaw rate / speed, above 30 km/h; the two halves of the stage within max(15 ms, 15 %)) failed on 19 of 26 runs (Task 8
+// report): it is absent from the table.
+
 // ------------------------------------------------------------------ the command
 
 async function main(args) {
