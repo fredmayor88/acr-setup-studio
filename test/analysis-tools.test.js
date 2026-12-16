@@ -71,7 +71,7 @@ test('task 11: the tools, their descriptions and inputs', () => {
       assert.doesNotMatch(p.description, /\baverage\b|\bshould\b|\btry\b/i, `${t.name}.${k}`);
       // one description per argument, the same in every tool that takes it
       // the setup tool's run, car and setup say what they mean there
-      if (['run', 'car', 'setup', 'road', 'tyre'].includes(k) && t.name !== 'setup') {
+      if (['run', 'car', 'setup', 'road', 'tyre', 'tyreConfirmed'].includes(k) && t.name !== 'setup') {
         if (shared[k]) assert.deepEqual(p, shared[k], `${t.name}.${k} is the same as elsewhere`);
         else shared[k] = p;
       }
@@ -81,6 +81,10 @@ test('task 11: the tools, their descriptions and inputs', () => {
   assert.deepEqual(shared.road.enum, [...ROADS]);
   for (const k of ['road', 'tyre']) assert.match(shared[k].description, /ask the player/i, k);
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
+  // Task 10 round 3: the player's word on the tyres, wherever "tyre" is an argument, never set by the AI program on its own
+  for (const t of TOOLS) if (t.name !== 'setup') assert.equal('tyreConfirmed' in t.input.properties, 'tyre' in t.input.properties, t.name);
+  assert.equal(shared.tyreConfirmed.type, 'boolean');
+  assert.match(shared.tyreConfirmed.description, /Never set it on your own/);
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
   // every value id a description quotes is one the tools know
   const ids = new Set(listMeasurements().map(x => x.id));

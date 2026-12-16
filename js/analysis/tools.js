@@ -52,6 +52,9 @@ const ROAD = { type: 'string', enum: [...ROADS], description: 'Whether the road 
   + '"unknown" when the player does not know. The game does not record it: ask the player, never guess.' };
 const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids), or '
   + '"unknown". The game does not record it: ask the player, never guess.' };
+const TYRE_CONFIRMED = { type: 'boolean', description: 'true only when an answer said the run\'s forces do not fit the tyres named and '
+  + 'the player then confirmed that those tyres were fitted: the answer is then given and rests on the player\'s word. Never set it on '
+  + 'your own; without it, false.' };
 const VALUES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MOST_VALUES, description: `1 to ${MOST_VALUES} measurement ids from `
   + 'list_measurements, such as ["motion.speed", "tyre.load"]. A value of each wheel comes in four parts (fl, fr, rl, rr), of each axle in two.' };
 const RANGE = { type: 'object', description: 'Part of the stage, one of: { "time": [from, to] } seconds from the stage\'s start, { "distance": [from, to] } '
@@ -110,6 +113,7 @@ export const TOOLS = [
       stats: { type: 'array', items: { type: 'string', enum: [...STATS] }, description: 'Which statistics (default mean, min and max).' },
       road: ROAD,
       tyre: TYRE,
+      tyreConfirmed: TYRE_CONFIRMED,
     }, ['run', 'values']),
   },
   {
@@ -124,6 +128,7 @@ export const TOOLS = [
       by: { type: 'string', enum: ['time', 'distance'], description: 'Steps of time (default) or of distance.' },
       road: ROAD,
       tyre: TYRE,
+      tyreConfirmed: TYRE_CONFIRMED,
     }, ['run', 'values']),
   },
   {
@@ -153,6 +158,7 @@ export const TOOLS = [
       ...RUN_ARGS,
       road: ROAD,
       tyre: TYRE,
+      tyreConfirmed: TYRE_CONFIRMED,
       most: { type: 'integer', minimum: 1, description: `How many places of each kind to list (default ${MOST_PLACES}).` },
     }, ['run', 'road', 'tyre']),
   },
@@ -172,6 +178,7 @@ export const TOOLS = [
       range: { type: 'object', description: 'Only part of the stage: { "distance": [from, to] } in metres along the first run from its stage\'s start.' },
       road: ROAD,
       tyre: TYRE,
+      tyreConfirmed: TYRE_CONFIRMED,
     }, ['run', 'other']),
   },
   {

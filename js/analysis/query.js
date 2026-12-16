@@ -67,8 +67,8 @@ export const DEFAULT_POINTS = 200;
 export const MOST_CHARACTERS = 24000; // the longest answer, as JSON text (the tool's own limit is 30,000)
 const COMPARE = ['<', '<=', '>', '>=', 'between'];
 const GROUP_BY = ['gear', 'corner', 'phase'];
-const REQUEST_KEYS = ['values', 'where', 'groupBy', 'range', 'stats', 'road', 'tyre'];
-const SERIES_KEYS = ['values', 'range', 'points', 'by', 'road', 'tyre'];
+const REQUEST_KEYS = ['values', 'where', 'groupBy', 'range', 'stats', 'road', 'tyre', 'tyreConfirmed'];
+const SERIES_KEYS = ['values', 'range', 'points', 'by', 'road', 'tyre', 'tyreConfirmed'];
 const CONDITION_KEYS = ['value', 'wheel', 'axle', 'is', 'to', 'unit'];
 const GROUP_VALUE_KEYS = ['value', 'wheel', 'axle', 'steps', 'unit'];
 const RANGE_KINDS = ['time', 'distance', 'corner'];
@@ -100,15 +100,17 @@ export function keysFit(obj, allowed, what) {
   if (extra.length) throw bad(`${what} takes ${list(allowed.map(quote))} only, not ${list(extra.map(quote))}.`);
 }
 
-/** The arguments some measurements take beside the run (measurement.args: Task 10's grip values): { road, tyre }, each
- *  null when not given. road is one of ROADS and tyre a text; whether the car has that tyre is the value's own answer. */
+/** The arguments some measurements take beside the run (measurement.args: Task 10's grip values): { road, tyre,
+ *  tyreConfirmed }, each null when not given. road is one of ROADS, tyre a text and tyreConfirmed true or false (Task 10
+ *  round 3: the player's word on the tyres); whether the car has that tyre is the value's own answer. */
 export function argsAsked(request) {
-  const { road, tyre } = request;
+  const { road, tyre, tyreConfirmed } = request;
+  if (given(tyreConfirmed) && typeof tyreConfirmed !== 'boolean') throw bad('"tyreConfirmed" is true or false: true only once the player confirmed the tyres named.');
   if (given(road) && !ROADS.includes(road)) {
     throw bad(`"road" is ${list(ROADS.map(quote), 'or')}: whether the road was dry, which the game does not send.`);
   }
   if (given(tyre) && (typeof tyre !== 'string' || !tyre)) throw bad('"tyre" is the id of one of the car\'s tyres, a text such as "TarmacMedium", or "unknown".');
-  return { road: road ?? null, tyre: tyre ?? null };
+  return { road: road ?? null, tyre: tyre ?? null, tyreConfirmed: tyreConfirmed ?? null };
 }
 
 /** The sentences the values that take arguments add to the note (measurement.note: Task 10 fix 1, the road and the tyres

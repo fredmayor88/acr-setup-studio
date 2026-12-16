@@ -306,6 +306,26 @@ export function cornerKeys(run) {
   });
 }
 
+/** Task 10 round 3 (grip.js, a place on a straight): whether the path is near straight on, its curvature over BEND_SPAN_M
+ *  under STRAIGHT_MAX either way (a radius of over 1000 m), at every path point between records a and b (the points whose
+ *  record, the one at or just after them, is after a and at most b). False where such a point's curvature is not known
+ *  (the stage's first and last 10 m, a piece's ends) and where no point lies there. */
+export function straightThrough(run, a, b) {
+  const { rec, k, m } = run.memo('corners:straightCurve', () => {
+    const path = pathOf(run);
+    return { rec: path.rec, k: curvature(path, directions(path), BEND_SPAN_M), m: path.m };
+  });
+  // the first point whose record is after a
+  let lo = 0, hi = m;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (rec[mid] > a) hi = mid; else lo = mid + 1; }
+  let any = false;
+  for (let j = lo; j < m && rec[j] <= b; j++) {
+    any = true;
+    if (!(Math.abs(k[j]) < STRAIGHT_MAX)) return false;
+  }
+  return any;
+}
+
 const fixed = (v, d) => { const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 const sig = v => Number(v.toPrecision(3));
 

@@ -14,7 +14,7 @@
 // - get(run): one value per record and part, NaN where there is none; through valuesOf it is worked out once per run;
 // - decimals: the most decimals an answer gives (by unit when absent); every number also keeps at most 4 significant
 //   digits;
-// - args: the arguments beside the run the value needs (Task 10: ['road', 'tyre'] for the grip values, which the game does
+// - args: the arguments beside the run the value needs (Task 10: ['road', 'tyre', 'tyreConfirmed'] for the grip values, which the game does
 //   not send); get(run, args) then has them, and without them answers not-known with the sentence that names them;
 // - wraps: for a value that goes round, a whole turn in its unit (360 for degrees): its statistics are taken by direction
 //   (query.js statisticsOf). Only motion.slideAngle goes round (a car moving backwards is at 180 degrees); the slip angle

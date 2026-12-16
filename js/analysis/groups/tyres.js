@@ -46,9 +46,9 @@ const game = { group: 'tyres', source: 'game', per: 'wheel', needs: [] };
 const tyres = { ...game, needs: ['tyres'] };
 const onTheGround = { column: 'wheelLoad', label: 'wheel loads', rule: wheelHasLoad };
 // the grip values (Task 10, js/analysis/grip.js): they need the road and the tyres, which the game does not send
-const grip = { group: 'tyres', source: 'calculated', needs: ['tyres', 'car'], args: ['road', 'tyre'] };
+const grip = { group: 'tyres', source: 'calculated', needs: ['tyres', 'car'], args: ['road', 'tyre', 'tyreConfirmed'] };
 const ARGS = 'It needs the arguments "road" (only "dry" is known so far) and "tyre" (the tyres fitted), as the game records neither, and '
-  + 'it is not known when the run\'s forces do not fit those tyres.';
+  + 'it is not known when the run\'s forces do not fit those tyres, unless "tyreConfirmed" is true once the player confirmed them.';
 
 export const FORCE_LOAD_MIN = 1200; // tyre.forceOverLoad: no value on a smaller load (N), the spec's grip part's number
 
