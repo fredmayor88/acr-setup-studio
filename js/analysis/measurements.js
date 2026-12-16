@@ -68,12 +68,6 @@ const ABSENT = [
     + 'balance.frontMinusRearSlipAngle says, less directly, and does not match it on every recorded run, so it could not be checked.'],
   ['balance.steeringDelay', 'balance', NOT_CHECKED, 'The delay from steering to turning is not given: worked out from how the car\'s turning follows '
     + 'the steering, the two halves of a recorded run give different delays on 19 of 26 runs, so it could not be checked.'],
-  ['driver.pedalOverlap', 'driver', NOT_CHECKED, 'Whether both pedals are pressed at once is not given: a pedal at 5 % is not where the tyres '
-    + 'feel it on every recorded run, so it could not be checked. driver.throttle and driver.brake are the game\'s own.'],
-  ['driver.coasting', 'driver', NOT_CHECKED, 'Whether the car rolls with neither pedal pressed is not given: a pedal at 5 % is not where the tyres '
-    + 'feel it on every recorded run, so it could not be checked. driver.throttle and driver.brake are the game\'s own.'],
-  ['driver.countersteer', 'driver', NOT_CHECKED, 'Countersteer is not given: steering away from the way the car turns is a slide with the nose into '
-    + 'the turn for only 19 to 76 % of that time on the recorded runs, so it could not be checked. motion.slideAngle is the slide.'],
   ['weight.loadTransfer', 'weight', NOT_CHECKED, 'The load moved across each axle, and its split into springs, anti-roll bars, stops, dampers and links, is not '
     + 'given: record by record the tyres\' loads do not follow the sideways force, and the dampers\' forces are not known. '
     + 'weight.leftMinusRight, weight.leftShare and weight.frontShare give where the recorded loads sit over 0.5 s.'],

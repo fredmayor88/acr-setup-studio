@@ -1010,13 +1010,15 @@ export function wheelStates(cols, marks, kinds = ['air', 'bump', 'end', 'hit']) 
  *  of the frame's origin (the mean of the four contact points) from record i - 5 to i + 5, within
  *  the run. -> { dir: [x, 0, z] (unit, level frame: x to the car's left, z forward), angle } | null.
  *  angle: the slide angle in degrees, 0 to 90, between the direction of travel and the car's long
- *  axis (moving backwards, against the tail). null under 5 km/h or a displacement under 1 cm. */
-export function travel(cols, i, frame) {
+ *  axis (moving backwards, against the tail). null under 5 km/h or a displacement under 1 cm. `wheels`: whose contact
+ *  points' middle (0 to 3, fl fr rl rr), all four unless given (the run analysis' countersteer takes the rear two). */
+const ALL_WHEELS = [0, 1, 2, 3];
+export function travel(cols, i, frame, wheels = ALL_WHEELS) {
   const n = cols.n, P = cols.tyreContactPoint;
   if (!(cols.speedKmh[i] >= TRAVEL_KMH)) return null;
   const a = Math.max(0, i - TRAVEL_SPAN) * 12, b = Math.min(n - 1, i + TRAVEL_SPAN) * 12;
   let dx = 0, dz = 0;
-  for (let w = 0; w < 4; w++) { dx += (P[b + w * 3] - P[a + w * 3]) / 4; dz += (P[b + w * 3 + 2] - P[a + w * 3 + 2]) / 4; }
+  for (const w of wheels) { dx += (P[b + w * 3] - P[a + w * 3]) / wheels.length; dz += (P[b + w * 3 + 2] - P[a + w * 3 + 2]) / wheels.length; }
   if (Math.hypot(dx, dz) < TRAVEL_M) return null;
   const x = dx * frame.left[0] + dz * frame.left[2], z = dx * frame.forward[0] + dz * frame.forward[2], l = Math.hypot(x, z);
   return { dir: [x / l, 0, z / l], angle: Math.atan2(Math.abs(x), Math.abs(z)) * 180 / Math.PI };
