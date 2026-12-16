@@ -9,39 +9,51 @@
 // - suspension.wheelTravel: the replay's travel (replay.js buildReplay: the wheel's height against the body, up
 //   positive) less the travel at rest for this setup (Axle.staticTravel, the page's travel bar's mark at rest). Check
 //   C5 (Task 8) holds it against the body's roll and pitch on every run with a model.
-// - suspension.onBumpStop, bumpStopFull, onDroopStop, toBumpStop, toDroopStop: the page's own rules on the same travel
-//   (derived.js stopOn and bumpFullOn, the stops' travels from Axle.stopTravels). The bump stop is held, as on the run's
-//   timeline (telemetry.js runMarks), against replay.js bumpStopTravel: on a live axle the axle's height where the stop
-//   sits; the droop stop against the wheel's own travel, as the page's travel bar.
+// - suspension.onBumpStop, bumpStopFull, onDroopStop, toBumpStop, toDroopStop: arithmetic on that travel against where
+//   the car's data puts each stop's first touch (Axle.stopTravels; bumpFull at 70 % of the bump stop's length), with the
+//   page's own rules (derived.js stopOn and bumpFullOn). Nobody confirmed where the game's stops really touch, and the
+//   balance of forces on the stops does not close on every car (Task 9 report, B1 and B3). The bump stop is held, as on the
+//   run's timeline (telemetry.js runMarks), against replay.js bumpStopTravel: on a live axle the axle's height where the
+//   stop sits (the replay's travel bar reads the wheel's own travel there, and can differ); the droop stop against the
+//   wheel's own travel.
 // - suspension.springForce: derived.js springForce, the page's spring force without levers (page.js springOwnShown), at
 //   the recorded compression with the setup's spring rate. Arithmetic on a recorded value and the setup.
-// - suspension.damperSpeed: the wheel's travel speed over DAMPER_SPAN records each way, times the damper's motion ratio at
-//   that travel (Axle.ratio along the damper's line); on a live axle the axle's height where the damper sits. Check: the
-//   damper's force at that speed (dynamics.js damperForce) closes the balance of forces at each wheel in bumps on all 25
-//   runs with a model (check C22). The game records 333 times a second and its physics runs faster, so a movement shorter
-//   than DAMPER_SPAN records each way is smoothed away.
-// - suspension.fastDamping: the damper's speed at or past the car's own knee (the car data's FastThresholdBump while
-//   compressing, FastThresholdRebound while extending), where the game's damper changes from its slow to its fast rate.
-// Not given (measurements.js lists them as absent; the Task 9 report has the numbers): the damper's force (its scale in the
-// balance at each wheel is 1.08 to 1.18 on the recorded runs, outside 1 +- 0.15 on 7 of 25, and the balance holds in
-// corners on only 15 of 24); the stops' and the anti-roll bar's forces (their scales in the balance 0.47 to 1.62); the floor's
-// clearance (the page's numbers live in the 3D view only).
-import { stopOn, bumpFullOn, springForce } from '../../setups/derived.js';
-import { WHEELS, bumpStopTravel, staticTravel } from '../../setups/replay.js';
+// - suspension.wheelRate: the page's wheel rate during a run (page.js details' Stiffness cell): derived.js stiffnessAt on
+//   the axle's stiffnessProfile for this setup (kept per axle and setup), at the wheel's travel.
+// - suspension.compressionSpeed (Task 9 fix 1): the recorded compression's change over DAMPER_SPAN records each way, over
+//   the time between them. Plain arithmetic. No value where those records hold a step longer than RECORD_GAP_S or a reset
+//   of the car (place.js: two pieces of path). The game records 333 times a second and its physics runs faster, so a
+//   movement shorter than that is smoothed away.
+// - suspension.fastDamping: the compression speed at or past the car data's knee speed (FastThresholdBump while
+//   compressing, FastThresholdRebound while extending), only on an axle whose model's damper moves with its spring: the
+//   damper's motion ratio over the spring's is 1 within DAMPER_WITH_SPRING over the whole travel (travelEnds), and on a
+//   live axle the damper sits where the spring sits along the axle (within DAMPER_WITH_SPRING of its width). One rule on
+//   the geometry. On the 20 cars of game 0.7 every axle whose damper is on the spring's line passes; the Alpine A110
+//   (both: 0.965 to 1.034), the Alfa GTA's front (1.97 to 2.28), the Fulvia (both) and the Mini (both) do not.
+// Not given (measurements.js lists them as absent; the Task 9 report has the numbers): the damper's speed through the
+// model's motion ratio, and its force (the balance in bumps would have closed as badly with a speed too low); the stops' and
+// the anti-roll bar's forces (their scales in the balance 0.47 to 1.62); camber and toe while driving, and the settling
+// time (not worked out).
+import { stopOn, bumpFullOn, springForce, stiffnessAt, stiffnessProfile, travelEnds } from '../../setups/derived.js';
+import { WHEELS, bumpStopTravel, levers, staticTravel } from '../../setups/replay.js';
+import { RECORD_GAP_S } from '../../setups/telemetry.js';
+import { AnalysisError } from '../errors.js';
+import { placeOf } from '../place.js';
 
-export const DAMPER_SPAN = 2; // suspension.damperSpeed: the travel's change over this many records each way
+export const DAMPER_SPAN = 2; // suspension.compressionSpeed: the change over this many records each way
+export const DAMPER_WITH_SPRING = 0.03; // suspension.fastDamping: the damper moves with the spring within this share
 
 const calc = { group: 'suspension', source: 'calculated', per: 'wheel', needs: ['model'] };
 const AXLE = WHEELS.map(([w]) => w);
 
-/** Per axle: { axle, s (ring, k, rod), stops, rest (travel at rest, m), damperAlong (live axle: the damper's place) }. */
+/** Per axle: { axle, s (ring, k, rod), stops, rest (travel at rest, m) }. */
 function axlesOf(run) {
   return run.memo('suspension:axles', () => {
     const given = run.given, out = {};
     for (const w of ['front', 'rear']) {
-      const axle = given.axles[w], s = given.setup[w], live = axle.corner.axle, d = axle.damper;
+      const axle = given.axles[w], s = given.setup[w];
       out[w] = { axle, s, stops: axle.stopTravels(), rest: staticTravel(axle, s),
-        damperAlong: live && d.hubBody === live.name ? Math.max(0, Math.min(1, d.hubPoint[0] / live.width)) : 0 };
+      };
     }
     return out;
   });
@@ -55,44 +67,88 @@ const perWheel = fn => run => {
   return out;
 };
 
-const RATIOS = new WeakMap(); // Axle -> Map('rod mm' -> the damper's motion ratio), shared by the runs of a car
-
-/** The damper's motion ratio at a travel (m), worked out per millimetre and kept per axle and steering rod. */
-function damperRatio(a, t) {
-  let m = RATIOS.get(a.axle);
-  if (!m) RATIOS.set(a.axle, (m = new Map()));
-  const mm = Math.round(t * 1000), key = `${a.s.rod} ${mm}`;
-  if (!m.has(key)) {
-    let r = Number.NaN;
-    try { r = a.axle.ratio(mm / 1000, a.s.rod, a.axle.damper); } catch { /* past what the links reach */ }
-    m.set(key, r);
-  }
-  return m.get(key);
-}
-
-/** The damper's speed (m/s, compressing positive), every record and wheel. */
-function damperSpeed(run) {
-  return run.memo('suspension:damperSpeed', () => {
-    const { n, t: T } = run.cols, travel = run.replay.travel, A = axlesOf(run), out = new Float32Array(n * 4).fill(Number.NaN);
-    for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - DAMPER_SPAN), b = Math.min(n - 1, i + DAMPER_SPAN), dt = T[b] - T[a];
-      if (!(dt > 0)) continue;
-      for (let k = 0; k < 4; k++) {
-        const P = A[AXLE[k]], x = P.damperAlong, o = k ^ 1;
-        const v = (1 - x) * (travel[b * 4 + k] - travel[a * 4 + k]) / dt + x * (travel[b * 4 + o] - travel[a * 4 + o]) / dt;
-        out[i * 4 + k] = v * damperRatio(P, (1 - x) * travel[i * 4 + k] + x * travel[i * 4 + o]);
-      }
+/** For each record, whether the records DAMPER_SPAN each way hold a step longer than RECORD_GAP_S or a reset of the car
+ *  (two pieces of path, place.js). */
+function nearBreak(run) {
+  return run.memo('suspension:nearBreak', () => {
+    const { n, t: T } = run.cols, piece = placeOf(run).piece, out = new Uint8Array(n);
+    let last = -1; // the last record with a piece
+    for (let j = 0; j + 1 < n; j++) {
+      if (piece[j] >= 0) last = j;
+      const reset = piece[j + 1] >= 0 && last >= 0 && piece[j + 1] !== piece[last];
+      if (!(T[j + 1] - T[j] > RECORD_GAP_S + 1e-9) && !reset) continue;
+      // the step from j to j + 1 lies in the span of records j + 1 - DAMPER_SPAN to j + DAMPER_SPAN
+      out.fill(1, Math.max(0, j + 1 - DAMPER_SPAN), Math.min(n, j + DAMPER_SPAN + 1));
     }
     return out;
   });
 }
 
-function fastDamping(run) {
-  const V = damperSpeed(run), A = axlesOf(run), out = new Float32Array(V.length);
-  for (let j = 0; j < V.length; j++) {
-    const d = A[AXLE[j & 3]].axle.hub.Damper, v = V[j];
-    out[j] = Number.isNaN(v) ? Number.NaN : (v >= 0 ? v >= d.FastThresholdBump : -v >= d.FastThresholdRebound) ? 100 : 0;
+/** The spring's compression speed (m/s, compressing positive), every record and wheel; NaN near a break (nearBreak). */
+function compressionSpeed(run) {
+  return run.memo('suspension:compressionSpeed', () => {
+    const { n, t: T, suspensionTravel: X } = run.cols, out = new Float32Array(n * 4).fill(Number.NaN), broken = nearBreak(run);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - DAMPER_SPAN), b = Math.min(n - 1, i + DAMPER_SPAN), dt = T[b] - T[a];
+      if (broken[i] || !(dt > 0)) continue;
+      for (let k = 0; k < 4; k++) out[i * 4 + k] = (X[b * 4 + k] - X[a * 4 + k]) / dt;
+    }
+    return out;
+  });
+}
+
+const WITH_SPRING = new WeakMap(); // Axle -> Map('ring k rod' -> whether its damper moves with its spring)
+
+/** Whether an axle's model damper moves with its spring (see the top of this file), for this setup's travel at rest and rod. */
+export function damperWithSpring(axle, s) {
+  let m = WITH_SPRING.get(axle);
+  if (!m) WITH_SPRING.set(axle, (m = new Map()));
+  const key = `${s.ring} ${s.k} ${s.rod}`;
+  if (!m.has(key)) {
+    const ends = travelEnds(axle.stopTravels(), staticTravel(axle, s)), live = axle.corner.axle, d = axle.damper;
+    let ok = true;
+    if (live) {
+      const along = d.hubBody === live.name ? Math.max(0, Math.min(1, d.hubPoint[0] / live.width)) : 0;
+      ok = Math.abs(along - levers(axle).spring) <= DAMPER_WITH_SPRING;
+    }
+    for (let t = ends.lo; ok && t <= ends.hi + 1e-9; t += 0.001) {
+      let q;
+      try { q = axle.ratio(t, s.rod, axle.damper) / axle.ratio(t, s.rod, axle.spring); } catch { continue; /* past what the links reach */ }
+      if (!(Math.abs(q - 1) <= DAMPER_WITH_SPRING)) ok = false;
+    }
+    m.set(key, ok);
   }
+  return m.get(key);
+}
+
+function fastDamping(run) {
+  const A = axlesOf(run), ok = { front: damperWithSpring(A.front.axle, A.front.s), rear: damperWithSpring(A.rear.axle, A.rear.s) };
+  if (!ok.front && !ok.rear) {
+    throw new AnalysisError('not-known', `The ${run.slug}'s dampers do not move with its springs, so the damper's speed is not the springs' `
+      + 'compression speed and whether a damper is in its fast range is not known.');
+  }
+  const V = compressionSpeed(run), out = new Float32Array(V.length);
+  for (let j = 0; j < V.length; j++) {
+    const w = AXLE[j & 3], d = A[w].axle.hub.Damper, v = V[j];
+    out[j] = !ok[w] || Number.isNaN(v) ? Number.NaN : (v >= 0 ? v >= d.FastThresholdBump : -v >= d.FastThresholdRebound) ? 100 : 0;
+  }
+  return out;
+}
+
+const PROFILES = new WeakMap(); // Axle -> Map('ring k rod' -> stiffnessProfile), as the page keeps one per axle and setup
+
+function wheelRate(run) {
+  const A = axlesOf(run), prof = {};
+  for (const w of ['front', 'rear']) {
+    const { axle, s, stops, rest } = A[w];
+    let m = PROFILES.get(axle);
+    if (!m) PROFILES.set(axle, (m = new Map()));
+    const key = `${s.ring} ${s.k} ${s.rod}`;
+    if (!m.has(key)) m.set(key, stiffnessProfile(axle, { ring: s.ring, k: s.k, rod: s.rod }, travelEnds(stops, rest)));
+    prof[w] = m.get(key);
+  }
+  const travel = run.replay.travel, out = new Float32Array(travel.length);
+  for (let j = 0; j < travel.length; j++) { const k = stiffnessAt(prof[AXLE[j & 3]], travel[j]); out[j] = k === null ? Number.NaN : k / 1000; }
   return out;
 }
 
@@ -111,28 +167,31 @@ export const MEASUREMENTS = [
   { ...calc, id: 'suspension.wheelTravel', unit: 'mm', sign: 'positive up (compressing)', decimals: 1,
     text: 'How far the wheel has moved up against the body from where it sits at rest with this setup, in millimetres; negative is down. Worked out from the recorded spring compression through the car\'s suspension geometry.',
     get: perWheel((t, b, a) => (t - a.rest) * 1000) },
-  { ...calc, id: 'suspension.toBumpStop', unit: 'mm', sign: 'negative past where the bump stop touches', decimals: 1,
-    text: 'How far the wheel can still move up before its bump stop touches, in millimetres; negative while it is pressed into the stop (on a live axle, the axle\'s height where the stop sits). No value on an axle without a bump stop.',
+  { ...calc, id: 'suspension.toBumpStop', unit: 'mm', sign: 'negative past where the bump stop first touches', decimals: 1,
+    text: 'How far the wheel can still move up before the point where the car\'s data puts its bump stop\'s first touch, in millimetres, negative past it (on a live axle, the axle\'s height where the stop sits); no value on an axle without a bump stop. Where the game\'s stop really touches was not confirmed, and the forces on the stops do not add up on every car.',
     get: perWheel((t, b, a) => (a.stops.bump == null ? Number.NaN : mm(a.stops.bump - b))) },
-  { ...calc, id: 'suspension.toDroopStop', unit: 'mm', sign: 'negative past where the droop stop touches', decimals: 1,
-    text: 'How far the wheel can still move down before its droop stop touches, in millimetres; negative past it. No value on an axle without a droop stop.',
+  { ...calc, id: 'suspension.toDroopStop', unit: 'mm', sign: 'negative past where the droop stop first touches', decimals: 1,
+    text: 'How far the wheel can still move down before the point where the car\'s data puts its droop stop\'s first touch, in millimetres, negative past it; no value on an axle without a droop stop. Where the game\'s stop really touches was not confirmed, and the forces on the stops do not add up on every car.',
     get: perWheel((t, b, a) => (a.stops.droop == null ? Number.NaN : mm(t - a.stops.droop))) },
   { ...calc, id: 'suspension.onBumpStop', unit: '%', sign: '', decimals: 0,
-    text: 'Whether the wheel is on its bump stop: 100 from where the stop first touches, else 0, as the replay\'s travel bar and the run\'s timeline mark it. Its mean over a part of the run is the share of that time on the stop.',
+    text: 'Whether the wheel is on its bump stop: 100 while the travel is at or past the point where the car\'s data puts the stop\'s first touch, as the run\'s timeline marks it, else 0 (on a live axle the axle\'s height where the stop sits, where the replay\'s travel bar reads the wheel\'s own travel and can differ); its mean over a part of the run is the share of that time. Where the game\'s stop really touches was not confirmed, and the forces on the stops do not add up on every car.',
     get: perWheel((t, b, a) => (stopOn({ bump: a.stops.bump }, b) === 'bump' ? 100 : 0)) },
   { ...calc, id: 'suspension.bumpStopFull', unit: '%', sign: '', decimals: 0,
-    text: 'Whether the wheel\'s bump stop is fully pressed in (70 % of its length, past which its rubber pushes back no harder): 100 or 0, as the run\'s timeline marks it.',
+    text: 'Whether the bump stop is fully pressed in: 100 while the travel is at or past the point where the car\'s data has it pressed in by 70 % of its length, past which the game\'s rigid contact takes over, as the run\'s timeline marks it, else 0. Where the game\'s stop really touches was not confirmed, and the forces on the stops do not add up on every car.',
     get: perWheel((t, b, a) => (bumpFullOn(a.stops, b) ? 100 : 0)) },
   { ...calc, id: 'suspension.onDroopStop', unit: '%', sign: '', decimals: 0,
-    text: 'Whether the wheel hangs on its droop stop: 100 from where the stop first touches, else 0, as the replay\'s travel bar marks it.',
+    text: 'Whether the wheel hangs on its droop stop: 100 while its travel is at or past the point where the car\'s data puts the stop\'s first touch, else 0; its mean over a part of the run is the share of that time. Where the game\'s stop really touches was not confirmed, and the forces on the stops do not add up on every car.',
     get: perWheel((t, b, a) => (stopOn({ droop: a.stops.droop }, t) === 'droop' ? 100 : 0)) },
   { ...calc, id: 'suspension.springForce', unit: 'N', sign: '',
     text: 'The force in the spring itself, in newtons: the game\'s spring formula at the recorded compression with the setup\'s spring rate, as the replay\'s details show it. It is the force along the spring, not at the wheel.',
     get: springForceOf },
-  { ...calc, id: 'suspension.damperSpeed', unit: 'm/s', sign: 'positive compressing', decimals: 3,
-    text: 'How fast the damper is compressed (positive) or extended (negative), in metres per second: the wheel travel\'s change over 2 records each way (0.012 s; the game records 333 times a second and its physics runs faster, so a shorter movement does not show) times the damper\'s motion ratio.',
-    get: damperSpeed },
+  { ...calc, id: 'suspension.wheelRate', unit: 'kN/m', sign: '', decimals: 1,
+    text: 'How stiff the suspension is at the wheel at its travel, in kilonewtons per metre: the replay\'s Wheel rate, from the car\'s model for this setup (spring, levers and the stops where the car\'s data has them touching). It is not a value the game sends.',
+    get: wheelRate },
+  { group: 'suspension', source: 'calculated', per: 'wheel', needs: [], id: 'suspension.compressionSpeed', unit: 'mm/s', sign: 'positive compressing', decimals: 0,
+    text: 'How fast the spring is compressed (positive) or extended (negative), in millimetres per second: the recorded compression\'s change over 2 records each way (0.012 s; a shorter movement does not show), with no value where those records hold a gap in the recording or a reset of the car.',
+    get: run => Float32Array.from(compressionSpeed(run), v => v * 1000) },
   { ...calc, id: 'suspension.fastDamping', unit: '%', sign: '', decimals: 0,
-    text: 'Whether the damper is in its fast range: 100 while suspension.damperSpeed is at or past the car\'s own knee speed (compressing or extending), where the game\'s damper changes from its slow to its fast rate, else 0. Its mean over a part of the run is the share of that time.',
+    text: 'Whether the damper is in its fast range: 100 while suspension.compressionSpeed is at or past the knee speed in the car\'s data, where the game\'s damper changes from its slow to its fast rate (compressing or extending), else 0; its mean over a part of the run is the share of that time. Only on an axle whose damper moves with its spring in the car\'s model (no value on the other axle; not known where neither does).',
     get: fastDamping },
 ];

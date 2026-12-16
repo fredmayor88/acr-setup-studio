@@ -28,6 +28,7 @@ import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
 import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
 import { tyreRadiusCheck } from '../js/analysis/slide.js';
 import { drivenWheels } from '../js/analysis/groups/drivetrain.js';
+import { damperWithSpring } from '../js/analysis/groups/suspension.js';
 import { gripUsed, limitReached, unusedGripPlaces } from '../js/analysis/grip.js';
 import { TRAVEL_HOLE_S } from '../js/setups/telemetry.js';
 import { allCarData } from '../testlib/analysisRun.js';
@@ -377,35 +378,43 @@ CHECKS.push({
   },
 });
 
-// C22 (Task 9): suspension.damperSpeed, through the balance of forces at each wheel. The tyre's recorded load against what
-// the model puts on it: the spring and the stops at the wheel (replay.js wheelForces), the anti-roll bar (its rate times
-// this wheel's travel less the other's, pushing up on the more compressed wheel), the damper (dynamics.js damperForce at
-// suspension.damperSpeed, with the setup's settings, times its motion ratio), the hub's weight with the car's vertical g
-// and the hub's own acceleration, less the axle's springExtra. Records with all four wheels loaded, above 30 km/h, a damper
-// at 0.1 m/s or faster and no stop pushing (more than 1 N): the bumps. Wheels pooled; a live axle's two wheels as their mean.
-// The limit was written before it first ran. Kept as findings (Task 9 report), the same balance in other cases: standing
-// (median error within 300 N on all 25 runs with a model), straight on a smooth road (fails on one, b-6, slope 1.117),
-// in corners without fast dampers (fails on 9 of 24: slope to 1.211 and r to 0.830, so the links' push, which the model does
-// not hold, matters there), on the stops (fails on 5). The damper force's own scale (a least-squares fit of the load on the
-// rest of the balance and the damper force, limit 1 +- 0.15 on every run) is 1.079 to 1.181, outside on 7 of 25, and each
-// force's own scale per axle (spring, stops, bar, damper with the links' push as unknowns: spring 0.79 to 1.14, damper 1.03
-// to 1.36, bar 0.47 to 1.62, stops 0.58 to 1.06) fails too: so the damper's, the stops' and the bar's forces are not given.
-const DAMPER_FAST = 0.1; // C22: a damper at least this fast makes a record a bump (m/s)
+// C22 (Task 9, fix 1): suspension.fastDamping's ground: on an axle whose model damper moves with its spring (suspension.js
+// damperWithSpring), the game's damper runs at the spring's compression speed (suspension.compressionSpeed), through the
+// balance of forces at each wheel. The tyre's recorded load against what the model puts on it: the spring and the stops at
+// the wheel (replay.js wheelForces), the anti-roll bar (its rate times this wheel's travel less the other's, pushing up on
+// the more compressed wheel), the damper (dynamics.js damperForce at the compression speed, with the setup's settings,
+// times its motion ratio), the hub's weight with the car's vertical g and the hub's own acceleration, less the axle's
+// springExtra. Records with all four wheels loaded, above 30 km/h, a spring on such an axle compressed or extended at 0.1
+// m/s or faster, and no stop pushing (more than 1 N): the bumps; the wheels of such axles pooled, a live axle's two as
+// their mean. The limit was written before it first ran (Task 9, with the damper's speed through the motion ratio, which
+// is the same on these axles). Fewer than 200 wheel-records, or no such axle: does not apply. It does not show the scale
+// of a damper speed through the model's motion ratio where the damper does not move with the spring (the balance would
+// close as badly with a speed too low): that value is not given.
+// Kept as findings (Task 9 report), the same balance with every axle: standing (median error within 300 N on all 25 runs
+// with a model), straight on a smooth road (fails on one, b-6, slope 1.117), in corners without fast dampers (fails on 9 of
+// 24: slope to 1.211 and r to 0.830, so the links' push, which the model does not hold, matters there), on the stops (fails
+// on 5). The damper force's own scale (a least-squares fit of the load on the rest of the balance and the damper force,
+// limit 1 +- 0.15 on every run) is 1.079 to 1.181, outside on 7 of 25, and each force's own scale per axle (spring, stops,
+// bar, damper with the links' push as unknowns: spring 0.79 to 1.14, damper 1.03 to 1.36, bar 0.47 to 1.62, stops 0.58 to
+// 1.06) fails too: so the damper's, the stops' and the bar's forces are not given.
+const DAMPER_FAST = 0.1; // C22: a spring at least this fast makes a record a bump (m/s)
 CHECKS.push({
-  id: 'C22', values: ['suspension.damperSpeed'],
-  limit: 'in bumps (all four wheels loaded, above 30 km/h, a damper at 0.1 m/s or faster, no stop pushing): the forces at each wheel against its '
-    + 'recorded load, slope 1 +- 0.1, r >= 0.9, median error <= 300 N, at least 200 wheel-records',
+  id: 'C22', values: ['suspension.fastDamping', 'suspension.compressionSpeed'],
+  limit: 'in bumps (all four wheels loaded, above 30 km/h, a spring whose damper moves with it at 0.1 m/s or faster, no stop pushing): the forces at '
+    + 'each such wheel against its recorded load, slope 1 +- 0.1, r >= 0.9, median error <= 300 N; fewer than 200 wheel-records: does not apply',
   applies: run => run.why('model'),
   run(run) {
-    const c = run.cols, given = run.given, travel = run.replay.travel, V = values(run, 'suspension.damperSpeed'), vals = run.setup.values;
+    const c = run.cols, given = run.given, travel = run.replay.travel, vals = run.setup.values;
+    const V = valuesOf(run, measurement('suspension.compressionSpeed')).map(v => v / 1000);
     const A = {};
     for (const w of ['front', 'rear']) {
       const ax = given.axles[w], s = given.setup[w], sf = setupFor(given.car, w, vals), hub = ax.hub.Damper;
       const L = levers(ax), live = ax.corner.axle, d = ax.damper;
-      A[w] = { ax, s, live: L.live, cache: new Map(), ratios: new Map(), along: live && d.hubBody === live.name ? Math.max(0, Math.min(1, d.hubPoint[0] / live.width)) : 0,
+      A[w] = { ax, s, live: L.live, with: damperWithSpring(ax, s), cache: new Map(), ratios: new Map(), along: live && d.hubBody === live.name ? Math.max(0, Math.min(1, d.hubPoint[0] / live.width)) : 0,
         d: { slowBump: sf.slowBump ?? hub.Slow.Bump, slowRebound: sf.slowRebound ?? hub.Slow.Rebound, fastBump: sf.fastBump ?? hub.Fast.Bump,
           fastRebound: sf.fastRebound ?? hub.Fast.Rebound, kneeBump: hub.FastThresholdBump, kneeRebound: hub.FastThresholdRebound } };
     }
+    if (!A.front.with && !A.rear.with) return { notApplicable: 'no axle whose damper moves with its spring' };
     const ratio = (P, t) => { const mm = Math.round(t * 1000); if (!P.ratios.has(mm)) { let r = Number.NaN; try { r = P.ax.ratio(mm / 1000, P.s.rod, P.ax.damper); } catch { /* past the links */ } P.ratios.set(mm, r); } return P.ratios.get(mm); };
     const T = c.t, n = c.n, acc = (i, k) => {
       const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2);
@@ -420,6 +429,8 @@ CHECKS.push({
       for (let k = 0; k < 4; k++) {
         const j = i * 4 + k, [w] = WHEELS[k], P = A[w], t = travel[j], o = travel[i * 4 + (k ^ 1)];
         if (!(c.wheelLoad[j] > 0)) { ok = false; break; }
+        if (!P.with) continue; // only the wheels of an axle whose damper moves with its spring
+        if (Number.isNaN(V[j])) { ok = false; break; } // a gap or a reset within the compression speed's records
         const F = wheelForces(P.ax, P.s, t, o, P.cache);
         if (Math.abs(F.bump - F.droop) > 1) stop = true;
         if (Math.abs(V[j]) >= DAMPER_FAST) fast = true;
@@ -429,23 +440,28 @@ CHECKS.push({
       }
       if (!ok || stop || !fast) continue;
       for (const [w, k] of [['front', 0], ['rear', 2]]) {
+        if (!A[w].with) continue;
         const pairs = A[w].live ? [[(sum[k] + sum[k + 1]) / 2, (c.wheelLoad[i * 4 + k] + c.wheelLoad[i * 4 + k + 1]) / 2]]
           : [[sum[k], c.wheelLoad[i * 4 + k]], [sum[k + 1], c.wheelLoad[i * 4 + k + 1]]];
         for (const [x, y] of pairs) { xs.push(x); ys.push(y); errs.push(Math.abs(x - y)); }
       }
     }
-    if (xs.length < 200) return { pass: true, text: `not judged: ${xs.length} wheel-records in bumps (fewer than 200)` };
+    if (xs.length < 200) return { notApplicable: `${xs.length} wheel-records in bumps (fewer than 200)` };
     const r = slopeR(fit(xs, ys), 0.1, 0.9), e = median(errs);
-    return { pass: r.pass && e <= 300, text: `${r.text}, median error ${Math.round(e)} N` };
+    return { pass: r.pass && e <= 300, text: `${['front', 'rear'].filter(w => A[w].with).join(' and ')}: ${r.text}, median error ${Math.round(e)} N` };
   },
 });
 
 // C23 (Task 9): brakes.discTemperature is in kelvin: at the run's first record every disc is within 40 K of the recorded
 // air temperature or above it (the car has not braked yet, or has warm discs from before), and over the stage the discs'
 // mean change per second is larger with the brake at 0.3 or more than with it under 0.05. Written before it first ran.
+// Task 9 fix 1, added after the numbers were seen (said openly in the report): on a run whose discs start cold (the four
+// within 0.5 K of each other at the first record: a car that has braked has warmer front discs), each disc is the air's
+// temperature within 0.5 K. That is what shows the unit is kelvin; the tally line counts those runs.
 CHECKS.push({
   id: 'C23', values: ['brakes.discTemperature'],
-  limit: 'kelvin: at the first record every disc within 40 K of the air temperature or above it; the discs warm faster braking (0.3 or more) than not (under 0.05)',
+  limit: 'kelvin: at the first record every disc within 40 K of the air temperature or above it, and on a run whose four discs start within 0.5 K '
+    + 'of each other (cold) each within 0.5 K of the air; the discs warm faster braking (0.3 or more) than not (under 0.05)',
   applies: run => (run.cols.brakeTemp && run.cols.airTemp ? null : 'the run file does not hold the discs\' or the air\'s temperature'),
   run(run) {
     const c = run.cols, air = c.airTemp[0], first = [0, 1, 2, 3].map(k => c.brakeTemp[k]);
@@ -457,8 +473,9 @@ CHECKS.push({
       for (let k = 0; k < 4; k++) d += (c.brakeTemp[i * 4 + k] - c.brakeTemp[(i - 1) * 4 + k]) / 4;
       if (c.brake[i] >= 0.3) { on += d; onS += dt; } else if (c.brake[i] < 0.05) { off += d; offS += dt; }
     }
-    const start = first.every(v => v >= air - 40), warm = on / onS > off / offS;
-    return { pass: start && warm, text: `air ${air.toFixed(1)} K, discs at the start ${first.map(v => v.toFixed(1)).join(' / ')} K; `
+    const cold = Math.max(...first) - Math.min(...first) <= 0.5, atAir = first.every(v => Math.abs(v - air) <= 0.5);
+    const start = first.every(v => v >= air - 40) && (!cold || atAir), warm = on / onS > off / offS;
+    return { pass: start && warm, cold, text: `air ${air.toFixed(1)} K, discs at the start ${first.map(v => v.toFixed(1)).join(' / ')} K (${cold ? 'cold' : 'not cold'}); `
       + `${(on / onS).toFixed(2)} K/s braking, ${(off / offS).toFixed(2)} K/s not` };
   },
 });
@@ -593,13 +610,16 @@ async function main(args) {
       } catch (e) {
         r = { pass: false, text: `failed to run: ${e.message}` };
       }
+      // a check may find only once it runs that a run does not give it enough (too few records): does not apply
+      if (r.notApplicable) { t.skip++; console.log(`${k.id} ${name}: does not apply: ${r.notApplicable}`); continue; }
       t[r.pass ? 'pass' : 'fail']++;
+      if (r.cold) t.cold = (t.cold ?? 0) + 1;
       console.log(`${k.id} ${name}: ${r.pass ? 'PASS' : 'FAIL'} ${r.text} (${Math.round(performance.now() - start)} ms)`);
     }
   }
   for (const k of checks) {
     const t = tally.get(k.id);
-    console.log(`${k.id} ${k.values.join(', ')}: ${t.pass} passed, ${t.fail} failed, ${t.skip} did not apply`);
+    console.log(`${k.id} ${k.values.join(', ')}: ${t.pass} passed, ${t.fail} failed, ${t.skip} did not apply${t.cold ? ` (${t.cold} with cold discs at the start)` : ''}`);
   }
 }
 

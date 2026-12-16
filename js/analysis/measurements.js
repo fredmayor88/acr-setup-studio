@@ -39,7 +39,7 @@ export const AXLES = Object.freeze(['front', 'rear']);
 export const PER_VALUES = Object.freeze({ car: 1, axle: 2, wheel: 4 });
 const GROUP_ORDER = ['driver', 'motion', 'tyres', 'balance', 'weight', 'suspension', 'drivetrain', 'brakes', 'road', 'stage'];
 
-const NOT_SENT = 'not sent by the game', NOT_IN_DATA = 'not in the data', NOT_CHECKED = 'could not be checked';
+const NOT_SENT = 'not sent by the game', NOT_IN_DATA = 'not in the data', NOT_CHECKED = 'could not be checked', NOT_WORKED = 'not worked out';
 // the game sends 0 for these in every recording so far (research/game-assumptions.md, and every one of the 26 runs
 // checked for Task 6), or does not send them at all
 const ABSENT = [
@@ -76,14 +76,23 @@ const ABSENT = [
   ['weight.loadTransfer', 'weight', NOT_CHECKED, 'The load moved across each axle, and its split into springs, anti-roll bars, stops, dampers and links, is not '
     + 'given: record by record the tyres\' loads do not follow the sideways force, and the dampers\' forces are not known. '
     + 'weight.leftMinusRight, weight.leftShare and weight.frontShare give where the recorded loads sit over 0.5 s.'],
-  // Task 9: their checks failed (groups/suspension.js and tools/check_analysis.mjs say how)
-  ['suspension.damperForce', 'suspension', NOT_CHECKED, 'The damper\'s force is not given: with it the forces at each wheel add up to the '
-    + 'tyre\'s recorded load in bumps, but its own scale there is 1.08 to 1.18 on the recorded runs, and the forces do not add up in corners on '
-    + 'every run, so it could not be checked. suspension.damperSpeed and suspension.fastDamping are given.'],
+  // Task 9: their checks failed, or they are not worked out (groups/suspension.js and tools/check_analysis.mjs say how)
+  ['suspension.damperSpeed', 'suspension', NOT_CHECKED, 'The damper\'s speed through the car\'s model is not given: where the damper does not move '
+    + 'with the spring its scale is not proven, as the forces at each wheel would add up as badly with a speed too low, so it could not be checked. '
+    + 'suspension.compressionSpeed gives the spring\'s compression speed, and suspension.fastDamping the damper\'s fast range where it moves with the spring.'],
+  ['suspension.damperForce', 'suspension', NOT_CHECKED, 'The damper\'s force is not given: its own scale in the forces at each wheel is 1.08 '
+    + 'to 1.18 on the recorded runs, and the forces do not add up in corners on every run, so it could not be checked.'],
   ['suspension.bumpStopForce', 'suspension', NOT_CHECKED, 'The stops\' forces are not given: their scale in the forces at each wheel is '
-    + '0.58 to 1.06 on the recorded runs, so they could not be checked. suspension.onBumpStop, bumpStopFull and onDroopStop give when a wheel is on a stop.'],
+    + '0.58 to 1.06 on the recorded runs, so they could not be checked. suspension.onBumpStop, bumpStopFull and onDroopStop compare the travel with where the car\'s data puts the stops.'],
   ['suspension.antiRollBarForce', 'suspension', NOT_CHECKED, 'The anti-roll bar\'s force is not given: its scale in the forces at each wheel is '
     + '0.47 to 1.62 on the recorded runs, so it could not be checked.'],
+  ['suspension.wheelRateAtRest', 'suspension', NOT_WORKED, 'The wheel rate of a setup at rest is not worked out from a run: it belongs to the '
+    + 'setup\'s own values (the setup tool). suspension.wheelRate gives the wheel rate at each moment of the run.'],
+  ['suspension.camberToRoad', 'suspension', NOT_WORKED, 'The wheel\'s camber against the road while driving is not worked out: the replay draws '
+    + 'each wheel at its angle but shows no number for it.'],
+  ['suspension.toeWhileDriving', 'suspension', NOT_WORKED, 'The wheel\'s toe while driving is not worked out: the replay draws each wheel at its '
+    + 'angle but shows no number for it.'],
+  ['suspension.settlingTime', 'suspension', NOT_WORKED, 'How long the suspension takes to settle after a bump is not worked out.'],
   ['suspension.floorClearance', 'suspension', NOT_CHECKED, 'The floor\'s height over the road is not given: the replay works it out only '
     + 'to draw the car, so the same numbers could not be given here.'],
   ['drivetrain.gearRatio', 'drivetrain', NOT_CHECKED, 'The gear\'s ratio worked out from the run is not given: within one gear the engine\'s speed over '
@@ -103,8 +112,8 @@ const BY_ID = new Map(ALL.map(m => [m.id, m]));
 export const GROUPS = Object.freeze(GROUP_ORDER.filter(g => ALL.some(m => m.group === g)));
 
 // an answer's key: the id and its unit ('motion.speed_kmh'); the unit's decimals unless a measurement sets its own
-const UNIT_KEY = { '%': 'pct', '%/s': 'pctps', 'km/h': 'kmh', g: 'g', '°/s': 'degps', '°': 'deg', N: 'N', 'N·m': 'Nm', psi: 'psi', '°C': 'C', rpm: 'rpm', m: 'm', s: 's', mm: 'mm', 'm/s': 'mps' };
-const UNIT_DECIMALS = { '%': 1, '%/s': 0, 'km/h': 1, g: 3, '°/s': 2, '°': 2, N: 0, 'N·m': 1, psi: 2, '°C': 1, rpm: 0, m: 2, s: 3, mm: 1, 'm/s': 3, '': 2 };
+const UNIT_KEY = { '%': 'pct', '%/s': 'pctps', 'km/h': 'kmh', g: 'g', '°/s': 'degps', '°': 'deg', N: 'N', 'N·m': 'Nm', psi: 'psi', '°C': 'C', rpm: 'rpm', m: 'm', s: 's', mm: 'mm', 'm/s': 'mps', 'mm/s': 'mmps', 'kN/m': 'kNpm' };
+const UNIT_DECIMALS = { '%': 1, '%/s': 0, 'km/h': 1, g: 3, '°/s': 2, '°': 2, N: 0, 'N·m': 1, psi: 2, '°C': 1, rpm: 0, m: 2, s: 3, mm: 1, 'm/s': 3, 'mm/s': 0, 'kN/m': 1, '': 2 };
 
 const quote = s => `"${s}"`;
 const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
