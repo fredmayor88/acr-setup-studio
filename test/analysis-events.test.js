@@ -142,7 +142,7 @@ test('task 7 fix 1: no lock-up without the brake pedal (a handbrake is not in th
   // a lock-up with the brake, at 3 km/h: none (and no handbrake note either)
   const slow = edited({}, (cols, K) => during(cols, K.braking.from + 0.2, K.braking.from + 0.5, i => { cols.slipRatio[i * 4] = -1; cols.speedKmh[i] = 3; }));
   assert.equal(of(events(open(slow)).events, 'lockUp').length, 0);
-  assert.doesNotMatch(eventsAnswer(open(slow), {}).note, /handbrake/);
+  assert.doesNotMatch(eventsAnswer(open(slow), {}).note ?? '', /handbrake/);
 });
 
 test('task 7 fix 1: no lock-up or wheelspin while moving backwards or in reverse gear; the launch is named by the speed its wheelspin begins at', () => {

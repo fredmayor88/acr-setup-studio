@@ -5,14 +5,15 @@
 // (runfile.js), the car (given.js prepareCar, as the page's useGame), the setup of a run file and an own setup
 // (runsetup.js, as the page), the check and the replay (replay.js), the stage clock (telemetry.js).
 //
-// openRun({ name, bytes, carData, setups, setupName, carSlug }) -> Run
+// openRun({ name, bytes, carData, setups, setupName, carSlug, setupOwn }) -> Run
 //   name: the run file's name (said in sentences; never a path). bytes: the file's bytes (Uint8Array or ArrayBuffer;
 //   null or undefined: no run of that name). carData: { <slug>: { data: setups-data/<slug>.json, game:
 //   setups-data/<slug>.game.json, gearing: data/<slug>.json (Task 9; may be left out: null) } }, every car the caller
 //   knows; it is not changed. setups: { <slug>: [the player's own
 //   setups of that car, as savefile.js carSetups gives them] } (a car missing: none). setupName: a setup to use in place
 //   of the file's: one of the car's default setups or of the player's own, by name. carSlug: the car, for a run whose
-//   car name fits more than one car (both Delta S4s send "Lancia Delta S4").
+//   car name fits more than one car (both Delta S4s send "Lancia Delta S4"). setupOwn (Task 11 fix 1): true to take the
+//   player's own setup of setupName when the car also has a default setup of that name.
 //
 // Run = {
 //   name, cols (runfile.js decodeRun's columns), carModel, track, started (Date),
@@ -144,17 +145,20 @@ function nameHint(car, own) {
   return `the setup argument: one of the car's default setups, ${list(quoted(car.data.setups.map(d => d.name)))}${mine}`;
 }
 
-/** A setup named by the caller: { name, surface, values, compound } of the car (carOf's): one of its default setups, else
- *  the newest of the player's own (`own`: savefile.js carSetups' entries of the car) of that name; throws unknown-setup
- *  when the car has none of that name. Task 11: the setup tool names setups the same way. */
-export function namedSetup(car, own, name) {
+/** A setup named by the caller: { name, surface, values, compound, from: 'default' | 'own', both } of the car (carOf's):
+ *  one of its default setups, else the newest of the player's own (`own`: savefile.js carSetups' entries of the car) of
+ *  that name; with preferOwn (Task 11 fix 1) the player's own first. both: the car has a default setup and the player an
+ *  own one of that name. Throws unknown-setup when the car has none of that name. Task 11: the setup tool names setups
+ *  the same way. */
+export function namedSetup(car, own, name, preferOwn = false) {
   const d = car.data.setups.find(x => x.name === name);
-  if (d) return { name: d.name, surface: d.surface, values: { ...d.values }, compound: startCompound(car.data, d.surface) };
   // the newest of the player's own setups of that name
   const mine = own.filter(s => s.name === name).sort((a, b) => b.time - a.time)[0];
+  const both = !!(d && mine);
+  if (d && !(preferOwn && mine)) return { name: d.name, surface: d.surface, values: { ...d.values }, compound: startCompound(car.data, d.surface), from: 'default', both };
   if (mine) {
     return { name: mine.name, surface: mine.surface, values: saveSetupValues(car.data, s => paramsForSurface(car.data.params, s), mine),
-      compound: startCompound(car.data, mine.surface) };
+      compound: startCompound(car.data, mine.surface), from: 'own', both };
   }
   const names = [...new Set(own.map(s => s.name))];
   const ownText = names.length ? `; the player's own: ${list(quoted(names.slice(0, OWN_NAMED_MAX)))}${names.length > OWN_NAMED_MAX
@@ -298,7 +302,7 @@ function stageOf(cols) {
 }
 
 /** Open a saved run (see the top of this file). Throws AnalysisError. */
-export function openRun({ name, bytes, carData = {}, setups = {}, setupName, carSlug } = {}) {
+export function openRun({ name, bytes, carData = {}, setups = {}, setupName, carSlug, setupOwn = false } = {}) {
   if (bytes === null || bytes === undefined) {
     throw new AnalysisError('unknown-run', `There is no saved run named "${name}". The list of saved runs gives their names.`);
   }
@@ -325,7 +329,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
 
   // the setup the model works with: the one named, else the file's (once the check has not refused it)
   if (setupName !== undefined && setupName !== null && carProblem) throw new AnalysisError(carProblem.code, carProblem.text);
-  const named = car && setupName ? namedSetup(car, own, setupName) : null;
+  const named = car && setupName ? namedSetup(car, own, setupName, setupOwn) : null;
   const file = car && !named ? fileSetupOf(car, own, decoded.setup, track) : null;
   const tried = named ?? file?.setup ?? null;
   const givenOf = s => replayGiven({ car: car.game, axles: car.axles, values: s.values, compound: s.compound });
@@ -340,6 +344,11 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
     slug: car?.slug ?? null,
     car: car ? { data: car.data, game: car.game, axles: car.axles, stages: car.stages, gearing: car.gearing } : null,
     stageMs: stage.ms, from: stage.from, to: stage.to, stageNote: stage.note,
+    // Task 11 fix 1: where a named setup came from ('default' or 'own', null when none was named), whether the car has a
+    // default setup and the player an own one of its name, and whether the player's own setups (the save file) count for
+    // this run: a named setup of theirs or of that name, or a file saved before the page knew the setup's surface
+    namedFrom: named?.from ?? null, namedBoth: !!named?.both,
+    usesOwn: !!named && (named.from === 'own' || named.both) || (!named && decoded.setup?.surface === '' && own.length > 0),
     memo(key, fn) {
       if (cache.has(key)) return cache.get(key);
       const value = fn(run);

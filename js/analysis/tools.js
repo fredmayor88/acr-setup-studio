@@ -7,7 +7,7 @@
 //   host.runs() -> [{ name, size, modified (ms since 1970) }], newest first;
 //   host.runBytes(name) -> Uint8Array, or null for a run that is missing or a name that is not one;
 //   host.cars() -> the cars' slugs; host.carData(slug) -> { data, game, gearing } or null;
-//   host.setups(slug) -> the car's default setups (not called: carData's data.setups are the same);
+//   (host.setups is not used: carData's data.setups hold the cars' default setups, so the app need not give it);
 //   host.saveBytes() -> the game's setups save file, Uint8Array or null; host.log(text).
 //   A host function may throw an Error whose code is 'runs-folder', 'unreadable', 'too-large' or 'car-data': each has
 //   its own sentence here (HOST_TEXT); the host's own message is never shown.
@@ -16,18 +16,21 @@
 // code, or 'internal' for anything unexpected (a fixed sentence; the details go to host.log). No answer is longer than
 // MOST_CHARACTERS: a long list is cut and says how many were left out. Every answer about a run names it (run: its file
 // name, never a path). The last MOST_KEPT runs opened are kept, with the car data and the save file's setups: a question
-// on the same run (same name, size, time, car and setup arguments, same save file) reads nothing again.
+// on the same run (same name, size, time, car and setup arguments) reads nothing again; a changed save file opens it again
+// only when the player's own setups count for it (run.js usesOwn).
+// Task 11 fix 1: every answer about a run whose numbers came from the physics model says which setup they are of
+// (setupTag) when that is worth saying: the setup was named, its check is not 'fits', or its brake bias is off.
 // Nothing is worked out over all saved runs, and nothing is written.
 
 import { AnalysisError } from './errors.js';
 import { carOf, namedSetup, openRun } from './run.js';
-import { GROUPS, MEASUREMENTS, listMeasurements, valuesOf } from './measurements.js';
+import { GROUPS, MEASUREMENTS, listMeasurements, measurement, valuesOf } from './measurements.js';
 import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, MOST_VALUES, STATS, measure, series } from './query.js';
 import { CORNER_PHASES, corners, cornersAnswer } from './corners.js';
 import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, eventsAnswer } from './events.js';
 import { MOST_PLACES, ROADS, unusedGrip } from './grip.js';
 import { OFF_LINE_M, compareRuns } from './compare.js';
-import { setupInfo } from './setupInfo.js';
+import { notLegal, setupInfo } from './setupInfo.js';
 import { distanceOf, timeOf } from './along.js';
 import { RUN_FILE_EXT } from '../setups/runfile.js';
 import { carSetups, parseSave } from '../setups/savefile.js';
@@ -52,6 +55,8 @@ const ROAD = { type: 'string', enum: [...ROADS], description: 'Whether the road 
   + '"unknown" when the player does not know. The game does not record it: ask the player, never guess.' };
 const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids), or '
   + '"unknown". The game does not record it: ask the player, never guess.' };
+const OWN = { type: 'boolean', description: 'true to take the player\'s own setup named in "setup" when the car also has a default setup of that '
+  + 'name (the answer says when both exist); without it, false: the default setup.' };
 const TYRE_CONFIRMED = { type: 'boolean', description: 'true only when an answer said the run\'s forces do not fit the tyres named and '
   + 'the player then confirmed that those tyres were fitted: the answer is then given and rests on the player\'s word. Never set it on '
   + 'your own; without it, false.' };
@@ -64,7 +69,7 @@ const POINTS = n => ({ type: 'integer', minimum: 1, maximum: MOST_POINTS, descri
   + `Fewer are given when the answer would pass ${MOST_CHARACTERS} characters, and the note says so.` });
 
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
-const RUN_ARGS = { run: RUN, car: CAR, setup: SETUP };
+const RUN_ARGS = { run: RUN, car: CAR, setup: SETUP, own: OWN };
 
 export const TOOLS = [
   {
@@ -173,6 +178,7 @@ export const TOOLS = [
       other: { ...RUN, description: `The second run, the one set against the first. ${RUN.description}` },
       otherCar: { ...CAR, description: `For the second run: ${CAR.description}` },
       otherSetup: { ...SETUP, description: `For the second run: ${SETUP.description}` },
+      otherOwn: { ...OWN, description: `For the second run: ${OWN.description.replace('"setup"', '"otherSetup"')}` },
       values: { ...VALUES, description: `${VALUES.description} Left out: no values, only the times.` },
       points: POINTS(DEFAULT_POINTS),
       range: { type: 'object', description: 'Only part of the stage: { "distance": [from, to] } in metres along the first run from its stage\'s start.' },
@@ -193,13 +199,16 @@ export const TOOLS = [
       car: { ...CAR, description: 'The car\'s id, such as "lancia-stratos", when no run is given (with setup); with a run only when its answer asks for it.' },
       setup: { ...SETUP, description: 'A setup\'s name: one of the car\'s default setups, such as "Tarmac · Balanced", or one of the player\'s own from the '
         + 'game\'s save file. With a run: in place of the run\'s setup. Without a run: required, with car.' },
+      own: OWN,
       tyre: { type: 'string', description: 'The tyres to work out with, by id, such as "TarmacSoft" (default: the setup\'s, as the Setups page '
-        + 'picks them for its surface). Their stiffness changes the ride height.' },
-      changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }. Each must be in '
-        + 'the setting\'s range and on its step, or one of its options (the answer\'s values list them).' },
-      against: { type: 'string', description: 'The name of a second setup of the same car to set against this one.' },
-      alongTravel: { type: 'boolean', description: 'true to add how the wheel rate and the motion ratio change along each wheel\'s travel, every '
-        + '10 mm (default false; it takes a few seconds more).' },
+        + 'picks them for its surface). Their stiffness changes the ride height. The game does not record which tyres were fitted; the player knows.' },
+      changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }: a number for a '
+        + 'setting of a range (one outside the range or between two steps is taken as it is and marked legal: false), one of its options for a '
+        + 'setting of options (the answer\'s values list them).' },
+      against: { type: 'string', description: 'The name of a second setup of the same car to set against this one: a default setup or one of the player\'s own.' },
+      againstOwn: { ...OWN, description: OWN.description.replace('"setup"', '"against"') },
+      alongTravel: { type: 'boolean', description: 'true to add how the spring\'s rate at the wheel and the motion ratio change along each wheel\'s '
+        + 'travel where no stop touches, every 10 mm, with where that travel ends (default false; it takes a few seconds more).' },
     }),
   },
 ];
@@ -325,13 +334,14 @@ function ownOf(host, cars) {
 }
 
 /** The run of that name, opened with the car and setup asked for, or kept from before. Throws AnalysisError. */
-function runOf(host, name, { car, setup } = {}, key = 'run') {
+function runOf(host, name, { car, setup, own: preferOwn } = {}, key = 'run') {
   runName(name, key);
   const entry = host.runs().find(r => r.name === name);
   if (!entry) throw new AnalysisError('unknown-run', `There is no saved run named "${name}". list_runs gives the names of the saved runs.`);
   const cars = carsOf(host), own = ownOf(host, cars), s = stateOf(host);
-  const id = JSON.stringify([name, entry.size, entry.modified, car ?? null, setup ?? null, own.version]);
-  const k = s.kept.findIndex(x => x.id === id);
+  const id = JSON.stringify([name, entry.size, entry.modified, car ?? null, setup ?? null, preferOwn === true]);
+  // a changed save file counts only for a run whose setup comes from the player's own setups
+  const k = s.kept.findIndex(x => x.id === id && (!x.run.usesOwn || x.version === own.version));
   if (k >= 0) {
     const [x] = s.kept.splice(k, 1);
     s.kept.unshift(x);
@@ -341,8 +351,9 @@ function runOf(host, name, { car, setup } = {}, key = 'run') {
   if (bytes === null || bytes === undefined) {
     throw new AnalysisError('unknown-run', `There is no saved run named "${name}". list_runs gives the names of the saved runs.`);
   }
-  const run = openRun({ name, bytes, carData: cars, setups: own.bySlug, setupName: setup ?? undefined, carSlug: car ?? undefined });
-  s.kept.unshift({ id, run });
+  const run = openRun({ name, bytes, carData: cars, setups: own.bySlug, setupName: setup ?? undefined, carSlug: car ?? undefined, setupOwn: preferOwn === true });
+  s.kept = s.kept.filter(x => x.id !== id);
+  s.kept.unshift({ id, version: own.version, run });
   s.kept.length = Math.min(s.kept.length, MOST_KEPT);
   return run;
 }
@@ -386,22 +397,37 @@ function nameParts(name, cars, own) {
   };
 }
 
+/** A name or a search word as the search compares them: lower case, without accents, an underscore as a space. */
+const searchable = text => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/_/g, ' ');
+
 function listRuns(host, args) {
   const most = args.most ?? DEFAULT_RUNS, skip = args.skip ?? 0;
-  const words = (args.search ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-  const all = host.runs().filter(r => r.name.endsWith(RUN_FILE_EXT) && words.every(w => r.name.toLowerCase().includes(w)));
+  const words = searchable(args.search ?? '').split(/\s+/).filter(Boolean);
+  const saved = host.runs().filter(r => r.name.endsWith(RUN_FILE_EXT));
+  const all = saved.filter(r => words.every(w => searchable(r.name).includes(w)));
   const cars = carsOf(host), own = ownOf(host, cars).bySlug;
-  const shown = all.slice(skip, skip + most).map(r => ({ name: r.name, ...nameParts(r.name, cars, own), size_MB: fixed(r.size / 1e6, 1) }));
-  const leftOut = all.length - shown.length;
-  const notes = [
-    leftOut && `${leftOut} of the ${all.length} runs${words.length ? ' that hold every search word' : ''} are left out${skip ? ` (${Math.min(skip, all.length)} newer ones skipped)` : ''}: `
-      + 'use "skip" and "most" to list others.',
-    shown.some(r => r.trackAndSetup) && 'trackAndSetup: the stage and the setup\'s name as the file name holds them, where the setup is none the car knows now; run_overview gives each.',
-    shown.some(r => r.stageTime_s === null) && 'stageTime_s null: the file name holds no stage time, so the run holds no finish (run_overview says why).',
-    shown.some(r => r.nameNotRead) && 'nameNotRead: the file was renamed, so its name does not tell its car, stage and start; run_overview does.',
-  ].filter(Boolean);
-  return fitList({ count: all.length, runs: shown, leftOut, ...(notes.length ? { note: notes.join(' ') } : {}) }, 'runs', 'runs listed',
-    'Use "skip" and "most" to list the rest.');
+  const asked = all.slice(skip, skip + most).map(r => ({ name: r.name, ...nameParts(r.name, cars, own), size_MB: fixed(r.size / 1e6, 1) }));
+  const make = k => {
+    const runs = asked.slice(0, k), leftOut = all.length - runs.length, cut = asked.length - k;
+    const skipped = Math.min(skip, all.length), past = all.length - skipped - asked.length;
+    const why = [skipped && `${skipped} newer skipped ("skip")`, past && `${past} older past "most" (${most})`,
+      cut && `${cut} left out for the answer's size (at most ${MOST_CHARACTERS} characters)`].filter(Boolean);
+    const notes = [
+      !saved.length && 'No runs are saved.',
+      saved.length && !all.length && words.length && `No saved run's name holds every search word (${words.map(quote).join(', ')}); the search `
+        + 'ignores case and accents and takes an underscore as a space. list_runs without "search" lists every run.',
+      leftOut && all.length && `${leftOut} of the ${all.length} runs${words.length ? ' that hold every search word' : ''} are not listed (${list(why)}): `
+        + 'use "skip" and "most" to list others.',
+      runs.some(r => r.trackAndSetup) && 'trackAndSetup: the stage and the setup\'s name as the file name holds them, where the setup is none the car knows now; run_overview gives each.',
+      runs.some(r => r.stageTime_s === null) && 'stageTime_s null: the file name holds no stage time, so the run holds no finish (run_overview says why).',
+      runs.some(r => r.nameNotRead) && 'nameNotRead: the file was renamed, so its name does not tell its car, stage and start; run_overview does.',
+    ].filter(Boolean);
+    return { count: all.length, runs, leftOut, ...(notes.length ? { note: notes.join(' ') } : {}) };
+  };
+  let lo = 0, hi = asked.length;
+  if (size(make(hi)) <= MOST_CHARACTERS) return make(hi);
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (size(make(m)) <= MOST_CHARACTERS) lo = m; else hi = m; }
+  return make(lo);
 }
 
 // ------------------------------------------------------------------ run_overview
@@ -422,10 +448,57 @@ function checkOf(run) {
     texts.push(`The brake bias recorded in the run differs from this setup's by more than ${BIAS_FIT}, so it is most likely not the setup that was `
       + `driven${c.state === 'off' ? '' : ', although its springs fit'}.`);
   }
-  if (run.setupSource === 'named' && (c.state === 'off' || c.bias === 'off')) texts.push('It is used all the same, as it was named.');
+  if (run.setupSource === 'named' && c.state === 'off') {
+    texts.push('It is used all the same, as it was named: the values from the physics model are then those of another setup than the one driven.');
+  } else if (run.setupSource === 'named' && c.bias === 'off') texts.push('It is used all the same, as it was named.');
   else if (run.setupSource === 'file' && c.state === 'unchecked') texts.push('It is used all the same.');
   else if (run.setupSource === 'file' && c.bias === 'off') texts.push('It is used all the same: the brake bias does not change the model.');
   return { state: c.state, largestDifference_mm: c.mm, brakeBias: c.bias, text: texts.join(' ') };
+}
+
+/** Where a named setup came from, in words; and when the car and the player both have a setup of its name, which was taken. */
+const SOURCE = { file: 'saved with the run', default: 'named: a default setup of the car', own: 'named: one of the player\'s own' };
+function bothText(name, from, ownArg) {
+  return `The car has a default setup and the player an own setup, both named "${name}": the ${from === 'own' ? 'player\'s own' : 'default'} `
+    + `was taken (${ownArg} true takes the player's own, false the default).`;
+}
+
+/** Which setup the model's numbers of a run are of: { name, source, check, brakeBias?, note?, alsoNamed? }, or null (none). */
+function setupTag(run, ownArg = '"own"') {
+  if (!run.setup) return null;
+  const c = run.check;
+  const tag = { name: run.setup.name, source: run.setupSource === 'named' ? SOURCE[run.namedFrom] : SOURCE.file,
+    check: !c ? 'not checked' : c.state === 'fits' ? 'fits' : c.state === 'off' ? 'does not fit' : 'could not be checked' };
+  if (c?.bias) tag.brakeBias = c.bias === 'fits' ? 'fits' : 'does not fit';
+  if (c?.state === 'off') tag.note = 'This setup does not fit the run\'s records: the values from the physics model are those of another setup than the one driven.';
+  else if (c?.state === 'unchecked') tag.note = 'The run has no standstill long enough to check this setup against it.';
+  if (run.namedBoth) tag.alsoNamed = bothText(run.setup.name, run.namedFrom, ownArg);
+  return tag;
+}
+/** Whether the setup is worth naming in an answer that used the model: named, not checked as fitting, or its bias off. */
+const worthSaying = run => !!run.setup && (run.setupSource === 'named' || run.check?.state !== 'fits' || run.check?.bias === 'off');
+
+// the events the physics model finds (events.js: the wheels' travel)
+const MODEL_EVENTS = ['landing', 'stopContact', 'bottomingOut'];
+/** Whether any of these measurement ids needs the physics model. */
+function needsModel(ids) {
+  return ids.some(id => { try { return measurement(id).needs.includes('model'); } catch { return false; } });
+}
+/** The measurement ids a question names: its values, its conditions' and its grouping's. */
+const idsOf = args => [...(Array.isArray(args.values) ? args.values : []), ...(Array.isArray(args.where) ? args.where.map(w => w?.value) : []),
+  args.groupBy?.value].filter(x => typeof x === 'string');
+
+/** obj with key: value put right after the key `after`. */
+function put(obj, after, key, value) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) { out[k] = v; if (k === after) out[key] = value; }
+  if (!(key in out)) out[key] = value;
+  return out;
+}
+/** The answer with the run's setup named after `after` (as `key`), when the model was used and it is worth saying. */
+function tagged(answer, run, used, key = 'setup', after = 'run', ownArg = '"own"') {
+  if (!used || answer.error || !worthSaying(run)) return answer;
+  return put(answer, after, key, setupTag(run, ownArg));
 }
 
 /** What the run cannot tell, in groups with one reason each: [{ reason, values }]. */
@@ -469,12 +542,22 @@ function overview(run, own) {
     records: run.to - run.from + 1,
     ...(run.why('stage') ? { note: run.why('stage') } : {}), ...(run.stageNote ? { attempts: run.stageNote } : {}),
   };
+  const notes = [];
   if (run.setup) {
     out.setup = {
       name: run.setup.name, surface: run.setup.surface, tyres: run.setup.compound, source: run.setupSource,
-      foundBy: run.setupSource === 'named' ? 'Named with the setup argument.'
+      foundBy: run.setupSource === 'named' ? `Named with the setup argument: ${run.namedFrom === 'own' ? 'one of the player\'s own setups' : 'a default setup of the car'}.`
         : 'It is the setup saved with the run (the one selected on the site\'s Setups page when the run was saved), and the check did not refuse it.',
     };
+    if (run.namedBoth) out.setup.alsoNamed = bothText(run.setup.name, run.namedFrom, '"own"');
+    // values the car's data does not take (the Setups page's own check): said, and the model's numbers given all the same
+    const wrong = notLegal(run.car, run.setup);
+    if (wrong.length) {
+      out.setup.notLegal = wrong;
+      notes.push(`${wrong.length === 1 ? 'One value' : `${wrong.length} values`} of this setup ${wrong.length === 1 ? 'is' : 'are'} outside what the car's data `
+        + 'takes (setup.notLegal). The values from the physics model are worked out with them as they are, all the same; the game was never '
+        + 'checked with such values.');
+    }
   } else out.setup = { name: null, why: run.why('model') };
   const check = checkOf(run);
   if (check) out.check = check;
@@ -496,7 +579,7 @@ function overview(run, own) {
     out.eventsNotKnown = [...byWhy].map(([why, kinds]) => ({ kinds, why }));
   }
   out.notKnown = notKnownOf(run);
-  const notes = [own.note].filter(Boolean);
+  if (own.note) notes.push(own.note);
   out.notes = notes;
   out.units = { 'stage.time_s': 's, the game\'s stage clock at the finish (null: no finish in this run)', 'stage.length_m': 'm driven from the stage\'s start',
     'stage.seconds': 's from the stage\'s start to its end in this run', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference' };
@@ -507,14 +590,14 @@ function overview(run, own) {
 
 function setupAnswer(host, args) {
   const cars = carsOf(host), own = ownOf(host, cars);
-  let car, setup, from = null;
+  let car, setup, tag;
   if (given(args.run)) {
-    const run = runOf(host, args.run, { car: args.car, setup: args.setup });
+    const run = runOf(host, args.run, { car: args.car, setup: args.setup, own: args.own });
     run.need('car');
     if (!run.setup) throw new AnalysisError('not-known', run.why('model'));
     car = { slug: run.slug, ...run.car };
     setup = run.setup;
-    from = { run: run.name, source: run.setupSource };
+    tag = setupTag(run);
   } else {
     if (!given(args.car)) throw bad('The tool setup needs a run ("run") or a car ("car", such as "lancia-stratos") with a setup\'s name ("setup").');
     if (!Object.hasOwn(cars, args.car)) {
@@ -525,16 +608,20 @@ function setupAnswer(host, args) {
       throw bad(`Without a run, the tool setup needs "setup": the name of one of the ${args.car}'s default setups (${list(car.data.setups.map(s => quote(s.name)))}) `
         + 'or of the player\'s own.');
     }
-    setup = namedSetup(car, own.bySlug[args.car] ?? [], args.setup);
+    const named = namedSetup(car, own.bySlug[args.car] ?? [], args.setup, args.own === true);
+    setup = named;
+    tag = { name: named.name, source: SOURCE[named.from], ...(named.both ? { alsoNamed: bothText(named.name, named.from, '"own"') } : {}) };
   }
   if (given(args.tyre)) {
     const ids = car.data.compounds.map(c => c.id);
     if (!ids.includes(args.tyre)) throw bad(`The ${car.slug} has no tyres "${args.tyre}"; its tyres are ${list(ids.map(quote))}.`);
     setup = { ...setup, compound: args.tyre };
   }
-  const against = given(args.against) ? namedSetup(car, own.bySlug[car.slug] ?? [], args.against) : null;
+  const against = given(args.against) ? namedSetup(car, own.bySlug[car.slug] ?? [], args.against, args.againstOwn === true) : null;
   const info = setupInfo({ car, setup, changes: args.changes, against, travel: args.alongTravel === true });
-  const out = from ? { run: from.run, ...info, setupSource: from.source === 'named' ? 'named with the setup argument' : 'the setup saved with the run' } : info;
+  info.setup = { ...info.setup, ...without(tag, ['name']) };
+  if (against?.both) info.against.setup.alsoNamed = bothText(against.name, against.from, '"againstOwn"');
+  const out = given(args.run) ? { run: args.run, ...info } : info;
   if (!given(args.tyre) && setup.compound === startCompound(car.data, setup.surface)) out.tyresNote = 'The tyres are the ones the Setups page picks for the setup\'s surface; the game does not record which were fitted.';
   if (own.note) out.note = own.note;
   return out;
@@ -543,7 +630,8 @@ function setupAnswer(host, args) {
 // ------------------------------------------------------------------ the answer
 
 const without = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)));
-const runArgs = args => ({ car: args.car, setup: args.setup });
+const runArgs = args => ({ car: args.car, setup: args.setup, own: args.own });
+const RUN_KEYS = ['run', 'car', 'setup', 'own'];
 
 function ask(tool, args, host) {
   switch (tool) {
@@ -567,28 +655,37 @@ function ask(tool, args, host) {
       return fitList({ measurements: listMeasurements({ group: args.group, search: args.search }) }, 'measurements', 'measurements',
         'Ask with a narrower group or search word for the rest.');
     }
-    case 'measure': return measure(runOf(host, args.run, runArgs(args)), without(args, ['run', 'car', 'setup']));
-    case 'series': return series(runOf(host, args.run, runArgs(args)), without(args, ['run', 'car', 'setup']));
+    case 'measure': {
+      const run = runOf(host, args.run, runArgs(args));
+      return tagged(measure(run, without(args, RUN_KEYS)), run, needsModel(idsOf(args)));
+    }
+    case 'series': {
+      const run = runOf(host, args.run, runArgs(args));
+      return tagged(series(run, without(args, RUN_KEYS)), run, needsModel(idsOf(args)));
+    }
     case 'corners': {
+      // corners are found on the path and the recorded forces alone: the physics model is not used
       const run = runOf(host, args.run, runArgs(args));
       return fitList(cornersAnswer(run, given(args.corner) ? { corner: args.corner } : {}), 'corners', 'corners',
         'Ask for one corner by its number for the rest.');
     }
     case 'events': {
       const run = runOf(host, args.run, runArgs(args));
-      const request = without(args, ['run', 'car', 'setup']);
+      const request = without(args, RUN_KEYS);
       let most = request.most ?? MOST_EVENTS, a = eventsAnswer(run, { ...request, most });
       // fewer, until it fits: the strongest of each kind stay
       while (size(a) > MOST_CHARACTERS && most > 1) {
         most = Math.max(1, Math.floor(most * MOST_CHARACTERS / size(a) * 0.95));
         a = eventsAnswer(run, { ...request, most });
-        a.note = `${most} events are listed, the most that fit in one answer of at most ${MOST_CHARACTERS} characters. ${a.note}`.trim();
+        a.note = [`${most} events are listed, the most that fit in one answer of at most ${MOST_CHARACTERS} characters.`, a.note].filter(Boolean).join(' ');
       }
-      return a;
+      const kinds = Array.isArray(request.kinds) && request.kinds.length ? request.kinds : EVENT_KINDS;
+      return tagged(a, run, !!run.replay && kinds.some(k => MODEL_EVENTS.includes(k)));
     }
     case 'unused_grip': {
+      // the grip values come from the recorded forces and the tyres' data: the physics model is not used
       const run = runOf(host, args.run, runArgs(args));
-      const request = without(args, ['run', 'car', 'setup']);
+      const request = without(args, RUN_KEYS);
       let most = request.most ?? MOST_PLACES, a = unusedGrip(run, { ...request, most });
       while (size(a) > MOST_CHARACTERS && most > 1) {
         most = Math.max(1, Math.floor(most * MOST_CHARACTERS / size(a) * 0.95));
@@ -599,8 +696,11 @@ function ask(tool, args, host) {
     }
     case 'compare_runs': {
       const a = runOf(host, args.run, runArgs(args));
-      const b = runOf(host, args.other, { car: args.otherCar, setup: args.otherSetup }, 'other');
-      return compareRuns(a, b, without(args, ['run', 'car', 'setup', 'other', 'otherCar', 'otherSetup']));
+      const b = runOf(host, args.other, { car: args.otherCar, setup: args.otherSetup, own: args.otherOwn }, 'other');
+      const used = needsModel(idsOf({ values: args.values }));
+      const out = compareRuns(a, b, without(args, [...RUN_KEYS, 'other', 'otherCar', 'otherSetup', 'otherOwn']));
+      const withA = tagged(out, a, used, 'setup', 'other');
+      return tagged(withA, b, used, 'otherSetup', 'setup' in withA ? 'setup' : 'other', '"otherOwn"');
     }
     case 'setup': return setupAnswer(host, args);
     default: throw new Error(`no tool ${tool}`);

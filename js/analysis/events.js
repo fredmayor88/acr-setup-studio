@@ -417,6 +417,7 @@ export function eventsAnswer(run, request = {}) {
     })),
     missing,
     units: { x: 'm', y: 'm', time: 's from the stage\'s start', distance: 'm from the stage\'s start', seconds: 's' },
-    note: notes.join(' '),
+    // Task 11 fix 1: no note, no field
+    ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }

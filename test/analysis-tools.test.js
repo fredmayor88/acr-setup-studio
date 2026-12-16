@@ -11,6 +11,7 @@ import { ROADS } from '../js/analysis/grip.js';
 import { OFF_LINE_M } from '../js/analysis/compare.js';
 import { allCarData, cutCols, madeRun } from '../testlib/analysisRun.js';
 import { decodeRun, encodeRun, runFileName } from '../js/setups/runfile.js';
+import { addSetup, parseSave, serializeSave } from '../js/setups/savefile.js';
 import { measuresOf, rakeOf } from '../js/setups/given.js';
 import { carOf } from '../js/analysis/run.js';
 import { rideFrequency } from '../js/setups/derived.js';
@@ -48,6 +49,22 @@ const refused = (a, code, what, says = []) => {
   assert.match(a.message, /^[A-Z"].*\.$/s, `${what}: a sentence: ${a.message}`);
   for (const s of [says].flat()) assert.ok(a.message.includes(s), `${what}: "${a.message}" names ${s}`);
 };
+/** A save file of the game holding these own setups: [{ slug, name, from (a default setup's name), values, surface }]. */
+function saveOf(entries) {
+  const MARK = 'CarSetupsSaveGameData';
+  const enc = new TextEncoder().encode(`${MARK}\0`);
+  const head = new Uint8Array(4 + enc.length);
+  new DataView(head.buffer).setInt32(0, enc.length, true);
+  head.set(enc, 4);
+  let save = parseSave(serializeSave({ head, version: 1, cars: [] }));
+  let t = Date.UTC(2026, 11, 1);
+  for (const e of entries) {
+    const d = cars[e.slug].data, base = d.setups.find(x => x.name === e.from);
+    save = addSetup(save, d.params, { ...base.values, ...e.values }, { name: e.name, track: '', surface: e.surface ?? base.surface, carId: d.saveId, version: '0.7' },
+      new Date(t += 60000));
+  }
+  return serializeSave(save);
+}
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (within ${tol})`);
 /** A copy of a made-up run with other columns, another name and track. */
 function remade(made, cols, { track = made.track, setup = made.setup, minutes = 1, stageMs = null } = {}) {
@@ -153,8 +170,16 @@ test('task 11: list_runs: newest first, with a limit and how many were left out,
   const page = ask(host, 'list_runs', { most: 2, skip: 1 });
   assert.deepEqual(page.runs.map(x => x.name), all.runs.slice(1, 3).map(x => x.name));
   assert.equal(page.leftOut, 3);
-  assert.match(page.note, /3 .*left out/);
-  assert.equal(ask(host, 'list_runs', { search: 'nothing like it' }).runs.length, 0);
+  // one note, counted against every run: one skipped, two past "most"
+  assert.match(page.note, /^3 of the 5 runs are not listed \(1 newer skipped \("skip"\) and 2 older past "most" \(2\)\)/);
+  const none = ask(host, 'list_runs', { search: 'nothing like it' });
+  assert.equal(none.runs.length, 0);
+  assert.match(none.note, /No saved run's name holds every search word/);
+  // an underscore as a space, accents and case ignored
+  const foret = remade(made, made.cols, { track: 'Alsace Forêt', minutes: 9 });
+  const h2 = hostOf([made, foret]);
+  assert.deepEqual(ask(h2, 'list_runs', { search: 'FORET' }).runs.map(x => x.name), [foret.name]);
+  assert.equal(ask(h2, 'list_runs', { search: 'stratos_hf' }).count, 2);
   assert.equal(ask(host, 'list_runs', { search: 'stratos MADE-UP' }).count, 5, 'every word, any case');
   refused(ask(host, 'list_runs', { most: MOST_RUNS + 1 }), 'bad-request', 'too many');
 });
@@ -487,6 +512,90 @@ test('task 11: setup: changed values, another setup, a setup by name without a r
   refused(ask(host, 'setup', {}), 'bad-request', 'nothing', ['run', 'car']);
   refused(ask(host, 'setup', { car: 'no-car', setup: 'x' }), 'unknown-car', 'a car', ['lancia-stratos']);
   refused(ask(host, 'setup', { run: made.name, tyre: 'Slicks' }), 'bad-request', 'a tyre', ['TarmacSoft']);
+});
+
+test('task 11 fix 1: which setup the model\'s numbers are of: in the setup answer always, elsewhere when it was named, does not fit or its bias is off', () => {
+  const made = madeRun();
+  const host = hostOf();
+  const run = made.name;
+  // the setup saved with the run, fitting: said in setup only
+  const s = ask(host, 'setup', { run });
+  assert.deepEqual(s.setup, { name: made.setup.name, surface: 'Tarmac', tyres: 'TarmacSoft', source: 'saved with the run', check: 'fits', brakeBias: 'fits' });
+  assert.equal(s.setupSource, undefined);
+  assert.equal(ask(host, 'measure', { run, values: ['suspension.wheelTravel'] }).setup, undefined, 'fits: nothing to say');
+  // named, and it does not fit: said where the model was used, with what that means
+  const named = { run, setup: 'Gravel · Balanced' };
+  const m = ask(host, 'measure', { ...named, values: ['suspension.wheelTravel'] });
+  assert.deepEqual(Object.keys(m).slice(0, 2), ['run', 'setup']);
+  assert.equal(m.setup.name, 'Gravel · Balanced');
+  assert.equal(m.setup.source, 'named: a default setup of the car');
+  assert.equal(m.setup.check, 'does not fit');
+  assert.match(m.setup.note, /another setup than the one driven/);
+  assert.equal(ask(host, 'measure', { ...named, values: ['motion.speed'] }).setup, undefined, 'the model not used');
+  assert.equal(ask(host, 'measure', { ...named, values: ['motion.speed'], where: [{ value: 'suspension.wheelTravel', wheel: 'fl', is: '>', to: 0 }] }).setup.name,
+    'Gravel · Balanced', 'a condition on a value of the model');
+  assert.equal(ask(host, 'series', { ...named, values: ['suspension.wheelTravel'], points: 5 }).setup.check, 'does not fit');
+  assert.equal(ask(host, 'events', named).setup.check, 'does not fit');
+  assert.equal(ask(host, 'events', { ...named, kinds: ['jump'] }).setup, undefined);
+  assert.equal(ask(host, 'corners', named).setup, undefined, 'corners do not use the model');
+  const o = ask(host, 'run_overview', named);
+  assert.match(o.check.text, /another setup than the one driven/);
+  // compare_runs: per run
+  const c = ask(host, 'compare_runs', { run, other: run, otherSetup: 'Gravel · Balanced', values: ['suspension.wheelTravel'], points: 5 });
+  assert.equal(c.setup, undefined);
+  assert.equal(c.otherSetup.name, 'Gravel · Balanced');
+  assert.deepEqual(Object.keys(c).slice(0, 3), ['run', 'other', 'otherSetup']);
+  // an events answer without a note leaves the field out
+  assert.ok(!('note' in ask(host, 'events', { run, kinds: ['jump'] })));
+});
+
+test('task 11 fix 1: own setups: one named like a default is said, and "own" takes it; values the car does not take are marked and worked out', () => {
+  const made = madeRun();
+  const spring = 'Suspensions.Front.SpringStiffness';
+  const p = cars[STRATOS].data.params.find(x => x.id === spring);
+  const save = saveOf([
+    { slug: STRATOS, name: 'Tarmac · Balanced', from: 'Tarmac · Balanced', values: { [spring]: p.min } },
+    { slug: STRATOS, name: 'Too stiff', from: 'Tarmac · Balanced', values: { [spring]: p.max + 2 * p.step } },
+  ]);
+  const host = hostOf([made], { save });
+  const d = ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced' });
+  assert.equal(d.setup.source, 'named: a default setup of the car');
+  assert.match(d.setup.alsoNamed, /both named "Tarmac · Balanced": the default was taken \("own" true takes the player's own/);
+  const mine = ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced', own: true });
+  assert.equal(mine.setup.source, 'named: one of the player\'s own');
+  assert.match(mine.setup.alsoNamed, /the player's own was taken/);
+  assert.equal(mine.values.find(v => v.id === spring).value, p.min);
+  const o = ask(host, 'run_overview', { run: made.name, setup: 'Tarmac · Balanced', own: true });
+  assert.match(o.setup.foundBy, /player's own/);
+  assert.ok(o.setup.alsoNamed);
+  // a value outside the range: marked, said, and what is worked out from it given all the same
+  const wild = ask(host, 'setup', { car: STRATOS, setup: 'Too stiff' });
+  const v = wild.values.find(x => x.id === spring);
+  assert.equal(v.value, p.max + 2 * p.step);
+  assert.equal(v.legal, false);
+  assert.match(v.problem, /outside its range/);
+  assert.match(wild.legalNote, /is given all the same/);
+  assert.ok(wild.atRest.front.wheelRate_kNpm > 0);
+  const ow = ask(host, 'run_overview', { run: made.name, setup: 'Too stiff' });
+  assert.deepEqual(ow.setup.notLegal.map(x => x.id), [spring]);
+  assert.ok(ow.notes.some(n => /outside what the car's data takes/.test(n)), JSON.stringify(ow.notes));
+});
+
+test('task 11 fix 1: a changed save file opens a kept run again only when its setup comes from the player\'s own', () => {
+  const made = madeRun();
+  const spring = 'Suspensions.Front.SpringStiffness';
+  const p = cars[STRATOS].data.params.find(x => x.id === spring);
+  let save = saveOf([{ slug: STRATOS, name: 'Mine', from: 'Tarmac · Balanced', values: { [spring]: p.min } }]);
+  const host = hostOf([made], { saveBytes: () => save });
+  ask(host, 'corners', { run: made.name });
+  ask(host, 'corners', { run: made.name, setup: 'Mine' });
+  assert.equal(host.reads, 2);
+  save = saveOf([{ slug: STRATOS, name: 'Mine', from: 'Tarmac · Balanced', values: { [spring]: p.min + p.step } }]);
+  ask(host, 'corners', { run: made.name });
+  assert.equal(host.reads, 2, 'the setup saved with the run: kept');
+  const a = ask(host, 'setup', { run: made.name, setup: 'Mine' });
+  assert.equal(host.reads, 3, 'an own setup: opened again');
+  assert.equal(a.values.find(x => x.id === spring).value, p.min + p.step);
 });
 
 test('task 11: the player\'s own setups come from the save file, by name; the file\'s path never', () => {
