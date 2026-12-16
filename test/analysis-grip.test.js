@@ -660,14 +660,17 @@ test('a run recorded every 0.06 s lies in holes: its limit, grip, measures and e
   assert.equal(holesWhy(other), null);
 });
 
-test('compare_runs gives the notes about the arguments for the second run too, beginning "The second run: "', () => {
-  const a = open(madeRun()), b = open(madeRun({ cgHeight: 0.5 }));
-  const ask = { values: ['axle.slideShare'], points: 5, ...DRY };
-  const own = measure(b, { values: ['axle.slideShare'], ...DRY }).note;
+test('compare_runs gives the notes about the arguments for the second run too, each sentence beginning "The second run: "', () => {
+  // the second run stayed far under the limit and the player confirmed its tyres: its note has two sentences
+  const a = open(madeRun()), b = open(cautiousFile()), word = { ...DRY, tyreConfirmed: unusedGrip(b, DRY).tyreConfirmedValue };
+  const ask = { values: ['axle.slideShare'], points: 5, ...word };
+  const own = measure(b, { values: ['axle.slideShare'], ...word }).note;
   const c = compareRuns(a, b, ask);
-  const first = measure(a, { values: ['axle.slideShare'], ...DRY }).note.split('. ')[0];
+  const first = measure(a, { values: ['axle.slideShare'], ...word }).note.split('. ')[0];
   assert.ok(c.note.includes(first), c.note);
-  assert.ok(c.note.includes(`The second run: ${own.split('. ')[0]}`), `${c.note}\n${own}`);
+  const sentences = own.split(/(?<=\.) (?=[A-Z0-9"])/);
+  assert.ok(sentences.length >= 2, own);
+  assert.ok(c.note.includes(sentences.map(s => `The second run: ${s}`).join(' ')), `${c.note}\n${own}`);
 });
 
 test('unused_grip: the units say what limit.seconds counts: each tyre over 1200 N, the car over 30 km/h, the two tyres halved', () => {

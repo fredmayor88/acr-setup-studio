@@ -55,6 +55,9 @@ const bad = text => new AnalysisError('bad-request', text);
 const secs = v => roundTo(v, 3);
 const metres = v => roundTo(v, 1);
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
+/** A note about the second run, each of its sentences beginning "The second run: " (a sentence ends with a full stop
+ *  and a space before a capital letter, a digit or a quote). */
+const secondRun = text => text.split(/(?<=\.) (?=[A-Z0-9"])/).map(s => `The second run: ${s}`).join(' ');
 
 export const UNITS = Object.freeze({
   m: 'metres along the first run from its stage\'s start, at the end of the row\'s step',
@@ -368,11 +371,11 @@ export function compareRuns(a, b, request = {}) {
     L.noClock && `${L.noClock} records of the second run, or the places of the first run they match, show no stage clock and are left out.`,
     startNote(a, b, head, lo === M.d[0]),
     a.why('stage') && `The first run: ${a.why('stage')}`,
-    b.why('stage') && `The second run: ${b.why('stage')}`,
+    b.why('stage') && secondRun(b.why('stage')),
     a.stageNote && `The first run: ${a.stageNote}`,
-    b.stageNote && `The second run: ${b.stageNote}`,
+    b.stageNote && secondRun(b.stageNote),
     ...argNotes(a, both.map(x => x.m), args),
-    ...argNotes(b, both.map(x => x.m), args).map(text => `The second run: ${text}`),
+    ...argNotes(b, both.map(x => x.m), args).map(secondRun),
   ].filter(Boolean);
 
   let points = Math.min(asked, MOST_POINTS), answer, size;
