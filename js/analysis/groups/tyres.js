@@ -70,7 +70,8 @@ function inAir(run) {
 
 export const MEASUREMENTS = [
   { ...game, id: 'tyre.load', unit: 'N', sign: '',
-    text: 'The force between the tyre and the road in newtons, the wheel\'s own weight included; 0 or less when the wheel is in the air.',
+    text: 'The force between the tyre and the road in newtons, the wheel\'s own weight included; 0 or less when the wheel is in the air. '
+      + 'Its spread in measure shows how steadily the tyre is pressed to the road.',
     get: recorded({ column: 'wheelLoad', label: 'wheel loads' }) },
   { ...game, id: 'tyre.pressure', unit: 'psi', sign: '',
     text: 'The tyre\'s pressure in psi as the game sends it; at the start it is the setup\'s pressure.',

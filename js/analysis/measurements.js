@@ -69,6 +69,10 @@ const ABSENT = [
     + 'unloaded radius, so nothing in the data shows the squash and it could not be checked.'],
   ['tyre.slipAngleFromMovement', 'tyres', NOT_CHECKED, 'The slip angle worked out from the tyres\' movement is not given: it differs from the game\'s '
     + 'slip angle in spins on two of the recorded runs, so it could not be checked. tyre.slipAngle is the game\'s own.'],
+  ['axle.firstAtLimit', 'tyres', NOT_WORKED, 'Which axle reaches its limit first is not worked out as a value of its own. A series of '
+    + 'axle.slideShare shows both axles\' nearness to their limit over time.'],
+  ['tyre.gripCurve', 'tyres', NOT_CHECKED, 'The measured grip curve is not given: only the force at the limit is checked against the tyres\' data, '
+    + 'not the curve below and above it.'],
   ['balance.steeringExcess', 'balance', NOT_CHECKED, 'How far the front wheels are turned beyond what the car\'s turning needs is not given: it says what '
     + 'balance.frontMinusRearSlipAngle says, less directly, and does not match it on every recorded run, so it could not be checked.'],
   ['balance.steeringDelay', 'balance', NOT_CHECKED, 'The delay from steering to turning is not given: worked out from how the car\'s turning follows '

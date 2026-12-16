@@ -621,3 +621,17 @@ test('task 10: the measurement table: tyre.slideShare, axle.slideShare and axle.
   assert.match(filtered.note, GIVEN);
   assert.match(series(run, { values: ['axle.slideShare'], range, points: 5, ...DRY }).note, GIVEN);
 });
+
+test('which axle reaches its limit first and the measured grip curve are absent with a true reason; tyre.load says how to see its steadiness', () => {
+  const first = measurement('axle.firstAtLimit');
+  assert.equal(first.absent, 'not worked out');
+  assert.match(first.text, /not worked out as a value of its own/);
+  assert.match(first.text, /axle\.slideShare/);
+  const curve = measurement('tyre.gripCurve');
+  assert.equal(curve.absent, 'could not be checked');
+  assert.match(curve.text, /only the force at the limit is checked/);
+  assert.match(measurement('tyre.load').text, /Its spread in measure shows how steadily the tyre is pressed to the road\./);
+  const run = open(madeRun());
+  const a = measure(run, { values: ['tyre.load'], stats: ['mean', 'spread'] });
+  assert.ok(Number.isFinite(a.rows[0]['tyre.load_N'].fl.spread), JSON.stringify(a.rows[0]));
+});
