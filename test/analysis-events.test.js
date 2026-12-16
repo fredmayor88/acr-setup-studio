@@ -260,3 +260,19 @@ test('task 7: the events answer: in time order, counts by kind, a list that is t
   throwsCode(() => eventsAnswer(run, { most: 0 }), 'bad-request', 'most');
   throwsCode(() => eventsAnswer(run, { kind: ['jump'] }), 'bad-request', 'unknown key', ['"kinds"']);
 });
+
+test('events: the units say for each kind asked for what strength is, in which unit, and its sign', () => {
+  const run = open(madeRun()), a = eventsAnswer(run, { most: 400 });
+  assert.deepEqual(Object.keys(a.units.strength), EVENT_KINDS.filter(k => k !== 'limiter'));
+  for (const e of a.events) {
+    const text = a.units.strength[e.kind];
+    if (e.strength === null) assert.match(text, /^none: null$/, e.kind);
+    else {
+      assert.ok(text.startsWith(`${e.unit}: `), `${e.kind}: ${text}`);
+      assert.ok(e.strength >= 0, `${e.kind}: ${e.strength}`);
+    }
+  }
+  assert.match(a.units.strength.lockUp, /without its sign \(the slip ratio of a locked wheel is negative\)/);
+  assert.match(a.units.strength.wheelspin, /positive/);
+  assert.deepEqual(Object.keys(eventsAnswer(run, { kinds: ['jump', 'limiter'] }).units.strength), ['jump']);
+});

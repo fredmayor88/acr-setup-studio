@@ -375,6 +375,21 @@ export function events(run, { kinds } = {}) {
 
 const fixed = (v, d) => { if (!Number.isFinite(v)) return null; const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 const STRENGTH_DIGITS = { m: 1, '× at rest': 2, mm: 1, N: 0, '°': 1, '%': 1 };
+// what `strength` is for each kind, with its unit and sign, for the answer's units
+const STRENGTH_TEXT = {
+  jump: 'm: the metres flown, measured from above; never negative',
+  landing: '× at rest: the largest load of a wheel within 0.3 s of touching down, over that wheel\'s load at rest; never negative',
+  stopContact: 'mm: how far the most pressed wheel\'s travel goes past where its bump stop starts to touch; never negative',
+  bottomingOut: 'mm: how far the most pressed wheel\'s travel goes past where its bump stop is fully pressed; never negative',
+  hit: 'N: the largest push up on the body; never negative',
+  slide: '°: the largest angle between where the car points and where it goes, 0 to 90',
+  lockUp: '%: the size of the largest slip of its wheels, without its sign (the slip ratio of a locked wheel is negative)',
+  wheelspin: '%: the largest slip of its wheels; positive, as the slip ratio of a spinning wheel',
+  spin: '°: the largest angle between where the car points and where it goes, over 90',
+  stall: 'none: null',
+  steeringReversal: '%: how far the steering turned back, as a share of the game\'s steering scale; never negative',
+  gearChange: 'none: null',
+};
 const counted = (n, kind) => `${n} ${n === 1 ? SINGULAR[kind] : PLURAL[kind]}`;
 
 /** The events tool's answer (see the top of this file). */
@@ -423,7 +438,8 @@ export function eventsAnswer(run, request = {}) {
       ...(e.kind === 'gearChange' ? { fromGear: e.fromGear, toGear: e.toGear, rpmLeft: fixed(e.rpmLeft, 0), rpmIn: fixed(e.rpmIn, 0) } : {}),
     })),
     missing,
-    units: { x: 'm', y: 'm', time: 's from the stage\'s start', distance: 'm from the stage\'s start', seconds: 's' },
+    units: { x: 'm', y: 'm', time: 's from the stage\'s start', distance: 'm from the stage\'s start', seconds: 's',
+      strength: Object.fromEntries(kindsOf(request.kinds).filter(k => STRENGTH_TEXT[k]).map(k => [k, STRENGTH_TEXT[k]])) },
     // Task 11 fix 1: no note, no field
     ...(notes.length ? { note: notes.join(' ') } : {}),
   };
