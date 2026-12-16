@@ -7,6 +7,39 @@
 // surface starts on) }.
 
 import { allOptions, changed, check, isNumeric, settle } from './model.js';
+import { valuesFromSave } from './savefile.js';
+
+/**
+ * The car's settings (`params`, setups-data/<slug>.json's) with the legal range each has on `surface`: a few cars give a
+ * setting its own range per surface (gravel springs softer than the tarmac range allows). A new list each call (the page
+ * keeps one per surface: page.js paramsFor).
+ */
+export function paramsForSurface(params, surface) {
+  const key = surface ?? '';
+  return params.map(p => (p.bySurface?.[key] ? { ...p, ...p.bySurface[key] } : p));
+}
+
+/** The tyres a setup for `surface` starts on: the car's default for that surface, else FullSnow on snow, else the car's
+ *  first. `data`: setups-data/<slug>.json. */
+export function startCompound(data, surface) {
+  return data.defaultCompound[surface] ?? (surface === 'Snow' ? 'FullSnow' : data.compounds[0].id);
+}
+
+/** What this module needs of the car (`car` above), from its data (setups-data/<slug>.json), the game's stages
+ *  (setups-data/<slug>.game.json's) and its settings per surface (`paramsFor`, by default paramsForSurface's). */
+export function setupCar(data, stages = [], paramsFor = surface => paramsForSurface(data.params, surface)) {
+  return { params: data.params, setups: data.setups, compounds: data.compounds,
+    surfaces: [...new Set([...data.setups.map(d => d.surface), ...stages.flatMap(st => st.surfaces)])], stages, paramsFor,
+    compoundFor: surface => startCompound(data, surface) };
+}
+
+/** An own setup of the save (savefile.js carSetups' entry `s`: its `surface` and the game's `raw` values) as the page
+ *  takes it: its values over the default setup of its surface (the first default setup when the car has none for it),
+ *  settled with that surface's settings (`paramsFor`). */
+export function saveSetupValues(data, paramsFor, s) {
+  const def = data.setups.find(d => d.surface === s.surface) ?? data.setups[0];
+  return settle(paramsFor(s.surface), { ...def.values, ...valuesFromSave(data.params, s.raw) });
+}
 
 /**
  * A file's value for the setting `p` (with its surface's range) as the page would take it, or undefined when the page

@@ -1042,12 +1042,12 @@ a language of `LANGS`.
 | `js/setups/given.js` | The car as the page measures it on its body (floor, lanes, ride height; `prepareCar`, with its axles), and the model's input from a car, its axles, a setup and the tyres: each axle's measures at rest, the tyre's stiffness, the steering rod, what the simulation and the replay take. The page and code without a browser use the same. Pure. |
 | `js/setups/dynamics.js` | Press and lift: the body on its four suspensions, with the setup's springs, stops, dampers and anti-roll bars. Pure. |
 | `js/setups/view3d.js` | The wireframe: 3D line segments projected onto a canvas by a camera that orbits the car. No library. |
-| `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it, adds one (or adds one in place of another), removes one, renames one. Pure. |
+| `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it (and one car's as the page lists them, `carSetups`), adds one (or adds one in place of another), removes one, renames one. Pure. |
 | `js/setups/companion.js` | The client of the companion app: the save file, the recorded driving and the runs folder (`runsDir`, `listRuns`, `readRun`, `writeRun`) over HTTP on `127.0.0.1`. `fetch` is handed in, so the tests run it against a fake app. |
 | `js/setups/store.js` | The browser's own storage (IndexedDB) for the Setups tab: the save file opened by hand, and the run each tab loaded last. |
 | `js/setups/telemetry.js` | Recorded driving: the app's records read into columns, the runs the page lists, the timeline's marks, the ground under the wheels. Pure. |
 | `js/setups/replay.js` | A moment of a recorded run drawn with the setup selected on the page, and the check that tells whether that setup was the one driven. Pure. |
-| `js/setups/runfile.js`, `js/setups/runsetup.js` | A run as a file (`.acrdrive`), and the setup such a file holds, on the page. Pure. |
+| `js/setups/runfile.js`, `js/setups/runsetup.js` | A run as a file (`.acrdrive`), and the setup such a file holds, on the page; with the setup rules the page and the analysis share (a setting's range on a surface, a surface's first tyres, an own setup's values). Pure. |
 | `js/game/` | The reader of the game's files: IoStore containers, cooked packages, properties without names (`schemas.json`, read out of `acr.exe`). Run at build time by `tools/build_setups_game.mjs`; the page does not load it. |
 | `vendor/ooz-wasm` | The Oodle decoder the reader uses (GPL-3.0). |
 | `js/hover.js` | When a mouse, pen or finger draws or clears a chart readout. Pure. |

@@ -246,10 +246,10 @@ function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`
     mine: mine.map(m => ({ name: m.name, version: m.version, track: 'st', surface: 'Gravel', time, raw: m.bad ?? 0 })), ...S0 };
   const collapsed = S0.collapsed ?? false;
   const $ = sel => (sel === '#grid' ? { classList: { contains: () => collapsed } } : { replaceChildren: (...k) => { out = k; } });
-  run(['$', 'h', 'S', 'runEntries', 'pick', 'trackEvent', 'settle', 'paramsFor', 'problems', 'valuesFromSave', 'stageName',
+  run(['$', 'h', 'S', 'runEntries', 'pick', 'trackEvent', 'saveSetupValues', 'paramsFor', 'problems', 'stageName',
     'COMPANION', 'localStorage', 'canEditList', 'openRenameDialog', 'deleteClicked', 'PENCIL_ICON', 'TRASH_ICON'],
-  [$, h, S, () => [], pick, () => {}, (p, v) => v, () => [], (ps, v) => Array(v.bad ?? 0).fill({}),
-    (ps, raw) => ({ bad: raw }), stage, companion, null,
+  [$, h, S, () => [], pick, () => {}, (data, paramsFor, s) => ({ bad: s.raw }), () => [], (ps, v) => Array(v.bad ?? 0).fill({}),
+    stage, companion, null,
     run(['COMPANION', 'S'], [companion, S], `${constant('canEditList')}return canEditList;`), rename, remove, 'PENCIL', 'TRASH'],
   `${body('shownName')}\n${body('renderList')}\nreturn renderList;`)();
   return { out, date: time.toLocaleDateString(), time };
@@ -3732,7 +3732,8 @@ test('drive round 92: what is stored, shared and saved stays the data\'s English
 // ------------------------------------------------------------------ drive round 130: a saved setup without a surface
 
 test('drive round 130: a saved setup that names no surface opens on its stage\'s surface (tyres, ranges, default values), one that names one is as before, the list line shows it, the save is not touched', async () => {
-  const { dateToTicks, listSetups, parseSave, serializeSave, setupSurface } = await import('../js/setups/savefile.js');
+  const { carSetups, dateToTicks, parseSave, serializeSave } = await import('../js/setups/savefile.js');
+  const { saveSetupValues, startCompound } = await import('../js/setups/runsetup.js');
   const data = JSON.parse(readFileSync(new URL('../setups-data/lancia-stratos.json', import.meta.url), 'utf8'));
   const mark = 'CarSetupsSaveGameData';
   const head = new Uint8Array(4 + mark.length + 1);
@@ -3745,11 +3746,11 @@ test('drive round 130: a saved setup that names no surface opens on its stage\'s
   const stages = [{ id: 'Hafren', name: 'Hafren', location: 'W', surfaces: ['Gravel'] }, { id: 'Ice', name: 'Ice', location: 'L', surfaces: ['Gravel', 'Snow'] }];
   const S = { data, stages, mine: [], links: [] };
   S.bytes = bytes;
-  run(['S', 'parseSave', 'listSetups', 'setupSurface'], [S, parseSave, listSetups, setupSurface], `${body('useSave')}\nuseSave(S.bytes, {});`);
-  const compoundFor = run(['S'], [S], `${constant('compoundFor')}return compoundFor;`);
+  run(['S', 'parseSave', 'carSetups'], [S, parseSave, carSetups], `${body('useSave')}\nuseSave(S.bytes, {});`);
+  const compoundFor = run(['S', 'startCompound'], [S, startCompound], `${constant('compoundFor')}return compoundFor;`);
   const asked = [];
-  const setupOf = run(['S', 'runEntries', 'runSetupAsOwn', 'settle', 'paramsFor', 'valuesFromSave'],
-    [S, () => [], () => null, (p, v) => v, surface => { asked.push(surface); return []; }, () => ({})], `${body('setupOf')}\nreturn setupOf;`);
+  const setupOf = run(['S', 'runEntries', 'runSetupAsOwn', 'saveSetupValues', 'paramsFor'],
+    [S, () => [], () => null, saveSetupValues, surface => { asked.push(surface); return []; }], `${body('setupOf')}\nreturn setupOf;`);
   const open = name => setupOf({ kind: 'save', key: S.mine.find(x => x.name === name).time.getTime() + name });
   const gravel = data.setups.find(d => d.surface === 'Gravel');
   assert.equal(open('gravel none').surface, 'Gravel');
@@ -3777,7 +3778,9 @@ test('drive round 130: a saved setup that names no surface opens on its stage\'s
 });
 
 test('drive round 130: the page reads a saved setup\'s surface in one place (useSave), and writes a setup into the save only with the surface the dialog chose', () => {
-  assert.match(body('useSave'), /surface: setupSurface\(s, S\.stages\)/);
+  // task 5: through savefile.js carSetups, which the analysis uses too
+  assert.match(body('useSave'), /\n {2}S\.mine = carSetups\(S\.save, S\.data\.saveId, S\.stages\);\n/);
+  assert.match(readFileSync(new URL('../js/setups/savefile.js', import.meta.url), 'utf8'), /surface: setupSurface\(s, stages\)/);
   assert.match(body('withSetup'), /surface: surface \|\| null/);
   assert.match(body('pick'), /compoundFor\(own\.surface\)|S\.compound = /);
 });
@@ -3870,13 +3873,13 @@ function editPage({ running = false, answer = true, current = null, fresh = null
     + '\nreturn { deleteClicked, renameInGame, openRenameDialog, useSave };';
   const names0 = ['S', 'COMPANION', 'confirm', 'companion', 'saveThrough', 'parseSave', 'serializeSave', 'removeSetup', 'renameSetup', 'sameNamed',
     'listSetups', 'setupSurface', 'setupOf', 'compoundFor', 'rememberCurrent', 'shareGearing', 'renderAll', 'renderStatus', 'loseCompanion',
-    'readListAgain', 'say', 'h', 'document', 'SAVE_FILE', 'SAVE_NAME_MAX', 'fitSaveName'];
+    'readListAgain', 'say', 'h', 'document', 'SAVE_FILE', 'SAVE_NAME_MAX', 'fitSaveName', 'carSetups'];
   const fns = run(names0, [S, true, text => { log.asked.push(text); return answer; }, companion, saveThrough, sfile.parseSave, sfile.serializeSave,
     sfile.removeSetup, sfile.renameSetup, sfile.sameNamed, sfile.listSetups, sfile.setupSurface,
     src => { const d = S.data.setups.find(x => x.name === src.key); return { name: d.name, values: { ...d.values }, surface: d.surface }; },
     surface => `${surface}Tyres`, () => { log.remembered++; }, () => { log.shared++; }, () => { log.renderAll++; }, () => { log.renderStatus++; },
     async () => { log.lost++; }, async () => { log.again++; }, (e, t, b) => { e.said = t; e.bad = !!b; }, el, { body: { append: d => { dlg = d; } } },
-    'f.sav', 15, run(['SAVE_NAME_MAX'], [15], `${body('fitSaveName')}\nreturn fitSaveName;`)], body0);
+    'f.sav', 15, run(['SAVE_NAME_MAX'], [15], `${body('fitSaveName')}\nreturn fitSaveName;`), sfile.carSetups], body0);
   fns.useSave(bytes, { name: 'f.sav', time: new Date(), fromGame: true });
   S.current = typeof current === 'function' ? current(S) : current;
   const keyOf = name => { const m = S.mine.find(x => x.name === name); return m.time.getTime() + name; };

@@ -276,3 +276,23 @@ test('drive round 145: a save setup with a bias of 0.585 is legal, opens with 0.
   assert.equal(again.raw['Brakes.BrakesMain.FrontBias'], '0.585000');
   assert.equal(toSave(P('Brakes.BrakesMain.FrontBias'), 0.515), '0.515000');
 });
+
+test('task 5: carSetups: a car\'s setups of the save as the page lists them (useSave): that car\'s only, each with its surface (setupSurface), newest first', async () => {
+  const { carSetups } = await import('../js/setups/savefile.js');
+  const mark = 'CarSetupsSaveGameData';
+  const head = new Uint8Array(4 + mark.length + 1);
+  new DataView(head.buffer).setInt32(0, mark.length + 1, true);
+  head.set(new TextEncoder().encode(mark), 4);
+  const mk = (car, name, track, surfaces, day) => ({ flags: 2, marker: 255, one: 1, name, author: 'a', ticks: dateToTicks(new Date(Date.UTC(2026, 11, day))),
+    version: '0.7.0.1', car, track, surfaces, weathers: [], extra: [], params: [['Wheels.FrontLeft.Toe', '0.000300']] });
+  const save = parseSave(serializeSave({ head, version: 3, cars: [
+    { id: 'LanciaStratosHF', setups: [mk('LanciaStratosHF', 'old', 'Hafren', [], 1), mk('LanciaStratosHF', 'new', 'X', ['Tarmac'], 3)] },
+    { id: 'Other', setups: [mk('Other', 'other', 'Hafren', [], 2)] }] }));
+  const stages = [{ id: 'Hafren', surfaces: ['Gravel'] }];
+  const got = carSetups(save, 'LanciaStratosHF', stages);
+  assert.deepEqual(got.map(s => [s.name, s.surface]), [['new', 'Tarmac'], ['old', 'Gravel']]);
+  assert.deepEqual(got[1].raw, { 'Wheels.FrontLeft.Toe': '0.000300' });
+  assert.deepEqual(carSetups(save, 'Nobody', stages), []);
+  const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
+  assert.match(page, /\n {2}S\.mine = carSetups\(S\.save, S\.data\.saveId, S\.stages\);\n/);
+});

@@ -245,3 +245,57 @@ test('round 145: a setup kept from before (the current setup, a kept run, a run 
     }
   }
 });
+
+// ------------------------------------------------------------------ task 5: the setup pieces the page and the analysis share
+
+test('task 5: paramsForSurface, startCompound and setupCar give what the page hands runsetup.js (its paramsFor, compoundFor, runCar)', async () => {
+  const { paramsForSurface, setupCar, startCompound } = await import('../js/setups/runsetup.js');
+  for (const slug of ['lancia-stratos', 'skoda-fabia-rs-rally2-2022', 'mini-cooper-s-1964']) {
+    const data = load(slug), want = carOf(data, []);
+    for (const s of ['Tarmac', 'Gravel', 'Snow', undefined, null]) {
+      assert.deepEqual(paramsForSurface(data.params, s), want.paramsFor(s), `${slug} ${s}`);
+      assert.equal(startCompound(data, s), want.compoundFor(s), `${slug} ${s}`);
+    }
+    const stages = [{ id: 'a', surfaces: ['Gravel', 'Snow'] }, { id: 'b', surfaces: ['Tarmac'] }];
+    const c = setupCar(data, stages);
+    assert.equal(c.params, data.params);
+    assert.equal(c.setups, data.setups);
+    assert.equal(c.compounds, data.compounds);
+    assert.equal(c.stages, stages);
+    assert.deepEqual(c.surfaces, [...new Set([...data.setups.map(d => d.surface), 'Gravel', 'Snow', 'Tarmac'])]);
+    assert.deepEqual(c.paramsFor('Gravel'), want.paramsFor('Gravel'));
+    assert.equal(c.compoundFor('Snow'), want.compoundFor('Snow'));
+    const pf = s => paramsForSurface(data.params, s);
+    assert.equal(setupCar(data, stages, pf).paramsFor, pf, 'the page hands its own (kept per surface)');
+    assert.deepEqual(setupCar(data).surfaces, [...new Set(data.setups.map(d => d.surface))], 'no stages: the defaults\' surfaces');
+  }
+  const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
+  assert.match(page, /\n {4}paramsBySurface\.set\(key, paramsForSurface\(S\.data\.params, surface\)\);\n/);
+  assert.match(page, /\nconst compoundFor = surface => startCompound\(S\.data, surface\);\n/);
+  // the page's own runCar, run from its source with the page's allSurfaces, gives the same as setupCar
+  const at = page.indexOf('\nfunction runCar('), runCar = page.slice(at, page.indexOf('\n}\n', at) + 2);
+  const allSurfaces = page.match(/\nconst allSurfaces = [^\n]*\n/)[0];
+  for (const slug of ['lancia-stratos', 'skoda-fabia-rs-rally2-2022']) {
+    const data = load(slug), stages = JSON.parse(readFileSync(new URL(`../setups-data/${slug}.game.json`, import.meta.url), 'utf8')).stages;
+    const pf = s => paramsForSurface(data.params, s), cf = s => startCompound(data, s);
+    const mine = new Function('S', 'paramsFor', 'compoundFor', `${allSurfaces}${runCar}\nreturn runCar();`)({ data, stages }, pf, cf);
+    const shared = setupCar(data, stages, pf);
+    assert.deepEqual(Object.keys(shared), Object.keys(mine), slug);
+    for (const k of ['params', 'setups', 'compounds', 'stages', 'paramsFor']) assert.equal(shared[k], mine[k], `${slug} ${k}`);
+    assert.deepEqual(shared.surfaces, mine.surfaces, slug);
+    for (const s of mine.surfaces) assert.equal(shared.compoundFor(s), mine.compoundFor(s), `${slug} ${s}`);
+  }
+});
+
+test('task 5: saveSetupValues: an own setup\'s values over the default setup of its surface (the first default without one), settled, as setupOf gives them', async () => {
+  const { saveSetupValues, paramsForSurface } = await import('../js/setups/runsetup.js');
+  const pf = s => paramsForSurface(stratos.params, s);
+  const s = { name: 'Mine', surface: 'Gravel', raw: { 'Suspensions.FrontLeft.SpringStiffness': '50000.000000', 'Suspensions.FrontRight.SpringStiffness': '50000.000000' } };
+  const v = saveSetupValues(stratos, pf, s);
+  assert.deepEqual(v, settle(pf('Gravel'), { ...gravel.values, 'Suspensions.Front.SpringStiffness': 50000 }));
+  const none = saveSetupValues(stratos, pf, { ...s, surface: null });
+  assert.equal(none['Suspensions.Front.SpringStiffness'], 50000);
+  assert.equal(none['Suspensions.Rear.SpringStiffness'], stratos.setups[0].values['Suspensions.Rear.SpringStiffness'], 'the first default under it');
+  const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
+  assert.match(page, /\n {4}name = s\.name; values = saveSetupValues\(S\.data, paramsFor, s\);\n/);
+});

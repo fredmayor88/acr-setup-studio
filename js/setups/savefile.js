@@ -145,6 +145,15 @@ export function listSetups(save) {
 }
 
 /**
+ * The setups of one car (`saveId`: the car's id in the save, setups-data/<slug>.json's saveId) as the Setups page lists
+ * them: listSetups' entries of that car, each with its surface (setupSurface, from the game's `stages`), newest first.
+ */
+export function carSetups(save, saveId, stages) {
+  return listSetups(save).filter(s => s.car === saveId).map(s => ({ ...s, surface: setupSurface(s, stages) }))
+    .sort((a, b) => b.time - a.time);
+}
+
+/**
  * The surface a saved setup is for: the one its save names; else the first surface of its stage in the game's data
  * (`stages`: [{ id, surfaces }]); else none. The game often writes a setup with no surface at all. Read only: the save
  * keeps its own (empty) list.

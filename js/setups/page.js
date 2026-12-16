@@ -20,7 +20,7 @@ import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
 import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
 import { Corner } from './kinematics.js';
 import { changed, check, decimals, format, isNumeric, options, parse, problems, rangeTip, settle, step } from './model.js';
-import { addSetup, listSetups, parseSave, removeSetup, renameSetup, sameNamed, serializeSave, setupSurface, valuesFromSave } from './savefile.js';
+import { addSetup, carSetups, listSetups, parseSave, removeSetup, renameSetup, sameNamed, serializeSave } from './savefile.js';
 import { CompanionError, connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
@@ -31,7 +31,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
   bodyPush, hitMarks, END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark } from './telemetry.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
-import { acceptedValues, runSetupChoice, runSetupOwn } from './runsetup.js';
+import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
 import { WHEELS, buildReplay, bumpStopTravel, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
 import { axleValues, measuresOf, prepareCar, replayGiven, rodOf, setupFor } from './given.js';
@@ -272,7 +272,7 @@ const paramsBySurface = new Map();
 function paramsFor(surface) {
   const key = surface ?? '';
   if (!paramsBySurface.has(key)) {
-    paramsBySurface.set(key, S.data.params.map(p => (p.bySurface?.[key] ? { ...p, ...p.bySurface[key] } : p)));
+    paramsBySurface.set(key, paramsForSurface(S.data.params, surface));
   }
   return paramsBySurface.get(key);
 }
@@ -296,8 +296,7 @@ function compute() {
 function useSave(bytes, file) {
   S.save = parseSave(bytes);
   // a setup whose save names no surface is for its stage's (setupSurface); the save itself keeps its own list
-  S.mine = listSetups(S.save).filter(s => s.car === S.data.saveId).map(s => ({ ...s, surface: setupSurface(s, S.stages) }))
-    .sort((a, b) => b.time - a.time);
+  S.mine = carSetups(S.save, S.data.saveId, S.stages);
   S.saveFile = file;
   S.saveStatus = 'ready';
 }
@@ -1044,15 +1043,14 @@ function setupOf(src) {
     name = `${d.surface} · ${d.preset}`; values = { ...d.values }; surface = d.surface;
   } else {
     const s = S.mine.find(x => x.time.getTime() + x.name === src.key);
-    const def = S.data.setups.find(d => d.surface === s.surface) ?? S.data.setups[0];
-    name = s.name; values = settle(paramsFor(s.surface), { ...def.values, ...valuesFromSave(S.data.params, s.raw) });
+    name = s.name; values = saveSetupValues(S.data, paramsFor, s);
     surface = s.surface; track = s.track; version = s.version; index = s.index;
   }
   return { name, values, surface, track, version, index };
 }
 
 /** The tyres a setup for `surface` starts on. */
-const compoundFor = surface => S.data.defaultCompound[surface] ?? (surface === 'Snow' ? 'FullSnow' : S.data.compounds[0].id);
+const compoundFor = surface => startCompound(S.data, surface);
 
 // ------------------------------------------------------------------ a run file's setup
 //
@@ -6466,7 +6464,7 @@ function renderList() {
   const madeIn = (version, bad) => (!bad ? tr('Made in ACR {0}', version)
     : bad > 1 ? tr('Made in ACR {0}: {1} values no longer legal', version, bad) : tr('Made in ACR {0}: {1} value no longer legal', version, bad));
   const mine = S.mine.map(s => {
-    const v = settle(paramsFor(s.surface), { ...(S.data.setups.find(d => d.surface === s.surface) ?? S.data.setups[0]).values, ...valuesFromSave(S.data.params, s.raw) });
+    const v = saveSetupValues(S.data, paramsFor, s);
     const bad = problems(paramsFor(s.surface), v).length;
     const old = !s.version.startsWith(S.data.gameVersion + '.');
     return item({ kind: 'save', key: s.time.getTime() + s.name }, s.name,
