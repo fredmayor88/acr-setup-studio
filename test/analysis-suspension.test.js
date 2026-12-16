@@ -161,3 +161,30 @@ test('task 9: the suspension\'s worked-out values need the car\'s model', () => 
   assert.throws(() => values(run, 'suspension.wheelTravel'), e => e.code === 'not-known');
   assert.equal(values(run, 'suspension.springCompression').length, run.cols.n * 4);
 });
+
+test('task 9 fix 1: suspension.floorClearance is the replay\'s Ride height box, per wheel, with the page\'s numbers', async () => {
+  const { rideLabels } = await import('../js/setups/view3d.js');
+  for (const slug of ['lancia-stratos', 'mini-cooper-s-1964', 'audi-quattro-gr4-1981', 'peugeot-206-wrc-1999']) {
+    const mr = madeRun({ slug }), run = open(mr), F = values(run, 'suspension.floorClearance');
+    assert.equal(F.length, run.cols.n * 4);
+    const M = measuresOf({ car: run.car.game, axles: run.car.axles, values: run.setup.values, compound: run.setup.compound });
+    for (const t of [1, 5, 10, 13, 17.05]) {
+      const i = at(run, t), mo = run.replay.at(run.cols.t[i]);
+      // the scene as the page's drawMoment builds it with Ride height ticked
+      const axles = {}, rideGround = { front: {}, rear: {} };
+      for (const w of ['front', 'rear']) {
+        const h = M[w].loadedRadius - M[w].m.travel;
+        axles[w] = { axle: run.car.axles[w], m: M[w].m, tyre: M[w].tyre, disc: M[w].disc, loadedRadius: M[w].loadedRadius, heights: { 1: h, [-1]: h }, ring: M[w].ring };
+      }
+      for (const wh of mo.wheels) rideGround[wh.w][wh.side] = wh.ground;
+      const labels = rideLabels({ car: run.car.game, axles, pose: mo.pose, rideGround });
+      const page = ['front', 'rear'].flatMap(w => [1, -1].map(side => labels.find(l => l.axle === w && l.side === side).text));
+      const ours = [0, 1, 2, 3].map(k => { const v = Math.round(F[i * 4 + k]); return `${v < 0 ? '−' : ''}${Math.abs(v)} mm`; });
+      assert.deepEqual(ours, page, `${slug} at ${t} s`);
+    }
+  }
+  const m = measurement('suspension.floorClearance');
+  assert.deepEqual([m.per, m.unit, m.decimals, m.needs], ['wheel', 'mm', 0, ['model']]);
+  assert.match(m.text, /Ride height box/);
+  assert.match(m.text, /model's pose of the car, not a value the game sends/);
+});
