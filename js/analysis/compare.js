@@ -36,7 +36,7 @@ import { AnalysisError } from './errors.js';
 import { keyOf, rounded } from './measurements.js';
 import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, argNotes, argsAsked, keysFit, partsOf, read, valuesAsked } from './query.js';
 import { PER_VALUES } from './measurements.js';
-import { distanceOf, timeOf, weightsOf } from './along.js';
+import { distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
 import { bendsLeftOut, corners } from './corners.js';
 import { stageTimes } from '../setups/telemetry.js';
@@ -267,6 +267,8 @@ export function compareRuns(a, b, request = {}) {
       + 'of the same stage; list_runs gives each run\'s stage.');
   }
 
+  if (holesWhy(a)) throw new AnalysisError('not-known', `The first run: ${holesWhy(a)}`);
+  if (holesWhy(b)) throw new AnalysisError('not-known', `The second run: ${holesWhy(b)}`);
   const M = match(a, b), n = M.d.length;
   if (!n) {
     throw new AnalysisError('not-known', `No record of ${b.name} lies within ${OFF_LINE_M} m of the line of ${a.name} on the stage, so they `

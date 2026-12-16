@@ -98,10 +98,10 @@
 
 import { AnalysisError } from './errors.js';
 import { SLIDE_SMOOTH_S, slideShares } from './slide.js';
-import { distanceOf, timeOf } from './along.js';
+import { GAP_S, distanceOf, holesWhy, timeOf } from './along.js';
 import { placeOf } from './place.js';
 import { cornerKeys, straightThrough } from './corners.js';
-import { TRAVEL_HOLE_S, WHEEL_SURE_MS, wheelAlong } from '../setups/telemetry.js';
+import { WHEEL_SURE_MS, wheelAlong } from '../setups/telemetry.js';
 
 export const ROADS = Object.freeze(['dry', 'wet', 'snow', 'unknown']);
 export const PLACE_S = 0.5; // a place: at least this long (s)
@@ -194,12 +194,12 @@ function checked(run, args) {
 
 // ------------------------------------------------------------------ the limit
 
-/** The seconds each record stands for here: the time up to the next record, none before a step of more than TRAVEL_HOLE_S
+/** The seconds each record stands for here: the time up to the next record, none before a step of more than GAP_S
  *  (a hole in the recording) and for the last record. */
 function stepWeights(run) {
   return run.memo('grip:weights', () => {
     const { n, t: T } = run.cols, out = new Float64Array(n);
-    for (let i = 0; i + 1 < n; i++) { const dt = T[i + 1] - T[i]; out[i] = dt > 0 && dt <= TRAVEL_HOLE_S + 1e-9 ? dt : 0; }
+    for (let i = 0; i + 1 < n; i++) { const dt = T[i + 1] - T[i]; out[i] = dt > 0 && dt <= GAP_S + 1e-9 ? dt : 0; }
     return out;
   });
 }
@@ -257,6 +257,8 @@ function whyNone(ax, l) {
 /** Per axle: { reached, seconds, line: { a, b, lo, hi } | null, halves: [s, s], apartPct, spreadPct (NaN when not
  *  known), why (null when grip used is given) } (see the top of this file), inside the stage. */
 function limitOf(run, tyre) {
+  // most of the run in holes: whether an axle reached its limit is not known, which is not "never reached"
+  if (holesWhy(run)) throw new AnalysisError('not-known', holesWhy(run));
   return run.memo(`grip:limit:${tyre}`, () => {
     const S = slideShares(run, tyre).wheel, { t: T, speedKmh: V, wheelLoad: W, fx, fy } = run.cols, w = stepWeights(run);
     // a wheel that moves backwards over the ground: the game's slip angle does not describe the tyre there
@@ -480,7 +482,7 @@ function placesOf(run, tyre) {
     for (let i = run.from; i <= run.to;) {
       if (!ok(i)) { i++; continue; }
       let b = i;
-      while (b + 1 <= run.to && ok(b + 1) && !(T[b + 1] - T[b] > TRAVEL_HOLE_S + 1e-9)) b++;
+      while (b + 1 <= run.to && ok(b + 1) && !(T[b + 1] - T[b] > GAP_S + 1e-9)) b++;
       let seconds = 0, score = 0;
       const inCorner = new Map();
       for (let j = i; j <= b; j++) {

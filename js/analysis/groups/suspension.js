@@ -23,7 +23,7 @@
 //   touches (the rules of suspension.onBumpStop and onDroopStop, derived.js stopOn), as the stops' rubber, up to
 //   541 kN/m on one recorded run, was not confirmed against the game.
 // - suspension.compressionSpeed (Task 9 fix 1): the recorded compression's change over DAMPER_SPAN records each way, over
-//   the time between them. Plain arithmetic. No value where those records hold a step longer than RECORD_GAP_S or a reset
+//   the time between them. Plain arithmetic. No value where those records hold a step longer than TRAVEL_HOLE_S or a reset
 //   of the car (place.js: two pieces of path). The game records 333 times a second and its physics runs faster, so a
 //   movement shorter than that is smoothed away.
 // - suspension.fastDamping: the compression speed at or past the knee speed (while compressing the setup's Bump
@@ -39,7 +39,7 @@
 // time (not worked out).
 import { stopOn, bumpFullOn, springForce, stiffnessAt, stiffnessProfile, travelEnds } from '../../setups/derived.js';
 import { WHEELS, bumpStopTravel, levers, staticTravel } from '../../setups/replay.js';
-import { RECORD_GAP_S } from '../../setups/telemetry.js';
+import { TRAVEL_HOLE_S } from '../../setups/telemetry.js';
 import { AnalysisError, pastTheLinks } from '../errors.js';
 import { placeOf } from '../place.js';
 
@@ -70,7 +70,7 @@ const perWheel = fn => run => {
   return out;
 };
 
-/** For each record, whether the records DAMPER_SPAN each way hold a step longer than RECORD_GAP_S or a reset of the car
+/** For each record, whether the records DAMPER_SPAN each way hold a step longer than TRAVEL_HOLE_S or a reset of the car
  *  (two pieces of path, place.js). */
 function nearBreak(run) {
   return run.memo('suspension:nearBreak', () => {
@@ -79,7 +79,7 @@ function nearBreak(run) {
     for (let j = 0; j + 1 < n; j++) {
       if (piece[j] >= 0) last = j;
       const reset = piece[j + 1] >= 0 && last >= 0 && piece[j + 1] !== piece[last];
-      if (!(T[j + 1] - T[j] > RECORD_GAP_S + 1e-9) && !reset) continue;
+      if (!(T[j + 1] - T[j] > TRAVEL_HOLE_S + 1e-9) && !reset) continue;
       // the step from j to j + 1 lies in the span of records j + 1 - DAMPER_SPAN to j + DAMPER_SPAN
       out.fill(1, Math.max(0, j + 1 - DAMPER_SPAN), Math.min(n, j + DAMPER_SPAN + 1));
     }

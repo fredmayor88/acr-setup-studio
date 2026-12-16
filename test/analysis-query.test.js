@@ -8,7 +8,7 @@ import { openRun } from '../js/analysis/run.js';
 import { AnalysisError } from '../js/analysis/errors.js';
 import { AXLES, GROUPS, MEASUREMENTS, WHEELS, keyOf, listMeasurements, measurement, valuesOf } from '../js/analysis/measurements.js';
 import { MOST_CHARACTERS, MOST_POINTS, NO_VALUE, STATS, measure, series, statisticsOf } from '../js/analysis/query.js';
-import { RECORD_GAP_S, runDistances, runLengthM, wheelHasLoad } from '../js/setups/telemetry.js';
+import { TRAVEL_HOLE_S, runDistances, runLengthM, wheelHasLoad } from '../js/setups/telemetry.js';
 import { readFileSync } from 'node:fs';
 import { GAP_S, distanceOf, timeOf, weightsOf } from '../js/analysis/along.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
@@ -177,13 +177,13 @@ test('task 6: time and distance count from the stage\'s start; each record weigh
   near(distanceOf(gapped)[3001] - distanceOf(gapped)[3000], 20 * STEP, 1e-3, 'after the gap: the speed again');
 });
 
-test('task 6 fix round 1: the distance is the page\'s, record by record, and the gap is the page\'s', () => {
-  assert.equal(GAP_S, RECORD_GAP_S, 'one gap');
+test('task 6 fix round 1: the distance is the page\'s, record by record, and the gap is the analysis\' one hole', () => {
+  assert.equal(GAP_S, TRAVEL_HOLE_S, 'one hole in the analysis');
   const D = runDistances(run.cols), dist = distanceOf(run);
   for (let i = 0; i < run.cols.n; i += 97) assert.equal(dist[i], D[i] - D[run.from]);
   assert.equal(dist[run.cols.n - 1] - dist[0], runLengthM(run.cols), 'the length the page shows');
   const src = readFileSync(new URL('../js/analysis/along.js', import.meta.url), 'utf8');
-  assert.match(src, /import \{[^}]*\bRECORD_GAP_S\b[^}]*\brunDistances\b[^}]*\} from '\.\.\/setups\/telemetry\.js'/);
+  assert.match(src, /import \{[^}]*\bTRAVEL_HOLE_S\b[^}]*\brunDistances\b[^}]*\} from '\.\.\/setups\/telemetry\.js'/);
   assert.doesNotMatch(src, /tyreContactPoint|JUMP_M|= 0\.1\b/, 'no line of its own, no gap of its own');
 });
 

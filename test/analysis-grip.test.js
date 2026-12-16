@@ -11,6 +11,8 @@ import { measure, series } from '../js/analysis/query.js';
 import { compareRuns } from '../js/analysis/compare.js';
 import { answer } from '../js/analysis/tools.js';
 import { slideShares } from '../js/analysis/slide.js';
+import { GAP_S, holesWhy } from '../js/analysis/along.js';
+import { EVENT_KINDS, events } from '../js/analysis/events.js';
 import { HALF_LEAST_S, LIMIT_S, NOTE_CONFIRMED_MOST, NOTE_MOST, PLACE_S, ROADS, SPREAD_MOST_PCT, gripUsed, limitReached, unusedGrip } from '../js/analysis/grip.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
@@ -634,4 +636,26 @@ test('which axle reaches its limit first and the measured grip curve are absent 
   const run = open(madeRun());
   const a = measure(run, { values: ['tyre.load'], stats: ['mean', 'spread'] });
   assert.ok(Number.isFinite(a.rows[0]['tyre.load_N'].fl.spread), JSON.stringify(a.rows[0]));
+});
+
+test('a run recorded every 0.06 s lies in holes: its limit, grip, measures and events are not known, never "never reached its limit"', () => {
+  const made = madeRun({ step: 0.06 }), run = open(made);
+  assert.equal(GAP_S, 0.05, 'the analysis\' one hole');
+  const why = holesWhy(run);
+  assert.match(why, /^Most of this run's time \(100 %\) lies in holes in the recording \(steps of more than 0\.05 s from one record to the next\), so it is not known\.$/);
+  const u = unusedGrip(run, { road: 'dry', tyre: 'TarmacSoft' });
+  assert.equal(u.known, false);
+  assert.equal(u.why, why);
+  assert.doesNotMatch(JSON.stringify(u), /never reached/);
+  assert.throws(() => measure(run, { values: ['motion.speed'] }), e => e instanceof AnalysisError && e.code === 'not-known' && e.message === why);
+  assert.throws(() => series(run, { values: ['motion.speed'], points: 5 }), e => e instanceof AnalysisError && e.code === 'not-known' && e.message === why);
+  const other = open(madeRun());
+  assert.throws(() => compareRuns(run, other, { points: 5 }), e => e.code === 'not-known' && e.message === `The first run: ${why}`);
+  assert.throws(() => compareRuns(other, run, { points: 5 }), e => e.code === 'not-known' && e.message === `The second run: ${why}`);
+  const ev = events(run);
+  assert.equal(ev.events.length, 0);
+  assert.deepEqual(ev.missing.map(x => x.kind), [...EVENT_KINDS]);
+  assert.ok(ev.missing.every(x => x.why === why));
+  // a run recorded as the game does has no such answer
+  assert.equal(holesWhy(other), null);
 });

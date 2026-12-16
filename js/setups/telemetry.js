@@ -113,7 +113,7 @@ export const MORE_FIELDS = {
   absVibrations: f(796),
 };
 
-export const RECORD_GAP_S = 0.1; // a time from one record to the next longer than this is a gap in the recording: nothing is counted across it (s); the page's and the analysis' one gap
+export const RECORD_GAP_S = 0.1; // a time from one record to the next longer than this is a gap in the recording: nothing is counted across it (s); the page's gap (the run analysis has its own, TRAVEL_HOLE_S)
 export const STAGE_HOLD_S = 0.25; // stageTimes: the next step of the game's clock this soon after a run began: the clock was running (s of t)
 export const STAGE_DONE_S = 1; // stageResult: the final time held at least this long at the run's end (s of t)
 const GRAPHICS_CLOCK_AT = 12, GRAPHICS_CLOCK_UNITS = 15, GRAPHICS_MIN_BYTES = GRAPHICS_CLOCK_AT + 2 * GRAPHICS_CLOCK_UNITS; // 42

@@ -10,12 +10,15 @@
 // weightsOf(run) -> Float64Array(n): the seconds each record stands for, the time up to the next record; a gap of more
 //   than GAP_S stands for nothing (the recording missed that time, so nothing is known of it), and so does the last
 //   record.
+// holesWhy(run) -> the sentence that says most of the stage's time lies in holes in the recording (steps of more than
+//   GAP_S from one record to the next), so what weighs records by their time is not known; null when it does not.
 // rises(run, kind) -> whether timeOf ('time') or distanceOf ('distance') never falls, so that a range of it can be found
 //   by halving.
 
-import { RECORD_GAP_S, runDistances } from '../setups/telemetry.js';
+import { TRAVEL_HOLE_S, runDistances } from '../setups/telemetry.js';
 
-export const GAP_S = RECORD_GAP_S; // a time up to the next record longer than this is a gap in the recording (s): the page's
+export const GAP_S = TRAVEL_HOLE_S; // a time up to the next record longer than this is a gap in the recording (s): the analysis' one hole
+export const MOST_IN_HOLES = 0.5; // more than this share of the stage's time in holes: what weighs records by time is not known
 
 /** The seconds of each record from the stage's start (run.from). */
 export function timeOf(run) {
@@ -44,13 +47,25 @@ export function rises(run, kind) {
   });
 }
 
+/** The sentence saying most of the stage's time lies in holes in the recording, or null (see the top of this file). */
+export function holesWhy(run) {
+  return run.memo('along:holes', () => {
+    const T = run.cols.t, whole = T[run.to] - T[run.from];
+    let holes = 0;
+    for (let i = run.from; i < run.to; i++) { const dt = T[i + 1] - T[i]; if (dt > GAP_S + 1e-9) holes += dt; }
+    if (!(whole > 0) || !(holes / whole > MOST_IN_HOLES)) return null;
+    return `Most of this run's time (${Math.round(holes / whole * 100)} %) lies in holes in the recording (steps of more than ${GAP_S} s `
+      + 'from one record to the next), so it is not known.';
+  });
+}
+
 /** The seconds each record stands for: up to the next record, 0 across a gap of more than GAP_S and for the last record. */
 export function weightsOf(run) {
   return run.memo('along:weights', () => {
     const { t, n } = run.cols, out = new Float64Array(n);
     for (let i = 0; i + 1 < n; i++) {
       const dt = t[i + 1] - t[i];
-      out[i] = dt > 0 && dt <= GAP_S ? dt : 0;
+      out[i] = dt > 0 && dt <= GAP_S + 1e-9 ? dt : 0;
     }
     return out;
   });

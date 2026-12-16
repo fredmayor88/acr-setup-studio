@@ -52,7 +52,7 @@
 
 import { AnalysisError } from './errors.js';
 import { AXLES, PER_VALUES, WHEELS, keyOf, measurement, round, rounded, valuesOf } from './measurements.js';
-import { distanceOf, rises, timeOf, weightsOf } from './along.js';
+import { distanceOf, holesWhy, rises, timeOf, weightsOf } from './along.js';
 import { CORNER_PHASES, CORNERS_NOTE, bendsLeftOut, checkPhase, cornerKeys, cornerRange } from './corners.js';
 import { ROADS, TYRE_CONFIRMED_BAD, tyreConfirmedFits } from './grip.js';
 
@@ -559,6 +559,7 @@ export function measure(run, request) {
   const args = argsAsked(request);
 
   // the request is right: now the run
+  if (holesWhy(run)) throw new AnalysisError('not-known', holesWhy(run));
   const { a, b } = span(run, asked.range);
   const tests = asked.where.map(c => passes(run, c, args));
   const group = asked.groupBy && grouping(run, asked.groupBy, args);
@@ -653,6 +654,7 @@ export function series(run, request) {
   const args = argsAsked(request);
 
   // the request is right: now the run
+  if (holesWhy(run)) throw new AnalysisError('not-known', holesWhy(run));
   const { a, b } = span(run, rangeAsked);
   const axis = axisOf(run, by);
   const { got, missing } = read(run, ms, args);

@@ -58,7 +58,7 @@
 //   kind is asked for.
 
 import { AnalysisError } from './errors.js';
-import { distanceOf, timeOf } from './along.js';
+import { distanceOf, holesWhy, timeOf } from './along.js';
 import { placeOf } from './place.js';
 import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, bodyPush, hitMarks, marks, runMarks, slidePoints, slides, wheelHasLoad, wheelSlipRatio } from '../setups/telemetry.js';
 import { bumpStopTravel } from '../setups/replay.js';
@@ -364,6 +364,7 @@ function kindsOf(kinds) {
 /** The run's events of the kinds asked for (see the top of this file). */
 export function events(run, { kinds } = {}) {
   const asked = kindsOf(kinds), list = [], missing = [];
+  if (holesWhy(run)) return { events: list, missing: asked.map(kind => ({ kind, why: holesWhy(run) })) };
   for (const kind of asked) {
     const r = run.memo(`events:${kind}`, () => KINDS[kind](run));
     if (Array.isArray(r)) list.push(...r); else missing.push({ kind, why: r.why });
