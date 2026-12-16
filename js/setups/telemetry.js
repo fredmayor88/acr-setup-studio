@@ -1939,7 +1939,7 @@ export function wheelTurns(cols) {
   return out;
 }
 
-// ------------------------------------------------------------------ round 103: each wheel's spin and lock
+// ------------------------------------------------------------------ each wheel's spin and lock
 
 /** Is a wheel on the ground: its load (wheelLoad, N) is above 0. Not a number: no. The one rule of the slip a moment
  *  shows (wheelSlipAround) and of the analysis' slip (js/analysis/groups/tyres.js). */
@@ -2019,7 +2019,7 @@ export function wheelSlipRatio(cols) {
 }
 
 /**
- * Drive round 164 (fix round 3): the slip of the four wheels at record i, smoothed: per wheel the mean of the slip over the
+ * The slip of the four wheels at record i, smoothed: per wheel the mean of the slip over the
  * records within window / 2 s of record i's time, before and after, both ends included (1e-9 s slack for the rounding of
  * t; at the run's ends what exists of it). The slip is the game's own, the column slipRatio with its sign made
  * the same in both directions (wheelSlipRatio; the field's order: front left, front right, rear left, rear right): how
