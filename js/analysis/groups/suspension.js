@@ -27,7 +27,7 @@
 // corners on only 15 of 24); the stops' and the anti-roll bar's forces (their scales in the balance 0.47 to 1.62); the floor's
 // clearance (the page's numbers live in the 3D view only).
 import { stopOn, bumpFullOn, springForce } from '../../setups/derived.js';
-import { WHEELS, bumpStopTravel, levers } from '../../setups/replay.js';
+import { WHEELS, bumpStopTravel, staticTravel } from '../../setups/replay.js';
 
 export const DAMPER_SPAN = 2; // suspension.damperSpeed: the travel's change over this many records each way
 
@@ -40,8 +40,8 @@ function axlesOf(run) {
     const given = run.given, out = {};
     for (const w of ['front', 'rear']) {
       const axle = given.axles[w], s = given.setup[w], live = axle.corner.axle, d = axle.damper;
-      out[w] = { axle, s, stops: axle.stopTravels(), rest: axle.staticTravel(s.ring, s.k, s.rod),
-        damperAlong: live && d.hubBody === live.name ? Math.max(0, Math.min(1, d.hubPoint[0] / live.width)) : 0, ratios: new Map() };
+      out[w] = { axle, s, stops: axle.stopTravels(), rest: staticTravel(axle, s),
+        damperAlong: live && d.hubBody === live.name ? Math.max(0, Math.min(1, d.hubPoint[0] / live.width)) : 0 };
     }
     return out;
   });
@@ -55,15 +55,19 @@ const perWheel = fn => run => {
   return out;
 };
 
-/** The damper's motion ratio at a travel (m), worked out per millimetre and kept. */
+const RATIOS = new WeakMap(); // Axle -> Map('rod mm' -> the damper's motion ratio), shared by the runs of a car
+
+/** The damper's motion ratio at a travel (m), worked out per millimetre and kept per axle and steering rod. */
 function damperRatio(a, t) {
-  const mm = Math.round(t * 1000);
-  if (!a.ratios.has(mm)) {
+  let m = RATIOS.get(a.axle);
+  if (!m) RATIOS.set(a.axle, (m = new Map()));
+  const mm = Math.round(t * 1000), key = `${a.s.rod} ${mm}`;
+  if (!m.has(key)) {
     let r = Number.NaN;
     try { r = a.axle.ratio(mm / 1000, a.s.rod, a.axle.damper); } catch { /* past what the links reach */ }
-    a.ratios.set(mm, r);
+    m.set(key, r);
   }
-  return a.ratios.get(mm);
+  return m.get(key);
 }
 
 /** The damper's speed (m/s, compressing positive), every record and wheel. */

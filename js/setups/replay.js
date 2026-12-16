@@ -127,8 +127,9 @@ function geometry(axle, rod) {
   return g;
 }
 
-/** The axle's static travel for this setup, as the page works it out (derived.js measure). */
-function staticTravel(axle, s) {
+/** The axle's static travel for this setup, as the page works it out (derived.js measure); kept per axle and setup (the
+ *  run analysis reads it too). */
+export function staticTravel(axle, s) {
   let m = STATIC.get(axle);
   if (!m) STATIC.set(axle, (m = new Map()));
   const key = `${s.ring} ${s.k} ${s.rod}`;
