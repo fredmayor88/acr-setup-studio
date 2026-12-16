@@ -547,6 +547,13 @@ test('task 11: setup: the page\'s numbers at rest, the values with range and def
   assert.match(soft.alongTravel.setup, /with the changes/);
   assert.ok(soft.alongTravel.front.wheelRate_kNpm[soft.alongTravel.front.fromRest_mm.indexOf(0)]
     > t.alongTravel.front.wheelRate_kNpm[t.alongTravel.front.fromRest_mm.indexOf(0)], 'a stiffer spring');
+  // endsAt names the place that holds its number: changed.atRest's value after the change where the change moved it
+  const moved = soft.changed.atRest.front?.bumpStopFree_mm;
+  assert.ok(moved && moved[0] !== moved[1], `the stiffer spring moves the free travel: ${JSON.stringify(soft.changed.atRest)}`);
+  assert.equal(soft.alongTravel.front.endsAt.bumpSide,
+    `the bump stop: bumpStopFree_mm in changed.atRest (the value after the change, ${moved[1]} mm) is how far from rest`);
+  assert.ok(!soft.changed.atRest.rear?.bumpStopFree_mm, 'the rear is not changed');
+  assert.match(soft.alongTravel.rear.endsAt.bumpSide, /^the bump stop: bumpStopFree_mm in atRest \(\d+ mm\) is how far from rest$/);
 });
 
 test('task 11: setup: changed values, another setup, a setup by name without a run, and refusals', () => {

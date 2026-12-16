@@ -245,19 +245,25 @@ function atRest(car, values, compound) {
 }
 
 /** What ends the free travel on one side, for endsAt: the stop as atRest gives it (its free travel, or that it touches at
- *  rest), or how far the end of the travel is. */
-function endOf(side, r, stop, end) {
-  if (side === 'bump' && r.bumpStopTouching) return 'the bump stop: it touches at rest (bumpStopTouching in atRest)';
-  if (side === 'droop' && r.droopStopToppedOut) return 'the droop stop: it holds the wheel at rest (droopStopToppedOut in atRest)';
+ *  rest), or how far the end of the travel is. changed: with changes, the axle's part of changed.atRest; a number the
+ *  change moved is named there, as the value after the change. */
+function endOf(side, r, stop, end, changed) {
+  const moved = key => changed && Object.hasOwn(changed, key);
+  const where = key => (moved(key) ? 'changed.atRest, the value after the change' : 'atRest');
+  if (side === 'bump' && r.bumpStopTouching) return `the bump stop: it touches at rest (bumpStopTouching in ${where('bumpStopTouching')})`;
+  if (side === 'droop' && r.droopStopToppedOut) return `the droop stop: it holds the wheel at rest (droopStopToppedOut in ${where('droopStopToppedOut')})`;
   const key = `${side}StopFree_mm`;
-  if (r[key] !== undefined) return `the ${side} stop: ${key} in atRest (${r[key]} mm) is how far from rest`;
+  if (r[key] !== undefined) {
+    return moved(key) ? `the ${side} stop: ${key} in changed.atRest (the value after the change, ${r[key]} mm) is how far from rest`
+      : `the ${side} stop: ${key} in atRest (${r[key]} mm) is how far from rest`;
+  }
   return `${stop != null ? `the ${side} stop` : 'the end of the travel'}, ${fixed(Math.abs(end) * 1000, 0)} mm from rest`;
 }
 
 /** The spring's stiffness at the wheel and the motion ratio along each wheel's travel where no stop touches it, per axle
  *  as columns, with what ends that travel on each side. The columns end inside atRest's free travel (the page's, worked
  *  out through the motion ratio at rest) and inside the stops worked out along the travel, whichever is nearer. */
-function alongTravel(car, values, { numbers, M }) {
+function alongTravel(car, values, { numbers, M }, changed = null) {
   const out = {};
   for (const w of AXLES) {
     const axle = car.axles[w], a = axle.values(axleValues(w, values)), rod = rodOf(axle, w, values), r = numbers[w];
@@ -272,7 +278,8 @@ function alongTravel(car, values, { numbers, M }) {
     const hi = rest + Math.min(bumpEnd, bumpShown === undefined ? Infinity : bumpShown / 1000);
     const step = TRAVEL_STEP_MM / 1000;
     const col = {
-      endsAt: { droopSide: endOf('droop', r, stops.droop, droopEnd), bumpSide: endOf('bump', r, stops.bump, bumpEnd) },
+      endsAt: { droopSide: endOf('droop', r, stops.droop, droopEnd, changed && (changed[w] ?? {})),
+        bumpSide: endOf('bump', r, stops.bump, bumpEnd, changed && (changed[w] ?? {})) },
       fromRest_mm: [], wheelRate_kNpm: [], motionRatio: [],
     };
     const from = Math.floor((lo - rest) / step + 1e-9) + 1, to = Math.ceil((hi - rest) / step - 1e-9) - 1;
@@ -382,7 +389,7 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
     const newWrong = ids.filter(id => wrongAfter.has(id));
     if (newWrong.length) notes.push(notLegalText(newWrong, 'The changed'));
     // slow (a few hundred of the model's force calculations per axle): only when asked for
-    if (travel) out.alongTravel = { setup: `${setup.name}, with the changes`, ...alongTravel(car, changed.values, after) };
+    if (travel) out.alongTravel = { setup: `${setup.name}, with the changes`, ...alongTravel(car, changed.values, after, out.changed.atRest) };
   } else if (travel) out.alongTravel = { setup: setup.name, ...alongTravel(car, setup.values, rest) };
   if (against) {
     const other = atRest(car, against.values, against.compound).numbers;
