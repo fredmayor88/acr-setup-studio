@@ -4680,11 +4680,12 @@ test('drive round 84 follow-up 1: the share at a moment is the same after playin
     assert.equal(backward, jumped, `${target}: backward`);
     assert.ok(typeof jumped === 'number' && jumped > 0 && jumped < 1, `${target}: ${jumped}`);
   }
-  // the function holds nothing between calls: its source runs alone, with only its arguments
+  // the calculation holds nothing between calls: weightShares' source runs alone, with only its arguments (Task 8 fix 1:
+  // frontShareAround reads it, kept per load column), and gives what the page reads
   const src2 = readFileSync(new URL('../js/setups/derived.js', import.meta.url), 'utf8');
-  const fn = src2.slice(src2.indexOf('export function frontShareAround('), src2.indexOf('\n}\n', src2.indexOf('export function frontShareAround(')) + 2);
-  const alone = new Function(`${fn.replace('export ', '')}\nreturn frontShareAround;`)();
-  for (const i of [0, 100, 500, cols.n - 1]) assert.equal(alone(cols.t, cols.wheelLoad, i, 0.5), frontShareAround(cols.t, cols.wheelLoad, i, 0.5));
+  const fn = src2.slice(src2.indexOf('export function weightShares('), src2.indexOf('\n}\n', src2.indexOf('export function weightShares(')) + 2);
+  const alone = new Function(`${fn.replace('export ', '')}\nreturn weightShares;`)()(cols.t, cols.wheelLoad, 0.5);
+  for (const i of [0, 100, 500, cols.n - 1]) assert.equal(alone.front[i], frontShareAround(cols.t, cols.wheelLoad, i, 0.5));
 });
 
 // ------------------------------------------------------------------ round 89: the view's checkboxes in a row of their own

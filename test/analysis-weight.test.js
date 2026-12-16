@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import { openRun } from '../js/analysis/run.js';
 import { AnalysisError } from '../js/analysis/errors.js';
 import { measurement, valuesOf } from '../js/analysis/measurements.js';
-import { WEIGHT_WINDOW_S, frontShareAround, leftShareAround } from '../js/setups/derived.js';
+import { WEIGHT_WINDOW_S, frontShareAround, leftShareAround, weightShares } from '../js/setups/derived.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
+import { readFileSync } from 'node:fs';
 
 const carData = allCarData();
 const open = made => openRun({ name: made.name, bytes: made.bytes, carData, setups: {} });
@@ -77,4 +78,61 @@ test('task 8, second part: weight.loadTransfer is absent and names the three tha
   assert.equal(m.absent, 'could not be checked');
   assert.match(m.text, /weight\.leftMinusRight/);
   assert.throws(() => values(open(made), 'weight.loadTransfer'), e => e instanceof AnalysisError && e.code === 'not-known');
+});
+
+// The page's weight bar before Task 8 fix 1, as it was (derived.js frontShareAround, round 98), kept here only to compare
+// the one whole-run calculation with it: the page's numbers must not change.
+function oldShareAround(t, load, i, window, mine = k => k < 2) {
+  const half = window / 2 + 1e-9;
+  let a = i, b = i;
+  while (a > 0 && t[i] - t[a - 1] <= half) a--;
+  while (b < t.length - 1 && t[b + 1] - t[i] <= half) b++;
+  let front = 0, all = 0;
+  for (let j = a; j <= b; j++) {
+    for (let k = 0; k < 4; k++) {
+      const v = load[j * 4 + k];
+      if (!Number.isFinite(v)) return null;
+      if (v <= 0) continue;
+      all += v;
+      if (mine(k)) front += v;
+    }
+  }
+  return all < 50 * (b - a + 1) ? null : Math.max(0, Math.min(1, front / all));
+}
+
+test('task 8 fix 1: one calculation of the weight shares, the page\'s numbers the same as before, with wheels in the air and a hole', () => {
+  // made data: the made-up run's loads, one wheel in the air for a moment, all four for a jump, a load that is not a
+  // number, and a hole of 0.4 s in the recording (the records from 6.0 to 6.4 s taken out)
+  const made = madeRun(), src = made.cols, keep = [];
+  for (let i = 0; i < src.n; i++) if (!(src.t[i] > 6.0 && src.t[i] < 6.4)) keep.push(i);
+  const t = Float64Array.from(keep, i => src.t[i]), load = new Float32Array(keep.length * 4);
+  keep.forEach((i, j) => { for (let k = 0; k < 4; k++) load[j * 4 + k] = src.wheelLoad[i * 4 + k]; });
+  for (let j = 0; j < t.length; j++) {
+    if (t[j] >= 7.2 && t[j] < 7.3) load[j * 4 + 1] = -5;
+    if (t[j] >= 9.0 && t[j] < 9.01) load[j * 4 + 2] = Number.NaN;
+  }
+  assert.ok(t.some((x, j) => j > 0 && x - t[j - 1] > 0.3), 'a hole');
+  const W = weightShares(t, load, WEIGHT_WINDOW_S);
+  let none = 0;
+  for (let i = 0; i < t.length; i += 7) {
+    for (const [mine, mineNew, page, what] of [[k => k < 2, W.front, frontShareAround, 'front'], [k => k % 2 === 0, W.left, leftShareAround, 'left']]) {
+      const old = oldShareAround(t, load, i, WEIGHT_WINDOW_S, mine), now = page(t, load, i, WEIGHT_WINDOW_S);
+      if (old === null) { assert.equal(now, null, `${what} at ${i}`); assert.ok(Number.isNaN(mineNew[i])); none++; continue; }
+      near(now, old, 1e-9, `${what} at ${i}`);
+      assert.equal(Math.round(100 * now), Math.round(100 * old), `${what} at ${i}: the page's whole percent`);
+      assert.equal(mineNew[i], now, `${what} at ${i}: the page reads the whole-run calculation`);
+    }
+  }
+  assert.ok(none > 0, 'records with no share (the jump, the load that is not a number)');
+  // the run analysis reads the same calculation
+  assert.match(readFileSync(new URL('../js/analysis/groups/weight.js', import.meta.url), 'utf8'), /weightShares\(/);
+});
+
+test('task 8 fix 1: the weight texts say the recorded loads over 0.5 s and that from moment to moment they do not follow the acceleration, nothing more', () => {
+  for (const id of ['weight.frontShare', 'weight.leftShare', 'weight.leftMinusRight']) {
+    const text = measurement(id).text;
+    assert.match(text, /recorded loads? .*over 0\.5 s/, id);
+    assert.match(text, /From moment to moment the recorded loads do not follow the car's acceleration\.$/, id);
+    assert.doesNotMatch(text, /weight goes|page|less than 0\.5 s/, id);
+  }
 });

@@ -776,36 +776,74 @@ export function leftShare(corners) {
 export const WEIGHT_WINDOW_S = 0.5;
 
 /**
- * The weight bar's share in a replay: the share of the car's weight on the front tyres, averaged over the records
- * within window / 2 seconds of record i (before and after; at the ends of the run, what exists of it). An average of
- * loads, not of shares: the front tyres' loads summed over those records, over all four tyres' loads summed over the
- * same records. From the run's columns: t, each record's time (s), and load, each record's four tyre loads (N) in
- * replay.js's WHEELS order, the two front wheels first (front left, front right, rear left, rear right). A load of 0 or
- * less is a wheel in the air and counts 0, as in frontShare. It depends only on the run, i and the window, nothing
- * carried from one call to the next; a window of 0 gives record i's own share. Round 98: `mine` tells the place k (0 to
- * 3) of a tyre of the side whose share it is, the front's unless given (leftShareAround gives the left's). -> a number
- * from 0 to 1, or null when the loads add up to less than 50 N per record on average or a load in the window is not a
- * finite number.
+ * The weight bar's shares in a replay, for every record of the run at once (Task 8 fix 1: the one calculation of the page's
+ * weight bar, frontShareAround and leftShareAround, and of the run analysis' weight values): over the records within
+ * window / 2 seconds of each record (before and after; at the ends of the run, what exists of it), the front tyres' loads
+ * summed over all four tyres' loads summed, the left tyres' the same way, and each axle's left tyre's load less its right
+ * one's, the mean over those records. A mean of loads, not of shares. From the run's columns: t, each record's time
+ * (s, never falling: a run file whose time steps back is refused), and load, each record's four tyre loads (N) in replay.js's
+ * WHEELS order (front left, front right, rear left, rear right). A load of 0 or less is a wheel in the air and counts 0, as
+ * in frontShare. None (NaN, for all three) where the loads add up to less than 50 N per record (the mean) or a load in
+ * the window is not a finite number. A window of 0 gives each record's own. Running sums over the window, one pass.
+ * -> { front, left: Float64Array(n) (0 to 1, clamped), leftMinusRight: Float64Array(n * 2) (front axle, rear axle; N) }
  */
-export function frontShareAround(t, load, i, window, mine = k => k < 2) {
-  const half = window / 2 + 1e-9; // 1e-9: the rounding of t
-  let a = i, b = i;
-  while (a > 0 && t[i] - t[a - 1] <= half) a--;
-  while (b < t.length - 1 && t[b + 1] - t[i] <= half) b++;
-  let front = 0, all = 0;
-  for (let j = a; j <= b; j++) {
+export function weightShares(t, load, window) {
+  const n = t.length, half = window / 2 + 1e-9; // 1e-9: the rounding of t
+  const front = new Float64Array(n), left = new Float64Array(n), leftMinusRight = new Float64Array(n * 2);
+  // the sums over the records a..b: all, front, left, front left less right, rear left less right; and how many loads in
+  // the window are not numbers
+  const sum = new Float64Array(5);
+  let odd = 0, a = 0, b = -1;
+  const add = (j, s) => {
     for (let k = 0; k < 4; k++) {
       const v = load[j * 4 + k];
-      if (!Number.isFinite(v)) return null;
+      if (!Number.isFinite(v)) { odd += s; continue; }
       if (v <= 0) continue;
-      all += v;
-      if (mine(k)) front += v;
+      sum[0] += s * v;
+      if (k < 2) sum[1] += s * v;
+      if (k % 2 === 0) sum[2] += s * v;
+      sum[3 + (k >> 1)] += (k % 2 === 0 ? s : -s) * v;
     }
+  };
+  for (let i = 0; i < n; i++) {
+    while (b + 1 < n && t[b + 1] - t[i] <= half) add(++b, 1);
+    while (t[i] - t[a] > half) add(a++, -1);
+    const count = b - a + 1;
+    if (odd > 0 || sum[0] < 50 * count) {
+      front[i] = left[i] = leftMinusRight[i * 2] = leftMinusRight[i * 2 + 1] = Number.NaN;
+      continue;
+    }
+    front[i] = Math.max(0, Math.min(1, sum[1] / sum[0]));
+    left[i] = Math.max(0, Math.min(1, sum[2] / sum[0]));
+    leftMinusRight[i * 2] = sum[3] / count;
+    leftMinusRight[i * 2 + 1] = sum[4] / count;
   }
-  return all < 50 * (b - a + 1) ? null : Math.max(0, Math.min(1, front / all));
+  return { front, left, leftMinusRight };
 }
 
-/** Round 98: the left tyres' share in a replay (front left and rear left in WHEELS): frontShareAround's rule for them. */
+// weightShares per load column and window, for the page's calls record by record (a run's columns are never changed once
+// it is read, so a column's shares stay what they were)
+const SHARES = new WeakMap(); // load -> { t, byWindow: Map(window -> weightShares) }
+function sharesOf(t, load, window) {
+  let kept = SHARES.get(load);
+  if (!kept || kept.t !== t) SHARES.set(load, kept = { t, byWindow: new Map() });
+  let w = kept.byWindow.get(window);
+  if (!w) kept.byWindow.set(window, w = weightShares(t, load, window));
+  return w;
+}
+
+/**
+ * The weight bar's share in a replay: the share of the car's weight on the front tyres over the records
+ * within window / 2 seconds of record i, as weightShares has it (its front, read for record i). -> a number from 0 to 1,
+ * or null where weightShares has none.
+ */
+export function frontShareAround(t, load, i, window) {
+  const v = sharesOf(t, load, window).front[i];
+  return Number.isNaN(v) ? null : v;
+}
+
+/** Round 98: the left tyres' share in a replay (front left and rear left in WHEELS): weightShares' left, for record i. */
 export function leftShareAround(t, load, i, window) {
-  return frontShareAround(t, load, i, window, k => k % 2 === 0);
+  const v = sharesOf(t, load, window).left[i];
+  return Number.isNaN(v) ? null : v;
 }
