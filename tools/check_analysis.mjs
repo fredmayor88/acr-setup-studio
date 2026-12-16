@@ -2,7 +2,10 @@
 // independent of how it is worked out (a value the game recorded, a balance of forces, or a second way to work it out),
 // with the limit it must reach, written before the check was first run. Not used by the page. Node only.
 //
-//   node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4]
+//   node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4] [--tyre GravelMedium]
+//
+// --tyre names the tyres the grip check (C25) works with for every run file given; without it, the tyres of the setup in
+// the run file (the page's choice for the run's surface).
 //
 // Prints one line per check and run (the run file's name only, never its folder): the numbers and PASS, FAIL or
 // "does not apply" with why, then a line per check with how many runs passed. A value is given by the analysis only
@@ -25,6 +28,8 @@ import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
 import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
 import { tyreRadiusCheck } from '../js/analysis/slide.js';
 import { drivenWheels } from '../js/analysis/groups/drivetrain.js';
+import { gripUsed, limitReached, unusedGripPlaces } from '../js/analysis/grip.js';
+import { TRAVEL_HOLE_S } from '../js/setups/telemetry.js';
 import { allCarData } from '../testlib/analysisRun.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
@@ -492,14 +497,78 @@ const WHEELS_NAMES = ['fl', 'fr', 'rl', 'rr'];
 // front tyres' share of the braking torque (-fx x the radius rolled on) within 0.04 of the recorded bias (median, every run
 // with 300 such records). It was 0.05 under to 0.37 over: brakes.frontShare says it is not the bias.
 
+// C25 (Task 10): unused grip, slide.py's test of the spec. A place with unused grip is found by the slide share alone (grip.js
+// unusedGripPlaces); is the axles' grip used there really low? Per record the larger axle's grip used (grip.js gripUsed,
+// against the most its tyres gave in this run) under 70 % is "really under 70 % of the grip". The rule stands on a run when
+// at least 95 % of the places' time is really under 70 %; a run with under 2 s of places, or an axle that never reached its
+// limit (no grip used), is listed and not counted. The limit was the spec's (written 2026-12-16, before the check ran here).
+// Also printed, as slide.py did: the places the same rule finds by grip used under 70 % in place of the slide share, and
+// how much of their time the places by slide share find. One general rule: nothing is set per car.
+let gripTyre = null; // --tyre
+const GRIP_UNDER = 70, GRIP_STANDS = 0.95, GRIP_LEAST_S = 2;
+CHECKS.push({
+  id: 'C25', values: ['unused grip'],
+  limit: `at least ${GRIP_STANDS * 100} % of the places' time with the larger axle's grip used under ${GRIP_UNDER} %, on a run with ${GRIP_LEAST_S} s of places or more`,
+  applies(run) {
+    const why = run.why('car') ?? run.why('tyres');
+    if (why) return why;
+    const tyre = gripTyre ?? run.setup?.compound;
+    if (!tyre) return 'no tyres named (--tyre) and no setup that fits in the run file';
+    const lim = limitReached(run, { road: 'dry', tyre }), off = ['front', 'rear'].filter(ax => !lim[ax].reached);
+    if (off.length) return `${tyre}: the ${off.join(' and ')} ${off.length === 1 ? 'axle' : 'axles'} never reached the limit (${lim.front.seconds.toFixed(1)} / ${lim.rear.seconds.toFixed(1)} s)`;
+    const places = unusedGripPlaces(run, { road: 'dry', tyre }), marked = places.reduce((x, p) => x + p.seconds, 0);
+    if (marked < GRIP_LEAST_S) return `${tyre}: ${places.length} places, ${marked.toFixed(2)} s marked, under ${GRIP_LEAST_S} s`;
+    return null;
+  },
+  run(run) {
+    const tyre = gripTyre ?? run.setup.compound, args = { road: 'dry', tyre };
+    const lim = limitReached(run, args), used = gripUsed(run, args), places = unusedGripPlaces(run, args);
+    const { n, t: T, gas, brake, speedKmh: V } = run.cols, w = new Float64Array(n);
+    for (let i = 0; i + 1 < n; i++) { const dt = T[i + 1] - T[i]; w[i] = dt > 0 && dt <= TRAVEL_HOLE_S + 1e-9 ? dt : 0; }
+    const hi = i => Math.max(used[i * 2], used[i * 2 + 1]);
+    const marked = new Uint8Array(n);
+    let all = 0, under = 0;
+    const off = [];
+    for (const p of places) {
+      marked.fill(1, p.a, p.b + 1);
+      let s = 0, u = 0, kmh = 0, thr = 0, brk = 0, top = 0;
+      for (let i = p.a; i <= p.b; i++) {
+        s += w[i]; if (hi(i) < GRIP_UNDER) u += w[i];
+        kmh += w[i] * V[i]; thr += w[i] * gas[i]; brk += w[i] * brake[i]; top = Math.max(top, hi(i));
+      }
+      all += s; under += u;
+      if (u < s - 1e-9) off.push(`at ${(T[p.a] - T[run.from]).toFixed(1)} s for ${s.toFixed(2)} s: ${pct((s - u) / s)} over ${GRIP_UNDER} % (up to ${top.toFixed(0)} %), `
+        + `${(kmh / s).toFixed(0)} km/h, throttle ${(100 * thr / s).toFixed(0)} %, brake ${(100 * brk / s).toFixed(0)} %`);
+    }
+    // slide.py's other number: the places by grip used under 70 % (the same rule otherwise), and how much of them is marked
+    let byGrip = 0, found = 0, count = 0;
+    const ok = i => gas[i] < Math.fround(0.95) && V[i] > 30 && hi(i) < GRIP_UNDER;
+    for (let i = run.from; i <= run.to;) {
+      if (!ok(i)) { i++; continue; }
+      let b = i;
+      while (b + 1 <= run.to && ok(b + 1) && !(T[b + 1] - T[b] > TRAVEL_HOLE_S + 1e-9)) b++;
+      let s = 0, f = 0;
+      for (let j = i; j <= b; j++) { s += w[j]; if (marked[j]) f += w[j]; }
+      if (s >= 0.5 - 1e-9) { byGrip += s; found += f; count++; }
+      i = b + 1;
+    }
+    const really = under / all;
+    return { pass: really >= GRIP_STANDS,
+      text: `${tyre}: limit ${lim.front.seconds.toFixed(1)} / ${lim.rear.seconds.toFixed(1)} s, the most explains ${lim.front.explainedPct} / ${lim.rear.explainedPct} % of the second half; `
+        + `${places.length} places, ${all.toFixed(1)} s; really under ${GRIP_UNDER} % ${pct(really)}; by grip used ${count} places, ${byGrip.toFixed(1)} s, found ${pct(share(found, byGrip))}`
+        + `${off.length ? `; places over ${GRIP_UNDER} %: ${off.join('; ')}` : ''}` };
+  },
+});
+
 // ------------------------------------------------------------------ the command
 
 async function main(args) {
-  const onlyAt = args.indexOf('--only');
+  const onlyAt = args.indexOf('--only'), tyreAt = args.indexOf('--tyre');
   const only = onlyAt >= 0 ? new Set(args[onlyAt + 1].split(',')) : null;
-  const files = args.filter((a, k) => !a.startsWith('--') && (onlyAt < 0 || k !== onlyAt + 1));
+  if (tyreAt >= 0) gripTyre = args[tyreAt + 1];
+  const files = args.filter((a, k) => !a.startsWith('--') && (onlyAt < 0 || k !== onlyAt + 1) && (tyreAt < 0 || k !== tyreAt + 1));
   if (!files.length) {
-    console.log('node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4]');
+    console.log('node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4] [--tyre GravelMedium]');
     process.exitCode = 2;
     return;
   }
