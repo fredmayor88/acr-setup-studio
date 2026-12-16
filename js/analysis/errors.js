@@ -1,0 +1,24 @@
+// The errors of the run analysis. Each has a code the tools act on and a message: one or two plain English sentences an
+// AI program reads and may pass on to the player. A message says what is missing and, where something can be done, what;
+// it holds no folder path and no tuning tip. Pure: no browser, no Node.
+//
+// not-a-run      the bytes are not a run file, or it is damaged, or a newer version saved it
+// unknown-run    no run of that name (the caller found no bytes for it)
+// unknown-car    the run's car is not one this version knows, or a car was named that it does not know
+// ambiguous-car  the run's car name fits more than one car and nothing in the run tells which
+// unknown-setup  a setup was named that the car does not have
+// bad-request    the request itself is wrong (a value of the wrong kind, a car of another name than the run's)
+// not-known      what was asked for needs something this run does not have
+
+export const ERROR_CODES = Object.freeze(['not-a-run', 'unknown-run', 'unknown-car', 'ambiguous-car', 'unknown-setup', 'bad-request',
+  'not-known']);
+
+export class AnalysisError extends Error {
+  /** code: one of ERROR_CODES (any other is a mistake in the code: TypeError); message: the sentence for the AI program */
+  constructor(code, message) {
+    if (!ERROR_CODES.includes(code)) throw new TypeError(`Not an analysis error code: ${code}`);
+    super(message);
+    this.name = 'AnalysisError';
+    this.code = code;
+  }
+}
