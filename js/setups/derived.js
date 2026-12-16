@@ -264,11 +264,14 @@ export class Axle {
    * takes over (85 % of the rubber's length): { bump, bumpFull, bumpEnd, droop, droopEnd } (null where the
    * axle has no such stop, or the wheel never gets there). Drive round 154: bumpFull, where the bump stop is pressed in
    * by FULL_AT (70 %) of its length, so its rubber pushes back no harder (rubberForce): fully pressed in. Geometry only:
-   * the same for every setup.
+   * the same for every ring and spring. rod: the steering rod's length change (the setup's toe, as measure takes it; 0:
+   * the design length), which moves the stops by up to about 5 mm on the cars with a toe setting at the axle; each rod's
+   * places are worked out once.
    */
-  stopTravels() {
-    if (this._stopTravels) return this._stopTravels;
-    const comp = (t, which) => this.stopCompression(this.corner.solve(t, 0))[which];
+  stopTravels(rod = 0) {
+    this._stopTravels ??= new Map();
+    if (this._stopTravels.has(rod)) return this._stopTravels.get(rod);
+    const comp = (t, which) => this.stopCompression(this.corner.solve(t, rod))[which];
     // walk out from the design position in 2 mm steps until the compression passes `target`,
     // then bisect; null if the geometry runs out first. A stop already past it at the design
     // position is looked for the other way.
@@ -292,13 +295,14 @@ export class Axle {
       return null;
     };
     const { up, down } = this.stops;
-    this._stopTravels = {
+    const out = {
       bump: up ? find('up', 1, 0) : null, bumpFull: up ? find('up', 1, FULL_AT * up.Length) : null,
       bumpEnd: up ? find('up', 1, HARD_AT * up.Length) : null,
       droop: down ? find('down', -1, 0) : null, droopEnd: down ? find('down', -1, HARD_AT * down.Length) : null,
     };
+    this._stopTravels.set(rod, out);
     this.corner.solve(0, 0);
-    return this._stopTravels;
+    return out;
   }
 
   /** Forces at this travel: spring and stops along their lines, and what they hold at the wheel. */
@@ -395,6 +399,8 @@ export class Axle {
     const deg = r => r * 180 / Math.PI;
     // the toe the setting alone gives, at the design height: what the Toe value means
     const toeSetting = rod ? -deg(this.corner.solve(0, rod).toeIn - this.design.toeIn) : 0;
+    // where each stop starts to touch with this rod: the free travel to it from rest
+    const stops = this.stopTravels(rod);
     const travel = this.staticTravel(values.ring, values.k, rod);
     const F = this.forces(travel, rod, values.ring, values.k);
     const state = this.corner.solve(travel, rod);
@@ -407,10 +413,12 @@ export class Axle {
     const rate = springRate(this.hub, values.k, F.x) * F.mrS * F.mrS;
     const toeIn = deg(state.toeIn - this.design.toeIn);
     const camberKin = deg(state.camber - this.design.camber);
-    const stopInfo = (s, comp, force, mr) => s && {
+    // freeAtWheel: the wheel travel from rest to where the stop starts to touch, along the geometry (stopTravels, with
+    // this rod), negative when it touches at rest; null where the wheel never gets there
+    const stopInfo = (s, comp, force, mr, freeAtWheel) => s && {
       asset: s.asset, gap: s.gap, length: s.Length, mount: s.mount, retainer: s.retainer,
       free: -comp, // metres left before it touches; negative = compressed
-      freeAtWheel: mr ? -comp / mr : null,
+      freeAtWheel,
       force, share: force * mr / this.load,
       compression: Math.max(0, comp), compressionShare: Math.max(0, comp) / s.Length,
     };
@@ -425,8 +433,8 @@ export class Axle {
       toeOut: -toeIn, // per wheel, degrees, at this ride height; positive = toe-out
       toeSetting,
       springForce: F.spring,
-      bump: stopInfo(this.stops.up, F.c.up ?? -Infinity, F.up, F.mrUp),
-      droop: stopInfo(this.stops.down, F.c.down ?? -Infinity, F.down, F.mrDn),
+      bump: stopInfo(this.stops.up, F.c.up ?? -Infinity, F.up, F.mrUp, stops.bump === null ? null : stops.bump - travel),
+      droop: stopInfo(this.stops.down, F.c.down ?? -Infinity, F.down, F.mrDn, stops.droop === null ? null : travel - stops.droop),
     };
   }
 }

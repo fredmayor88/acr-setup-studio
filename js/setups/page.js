@@ -1876,12 +1876,13 @@ function readoutParts() {
 
 /**
  * Round 98, round 99: a standing suspension bar of axle w for the setup on screen, the one rule of the main panel's bars
- * and the suspension chart's: its stops (Axle.stopTravels()), the travel at rest, the ends and stops travelEnds gives
+ * and the suspension chart's: its stops (Axle.stopTravels() with the setup's steering rod, the places the free travel to
+ * each stop is measured to), the travel at rest, the ends and stops travelEnds gives
  * with a missing stop placed from rest (so they stay put while the wheel moves), and the zones and the mark at rest
  * travelBar gives (shares of the bar from its droop end). -> { rest, stops, ends, marks }
  */
 function standingBar(w) {
-  const rest = S.measures[w].m.travel, stops = S.axles[w].stopTravels();
+  const rest = S.measures[w].m.travel, stops = S.axles[w].stopTravels(rodOf(S.axles[w], w, S.current.values));
   return { rest, stops, ends: travelEnds(stops, rest), marks: travelBar(stops, rest, rest, rest) };
 }
 

@@ -540,10 +540,11 @@ test('setup: the page\'s numbers at rest, the values with range and default, wha
     assert.ok(f.fromRest_mm.includes(0));
     // dF/dt holds the motion ratio's change too: a few percent from the spring times the motion ratio squared
     near(f.wheelRate_kNpm[f.fromRest_mm.indexOf(0)], a.atRest[w].wheelRate_kNpm, 0.08 * a.atRest[w].wheelRate_kNpm, 'at rest: the wheel rate');
-    // only inside the page's free travel (atRest's droopStopFree_mm and bumpStopFree_mm), and what ends it on both sides
+    // only inside the page's free travel (atRest's droopStopFree_mm and bumpStopFree_mm, rounded to the mm), and what ends it
+    // on both sides
     assert.equal(f.freeFrom_mm, undefined);
     assert.equal(f.freeTo_mm, undefined);
-    assert.ok(f.fromRest_mm.every(x => -x < a.atRest[w].droopStopFree_mm && x < a.atRest[w].bumpStopFree_mm), JSON.stringify(f));
+    assert.ok(f.fromRest_mm.every(x => -x < a.atRest[w].droopStopFree_mm + 0.5 && x < a.atRest[w].bumpStopFree_mm + 0.5), JSON.stringify(f));
     assert.ok(f.fromRest_mm.some(x => x <= 10 - a.atRest[w].droopStopFree_mm), 'up to the last step before the droop stop');
     assert.ok(f.fromRest_mm.some(x => x >= a.atRest[w].bumpStopFree_mm - 10), 'up to the last step before the bump stop');
     assert.match(f.endsAt.droopSide, /^the droop stop: droopStopFree_mm in atRest \(\d+ mm\) is how far from rest$/);
@@ -731,10 +732,11 @@ test('setup: the refusal of a too long answer names the arguments that make it l
   if (one.error) refused(one, 'bad-request', 'alongTravel alone', ['Ask for less: "alongTravel" makes it long, so leave it out or ask for it in a call of its own']);
 });
 
-test('setup: the free travel to each stop is said to be the page\'s estimate, up to about 13 mm from the exact geometry', () => {
+test('setup: the free travel to each stop is said to be worked out along the geometry with the setup\'s toe, as the page shows it', () => {
   const a = ask(hostOf(), 'setup', { run: madeRun().name });
   for (const k of ['bumpStopFree_mm', 'droopStopFree_mm']) {
-    assert.match(a.units[k], /It is the Setups page's estimate, through the linkage's motion ratio at rest, and can differ from the exact geometry by up to about 13 mm\.$/, k);
+    assert.match(a.units[k], /It is worked out along the linkage's geometry with the setup's toe, as the Setups page shows it\.$/, k);
+    assert.doesNotMatch(a.units[k], /estimate|13 mm|motion ratio/, k);
   }
 });
 

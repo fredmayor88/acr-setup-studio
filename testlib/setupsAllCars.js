@@ -394,6 +394,41 @@ export function carTests(url) {
   }
   const carTest = (name, fn) => test(`${slug}: ${name}`, fn);
 
+  carTest('the free travel to each stop is the wheel travel from rest to where the stop starts to touch, along the geometry with the setup\'s steering rod', () => {
+    const { data, axles } = load(slug);
+    let checked = 0;
+    data.setups.forEach((d, n) => {
+      for (const w of ['front', 'rear']) {
+        const ax = axles[w], g = given(d.values, w), rod = rodOf(ax, g), m = ax.measure(g, 0.3), st = ax.stopTravels(rod), label = `${slug} ${d.name} ${w}`;
+        for (const [key, which, sign] of [['bump', 'up', 1], ['droop', 'down', -1]]) {
+          const s = m[key];
+          if (!s) continue;
+          assert.notEqual(st[key], null, label);
+          assert.ok(Math.abs(s.freeAtWheel - sign * (st[key] - m.travel)) < 1e-12, `${label} ${key}`);
+          // on its own: the corner solved at rest plus the free travel has the stop just at its first touch
+          const c = ax.compressionOf(ax.stops[which], ax.corner.solve(m.travel + sign * s.freeAtWheel, rod));
+          assert.ok(Math.abs(c) < 1e-5, `${label} ${key}: ${c}`);
+          // a stop pressed in at rest has a negative free travel, and only then
+          assert.equal(s.compression > 0, s.freeAtWheel < 0, `${label} ${key}`);
+          checked++;
+        }
+        ax.corner.solve(0, 0);
+        if (n || !m.bump || !m.droop) continue;
+        // the travel between the two stops is the same for every ring and spring (with the same toe)
+        const A = cap(w), range = id => data.params.find(p => p.id === id);
+        const ring = range(`Suspensions.${A}.AdjusterRing`), k = range(`Suspensions.${A}.SpringStiffness`);
+        const total = m.bump.freeAtWheel + m.droop.freeAtWheel;
+        for (const r of ring ? [ring.min, ring.max] : [undefined]) {
+          for (const kk of k ? [k.min, k.max] : [undefined]) {
+            const o = ax.measure({ ...g, ring: r ?? g.ring, k: kk ?? g.k }, 0.3);
+            assert.ok(Math.abs(o.bump.freeAtWheel + o.droop.freeAtWheel - total) < 1e-9, `${label}: ring ${r}, spring ${kk}`);
+          }
+        }
+      }
+    });
+    assert.ok(checked >= 2 * data.setups.length, `${checked} stops`);
+  });
+
   carTest('every car: both axles solve, every default setup rests between its stops with sane numbers', () => {
     const { data, game, axles } = load(slug);
     for (const s of data.setups) {

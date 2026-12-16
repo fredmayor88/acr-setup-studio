@@ -24,10 +24,10 @@ test('alongTravel ends inside the page\'s free travel, on every car once', () =>
     for (const w of ['front', 'rear']) {
       const f = a.alongTravel[w], r = a.atRest[w], what = `${slug} ${d.name} ${w}`;
       assert.ok(f.fromRest_mm.length > 0, what);
-      // past the page's free travel no column; where a stop touches at rest, none on its side of rest
-      const droop = r.droopStopToppedOut ? 0 : r.droopStopFree_mm, bump = r.bumpStopTouching ? 0 : r.bumpStopFree_mm;
-      if (droop !== undefined) assert.ok(f.fromRest_mm.every(x => -x < droop), `${what}: droop ${droop}: ${f.fromRest_mm}`);
-      if (bump !== undefined) assert.ok(f.fromRest_mm.every(x => x < bump), `${what}: bump ${bump}: ${f.fromRest_mm}`);
+      // past the page's free travel (rounded to the mm) no column; where a stop touches at rest, none on its side of rest
+      const droop = r.droopStopToppedOut ? 0 : r.droopStopFree_mm + 0.5, bump = r.bumpStopTouching ? 0 : r.bumpStopFree_mm + 0.5;
+      if (!Number.isNaN(droop)) assert.ok(f.fromRest_mm.every(x => -x < droop), `${what}: droop ${droop}: ${f.fromRest_mm}`);
+      if (!Number.isNaN(bump)) assert.ok(f.fromRest_mm.every(x => x < bump), `${what}: bump ${bump}: ${f.fromRest_mm}`);
       for (const side of ['droopSide', 'bumpSide']) assert.match(f.endsAt[side], /from rest|at rest/, `${what}: ${f.endsAt[side]}`);
       if (r.bumpStopTouching) touching++;
       n++;

@@ -55,9 +55,8 @@ export const NOT_KNOWN = Object.freeze({
   camberAndToeAlongTravel: 'Camber and toe along the travel are not given: the Setups page gives them at rest only.',
 });
 
-export // the free travel to the stops as atRest gives it: the page's own estimate
-const FREE_ESTIMATE = 'It is the Setups page\'s estimate, through the linkage\'s motion ratio at rest, and can differ from the exact geometry '
-  + 'by up to about 13 mm.';
+// the free travel to the stops as atRest gives it: the page's own number
+const FREE_ALONG = 'It is worked out along the linkage\'s geometry with the setup\'s toe, as the Setups page shows it.';
 const UNITS = Object.freeze({
   values: 'each setting: its value, its range (min, max) and step on this setup\'s surface, or its options, and the value of the default setup '
     + 'named in defaultsFrom; ids are Section.Axle.Name; legal: false, with its problem, for a value outside what the car\'s data takes '
@@ -75,9 +74,9 @@ const UNITS = Object.freeze({
   toeIn_deg: 'each wheel\'s toe at rest; positive: toe-in, negative: toe-out',
   bumpStopFree_mm: 'wheel travel left from rest before the bump stop touches, with its share of the travel between the two stops; '
     + 'bumpStopTouching when it touches at rest: the share of the corner\'s weight it carries, its force and how far it is pressed. '
-    + `${FREE_ESTIMATE}`,
+    + `${FREE_ALONG}`,
   droopStopFree_mm: 'wheel travel left from rest before the droop stop (or strap) holds the wheel; droopStopToppedOut when it holds it at '
-    + `rest: the force with which it pulls the body down. ${FREE_ESTIMATE}`,
+    + `rest: the force with which it pulls the body down. ${FREE_ALONG}`,
   tyreStiffness_kNpm: 'the tyre\'s vertical stiffness at this pressure (the game\'s carcass rate plus a gain per psi); tyreSquash_mm how far '
     + 'it is squashed at rest',
   wheelTravelAtRest_mm: 'where the wheel rests in its travel, from the design position of the game\'s geometry; positive: compressed',
@@ -268,21 +267,20 @@ function endOf(side, r, stop, end, changed) {
 }
 
 /** The spring's stiffness at the wheel and the motion ratio along each wheel's travel where no stop touches it, per axle
- *  as columns, with what ends that travel on each side. The columns end inside atRest's free travel (the page's, worked
- *  out through the motion ratio at rest) and inside the stops worked out along the travel, whichever is nearer. */
+ *  as columns, with what ends that travel on each side. The columns end inside the stops (Axle.stopTravels with the
+ *  setup's steering rod), the ends of atRest's free travel. */
 function alongTravel(car, values, { numbers, M }, changed = null) {
   const out = {};
   for (const w of AXLES) {
     const axle = car.axles[w], a = axle.values(axleValues(w, values)), rod = rodOf(axle, w, values), r = numbers[w];
-    const rest = M[w].m.travel, stops = axle.stopTravels(), ends = travelEnds(stops, rest);
+    const rest = M[w].m.travel, stops = axle.stopTravels(rod), ends = travelEnds(stops, rest);
     const profile = stiffnessProfile(axle, { ring: a.ring, k: a.k, rod }, ends);
     // the spring alone: inside the free travel no stop adds to it
     const spring = { ...profile, rate: profile.spring };
+    // where the free travel ends: the stop, where atRest's free travel ends (past it, where the stop touches at rest), else
+    // the end of the travel
     const droopEnd = (stops.droop ?? stops.droopEnd ?? ends.lo) - rest, bumpEnd = (stops.bump ?? stops.bumpEnd ?? ends.hi) - rest;
-    // the page's free travel as atRest shows it; 0 where the stop touches at rest
-    const droopShown = r.droopStopToppedOut ? 0 : r.droopStopFree_mm, bumpShown = r.bumpStopTouching ? 0 : r.bumpStopFree_mm;
-    const lo = rest + Math.max(droopEnd, droopShown === undefined ? -Infinity : -droopShown / 1000);
-    const hi = rest + Math.min(bumpEnd, bumpShown === undefined ? Infinity : bumpShown / 1000);
+    const lo = rest + droopEnd, hi = rest + bumpEnd;
     const step = TRAVEL_STEP_MM / 1000;
     const col = {
       endsAt: { droopSide: endOf('droop', r, stops.droop, droopEnd, changed && (changed[w] ?? {})),

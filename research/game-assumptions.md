@@ -815,6 +815,12 @@ position) at which it touches, is pressed in to 70 % (`bumpFull`: the pink marks
 bump light) and to 85 % (`bumpEnd`, `droopEnd`: the ends of the travel bar and of the replay's
 travel table). A stop with points of its own does not use a gap. No car has a stop on the spring.
 
+The free travel to a stop that the Setups page shows (and the setup tool's `bumpStopFree_mm` and
+`droopStopFree_mm`) is the wheel travel from rest to where the stop starts to touch, solved along the
+geometry (`Axle.stopTravels`) with the setup's steering rod (its toe), the same places the travel bar
+is drawn from. Over the toe range the rod moves the stops by up to 5.1 mm (the Delta S4's rear), and
+by under 0.7 mm on 10 of the 20 cars; the table below is at the design length of the rod.
+
 | Page | Axle | Bump stop | Touch mm | 70 % mm | 85 % mm | Droop stop | Touch mm | 85 % mm |
 |---|---|---|---|---|---|---|---|---|
 | alfa-romeo-gta-1300-junior-1972 | front | own points, no. 03, 50 mm | 86.1 | 130.6 | 140.1 | own points, no. 04, 25 mm | -35.7 | -63.1 |
