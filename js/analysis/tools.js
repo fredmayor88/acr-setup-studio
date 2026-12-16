@@ -493,9 +493,10 @@ const worthSaying = run => !!run.setup && (run.setupSource === 'named' || run.ch
 
 // the events the physics model finds (events.js: the wheels' travel)
 const MODEL_EVENTS = ['landing', 'stopContact', 'bottomingOut'];
-/** Whether any of these measurement ids needs the physics model. */
+/** Whether any of these measurement ids needs the physics model: an unknown id (refused later) and one not given (no
+ *  needs) do not. */
 function needsModel(ids) {
-  return ids.some(id => { try { return measurement(id).needs.includes('model'); } catch (e) { if (!(e instanceof AnalysisError)) throw e; return false; } });
+  return ids.some(id => { try { return !!measurement(id).needs?.includes('model'); } catch (e) { if (!(e instanceof AnalysisError)) throw e; return false; } });
 }
 /** The measurement ids a question names: its values, its conditions' and its grouping's. */
 const idsOf = args => [...(Array.isArray(args.values) ? args.values : []), ...(Array.isArray(args.where) ? args.where.map(w => w?.value) : []),

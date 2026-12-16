@@ -737,3 +737,10 @@ test('setup: the free travel to each stop is said to be the page\'s estimate, up
     assert.match(a.units[k], /It is the Setups page's estimate, through the linkage's motion ratio at rest, and can differ from the exact geometry by up to about 13 mm\.$/, k);
   }
 });
+
+test('measure with a value that is not given answers it as missing with its reason, never as an internal error', () => {
+  const made = madeRun();
+  const a = ask(hostOf(), 'measure', { run: made.name, values: ['motion.speed', 'tyre.wear', 'suspension.floorClearance'] });
+  assert.equal(a.error, undefined, JSON.stringify(a));
+  assert.deepEqual(a.missing.map(m => m.value), ['tyre.wear', 'suspension.floorClearance']);
+});
