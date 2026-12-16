@@ -718,3 +718,15 @@ test('task 11: the player\'s own setups come from the save file, by name; the fi
   const a = ask(host, 'run_overview', { run: madeRun().name });
   assert.ok(a.notes.some(s => /save file/.test(s)), JSON.stringify(a.notes));
 });
+
+test('setup: the refusal of a too long answer names the arguments that make it long', () => {
+  const slug = 'lancia-delta-integrale-evoluzione-1992', long = 'L'.repeat(1500);
+  const data = { ...cars[slug].data, setups: cars[slug].data.setups.map((s, k) => (k ? s : { ...s, name: `${s.name} ${long}` })) };
+  const host = hostOf([], { carData: s => (s === slug ? { ...cars[slug], data } : cars[s] ?? null), setups: s => (s === slug ? data.setups : cars[s]?.data.setups ?? null) });
+  const name = data.setups[0].name, other = data.setups[data.setups.length - 1].name;
+  const changes = Object.fromEntries(data.params.filter(p => typeof p.min === 'number' && p.max > p.min).map(p => [p.id, p.max]));
+  const both = ask(host, 'setup', { car: slug, setup: name, against: other, alongTravel: true, changes });
+  refused(both, 'bad-request', 'both', ['Ask for less: "alongTravel" or "against" make it long, so leave one out or ask for each in a call of its own']);
+  const one = ask(host, 'setup', { car: slug, setup: name, alongTravel: true, changes, against: '' });
+  if (one.error) refused(one, 'bad-request', 'alongTravel alone', ['Ask for less: "alongTravel" makes it long, so leave it out or ask for it in a call of its own']);
+});

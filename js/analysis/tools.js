@@ -735,7 +735,12 @@ export function answer(tool, argsJson, host = globalThis.host) {
       out = { ...out, emptyLeftOut: `${list(empty.map(quote))} came as ${empty.length === 1 ? 'an empty text and counts' : 'empty texts and count'} as left out.` };
     }
     const text = JSON.stringify(out);
-    if (text.length > MOST_CHARACTERS) throw bad(`The answer would hold ${text.length} characters, more than the ${MOST_CHARACTERS} one answer can. Ask for less.`);
+    if (text.length > MOST_CHARACTERS) {
+      // setup: the arguments that make its answer long, when they were sent
+      const long = tool === 'setup' ? ['alongTravel', 'against'].filter(k => given(args[k]) && args[k] !== false) : [];
+      throw bad(`The answer would hold ${text.length} characters, more than the ${MOST_CHARACTERS} one answer can. Ask for less`
+        + `${long.length ? `: ${list(long.map(quote), 'or')} ${long.length === 1 ? 'makes' : 'make'} it long, so leave ${long.length === 1 ? 'it' : 'one'} out or ask for ${long.length === 1 ? 'it' : 'each'} in a call of its own` : ''}.`);
+    }
     return text;
   } catch (e) {
     if (e instanceof AnalysisError) return JSON.stringify({ error: e.code, message: e.message, ...e.fields });
