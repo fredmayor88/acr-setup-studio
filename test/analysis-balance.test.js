@@ -68,3 +68,17 @@ test('task 8: the steering beyond what the turning needs and the delay from stee
   }
   assert.match(measurement('balance.steeringDelay').text, /halves/);
 });
+
+test('task 8 fix 1: balance.frontMinusRearSlipAngle has no value below 5 km/h (TRAVEL_KMH)', () => {
+  // the front axle slips at 0.01 rad more than the rear from 7.0 to 7.1 s; there the speed is set by hand to 4.9 km/h for
+  // the first half and to 5 km/h for the second
+  const run = edited(cols => each(cols, 7.0, 7.1, i => {
+    cols.slipAngle[i * 4] = cols.slipAngle[i * 4 + 1] = -0.01;
+    cols.speedKmh[i] = cols.t[i] < 7.05 ? 4.9 : 5;
+  }));
+  const V = values(run, ID);
+  assert.ok(Number.isNaN(V[at(run, 7.02)]), '4.9 km/h: none');
+  near(V[at(run, 7.07)], 0.01 * DEG, 1e-3, '5 km/h: 0.573 degrees');
+  assert.ok(Number.isNaN(V[at(run, 1.0)]), 'standing before the start: none');
+  assert.match(measurement(ID).text, /5 km\/h/);
+});

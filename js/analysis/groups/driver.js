@@ -107,6 +107,6 @@ export const MEASUREMENTS = [
     text: 'Whether neither pedal is pressed while the car moves: 100 while the throttle and the brake are both under 5 % and the car moves at 5 km/h or more, else 0; no value slower. Its mean over a part of the run is the share of that time with both under 5 %.',
     get: coasting },
   { ...calc, id: 'driver.countersteer', unit: '%', sign: '', decimals: 0,
-    text: 'Whether the driver countersteers: 100 while the rear axle slides by 5 to 90 degrees (the angle between where the car points and where the middle of its rear tyres moves) and the steering, at 2 % or more, points to the side the rear moves towards, away from the side the car turns to; else 0, and no value below 5 km/h. Its mean over a part of the run is the share of that time.',
+    text: 'Whether the driver countersteers: 100 while the rear axle slides by 5 to 90 degrees (the angle between where the car points and where the middle of its rear tyres moves) and the steering, at 2 % or more, points to the side the rear moves towards; else 0, and no value below 5 km/h. Its mean over a part of the run is the share of that time.',
     get: countersteer },
 ];

@@ -98,3 +98,9 @@ test('task 8, second part: driver.countersteer is 100 while the rear slides 5 de
   assert.equal(values(front, 'driver.countersteer')[at(front, 7.7)], 0, 'the rear does not slide');
   assert.deepEqual([...measurement('driver.countersteer').needs], []);
 });
+
+test('task 8 fix 1: the countersteer text says it is measured at the rear axle and names no turning side', () => {
+  const text = measurement('driver.countersteer').text;
+  assert.match(text, /rear axle/);
+  assert.doesNotMatch(text, /side the car turns to/);
+});

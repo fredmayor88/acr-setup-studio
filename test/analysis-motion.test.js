@@ -124,3 +124,11 @@ test('task 8: the movement values need neither the tyres\' values nor the model'
     assert.equal(values(run, id).length, run.cols.n, id);
   }
 });
+
+test('task 8 fix 1: the slide angle\'s text says that in a tight turn it is not 0 without a slide', () => {
+  const text = measurement('motion.slideAngle').text;
+  assert.match(text, /tight turn/);
+  assert.match(text, /not 0 even without any slide/);
+  assert.match(text, /half the wheelbase/);
+  assert.match(text, /10 to 15 degrees in a hairpin at walking pace/);
+});
