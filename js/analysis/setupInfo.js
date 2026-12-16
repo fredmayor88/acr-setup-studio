@@ -80,10 +80,9 @@ export const UNITS = Object.freeze({
     + 'it is squashed at rest',
   wheelTravelAtRest_mm: 'where the wheel rests in its travel, from the design position of the game\'s geometry; positive: compressed',
   alongTravel: `for the setup named in its "setup": per axle, columns of equal length, one entry every ${TRAVEL_STEP_MM} mm of wheel travel `
-    + 'from rest (fromRest_mm, positive: compressed further), only inside the travel where no stop touches the wheel; freeFrom_mm and '
-    + 'freeTo_mm: where that travel ends, from rest, on the droop side and on the bump side, and endsAt what ends it there (a stop, or the '
-    + 'end of the travel), worked out along the travel, so they can differ by a few mm from atRest\'s free travel, which the Setups page '
-    + 'estimates through the motion ratio at rest. wheelRate_kNpm: the change of the spring\'s force at the wheel per metre of travel, which also holds how the motion '
+    + 'from rest (fromRest_mm, positive: compressed further), only inside the travel where no stop touches the wheel, which ends at '
+    + 'atRest\'s droopStopFree_mm and bumpStopFree_mm, the free travel the Setups page shows; endsAt: what ends it on the droop side and '
+    + 'on the bump side (a stop, or the end of the travel) and how far from rest that is. wheelRate_kNpm: the change of the spring\'s force at the wheel per metre of travel, which also holds how the motion '
     + 'ratio changes, so at 0 it can differ by a few percent from atRest\'s wheelRate_kNpm (the spring times the motion ratio squared); '
     + 'it is 0 where the spring is not compressed (far down the droop side it hangs loose), with a number in between where it starts to press; '
     + 'motionRatio: null where the links do not reach. The stops are left out: the force of their rubber was not confirmed against the game',
@@ -245,21 +244,35 @@ function atRest(car, values, compound) {
   return { numbers: out, M };
 }
 
+/** What ends the free travel on one side, for endsAt: the stop as atRest gives it (its free travel, or that it touches at
+ *  rest), or how far the end of the travel is. */
+function endOf(side, r, stop, end) {
+  if (side === 'bump' && r.bumpStopTouching) return 'the bump stop: it touches at rest (bumpStopTouching in atRest)';
+  if (side === 'droop' && r.droopStopToppedOut) return 'the droop stop: it holds the wheel at rest (droopStopToppedOut in atRest)';
+  const key = `${side}StopFree_mm`;
+  if (r[key] !== undefined) return `the ${side} stop: ${key} in atRest (${r[key]} mm) is how far from rest`;
+  return `${stop != null ? `the ${side} stop` : 'the end of the travel'}, ${fixed(Math.abs(end) * 1000, 0)} mm from rest`;
+}
+
 /** The spring's stiffness at the wheel and the motion ratio along each wheel's travel where no stop touches it, per axle
- *  as columns, with where that travel ends on each side. */
-function alongTravel(car, values, M) {
+ *  as columns, with what ends that travel on each side. The columns end inside atRest's free travel (the page's, worked
+ *  out through the motion ratio at rest) and inside the stops worked out along the travel, whichever is nearer. */
+function alongTravel(car, values, { numbers, M }) {
   const out = {};
   for (const w of AXLES) {
-    const axle = car.axles[w], a = axle.values(axleValues(w, values)), rod = rodOf(axle, w, values);
+    const axle = car.axles[w], a = axle.values(axleValues(w, values)), rod = rodOf(axle, w, values), r = numbers[w];
     const rest = M[w].m.travel, stops = axle.stopTravels(), ends = travelEnds(stops, rest);
     const profile = stiffnessProfile(axle, { ring: a.ring, k: a.k, rod }, ends);
     // the spring alone: inside the free travel no stop adds to it
     const spring = { ...profile, rate: profile.spring };
-    const lo = stops.droop ?? stops.droopEnd ?? ends.lo, hi = stops.bump ?? stops.bumpEnd ?? ends.hi;
+    const droopEnd = (stops.droop ?? stops.droopEnd ?? ends.lo) - rest, bumpEnd = (stops.bump ?? stops.bumpEnd ?? ends.hi) - rest;
+    // the page's free travel as atRest shows it; 0 where the stop touches at rest
+    const droopShown = r.droopStopToppedOut ? 0 : r.droopStopFree_mm, bumpShown = r.bumpStopTouching ? 0 : r.bumpStopFree_mm;
+    const lo = rest + Math.max(droopEnd, droopShown === undefined ? -Infinity : -droopShown / 1000);
+    const hi = rest + Math.min(bumpEnd, bumpShown === undefined ? Infinity : bumpShown / 1000);
     const step = TRAVEL_STEP_MM / 1000;
     const col = {
-      freeFrom_mm: fixed((lo - rest) * 1000, 0), freeTo_mm: fixed((hi - rest) * 1000, 0),
-      endsAt: { droopSide: stops.droop != null ? 'droop stop' : 'end of the travel', bumpSide: stops.bump != null ? 'bump stop' : 'end of the travel' },
+      endsAt: { droopSide: endOf('droop', r, stops.droop, droopEnd), bumpSide: endOf('bump', r, stops.bump, bumpEnd) },
       fromRest_mm: [], wheelRate_kNpm: [], motionRatio: [],
     };
     const from = Math.floor((lo - rest) / step + 1e-9) + 1, to = Math.ceil((hi - rest) / step - 1e-9) - 1;
@@ -369,8 +382,8 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
     const newWrong = ids.filter(id => wrongAfter.has(id));
     if (newWrong.length) notes.push(notLegalText(newWrong, 'The changed'));
     // slow (a few hundred of the model's force calculations per axle): only when asked for
-    if (travel) out.alongTravel = { setup: `${setup.name}, with the changes`, ...alongTravel(car, changed.values, after.M) };
-  } else if (travel) out.alongTravel = { setup: setup.name, ...alongTravel(car, setup.values, rest.M) };
+    if (travel) out.alongTravel = { setup: `${setup.name}, with the changes`, ...alongTravel(car, changed.values, after) };
+  } else if (travel) out.alongTravel = { setup: setup.name, ...alongTravel(car, setup.values, rest) };
   if (against) {
     const other = atRest(car, against.values, against.compound).numbers;
     const wrongOther = notLegalOf(paramsForSurface(car.data.params, against.surface || undefined), against.values);

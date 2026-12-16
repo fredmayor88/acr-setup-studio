@@ -451,17 +451,14 @@ test('task 11: setup: the page\'s numbers at rest, the values with range and def
     assert.ok(f.fromRest_mm.includes(0));
     // dF/dt holds the motion ratio's change too: a few percent from the spring times the motion ratio squared
     near(f.wheelRate_kNpm[f.fromRest_mm.indexOf(0)], a.atRest[w].wheelRate_kNpm, 0.08 * a.atRest[w].wheelRate_kNpm, 'at rest: the wheel rate');
-    // only inside the travel where no stop touches, and where that ends on both sides
-    assert.ok(f.freeFrom_mm < 0 && f.freeTo_mm > 0, JSON.stringify(f));
-    assert.ok(f.fromRest_mm.every(x => x > f.freeFrom_mm && x < f.freeTo_mm));
-    // where each stop starts to touch (the axle's own), from rest; atRest's free travel is the page's estimate through the
-    // motion ratio at rest, within a few mm of it
-    const stops = car.axles[w].stopTravels(), rest = M[w].m.travel;
-    near(f.freeTo_mm, (stops.bump - rest) * 1000, 0.5, 'the bump side ends at the bump stop');
-    near(f.freeFrom_mm, (stops.droop - rest) * 1000, 0.5, 'the droop side ends at the droop stop');
-    near(f.freeTo_mm, a.atRest[w].bumpStopFree_mm, 10, 'the page\'s estimate');
-    near(-f.freeFrom_mm, a.atRest[w].droopStopFree_mm, 10, 'the page\'s estimate');
-    assert.deepEqual(f.endsAt, { droopSide: 'droop stop', bumpSide: 'bump stop' });
+    // only inside the page's free travel (atRest's droopStopFree_mm and bumpStopFree_mm), and what ends it on both sides
+    assert.equal(f.freeFrom_mm, undefined);
+    assert.equal(f.freeTo_mm, undefined);
+    assert.ok(f.fromRest_mm.every(x => -x < a.atRest[w].droopStopFree_mm && x < a.atRest[w].bumpStopFree_mm), JSON.stringify(f));
+    assert.ok(f.fromRest_mm.some(x => x <= 10 - a.atRest[w].droopStopFree_mm), 'up to the last step before the droop stop');
+    assert.ok(f.fromRest_mm.some(x => x >= a.atRest[w].bumpStopFree_mm - 10), 'up to the last step before the bump stop');
+    assert.match(f.endsAt.droopSide, /^the droop stop: droopStopFree_mm in atRest \(\d+ mm\) is how far from rest$/);
+    assert.match(f.endsAt.bumpSide, /^the bump stop: bumpStopFree_mm in atRest \(\d+ mm\) is how far from rest$/);
     // no stop rubber in it; 0 where the spring hangs loose, far down the droop side
     assert.ok(f.wheelRate_kNpm.every(x => x >= 0 && x < 200), `no stop rubber in it: ${f.wheelRate_kNpm}`);
     assert.equal(f.stop, undefined);
@@ -471,6 +468,28 @@ test('task 11: setup: the page\'s numbers at rest, the values with range and def
   assert.match(soft.alongTravel.setup, /with the changes/);
   assert.ok(soft.alongTravel.front.wheelRate_kNpm[soft.alongTravel.front.fromRest_mm.indexOf(0)]
     > t.alongTravel.front.wheelRate_kNpm[t.alongTravel.front.fromRest_mm.indexOf(0)], 'a stiffer spring');
+});
+
+test('task 11 round 2: alongTravel ends inside the page\'s free travel on every car\'s default setups', () => {
+  let n = 0;
+  for (const slug of Object.keys(cars)) {
+    const car = carOf(slug, cars[slug]);
+    for (const d of car.data.setups) {
+      const host = hostOf([]);
+      const a = ask(host, 'setup', { car: slug, setup: d.name, alongTravel: true });
+      for (const w of ['front', 'rear']) {
+        const f = a.alongTravel[w], r = a.atRest[w], what = `${slug} ${d.name} ${w}`;
+        assert.ok(f.fromRest_mm.length > 0, what);
+        // past the droop side's free travel no column; where the droop stop holds the wheel at rest none below rest
+        const droop = r.droopStopToppedOut ? 0 : r.droopStopFree_mm, bump = r.bumpStopTouching ? 0 : r.bumpStopFree_mm;
+        if (droop !== undefined) assert.ok(f.fromRest_mm.every(x => -x < droop), `${what}: droop ${droop}: ${f.fromRest_mm}`);
+        if (bump !== undefined) assert.ok(f.fromRest_mm.every(x => x < bump), `${what}: bump ${bump}: ${f.fromRest_mm}`);
+        for (const side of ['droopSide', 'bumpSide']) assert.match(f.endsAt[side], /from rest|at rest/, `${what}: ${f.endsAt[side]}`);
+        n++;
+      }
+    }
+  }
+  assert.ok(n > 40, `${n} axles`);
 });
 
 test('task 11: setup: changed values, another setup, a setup by name without a run, and refusals', () => {
