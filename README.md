@@ -251,7 +251,8 @@ checked in the game; what differs on the other cars is listed under "What differ
   `js/setups/telemetry.js` (the records, the runs, the marks, the ground), `js/setups/runfile.js` (the run file),
   `js/setups/runsetup.js` (the run file's setup on the page),
   `js/setups/replay.js`
-  (a moment drawn with the setup, the check), the "replay" section of `js/setups/page.js`.
+  (a moment drawn with the setup, the check), `js/setups/given.js` (what the replay is built from: the car, the setup,
+  the tyres), the "replay" section of `js/setups/page.js`.
 
 The tab needs no game files from the player: the car (geometry, tyres, discs) ships with the
 site as `setups-data/<slug>.game.json`. The save file can come from the player's PC through an
@@ -1038,6 +1039,7 @@ a language of `LANGS`.
 | `js/setups/model.js` | Setup values: formatting, parsing, the check against the car's legal values, and the options that depend on another choice. No DOM. |
 | `js/setups/kinematics.js` | The suspension's kinematics, from the game's own joint list. Pure. |
 | `js/setups/derived.js` | The measurements a setup turns into: where the car rests, ride height, the floor, the bump stops' force. Pure. |
+| `js/setups/given.js` | The model's input from a car, its axles, a setup and the tyres: each axle's measures at rest, the tyre's stiffness, the steering rod, what the simulation and the replay take. The page and code without a browser use the same. Pure. |
 | `js/setups/dynamics.js` | Press and lift: the body on its four suspensions, with the setup's springs, stops, dampers and anti-roll bars. Pure. |
 | `js/setups/view3d.js` | The wireframe: 3D line segments projected onto a canvas by a camera that orbits the car. No library. |
 | `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it, adds one (or adds one in place of another), removes one, renames one. Pure. |

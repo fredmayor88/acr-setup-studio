@@ -34,6 +34,7 @@ import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, enc
 import { acceptedValues, runSetupChoice, runSetupOwn } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
 import { WHEELS, buildReplay, bumpStopTravel, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
+import { axleValues, measuresOf, replayGiven, rodOf, setupFor } from './given.js';
 import { applyToSetups, compoundForSurface, isGearingParam, keptInSaveOnly, onChange as onSharedGearing,
   publish as publishGearing, read as readSharedGearing, readCurrent, recordFromSetups,
   sameGearing, writeCurrent } from '../gearSync.js';
@@ -280,15 +281,6 @@ function useGame(game) {
 
 const cap = w => w[0].toUpperCase() + w.slice(1);
 
-function axleValues(which, v) {
-  const A = cap(which);
-  return {
-    // a setting the car does not have stays undefined: the axle then uses the car's own value
-    ring: v[`Suspensions.${A}.AdjusterRing`], k: v[`Suspensions.${A}.SpringStiffness`],
-    camber: v[`Wheels.${A}.Camber`], toe: v[`Wheels.${A}.Toe`],
-  };
-}
-
 /**
  * The car's settings with the legal range each has on `surface`: a few cars give a setting its
  * own range per surface (gravel springs softer than the tarmac range allows).
@@ -304,30 +296,11 @@ function paramsFor(surface) {
 /** The settings as the setup on screen has them. */
 const P = () => paramsFor(S.current?.surface);
 
-/** The tyre's vertical stiffness (N/m): its deflated carcass plus a gain per psi of pressure. */
-function tyreStiffness(tyre, psi) {
-  return tyre.stiffnessDeflated + (tyre.stiffnessPerPsi || 0) * (psi ?? tyre.pressureIdeal ?? 25);
-}
-
+/** The measures of the setup on screen (given.js measuresOf), kept in S.measures; none without a car or a setup. */
 function compute() {
   S.measures = null;
   if (!S.game || !S.current) return;
-  const comp = S.game.compounds[S.compound] ?? Object.values(S.game.compounds)[0];
-  const out = {};
-  for (const w of ['front', 'rear']) {
-    const tyre = comp[w].tyre;
-    // the tyre squashes under the corner's weight: the wheel centre sits lower by that much
-    const stiffness = tyreStiffness(tyre, S.current.values[`Wheels.${cap(w)}.TyrePressure`]);
-    const squash = (S.axles[w].load + S.axles[w].unsprungMass * 9.81) / stiffness;
-    const loadedRadius = tyre.radius - squash;
-    const given = axleValues(w, S.current.values);
-    const m = S.axles[w].measure(given, loadedRadius);
-    const discId = S.current.values[`Brakes.${cap(w)}.Disc`];
-    // drive round 149: the adjuster ring measure() worked with (the axle's own where the setup has none), for the 3D
-    // view's springs: each scene's axles carry it (renderView, simFrame, drawMoment)
-    out[w] = { m, tyre, disc: S.game.discs[discId] ?? null, stiffness, squash, loadedRadius, ring: S.axles[w].values(given).ring };
-  }
-  S.measures = out;
+  S.measures = measuresOf({ car: S.game, axles: S.axles, values: S.current.values, compound: S.compound });
 }
 
 // ------------------------------------------------------------------ save file
@@ -1313,16 +1286,6 @@ function anchored(id, fn) {
 // ground (dynamics.js). Built for the setup on screen; rebuilt when it changes.
 const SIM = { on: false, sim: null, corners: null, frame: 0, last: 0, values: null, pending: null, weld: false, changedAt: 0, dirty: false, speed: 1 }; // speed: press and lift's slow motion, 1 = real time, not kept
 
-function setupFor(w) {
-  const A = cap(w), v = S.current.values;
-  return {
-    ring: v[`Suspensions.${A}.AdjusterRing`], k: v[`Suspensions.${A}.SpringStiffness`], toe: v[`Wheels.${A}.Toe`] ?? 0,
-    slowBump: v[`Dampers.${A}.SlowBump`], slowRebound: v[`Dampers.${A}.SlowRebound`],
-    fastBump: v[`Dampers.${A}.FastBump`], fastRebound: v[`Dampers.${A}.FastRebound`],
-    arb: v[`Axles.${A}.ARBStiffness`] ?? S.game.arb?.[w] ?? 0,
-  };
-}
-
 /**
  * The floor for the simulation, the points the body stops on in press and lift. Drive round 129: per lane of the floor
  * (S.game.floorLanes, lane 0 first), the points of that lane's lower hull (floorHull, the only points of it that can touch
@@ -1400,7 +1363,7 @@ function centreOfMassZ(L, z0) {
 function buildSim() {
   if (!S.measures) return;
   const key = simKey(), axles = {};
-  for (const w of ['front', 'rear']) axles[w] = new AxleSim(S.axles[w], setupFor(w), S.measures[w].m.travel);
+  for (const w of ['front', 'rear']) axles[w] = new AxleSim(S.axles[w], setupFor(S.game, w, S.current.values), S.measures[w].m.travel);
   const L = viewLayout({ car: S.game, axles: S.measures });
   const comp = S.game.compounds[S.compound] ?? Object.values(S.game.compounds)[0];
   const tyres = Object.fromEntries(['front', 'rear'].map(w =>
@@ -1946,7 +1909,7 @@ function standingBar(w) {
 /** Round 98: what one axle's suspension bars are drawn from: its ring, spring rate and steering rod (toe), as Axle.measure takes them. */
 function axleKey(w) {
   const a = S.axles[w].values(axleValues(w, S.current.values));
-  return `${a.ring} ${a.k} ${rodOf(w)}`;
+  return `${a.ring} ${a.k} ${rodOf(S.axles[w], w, S.current.values)}`;
 }
 
 /**
@@ -1974,7 +1937,7 @@ function drawPanel(parts, look, restTyre) {
     const { rest, stops, ends, marks } = standingBar(w);
     if (parts.profiles[w]?.key !== axleKey(w) || parts.profiles[w].axle !== S.axles[w]) {
       const a = S.axles[w].values(axleValues(w, S.current.values));
-      parts.profiles[w] = { key: axleKey(w), axle: S.axles[w], p: stiffnessProfile(S.axles[w], { ring: a.ring, k: a.k, rod: rodOf(w) }, ends) };
+      parts.profiles[w] = { key: axleKey(w), axle: S.axles[w], p: stiffnessProfile(S.axles[w], { ring: a.ring, k: a.k, rod: rodOf(S.axles[w], w, S.current.values) }, ends) };
     }
     const p = parts.profiles[w].p, zones = stepZones(p.at, ends);
     axle[w] = { rest, stops, ends, marks, p, zones, added: Array.from(p.rate, (r, i) => (zones[i] ? Math.max(0, r - p.spring[i]) : 0)) };
@@ -3202,26 +3165,6 @@ function replayKey() {
     `Wheels.${A}.Toe`, `Wheels.${A}.TyrePressure`, `Axles.${A}.ARBStiffness`].map(id => v[id]))].join(' ');
 }
 
-/** The steering rod's length change the setup's toe gives this axle, as Axle.measure works it out. */
-function rodOf(w) {
-  const ax = S.axles[w];
-  return ax.hasToe ? ax.rodSign * (ax.values(axleValues(w, S.current.values)).toe || 0) : 0;
-}
-
-/** What replay.js needs of the page: the car, its axles, the setup and the tyres on screen. */
-function replayGiven() {
-  const comp = S.game.compounds[S.compound] ?? Object.values(S.game.compounds)[0];
-  const setup = {}, tyres = {}, pressure = {};
-  for (const w of ['front', 'rear']) {
-    const a = S.axles[w].values(axleValues(w, S.current.values));
-    // the anti-roll bar's rate as the simulation takes it: the setup's, else the car's own
-    setup[w] = { ring: a.ring, k: a.k, rod: rodOf(w), arb: setupFor(w).arb };
-    tyres[w] = comp[w].tyre;
-    pressure[w] = S.current.values[`Wheels.${cap(w)}.TyrePressure`];
-  }
-  return { car: S.game, axles: S.axles, setup, tyres, pressure };
-}
-
 /**
  * The replay, its timeline marks, the wheels' states from them (for the ground lines) and the setup
  * check, for the setup on screen: all four built before any is set, so a failure leaves the run as
@@ -3231,7 +3174,8 @@ function replayGiven() {
  * timeline show.
  */
 function rebuildReplay() {
-  const R = S.replay, given = replayGiven();
+  // what replay.js needs: the car, its axles, the setup and the tyres on screen (given.js)
+  const R = S.replay, given = replayGiven({ car: S.game, axles: S.axles, values: S.current.values, compound: S.compound });
   const replay = buildReplay(R.cols, given);
   const hits = R.hits ?? hitMarks(R.cols, bodyPush(R.cols));
   // on a live axle a bump mark is where the axle reaches its stop, between its two wheels' travels
@@ -4773,7 +4717,7 @@ function forcesAt(w, travel, other) {
   if (RP.forcesKey !== key) { RP.forces.clear(); RP.forcesKey = key; }
   if (!RP.forces.has(w)) RP.forces.set(w, new Map());
   const ax = S.axles[w], a = ax.values(axleValues(w, S.current.values));
-  return wheelForces(ax, { ring: a.ring, k: a.k, rod: rodOf(w) }, travel, other, RP.forces.get(w));
+  return wheelForces(ax, { ring: a.ring, k: a.k, rod: rodOf(ax, w, S.current.values) }, travel, other, RP.forces.get(w));
 }
 
 // Round 108: the spring kept apart from the stops, the damper and the bar, in the three modes (kept per axle until its
@@ -4793,7 +4737,7 @@ function springForce(w, travel, other) {
  * and `x` (m, the spring's own compression), kept per axle as springForce's was.
  */
 function springState(w, travel, other) {
-  const ax = S.axles[w], a = ax.values(axleValues(w, S.current.values)), rod = rodOf(w);
+  const ax = S.axles[w], a = ax.values(axleValues(w, S.current.values)), rod = rodOf(ax, w, S.current.values);
   const key = `${a.ring} ${a.k} ${rod}`;
   if (SPRING.key[w] !== key || SPRING.axle?.[w] !== ax) {
     SPRING.cache.set(w, new Map());
@@ -4851,7 +4795,7 @@ function drawMoment() {
   const g = gAt(R.cols, mo.index); // the g felt over a tenth of a second around the record
   const axles = {}, snap = [], arb = {};
   for (const w of ['front', 'rear']) {
-    const M = S.measures[w], ax = S.axles[w], rod = rodOf(w);
+    const M = S.measures[w], ax = S.axles[w], rod = rodOf(ax, w, S.current.values);
     const states = {}, heights = {}, angles = {}, wheelTravel = {};
     const pair = mo.wheels.filter(x => x.w === w);
     for (const wh of pair) {
@@ -4872,7 +4816,7 @@ function drawMoment() {
     }
     axles[w] = { axle: ax, m: M.m, tyre: M.tyre, disc: M.disc, loadedRadius: M.loadedRadius, states, heights, angles, ring: M.ring };
     // the anti-roll bar, as press and lift works it out: its rate times the two sides' difference
-    arb[w] = setupFor(w).arb * (wheelTravel[1] - wheelTravel[-1]);
+    arb[w] = setupFor(S.game, w, S.current.values).arb * (wheelTravel[1] - wheelTravel[-1]);
   }
   // how far each wheel has turned at the record drawn, from its own recorded speed
   const turns = wheelTurns(R.cols), spin = { front: {}, rear: {} };

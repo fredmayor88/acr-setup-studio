@@ -480,9 +480,12 @@ test('the replay is rebuilt for a changed setup only once the value stops changi
 });
 
 test('drive round 68: the setup check gets each axle\'s anti-roll bar rate, from the same source as the simulation', () => {
-  const g = body('replayGiven');
-  assert.match(g, /setup\[w\] = \{ ring: a\.ring, k: a\.k, rod: rodOf\(w\), arb: setupFor\(w\)\.arb \};/);
-  assert.match(body('setupFor'), /arb: v\[`Axles\.\$\{A\}\.ARBStiffness`\] \?\? S\.game\.arb\?\.\[w\] \?\? 0,/);
+  // task 3: both in js/setups/given.js, which the page takes them from (test/given.test.js)
+  const given = readFileSync(new URL('../js/setups/given.js', import.meta.url), 'utf8');
+  assert.match(given, /setup\[w\] = \{ ring: a\.ring, k: a\.k, rod: rodOf\(axles\[w\], w, values\), arb: setupFor\(car, w, values\)\.arb \};/);
+  assert.match(given, /arb: v\[`Axles\.\$\{A\}\.ARBStiffness`\] \?\? car\.arb\?\.\[which\] \?\? 0,/);
+  assert.ok(body('rebuildReplay').includes('replayGiven({ car: S.game, axles: S.axles, values: S.current.values, compound: S.compound })'));
+  assert.ok(body('buildSim').includes('new AxleSim(S.axles[w], setupFor(S.game, w, S.current.values), S.measures[w].m.travel)'));
 });
 
 test('drive round 2: the controls row is back, reverse, play, forward; the three titles exactly', () => {
@@ -7713,7 +7716,7 @@ test('drive round 154 (B): the three keys, and shownMarkKinds: Stops, air only w
 
 test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull against the bump marks\' travels, merges the body hits (worked out once per run) in time order, and makes the states of the shown kinds', () => {
   const axle = (bump, bumpFull) => ({ stopTravels: () => ({ bump, bumpFull, bumpEnd: 0.09, droop: -0.05, droopEnd: -0.07 }) });
-  const S = { axles: { front: axle(0.05, 0.07), rear: axle(0.06, null) } };
+  const S = { axles: { front: axle(0.05, 0.07), rear: axle(0.06, null) }, game: {}, current: { values: {} } };
   const travels = new Float32Array(8), hits = [{ kind: 'hit', wheel: -1, from: 0.5, to: 0.6, peak: 9000 }];
   const calls = { marks: [], push: 0, hit: 0, states: [] };
   const fns = {

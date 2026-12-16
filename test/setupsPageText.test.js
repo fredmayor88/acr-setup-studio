@@ -11,6 +11,7 @@ import { CompanionError, refusalText, saveThrough } from '../js/setups/companion
 import * as sfile from '../js/setups/savefile.js';
 import { bumpFullOn, rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
 import { warningBox, keptRunsText, noRunText } from '../js/setups/telemetry.js';
+import * as givenJs from '../js/setups/given.js';
 import * as T from '../js/setups/telemetry.js';
 import { charUnits } from '../js/svg.js';
 
@@ -1568,7 +1569,7 @@ async function panelPage(given = stratosS(), stored = {}) {
     src.indexOf('/**\n * Called by a ResizeObserver'));
   const names = ['$', 'h', 'document', 'localStorage', 'WHEELS', 'charUnits', 'signed', 'checkText', 'fitHelps', 'stiffnessProfile',
     ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn', 'springStiffness', 'springPush'],
-    'RP', 'window', 'getComputedStyle', 'weightPoints', 'ggSpan', 'WEIGHT_WINDOW_S', 'GG_DOT', 'wheelForces', 'hideChartHelp'];
+    'RP', 'window', 'getComputedStyle', 'weightPoints', 'ggSpan', 'WEIGHT_WINDOW_S', 'GG_DOT', 'wheelForces', 'hideChartHelp', 'axleValues', 'rodOf'];
   // round 100: the weight trail's canvas a recording one
   // fix 1: in the page while the box holds it
   const el = (tag, ...rest) => {
@@ -1580,9 +1581,9 @@ async function panelPage(given = stratosS(), stored = {}) {
   const style = e => ({ getPropertyValue: k => ((e.isConnected === false && !now.outReads) || now.theme === null ? '' : `${now.theme}${k}`) });
   const values = [$, el, document, localStorage, WHEELS, charUnits, signed, () => now.warn, () => {}, stiffnessProfile,
     ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn', 'springStiffness'].map(n => derived[n]), derived.springForce,
-    RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, (...a) => (now.forces ?? replayJs.wheelForces)(...a), () => { helpHides.push(1); }];
+    RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, (...a) => (now.forces ?? replayJs.wheelForces)(...a), () => { helpHides.push(1); }, givenJs.axleValues, givenJs.rodOf];
   const api = run(names, values,
-    `let lastReadout = [];\nlet S, readoutOpen = true;\n${constant('cap')}${body('axleValues')}\n${body('rodOf')}\n`
+    `let lastReadout = [];\nlet S, readoutOpen = true;\n${constant('cap')}`
     + `${constant('SPRING')}${body('springState')}\n${body('springForce')}\n${body('springTravels')}\n${body('springShown')}\n${body('springStiffShown')}\n${body('springOwnShown')}\n`
     + `${body('travelText')}\n${body('shareTexts')}\n`
     + `${body('readoutHelpLines')}\n${body('readoutTexts')}\n${body('helpNode')}\nlet readoutHelpMode = null;\n${body('syncReadoutHelp')}\n${section}\n`
@@ -3087,7 +3088,7 @@ test('drive round 107 fix 1: the bars are hidden by an element no rule of app.cs
  *  same with a run loaded */
 function computedS(page, given) {
   const S = { game: given.game, current: { values: given.values }, axles: page.axles, replay: null, measures: null };
-  run(['S'], [S], `${constant('cap')}${body('axleValues')}\n${body('tyreStiffness')}\n${body('compute')}\ncompute();`);
+  run(['S', 'measuresOf'], [S, givenJs.measuresOf], `${body('compute')}\ncompute();`);
   return Object.assign(S, { withRun: () => ({ ...S, replay: { check: { state: 'fits' }, cols: {} } }) });
 }
 

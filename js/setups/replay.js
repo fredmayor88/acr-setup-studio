@@ -42,6 +42,7 @@
 // table lookups (the drawing loop asks for one 60 times a second).
 
 import { Corner } from './kinematics.js';
+import { tyreStiffness } from './given.js';
 
 const G = 9.81;
 /** The check: largest spring difference (mm) that still fits; share of held samples that does not. */
@@ -323,14 +324,13 @@ export function buildReplay(cols, given) {
 
   // the body frame at rest, as the 3D view lays it out for this setup: the tyres squashed by the
   // corner's static load at the setup's pressure (`given.pressure`, psi; without it the tyre's
-  // ideal pressure, as page.js does). It only places the frame: the fit below moves with it by
+  // ideal pressure, as the page's measures: given.js tyreStiffness). It only places the frame: the fit below moves with it by
   // less than 0.1 mm (pitch0 takes the frames' difference as a turn, which is near enough).
   const wb = car.wheelbase, fw = car.frontWeight;
   const frame = {};
   for (const w of ['front', 'rear']) {
     const axle = given.axles[w], tyre = given.tyres[w];
-    const psi = given.pressure?.[w] ?? tyre.pressureIdeal ?? 25;
-    const squash = (axle.load + axle.unsprungMass * G) / (tyre.stiffnessDeflated + (tyre.stiffnessPerPsi || 0) * psi);
+    const squash = (axle.load + axle.unsprungMass * G) / tyreStiffness(tyre, given.pressure?.[w]);
     frame[w] = { z: w === 'front' ? wb * (1 - fw) : -wb * fw, half: wheelTrack(car, w) / 2,
       yc: tyre.radius - squash - staticTravel(axle, given.setup[w]) };
   }
@@ -345,7 +345,7 @@ export function buildReplay(cols, given) {
   const squash = new Float64Array(4);
   const squashStep = (i, k, load) => {
     const tyre = given.tyres[WHEELS[k][0]], c = tyre.damping || 0;
-    const kt = tyre.stiffnessDeflated + (tyre.stiffnessPerPsi || 0) * cols.wheelsPressure[i * 4 + k];
+    const kt = tyreStiffness(tyre, cols.wheelsPressure[i * 4 + k]);
     const dt = i ? cols.t[i] - cols.t[i - 1] : Infinity;
     if (load <= 0) squash[k] = 0;
     else if (!c || dt > SQUASH_RESTART_S) squash[k] = load / kt;
