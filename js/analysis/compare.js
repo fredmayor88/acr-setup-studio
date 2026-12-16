@@ -6,11 +6,13 @@
 //   answer says so. Each needs the game's stage clock (else not-known).
 //
 // How it compares: by place, never by distance driven (two drivers drive different lines and lengths). The first run's
-// line is its places (place.js placeOf) from its stage's start to its end, thinned to one point every LINE_STEP_M. Each
+// line is its places (place.js placeOf) from its stage's start to its end, thinned to one point every LINE_STEP_M; where the
+// car stood (moved less than STAND_M), a point takes the time it left (but the line's last point, its arrival). Each
 // record of the second run is matched to the nearest point of that line, moving forward only: from where its last record
 // matched, at most as far ahead as the second run moved since then plus LOOK_AHEAD_M. A record further than OFF_LINE_M
 // from the line has no match (off the line), and so has one past either end of the line or on a piece of the line across a
-// gap in the first run's recording (where nothing is known of the first run). The first match is the point within
+// gap in the first run's recording (where nothing is known of the first run). A record of the second run that moved less than
+// STAND_M from its last match is passed over, so a place counts when the second run leaves it too. The first match is the point within
 // OFF_LINE_M whose stage time is nearest the second run's, so a stage that passes a place twice is matched right.
 // Each run's time is the game's stage clock at each record (telemetry.js stageTimes, the page's: the clock's steps of 10 ms
 // filled in by the recorded time), so a run that does not show the stage's start, or stands in a pause, counts as the game
@@ -36,7 +38,7 @@ import { stageTimes } from '../setups/telemetry.js';
 export const LINE_STEP_M = 0.5; // the first run's line: a point every this far (m)
 export const OFF_LINE_M = 15; // a record of the second run further than this from the line has no match (m)
 export const LOOK_AHEAD_M = 30; // a match lies at most this far ahead along the line, beyond how far the second run moved (m)
-export const STAND_M = 0.01; // the line's first point: the last record of the stage within this of the first (m), where the car leaves it
+export const STAND_M = 0.01; // a car that moved less than this stood (m): a point of the line takes the time it left; a record of the second run that moved less from its last match adds nothing
 export const MATCH_GAP_M = 5; // two matches further apart along the line than this: nothing is known between them (m)
 export const CHECK_S = 0.05; // the difference at a finish both runs hold equals the stage times' within this (s)
 const CELL_M = 16; // the grid that finds the line's points near a place: a cell (m), wider than OFF_LINE_M
@@ -57,7 +59,7 @@ export const UNITS = Object.freeze({
     + 'its change from one row to the next is the time lost (+) or gained (-) in between',
   otherLost_s: 'per corner of the first run: the time the second run lost in it (s), from the start of its braking to its end; negative: gained',
   values: 'per value and part: the time-weighted mean of the first run\'s records in the step, and with " other" the second run\'s records '
-    + 'matched to the step; null: no number there',
+    + 'matched to the step, both without the records where the car stood; null: no number there',
 });
 
 // ------------------------------------------------------------------ the first run's line
@@ -67,13 +69,19 @@ function lineOf(run) {
   return run.memo('compare:line', () => {
     const { x: X, y: Y, piece: P } = placeOf(run), w = weightsOf(run);
     const idx = [];
+    let near = -1; // the last record within STAND_M of the last point kept
     for (let i = run.from; i <= run.to; i++) {
       if (!Number.isFinite(X[i])) continue;
       const k = idx[idx.length - 1];
-      const apart = k === undefined ? Infinity : Math.hypot(X[i] - X[k], Y[i] - Y[k]);
-      // where the car stands, the place's time is when it leaves: the last record there
-      if (k !== undefined && apart < STAND_M && P[i] === P[k] && idx.length === 1) idx[0] = i;
-      else if (apart >= LINE_STEP_M || P[i] !== P[k] || i === run.to) idx.push(i);
+      if (k === undefined) { idx.push(i); near = i; continue; }
+      const apart = Math.hypot(X[i] - X[k], Y[i] - Y[k]);
+      if (P[i] === P[k] && apart < STAND_M) { near = i; continue; }
+      if (apart >= LINE_STEP_M || P[i] !== P[k]) {
+        // where the car stood, a place's time is when it left it: the last record there (the line's end keeps its arrival)
+        idx[idx.length - 1] = near;
+        idx.push(i);
+        near = i;
+      }
     }
     const n = idx.length, cum = new Float64Array(n), broken = new Uint8Array(Math.max(0, n - 1));
     for (let k = 1; k < n; k++) {
@@ -139,6 +147,8 @@ function match(a, b) {
     if (!Number.isFinite(x)) { left.noPlace++; continue; }
     const bt = B[j];
     if (!Number.isFinite(bt)) { left.noClock++; continue; }
+    // standing since its last match: nothing new; the place counts when the car leaves it, as on the first run's line
+    if (k0 >= 0 && Math.hypot(x - lx, y - ly) < STAND_M) continue;
     const reach = k0 < 0 ? Infinity : cum[k0] + Math.hypot(x - lx, y - ly) + LOOK_AHEAD_M;
     let best = -1, bestU = 0, bestKey = Infinity, behind = false;
     for (const k of near(line, x, y)) {
@@ -219,6 +229,16 @@ export function compareRuns(a, b, request = {}) {
   const cols = both.flatMap(({ m, va, vb }) => partsOf(m).map(([name, k]) => ({ m, va, vb, per: PER_VALUES[m.per], k, key: keyOf(m) + (name ? ` ${name}` : '') })));
 
   const Da = distanceOf(a), wa = weightsOf(a), wb = weightsOf(b);
+  // the first run's records that count for the values: as the second run's matches, none that stood since the last one counted
+  const movedA = new Uint8Array(a.cols.n);
+  if (cols.length) {
+    const { x: XA, y: YA } = placeOf(a);
+    let px = Number.NaN, py = Number.NaN;
+    for (let i = a.from; i <= a.to; i++) {
+      if (!Number.isFinite(XA[i]) || Math.hypot(XA[i] - px, YA[i] - py) < STAND_M) continue;
+      movedA[i] = 1; px = XA[i]; py = YA[i];
+    }
+  }
   let lo = M.d[0], hi = M.d[n - 1];
   if (ab) {
     if (ab[1] <= lo || ab[0] >= hi) {
@@ -243,7 +263,7 @@ export function compareRuns(a, b, request = {}) {
     const stepOf = d => Math.min(points - 1, Math.floor((d - lo) / width));
     if (cols.length) {
       for (let i = a.from; i <= a.to; i++) {
-        if (Da[i] < lo || Da[i] > hi || !(wa[i] > 0)) continue;
+        if (!movedA[i] || Da[i] < lo || Da[i] > hi || !(wa[i] > 0)) continue;
         const s = stepOf(Da[i]);
         cols.forEach((c, q) => { const x = c.va[i * c.per + c.k]; if (Number.isFinite(x)) { acc[q].a.sw[s] += wa[i]; acc[q].a.sv[s] += wa[i] * x; } });
       }
