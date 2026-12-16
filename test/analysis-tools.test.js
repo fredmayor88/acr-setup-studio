@@ -1,0 +1,399 @@
+// Task 11: the tools an AI program uses through the companion app (js/analysis/tools.js: TOOLS and answer), with the
+// setup tool (js/analysis/setupInfo.js) and the comparison of two runs (js/analysis/compare.js). Every question goes
+// through answer, with a host made here the way the app makes its own (the app's internal/analysis/host.go): the runs
+// and the car data in memory, nothing read from the player's files.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { TOOLS, answer, MOST_RUNS } from '../js/analysis/tools.js';
+import { MOST_CHARACTERS } from '../js/analysis/query.js';
+import { GROUPS } from '../js/analysis/measurements.js';
+import { ROADS } from '../js/analysis/grip.js';
+import { OFF_LINE_M } from '../js/analysis/compare.js';
+import { allCarData, cutCols, madeRun } from '../testlib/analysisRun.js';
+import { decodeRun, encodeRun, runFileName } from '../js/setups/runfile.js';
+import { measuresOf, rakeOf } from '../js/setups/given.js';
+import { carOf } from '../js/analysis/run.js';
+import { rideFrequency } from '../js/setups/derived.js';
+
+const cars = allCarData();
+const STRATOS = 'lancia-stratos';
+
+/** A host as the app gives it: runs (newest first), their bytes, the cars' data, no save file unless given, a log. */
+function hostOf(runs = [madeRun()], { save = null, ...over } = {}) {
+  const files = new Map(runs.map((r, k) => [r.name, { bytes: r.bytes, modified: Date.UTC(2026, 11, 16, 10, k) }]));
+  const host = {
+    reads: 0,
+    logs: [],
+    runs: () => [...files].map(([name, f]) => ({ name, size: f.bytes.length, modified: f.modified })).sort((a, b) => b.modified - a.modified),
+    runBytes: name => { host.reads++; return files.get(name)?.bytes ?? null; },
+    cars: () => Object.keys(cars),
+    carData: slug => cars[slug] ?? null,
+    setups: slug => cars[slug]?.data.setups ?? null,
+    saveBytes: () => save,
+    log: text => host.logs.push(text),
+    ...over,
+  };
+  return host;
+}
+/** The answer as text and as an object; it is always JSON text, never longer than the limit, and holds no path. */
+function ask(host, tool, args = {}) {
+  const text = answer(tool, typeof args === 'string' ? args : JSON.stringify(args), host);
+  assert.equal(typeof text, 'string', `${tool}: text`);
+  assert.ok(text.length <= MOST_CHARACTERS, `${tool}: ${text.length} characters`);
+  assert.doesNotMatch(text, /[A-Za-z]:\\\\|[A-Za-z]:\/|\/(Users|home)\/|\baverage\b|NaN|Infinity|undefined|\[object/i, `${tool}: ${text.slice(0, 300)}`);
+  return JSON.parse(text);
+}
+const refused = (a, code, what, says = []) => {
+  assert.equal(a.error, code, `${what}: ${JSON.stringify(a)}`);
+  assert.match(a.message, /^[A-Z"].*\.$/s, `${what}: a sentence: ${a.message}`);
+  for (const s of [says].flat()) assert.ok(a.message.includes(s), `${what}: "${a.message}" names ${s}`);
+};
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (within ${tol})`);
+/** A copy of a made-up run with other columns, another name and track. */
+function remade(made, cols, { track = made.track, setup = made.setup, minutes = 1, stageMs = null } = {}) {
+  const started = new Date(made.started.getTime() + minutes * 60000);
+  const bytes = encodeRun({ cols, carModel: made.carModel, track, started, setup });
+  return { name: runFileName({ carModel: made.carModel, track, started, setupName: setup?.name, stageMs }), bytes, track, started };
+}
+
+test('task 11: the tools, their descriptions and inputs', () => {
+  assert.deepEqual(TOOLS.map(t => t.name), ['list_runs', 'run_overview', 'list_measurements', 'measure', 'series', 'corners', 'events',
+    'unused_grip', 'compare_runs', 'setup']);
+  const shared = {};
+  for (const t of TOOLS) {
+    assert.deepEqual(Object.keys(t), ['name', 'description', 'input'], t.name);
+    assert.match(t.description, /^[A-Z].*\.$/s, t.name);
+    assert.doesNotMatch(t.description, /\baverage\b|\bdrive\b|\bshould\b|\btry\b|\bbetter\b|\bimprove/i, t.name);
+    assert.equal(t.input.type, 'object', t.name);
+    assert.equal(t.input.additionalProperties, false, t.name);
+    for (const [k, p] of Object.entries(t.input.properties)) {
+      assert.ok(typeof p.description === 'string' && p.description.length > 20, `${t.name}.${k}`);
+      assert.doesNotMatch(p.description, /\baverage\b|\bshould\b|\btry\b/i, `${t.name}.${k}`);
+      // one description per argument, the same in every tool that takes it
+      // the setup tool's run, car and setup say what they mean there
+      if (['run', 'car', 'setup', 'road', 'tyre'].includes(k) && t.name !== 'setup') {
+        if (shared[k]) assert.deepEqual(p, shared[k], `${t.name}.${k} is the same as elsewhere`);
+        else shared[k] = p;
+      }
+    }
+    for (const r of t.input.required ?? []) assert.ok(r in t.input.properties, `${t.name} requires ${r}`);
+  }
+  assert.deepEqual(shared.road.enum, [...ROADS]);
+  for (const k of ['road', 'tyre']) assert.match(shared[k].description, /ask the player/i, k);
+  assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
+  assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
+});
+
+test('task 11: answer never throws: a wrong call is a bad-request that says what to do', () => {
+  const host = hostOf();
+  refused(ask(host, 'nope'), 'bad-request', 'an unknown tool', ['list_runs']);
+  refused(ask(host, 'list_runs', '{not json'), 'bad-request', 'not JSON');
+  refused(ask(host, 'list_runs', '[1]'), 'bad-request', 'not an object');
+  refused(ask(host, 'list_runs', { mostt: 3 }), 'bad-request', 'an unknown key', ['"mostt"', '"most"']);
+  refused(ask(host, 'list_runs', { most: 'x' }), 'bad-request', 'a wrong type', ['"most"']);
+  refused(ask(host, 'run_overview'), 'bad-request', 'a missing argument', ['"run"']);
+  refused(ask(host, 'run_overview', { run: 'C:\\runs\\x.acrdrive' }), 'bad-request', 'a path', ['file name']);
+  refused(ask(host, 'run_overview', { run: 'nothing.acrdrive' }), 'unknown-run', 'no such run', ['list_runs']);
+  refused(ask(host, 'corners', { run: madeRun().name, corner: 0 }), 'bad-request', 'corner 0');
+  refused(ask(host, 'unused_grip', { run: madeRun().name, road: 'damp', tyre: 'TarmacSoft' }), 'bad-request', 'a road', ['"dry"']);
+  // the empty arguments text is no arguments
+  assert.ok(Array.isArray(JSON.parse(answer('list_runs', '', host)).runs));
+});
+
+test('task 11: an unexpected error is internal, with a fixed sentence; its details go to the log only', () => {
+  const host = hostOf([madeRun()], { carData: () => { throw new Error('broken at C:\\Users\\Somebody\\site\\x.json'); } });
+  const a = ask(host, 'run_overview', { run: madeRun().name });
+  refused(a, 'internal', 'internal');
+  assert.doesNotMatch(a.message, /Somebody|broken/);
+  assert.ok(host.logs.some(l => l.includes('run_overview') && l.includes('broken')), host.logs.join('\n'));
+  // no log function: still an answer
+  const quiet = hostOf([madeRun()], { carData: () => { throw new TypeError('x'); }, log: undefined });
+  refused(ask(quiet, 'run_overview', { run: madeRun().name }), 'internal', 'without a log');
+});
+
+test('task 11: the host\'s own errors, each with its sentence; never the host\'s message', () => {
+  const fail = code => () => { const e = new Error(`secret ${code} C:\\Users\\Somebody`); e.name = 'HostError'; e.code = code; throw e; };
+  const name = madeRun().name;
+  for (const code of ['unreadable', 'too-large']) {
+    const a = ask(hostOf([madeRun()], { runBytes: fail(code) }), 'run_overview', { run: name });
+    refused(a, code, code);
+    assert.doesNotMatch(a.message, /secret|Somebody/);
+  }
+  const folder = ask(hostOf([madeRun()], { runs: fail('runs-folder') }), 'list_runs');
+  refused(folder, 'runs-folder', 'runs folder');
+  refused(ask(hostOf([madeRun()], { carData: fail('car-data') }), 'run_overview', { run: name }), 'car-data', 'car data');
+});
+
+test('task 11: list_runs: newest first, with a limit and how many were left out, the car and stage time from each name', () => {
+  const made = madeRun();
+  const runs = [made, ...[1, 2, 3, 4].map(k => remade(made, made.cols, { minutes: k, stageMs: made.known.stage.ms }))];
+  const host = hostOf(runs);
+  const all = ask(host, 'list_runs');
+  assert.equal(all.count, 5);
+  assert.equal(all.runs.length, 5);
+  assert.deepEqual(all.runs.map(r => r.name), host.runs().map(r => r.name), 'newest first');
+  const r = all.runs.find(x => x.name === made.name);
+  assert.equal(r.carModel, made.carModel);
+  assert.deepEqual(r.cars, [STRATOS]);
+  assert.equal(r.track, made.track);
+  assert.equal(r.setup, made.setup.name);
+  assert.equal(r.started, '2026-12-16 09:30'.replace('09', String(made.started.getHours()).padStart(2, '0')));
+  assert.equal(r.stageTime_s, made.known.stage.ms / 1000);
+  assert.ok(r.size_MB > 0);
+  const page = ask(host, 'list_runs', { most: 2, skip: 1 });
+  assert.deepEqual(page.runs.map(x => x.name), all.runs.slice(1, 3).map(x => x.name));
+  assert.equal(page.leftOut, 3);
+  assert.match(page.note, /3 .*left out/);
+  assert.equal(ask(host, 'list_runs', { search: 'nothing like it' }).runs.length, 0);
+  assert.equal(ask(host, 'list_runs', { search: 'stratos MADE-UP' }).count, 5, 'every word, any case');
+  refused(ask(host, 'list_runs', { most: MOST_RUNS + 1 }), 'bad-request', 'too many');
+});
+
+test('task 11: every tool once on the made-up run', () => {
+  const made = madeRun();
+  const host = hostOf();
+  const run = made.name;
+  const calls = {
+    run_overview: { run },
+    list_measurements: {},
+    measure: { run, values: ['motion.speed'] },
+    series: { run, values: ['motion.speed'], points: 20 },
+    corners: { run },
+    events: { run },
+    unused_grip: { run, road: 'dry', tyre: 'TarmacSoft' },
+    compare_runs: { run, other: run },
+    setup: { run },
+  };
+  for (const [tool, args] of Object.entries(calls)) {
+    const a = ask(host, tool, args);
+    assert.equal(a.error, undefined, `${tool}: ${JSON.stringify(a).slice(0, 400)}`);
+    if (tool !== 'list_measurements') assert.equal(a.run, run, `${tool} names the run`);
+  }
+  // one read of the run's file for all of them: the run is kept
+  assert.equal(host.reads, 1);
+});
+
+test('task 11: the last two runs are kept, and a changed file is read again', () => {
+  const made = madeRun();
+  const b = remade(made, made.cols, { minutes: 1 }), c = remade(made, made.cols, { minutes: 2 });
+  const host = hostOf([made, b, c]);
+  for (const r of [made, b, made, b]) ask(host, 'corners', { run: r.name });
+  assert.equal(host.reads, 2);
+  ask(host, 'corners', { run: c.name });
+  ask(host, 'corners', { run: made.name });
+  assert.equal(host.reads, 4, 'the third pushed the first out');
+  // another setup named: another run
+  ask(host, 'corners', { run: made.name, setup: 'Gravel · Balanced' });
+  assert.equal(host.reads, 5);
+});
+
+test('task 11: run_overview: the setup and how it was found, the check, the tyres, and what the run cannot tell in groups', () => {
+  const made = madeRun();
+  const host = hostOf();
+  const a = ask(host, 'run_overview', { run: made.name });
+  assert.equal(a.car, STRATOS);
+  assert.equal(a.track, made.track);
+  near(a.stage.time_s, made.known.stage.ms / 1000, 0.001, 'stage time');
+  near(a.stage.length_m, made.known.stage.distance, 1, 'length');
+  assert.equal(a.setup.name, made.setup.name);
+  assert.equal(a.setup.source, 'file');
+  assert.match(a.setup.foundBy, /saved with the run/);
+  assert.equal(a.check.state, 'fits');
+  assert.equal(a.check.brakeBias, 'fits');
+  assert.ok(a.tyres.ofCar.includes('TarmacSoft'));
+  assert.equal(a.tyres.recorded, true);
+  assert.equal(a.corners, 1);
+  assert.equal(typeof a.events.jump, 'number');
+  // what it cannot tell: groups, each with one reason and its values
+  assert.ok(Array.isArray(a.notKnown) && a.notKnown.length >= 2);
+  for (const g of a.notKnown) {
+    assert.match(g.reason, /^[A-Z].*\.$/s);
+    assert.ok(g.values.length >= 1 && g.values.every(v => typeof v === 'string'));
+  }
+  const all = a.notKnown.flatMap(g => g.values);
+  assert.equal(new Set(all).size, all.length, 'each value in one group');
+  assert.ok(all.includes('driver.handbrake') && all.includes('suspension.damperForce'));
+  assert.ok(a.notKnown.some(g => g.values.includes('axle.gripUsed') && /road/.test(g.reason)), 'the grip values need the road and tyres');
+
+  // an older file: no tyre forces; a group says so
+  const old = madeRun({ tyres: false });
+  const o = ask(hostOf([old]), 'run_overview', { run: old.name });
+  assert.equal(o.tyres.recorded, false);
+  assert.ok(o.notKnown.some(g => g.values.includes('tyre.forceAlong') && g.values.includes('brakes.bias') && /saved before/.test(g.reason)),
+    JSON.stringify(o.notKnown));
+  // a named setup the check refuses is used, and the overview says so
+  const n = ask(host, 'run_overview', { run: made.name, setup: 'Gravel · Balanced' });
+  assert.equal(n.setup.source, 'named');
+  assert.equal(n.check.state, 'off');
+  assert.match(n.check.text, /not the setup/);
+  refused(ask(host, 'run_overview', { run: made.name, setup: 'No such setup' }), 'unknown-setup', 'an unknown setup', ['Tarmac · Balanced']);
+});
+
+test('task 11: run_overview: the brake bias alone off; a setup the check could not judge is used', () => {
+  const made = madeRun();
+  const tarmac = cars[STRATOS].data.setups.find(s => s.name === 'Tarmac · Balanced');
+  // the same springs, another brake bias: the springs fit, the bias does not
+  const values = { ...tarmac.values, 'Brakes.BrakesMain.FrontBias': Number((tarmac.values['Brakes.BrakesMain.FrontBias'] + 0.05).toFixed(3)) };
+  const biased = madeRun({ setup: { name: 'Biased', surface: 'Tarmac', values }, driven: 'Tarmac · Balanced' });
+  const a = ask(hostOf([biased]), 'run_overview', { run: biased.name });
+  assert.equal(a.check.state, 'fits');
+  assert.equal(a.check.brakeBias, 'off');
+  assert.equal(a.setup.source, 'file');
+  assert.match(a.check.text, /brake bias/);
+  // a run without a standstill long enough to settle (0.3 s before the start, none after it): the check cannot judge it
+  const cols = decodeRun(made.bytes).cols;
+  const s = remade(made, cutCols(cutCols(cols, 17, 100, false), 0, 1.7, false));
+  const u = ask(hostOf([s]), 'run_overview', { run: s.name });
+  assert.equal(u.check.state, 'unchecked');
+  assert.equal(u.setup.source, 'file');
+  assert.match(u.check.text, /could not be checked.*used all the same/);
+});
+
+test('task 11: list_measurements: short without a group or a word, whole with one', () => {
+  const host = hostOf();
+  const all = ask(host, 'list_measurements');
+  assert.deepEqual(all.groups.map(g => g.group), [...GROUPS]);
+  assert.ok(all.groups.every(g => g.ids.length > 0));
+  assert.match(all.note, /group/);
+  const one = ask(host, 'list_measurements', { group: 'motion' });
+  assert.ok(one.measurements.some(m => m.id === 'motion.speed' && m.unit && m.text));
+  const word = ask(host, 'list_measurements', { search: 'camber' });
+  assert.ok(word.measurements.length >= 1);
+  refused(ask(host, 'list_measurements', { group: 'nope' }), 'bad-request', 'a group', ['"motion"']);
+});
+
+test('task 11: a cut list says how many were left out', () => {
+  // a stage of many bends: more corners than one answer holds
+  const bends = Array.from({ length: 120 }, (_, k) => ({ radius: 30, degrees: 60, side: k % 2 ? 'left' : 'right', then: 25 }));
+  const made = madeRun({ bends });
+  const a = ask(hostOf([made]), 'corners', { run: made.name });
+  assert.equal(a.count, 120);
+  assert.ok(a.corners.length < 120, `${a.corners.length} corners`);
+  assert.equal(a.leftOut, 120 - a.corners.length);
+  assert.match(a.note, new RegExp(`${a.leftOut} of the ${a.count} corners are left out`));
+  const one = ask(hostOf([made]), 'corners', { run: made.name, corner: 119 });
+  assert.equal(one.corners[0].n, 119);
+});
+
+test('task 11: compare_runs: the run against itself, a piece cut out, a gap in the recording', () => {
+  const made = madeRun();
+  const cols = decodeRun(made.bytes).cols;
+  const host0 = hostOf();
+  const self = ask(host0, 'compare_runs', { run: made.name, other: made.name, points: 20 });
+  assert.equal(self.other, made.name);
+  for (const r of self.rows) near(r[3], 0, 0.005, `itself at ${r[0]} m`);
+  near(self.atEnd.otherBehind_s, 0, 0.005, 'itself at the end');
+
+  // 1 s cut out at 10 s (in the corner): the second run is 1 s faster from there on, and at the finish
+  const cut = remade(made, cutCols(cols, 10, 1, true), { stageMs: made.known.stage.ms - 1000 });
+  const host = hostOf([made, cut]);
+  const c = ask(host, 'compare_runs', { run: made.name, other: cut.name, points: 50 });
+  assert.equal(c.stageTime_s, made.known.stage.ms / 1000);
+  assert.equal(c.otherStageTime_s, made.known.stage.ms / 1000 - 1);
+  near(c.atEnd.otherBehind_s, c.otherStageTime_s - c.stageTime_s, 0.05, 'at the finish: the stage times\' difference');
+  const at = m => c.rows.find(r => r[0] >= m);
+  near(at(20)[3], 0, 0.01, 'before the cut');
+  near(at(c.compared.toM - 5)[3], -1, 0.05, 'after the cut');
+  // the corner holds the cut: the second run lost -1 s in it
+  assert.deepEqual(c.corners.columns, ['n', 'side', 'fromM', 'toM', 'otherLost_s']);
+  near(c.corners.rows[0][4], -1, 0.05, 'gained in the corner');
+
+  // a gap in the recording: no time lost, and the records in the first run's gap are not compared
+  const gap = remade(made, cutCols(cols, 10, 1, false));
+  const g = ask(hostOf([made, gap]), 'compare_runs', { run: made.name, other: gap.name, points: 50 });
+  for (const r of g.rows) near(r[3], 0, 0.01, `a gap, at ${r[0]} m`);
+  const back = ask(hostOf([made, gap]), 'compare_runs', { run: gap.name, other: made.name, points: 50 });
+  assert.match(back.note, /gap/);
+  near(back.atEnd.otherBehind_s, 0, 0.01, 'the gap in the first run');
+});
+
+test('task 11: compare_runs: values side by side, the same stage only, another car said, a run off the line', () => {
+  const made = madeRun();
+  const host = hostOf();
+  const v = ask(host, 'compare_runs', { run: made.name, other: made.name, values: ['motion.speed', 'tyre.load'], points: 10 });
+  assert.deepEqual(v.columns.slice(0, 6), ['m', 's', 'other_s', 'otherBehind_s', 'motion.speed_kmh', 'motion.speed_kmh other']);
+  assert.ok(v.columns.includes('tyre.load_N fl other'));
+  for (const r of v.rows) near(r[4], r[5], 0.2, 'the same speed');
+  const cols = decodeRun(made.bytes).cols;
+  const elsewhere = remade(made, cols, { track: 'Another stage' });
+  refused(ask(hostOf([made, elsewhere]), 'compare_runs', { run: made.name, other: elsewhere.name }), 'bad-request', 'another stage', ['same stage']);
+  // another car on the same stage: compared, and said
+  const mini = madeRun({ slug: 'mini-cooper-s-1964', setup: cars['mini-cooper-s-1964'].data.setups[0].name });
+  const m = ask(hostOf([made, mini]), 'compare_runs', { run: made.name, other: mini.name, points: 10 });
+  assert.equal(m.car, STRATOS);
+  assert.equal(m.otherCar, 'mini-cooper-s-1964');
+  assert.match(m.note, /different cars/);
+  // far to the side of the first run's line: nothing matches
+  const side = cutCols(cols, 0, 0, false);
+  for (let i = 0; i < side.n * 4; i++) side.tyreContactPoint[i * 3] += 1000;
+  const off = remade(made, side, { minutes: 3 });
+  refused(ask(hostOf([made, off]), 'compare_runs', { run: made.name, other: off.name }), 'not-known', 'off the line', [`${OFF_LINE_M} m`]);
+  // no stage clock: not known
+  const clockless = madeRun({ stage: false });
+  refused(ask(hostOf([made, clockless]), 'compare_runs', { run: made.name, other: clockless.name }), 'not-known', 'no clock', ['stage clock']);
+});
+
+test('task 11: setup: the page\'s numbers at rest, the values with range and default, what is not known', () => {
+  const made = madeRun();
+  const host = hostOf();
+  const a = ask(host, 'setup', { run: made.name });
+  assert.equal(a.run, made.name);
+  assert.equal(a.car, STRATOS);
+  assert.equal(a.setup.name, made.setup.name);
+  // the page's numbers: the same functions with the same setup
+  const car = carOf(STRATOS, cars[STRATOS]);
+  const M = measuresOf({ car: car.game, axles: car.axles, values: made.setup.values, compound: made.setup.compound });
+  near(a.atRest.front.rideHeight_mm, M.front.m.rideHeight * 1000, 0.05, 'ride height');
+  near(a.atRest.rear.wheelRate_kNpm, M.rear.m.springRate / 1000, 0.05, 'wheel rate');
+  near(a.atRest.rear.rideFrequency_Hz, rideFrequency(M.rear.m.springRate, car.axles.rear.sprungMass), 0.005, 'ride frequency');
+  near(a.atRest.car.rake_mm, rakeOf(car.game, M).rake * 1000, 0.5, 'rake');
+  near(a.atRest.front.weight_kg + a.atRest.rear.weight_kg, a.atRest.car.weight_kg, 1, 'weight');
+  const spring = a.values.find(v => v.id === 'Suspensions.Front.SpringStiffness');
+  assert.ok(spring.min < spring.max && spring.step > 0 && spring.unit && spring.default !== undefined);
+  const set = a.values.find(v => v.id === 'Gearbox.GearboxMain.GearsSet');
+  assert.ok(Array.isArray(set.options));
+  assert.ok(a.gearing.gears.length >= 4 && a.gearing.gears.every(g => g.topSpeed_kmh > 0 && g.ratio > 0));
+  assert.ok(a.tyres.front.grip && a.tyres.ofCar.includes('TarmacSoft'));
+  assert.deepEqual(Object.keys(a.notKnown).sort(), ['camberAndToeAlongTravel', 'dampingRatio', 'rollCentre', 'rollStiffness']);
+  assert.equal(a.alongTravel, undefined, 'only when asked');
+  const t = ask(host, 'setup', { run: made.name, alongTravel: true });
+  const f = t.alongTravel.front;
+  assert.equal(f.fromRest_mm.length, f.wheelRate_kNpm.length);
+  assert.ok(f.fromRest_mm.includes(0));
+  near(f.springAlone_kNpm[f.fromRest_mm.indexOf(0)], a.atRest.front.wheelRate_kNpm, 1.5, 'at rest: the wheel rate');
+});
+
+test('task 11: setup: changed values, another setup, a setup by name without a run, and refusals', () => {
+  const made = madeRun();
+  const host = hostOf();
+  const params = cars[STRATOS].data.params;
+  const p = params.find(x => x.id === 'Suspensions.Front.SpringStiffness');
+  const a = ask(host, 'setup', { run: made.name, changes: { [p.id]: p.min } });
+  assert.deepEqual(a.changed.values.map(v => v.id), [p.id]);
+  assert.equal(a.changed.values[0].to, p.min);
+  // softer: the spring alone is softer at the wheel (here the car then rests on its bump stop, and the wheel rate with it is given too)
+  const soft = a.changed.atRest.front;
+  assert.ok((soft.springAloneWheelRate_kNpm?.[1] ?? soft.wheelRate_kNpm[1]) < soft.wheelRate_kNpm[0], JSON.stringify(soft));
+  assert.ok(soft.rideHeight_mm[1] < soft.rideHeight_mm[0]);
+  refused(ask(host, 'setup', { run: made.name, changes: { [p.id]: p.max + p.step } }), 'bad-request', 'out of range', [String(p.max)]);
+  refused(ask(host, 'setup', { run: made.name, changes: { [p.id]: p.min + p.step / 3 } }), 'bad-request', 'between steps', ['nearest']);
+  refused(ask(host, 'setup', { run: made.name, changes: { 'Suspensions.Front.Spring': 1 } }), 'bad-request', 'no setting', ['SpringStiffness']);
+  const g = ask(host, 'setup', { run: made.name, against: 'Gravel · Balanced' });
+  assert.equal(g.against.setup.name, 'Gravel · Balanced');
+  assert.ok(g.against.values.some(v => v.id === p.id));
+  assert.ok(g.against.atRest.front);
+  // by car and name, without a run
+  const n = ask(host, 'setup', { car: STRATOS, setup: 'Gravel · Balanced' });
+  assert.equal(n.run, undefined);
+  assert.equal(n.setup.name, 'Gravel · Balanced');
+  refused(ask(host, 'setup', { car: STRATOS }), 'bad-request', 'no setup name', ['setup']);
+  refused(ask(host, 'setup', {}), 'bad-request', 'nothing', ['run', 'car']);
+  refused(ask(host, 'setup', { car: 'no-car', setup: 'x' }), 'unknown-car', 'a car', ['lancia-stratos']);
+  refused(ask(host, 'setup', { run: made.name, tyre: 'Slicks' }), 'bad-request', 'a tyre', ['TarmacSoft']);
+});
+
+test('task 11: the player\'s own setups come from the save file, by name; the file\'s path never', () => {
+  const host = hostOf([madeRun()], { save: new Uint8Array([1, 2, 3]) });
+  const a = ask(host, 'run_overview', { run: madeRun().name });
+  assert.ok(a.notes.some(s => /save file/.test(s)), JSON.stringify(a.notes));
+});

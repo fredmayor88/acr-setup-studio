@@ -1,0 +1,616 @@
+// The tools an AI program uses to ask about the player's saved runs, through the companion app's MCP server (Task 11):
+// TOOLS, each { name, description, input (a JSON Schema) }, and answer(tool, argsJson, host), which gives the answer as
+// JSON text. Pure: no browser and no Node; the app runs it in its JavaScript engine, about 25 times slower than Node. It
+// reads nothing itself: everything comes through the host.
+//
+// The host, as the app gives it (all synchronous):
+//   host.runs() -> [{ name, size, modified (ms since 1970) }], newest first;
+//   host.runBytes(name) -> Uint8Array, or null for a run that is missing or a name that is not one;
+//   host.cars() -> the cars' slugs; host.carData(slug) -> { data, game, gearing } or null;
+//   host.setups(slug) -> the car's default setups (not called: carData's data.setups are the same);
+//   host.saveBytes() -> the game's setups save file, Uint8Array or null; host.log(text).
+//   A host function may throw an Error whose code is 'runs-folder', 'unreadable', 'too-large' or 'car-data': each has
+//   its own sentence here (HOST_TEXT); the host's own message is never shown.
+//
+// answer never throws. A refused question is { error, message }: error an AnalysisError's code (errors.js), a host error's
+// code, or 'internal' for anything unexpected (a fixed sentence; the details go to host.log). No answer is longer than
+// MOST_CHARACTERS: a long list is cut and says how many were left out. Every answer about a run names it (run: its file
+// name, never a path). The last MOST_KEPT runs opened are kept, with the car data and the save file's setups: a question
+// on the same run (same name, size, time, car and setup arguments, same save file) reads nothing again.
+// Nothing is worked out over all saved runs, and nothing is written.
+
+import { AnalysisError } from './errors.js';
+import { carOf, namedSetup, openRun } from './run.js';
+import { GROUPS, MEASUREMENTS, listMeasurements, valuesOf } from './measurements.js';
+import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, MOST_VALUES, STATS, measure, series } from './query.js';
+import { CORNER_PHASES, corners, cornersAnswer } from './corners.js';
+import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, eventsAnswer } from './events.js';
+import { MOST_PLACES, ROADS, unusedGrip } from './grip.js';
+import { OFF_LINE_M, compareRuns } from './compare.js';
+import { setupInfo } from './setupInfo.js';
+import { distanceOf, timeOf } from './along.js';
+import { RUN_FILE_EXT } from '../setups/runfile.js';
+import { carSetups, parseSave } from '../setups/savefile.js';
+import { startCompound } from '../setups/runsetup.js';
+import { BIAS_FIT, FIT_MM } from '../setups/replay.js';
+
+export const MOST_KEPT = 2; // runs kept open
+export const MOST_RUNS = 100; // list_runs lists at most this many at once
+const DEFAULT_RUNS = 30;
+
+// ------------------------------------------------------------------ the tools
+
+// one description per argument, shared by every tool that takes it
+const RUN = { type: 'string', description: 'The run\'s file name exactly as list_runs gives it, with ".acrdrive" and without a folder, such as '
+  + '"Lancia Stratos HF - Made-up stage - Tarmac · Balanced 2026-12-16 10-30 0m14.177s.acrdrive".' };
+const CAR = { type: 'string', description: 'Only when an answer asks for it: the car\'s id, such as "lancia-delta-s4-1986". The game sends one car name '
+  + 'for some cars (both Lancia Delta S4s), and the answer then lists the ids to choose from.' };
+const SETUP = { type: 'string', description: 'A setup to use in place of the one saved with the run, by its name: one of the car\'s default setups, such '
+  + 'as "Tarmac · Balanced", or one of the player\'s own setups from the game\'s save file. Name one when run_overview says the saved '
+  + 'setup is missing or does not fit, after asking the player which setup was driven. It is used even when the check says it does not fit.' };
+const ROAD = { type: 'string', enum: [...ROADS], description: 'Whether the road was dry, wet or snowy: "dry" for dry tarmac and dry gravel, '
+  + '"unknown" when the player does not know. The game does not record it: ask the player, never guess.' };
+const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids), or '
+  + '"unknown". The game does not record it: ask the player, never guess.' };
+const VALUES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MOST_VALUES, description: `1 to ${MOST_VALUES} measurement ids from `
+  + 'list_measurements, such as ["motion.speed", "tyre.load"]. A value of each wheel comes in four parts (fl, fr, rl, rr), of each axle in two.' };
+const RANGE = { type: 'object', description: 'Part of the stage, one of: { "time": [from, to] } seconds from the stage\'s start, { "distance": [from, to] } '
+  + 'metres from the stage\'s start, { "corner": n } or { "corner": n, "phase": one of ' + CORNER_PHASES.map(p => `"${p}"`).join(', ')
+  + ' } (corners gives the numbers). Without it: the whole stage.' };
+const POINTS = n => ({ type: 'integer', minimum: 1, maximum: MOST_POINTS, description: `How many equal steps to give, 1 to ${MOST_POINTS} (default ${n}). `
+  + `Fewer are given when the answer would pass ${MOST_CHARACTERS} characters, and the note says so.` });
+
+const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+const RUN_ARGS = { run: RUN, car: CAR, setup: SETUP };
+
+export const TOOLS = [
+  {
+    name: 'list_runs',
+    description: 'The player\'s saved runs, newest first: file name, car, stage, start (local time, as the file name holds it), stage time '
+      + `(null without a finish), setup name, size. At most ${MOST_RUNS} at once (default ${DEFAULT_RUNS}); the answer says how many were left `
+      + 'out. Use a file name as it is in the other tools.',
+    input: object({
+      most: { type: 'integer', minimum: 1, maximum: MOST_RUNS, description: `How many runs to list, 1 to ${MOST_RUNS} (default ${DEFAULT_RUNS}).` },
+      skip: { type: 'integer', minimum: 0, description: 'How many of the newest runs to skip first (default 0), to list older ones.' },
+      search: { type: 'string', description: 'Words that must all be in the file name, in any case, such as "stratos obersteigen".' },
+    }),
+  },
+  {
+    name: 'run_overview',
+    description: 'One run: car, stage, stage time and length, the setup the physics model works with and how it was found, the setup check, '
+      + 'the tyres, the number of corners and of each kind of event, and what this run cannot tell, in groups with one reason each. '
+      + 'Start here for a run. The first question about a run reads its file.',
+    input: object(RUN_ARGS, ['run']),
+  },
+  {
+    name: 'list_measurements',
+    description: 'The table of measurements. Without arguments: the ids by group only. With a group or a search word: each value\'s id, unit, '
+      + 'sign, whether it is per car, axle or wheel, where it comes from (the game, calculated, or the physics model), what it needs, and '
+      + 'its meaning. Read the meaning before using a value.',
+    input: object({
+      group: { type: 'string', enum: [...GROUPS], description: 'One group of measurements.' },
+      search: { type: 'string', description: 'A word in the id or the text, in any case, such as "camber".' },
+    }),
+  },
+  {
+    name: 'measure',
+    description: 'Statistics of any values of a run over the stage or a part of it: mean, median, spread, min, max, p10, p90, share of time, '
+      + 'and the link (correlation) of two values; filtered by conditions, grouped by a value, a gear, a corner or a corner phase. Every '
+      + 'statistic but min and max weighs each record by its seconds. A first question about a value of the physics model can take a '
+      + 'while (up to 20 seconds); later ones on the same run are quick.',
+    input: object({
+      ...RUN_ARGS,
+      values: VALUES,
+      where: { type: 'array', items: { type: 'object' }, description: 'Conditions, all of which a record must meet: { "value": id, "is": "<", "<=", ">", '
+        + '">=" or "between", "to": a number or [low, high] }, with "wheel" (fl, fr, rl, rr) or "axle" (front, rear) for a value of each, '
+        + 'such as [{ "value": "driver.brake", "is": ">", "to": 0.05 }].' },
+      groupBy: { type: 'object', description: 'Rows per group: { "value": id, "steps": a width or a list of edges } (with "wheel" or "axle" for a '
+        + 'value of each), or { "by": "gear" }, { "by": "corner" } or { "by": "phase" }.' },
+      range: RANGE,
+      stats: { type: 'array', items: { type: 'string', enum: [...STATS] }, description: 'Which statistics (default mean, min and max).' },
+      road: ROAD,
+      tyre: TYRE,
+    }, ['run', 'values']),
+  },
+  {
+    name: 'series',
+    description: 'Values of a run over time or distance in equal steps: per step its start (s, m) and each value\'s time-weighted mean, '
+      + 'lowest and highest. "position.x" and "position.y" give the car\'s place on the ground seen from above, in metres.',
+    input: object({
+      ...RUN_ARGS,
+      values: VALUES,
+      range: RANGE,
+      points: POINTS(DEFAULT_POINTS),
+      by: { type: 'string', enum: ['time', 'distance'], description: 'Steps of time (default) or of distance.' },
+      road: ROAD,
+      tyre: TYRE,
+    }, ['run', 'values']),
+  },
+  {
+    name: 'corners',
+    description: 'The corners of a run, found on its own path: where each starts (time, distance, place), its side, radius, angle, length, '
+      + 'entry, lowest and exit speed. With a corner number: that corner with its phases (braking, entry, middle, exit). Numbers belong to '
+      + 'this run alone: compare two runs by place with compare_runs.',
+    input: object({ ...RUN_ARGS, corner: { type: 'integer', minimum: 1, description: 'One corner, by its number in this run, from 1.' } }, ['run']),
+  },
+  {
+    name: 'events',
+    description: 'The events of a run, each with its time, distance, place, length, strength and wheels: jumps, landings, stop contact, '
+      + `bottoming out, hits, slides, lock-ups, wheelspin, spins, stalls, the limiter. ${MANY_KINDS.join(' and ')} are counted, and listed `
+      + `only when asked for by kind. At most ${MOST_EVENTS} unless asked otherwise: the strongest of each kind in turn.`,
+    input: object({
+      ...RUN_ARGS,
+      kinds: { type: 'array', items: { type: 'string', enum: [...EVENT_KINDS] }, description: 'Only these kinds of event.' },
+      most: { type: 'integer', minimum: 1, description: `How many events to list at most (default ${MOST_EVENTS}).` },
+    }, ['run']),
+  },
+  {
+    name: 'unused_grip',
+    description: 'The places of a run where the tyres had grip left: in corners and on straights, the ones furthest under their limit for '
+      + 'longest first, with speed, pedals and steering. The game records neither the road nor the tyres: ask the player for both first. '
+      + 'Unused grip has other reasons too (a crest, a narrow road, the next corner): the answer says what it cannot tell.',
+    input: object({
+      ...RUN_ARGS,
+      road: ROAD,
+      tyre: TYRE,
+      most: { type: 'integer', minimum: 1, description: `How many places of each kind to list (default ${MOST_PLACES}).` },
+    }, ['run', 'road', 'tyre']),
+  },
+  {
+    name: 'compare_runs',
+    description: 'Two runs of the same stage, matched place by place on the ground: in equal steps of the first run\'s distance, both stage '
+      + 'times and otherBehind_s, the second run\'s time less the first\'s at the same place (positive: the second run is slower so far); '
+      + 'per corner of the first run, the time the second run lost in it (negative: gained); and any values of both side by side. Different '
+      + `cars may be compared. A record further than ${OFF_LINE_M} m from the first run's line is not compared.`,
+    input: object({
+      ...RUN_ARGS,
+      other: { ...RUN, description: `The second run, the one set against the first. ${RUN.description}` },
+      otherCar: { ...CAR, description: `For the second run: ${CAR.description}` },
+      otherSetup: { ...SETUP, description: `For the second run: ${SETUP.description}` },
+      values: { ...VALUES, minItems: 0 },
+      points: POINTS(DEFAULT_POINTS),
+      range: { type: 'object', description: 'Only part of the stage: { "distance": [from, to] } in metres along the first run from its stage\'s start.' },
+      road: ROAD,
+      tyre: TYRE,
+    }, ['run', 'other']),
+  },
+  {
+    name: 'setup',
+    description: 'A setup of a car: each value with its range, step or options and its default, and what the physics model works out from '
+      + 'it at rest, as the site\'s Setups page shows it (weight on each axle, ride height, rake, wheel rate, motion ratio, ride frequency, '
+      + 'camber, toe, free travel to each stop, tyre stiffness), the gearing (top speed per gear), the tyres\' grip data as raw game values, '
+      + 'and what is not known. Give a run (its setup) or a car and a setup name. Optionally with some values changed, or against a second '
+      + 'setup: then the differences. It gives the model at rest, not how the car would behave on the road.',
+    input: object({
+      run: { ...RUN, description: `The run whose setup to give (the one run_overview names). Or give car and setup without a run. ${RUN.description}` },
+      car: { ...CAR, description: 'The car\'s id, such as "lancia-stratos", when no run is given (with setup); with a run only when its answer asks for it.' },
+      setup: { ...SETUP, description: 'A setup\'s name: one of the car\'s default setups, such as "Tarmac · Balanced", or one of the player\'s own from the '
+        + 'game\'s save file. With a run: in place of the run\'s setup. Without a run: required, with car.' },
+      tyre: { type: 'string', description: 'The tyres to work out with, by id, such as "TarmacSoft" (default: the setup\'s, as the Setups page '
+        + 'picks them for its surface). Their stiffness changes the ride height.' },
+      changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }. Each must be in '
+        + 'the setting\'s range and on its step, or one of its options (the answer\'s values list them).' },
+      against: { type: 'string', description: 'The name of a second setup of the same car to set against this one.' },
+      alongTravel: { type: 'boolean', description: 'true to add how the wheel rate and the motion ratio change along each wheel\'s travel, every '
+        + '10 mm (default false; it takes a few seconds more).' },
+    }),
+  },
+];
+const BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
+
+// ------------------------------------------------------------------ texts
+
+const HOST_TEXT = Object.freeze({
+  'runs-folder': 'The companion app could not read the folder of saved runs, so no run can be listed or opened. Ask the player to check the '
+    + 'runs folder in the companion app.',
+  unreadable: 'The companion app could not read this run\'s file from the disk. Ask again later, or ask the player whether the file is still there.',
+  'too-large': 'This run\'s file is larger than the companion app reads, so it cannot be analysed. Other runs can be.',
+  'car-data': 'The companion app could not read the site\'s data of a car, so this question cannot be answered. Ask the player to install '
+    + 'the companion app again.',
+});
+const INTERNAL = 'The calculation failed inside the analysis: a fault of the companion app, not of the question. Other questions may still work.';
+
+const bad = text => new AnalysisError('bad-request', text);
+const quote = s => `"${s}"`;
+const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
+const fixed = (v, d) => { if (!Number.isFinite(v)) return null; const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
+const given = v => v !== undefined && v !== null;
+const size = x => JSON.stringify(x).length;
+
+// ------------------------------------------------------------------ the arguments
+
+const TYPES = {
+  string: v => typeof v === 'string',
+  integer: v => Number.isInteger(v),
+  boolean: v => typeof v === 'boolean',
+  array: v => Array.isArray(v),
+  object: v => v !== null && typeof v === 'object' && !Array.isArray(v),
+};
+const TYPE_TEXT = { string: 'a text', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'an object' };
+
+/** The arguments as JSON text, checked against the tool's input at the top level: { args }. Throws bad-request. */
+function argsOf(tool, argsJson) {
+  let args;
+  if (argsJson === undefined || argsJson === null || (typeof argsJson === 'string' && !argsJson.trim())) args = {};
+  else {
+    try { args = JSON.parse(argsJson); } catch { throw bad(`The arguments of ${tool.name} are not JSON text; they are an object such as {}.`); }
+  }
+  if (!TYPES.object(args)) throw bad(`The arguments of ${tool.name} are one object, such as {}.`);
+  const props = tool.input.properties, names = Object.keys(props);
+  const extra = Object.keys(args).filter(k => !Object.hasOwn(props, k));
+  if (extra.length) {
+    throw bad(`The tool ${tool.name} takes ${names.length ? list(names.map(quote)) : 'no arguments'}${names.length ? ' only' : ''}, not ${list(extra.map(quote))}.`);
+  }
+  for (const k of tool.input.required) if (!given(args[k])) throw bad(`The tool ${tool.name} needs "${k}": ${props[k].description}`);
+  for (const [k, v] of Object.entries(args)) {
+    if (!given(v)) continue;
+    const p = props[k];
+    if (!TYPES[p.type](v)) throw bad(`"${k}" is ${TYPE_TEXT[p.type]}: ${p.description}`);
+    if (p.enum && !p.enum.includes(v)) throw bad(`"${k}" is one of ${list(p.enum.map(quote), 'or')}, not ${quote(v)}.`);
+    if (p.type === 'integer' && ((given(p.minimum) && v < p.minimum) || (given(p.maximum) && v > p.maximum))) {
+      throw bad(`"${k}" is a whole number from ${p.minimum}${given(p.maximum) ? ` to ${p.maximum}` : ''}, not ${v}.`);
+    }
+    if (p.type === 'array' && p.items?.enum) {
+      const wrong = v.filter(x => !p.items.enum.includes(x));
+      if (wrong.length) throw bad(`"${k}" takes ${list(p.items.enum.map(quote), 'or')}, not ${list(wrong.map(x => quote(String(x))))}.`);
+    }
+  }
+  return args;
+}
+
+/** A run's name as an argument: a file name alone. */
+function runName(name, key = 'run') {
+  if (/[\\/]/.test(name) || !name.trim()) {
+    throw bad(`"${key}" is the run's file name alone, exactly as list_runs gives it, without a folder.`);
+  }
+  return name;
+}
+
+// ------------------------------------------------------------------ what is kept per host
+
+const states = new WeakMap();
+function stateOf(host) {
+  let s = states.get(host);
+  if (!s) states.set(host, s = { cars: null, save: null, kept: [] });
+  return s;
+}
+
+/** Every car's data: { <slug>: { data, game, gearing } }, read once per host. */
+function carsOf(host) {
+  const s = stateOf(host);
+  if (!s.cars) {
+    const out = {};
+    for (const slug of host.cars()) {
+      const entry = host.carData(slug);
+      if (entry) out[slug] = entry;
+    }
+    s.cars = out;
+  }
+  return s.cars;
+}
+
+/** The player's own setups from the save file: { bySlug: { <slug>: [...] }, version, note }; read again only when its bytes change. */
+function ownOf(host, cars) {
+  const s = stateOf(host);
+  const bytes = host.saveBytes();
+  const same = (a, b) => a === b || (a && b && a.length === b.length && a.every((x, i) => x === b[i]));
+  if (s.save && same(s.save.bytes, bytes)) return s.save;
+  let bySlug = {}, note = null;
+  if (!bytes) note = 'The game\'s save file was not found, so the player\'s own setups are not known: only the cars\' default setups can be named.';
+  else {
+    try {
+      const save = parseSave(bytes);
+      for (const [slug, c] of Object.entries(cars)) {
+        const own = carSetups(save, c.data.saveId, c.game.stages ?? []);
+        if (own.length) bySlug[slug] = own;
+      }
+    } catch (e) {
+      if (!(e instanceof Error)) throw e;
+      bySlug = {};
+      note = 'The game\'s save file could not be read, so the player\'s own setups are not known: only the cars\' default setups can be named.';
+    }
+  }
+  s.save = { bytes, bySlug, note, version: (s.save?.version ?? 0) + 1 };
+  return s.save;
+}
+
+/** The run of that name, opened with the car and setup asked for, or kept from before. Throws AnalysisError. */
+function runOf(host, name, { car, setup } = {}, key = 'run') {
+  runName(name, key);
+  const entry = host.runs().find(r => r.name === name);
+  if (!entry) throw new AnalysisError('unknown-run', `There is no saved run named "${name}". list_runs gives the names of the saved runs.`);
+  const cars = carsOf(host), own = ownOf(host, cars), s = stateOf(host);
+  const id = JSON.stringify([name, entry.size, entry.modified, car ?? null, setup ?? null, own.version]);
+  const k = s.kept.findIndex(x => x.id === id);
+  if (k >= 0) {
+    const [x] = s.kept.splice(k, 1);
+    s.kept.unshift(x);
+    return x.run;
+  }
+  const bytes = host.runBytes(name);
+  if (bytes === null || bytes === undefined) {
+    throw new AnalysisError('unknown-run', `There is no saved run named "${name}". list_runs gives the names of the saved runs.`);
+  }
+  const run = openRun({ name, bytes, carData: cars, setups: own.bySlug, setupName: setup ?? undefined, carSlug: car ?? undefined });
+  s.kept.unshift({ id, run });
+  s.kept.length = Math.min(s.kept.length, MOST_KEPT);
+  return run;
+}
+
+// ------------------------------------------------------------------ cutting lists to fit
+
+/** The answer with its list `key` cut to fit in MOST_CHARACTERS, saying how many were left out and how to get them. */
+function fitList(answer, key, what, how) {
+  if (size(answer) <= MOST_CHARACTERS) return answer;
+  const all = answer[key];
+  let lo = 0, hi = all.length;
+  const with_ = k => {
+    const left = all.length - k;
+    return { ...answer, [key]: all.slice(0, k), leftOut: left,
+      note: [`${left} of the ${all.length} ${what} are left out: the answer holds at most ${MOST_CHARACTERS} characters. ${how}`, answer.note].filter(Boolean).join(' ') };
+  };
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (size(with_(m)) <= MOST_CHARACTERS) lo = m; else hi = m; }
+  return with_(lo);
+}
+
+// ------------------------------------------------------------------ list_runs
+
+/** What a run's file name tells (runfile.js runFileName): car, stage, setup, start, stage time. */
+function nameParts(name, cars, own) {
+  const m = /^(.*) (\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})(?: (\d+)m(\d{2})\.(\d{3})s)?\.acrdrive$/.exec(name);
+  if (!m) return { nameNotRead: true };
+  const [, head, day, hh, mm, min, sec, ms] = m;
+  // the car: the longest car name the head starts with
+  const models = [...new Set(Object.values(cars).map(c => c.game.car.replay?.carModel).filter(Boolean))].sort((a, b) => b.length - a.length);
+  const carModel = models.find(c => head === c || head.startsWith(`${c} - `)) ?? null;
+  const slugs = carModel ? Object.keys(cars).filter(s => cars[s].game.car.replay?.carModel === carModel) : [];
+  let rest = carModel ? head.slice(carModel.length + 3) : head, setup = null;
+  // the setup: a name the car knows at the end (its default setups and the player's own), else not known
+  const names = [...new Set(slugs.flatMap(s => [...cars[s].data.setups.map(x => x.name), ...(own[s] ?? []).map(x => x.name)]))]
+    .sort((a, b) => b.length - a.length);
+  const hit = names.find(n => rest.endsWith(` - ${n}`));
+  if (hit) { setup = hit; rest = rest.slice(0, -(hit.length + 3)); }
+  return {
+    carModel, cars: slugs, track: hit ? rest : null, ...(hit ? {} : { trackAndSetup: rest }), setup,
+    started: `${day} ${hh}:${mm}`, stageTime_s: min === undefined ? null : Number(min) * 60 + Number(sec) + Number(ms) / 1000,
+  };
+}
+
+function listRuns(host, args) {
+  const most = args.most ?? DEFAULT_RUNS, skip = args.skip ?? 0;
+  const words = (args.search ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const all = host.runs().filter(r => r.name.endsWith(RUN_FILE_EXT) && words.every(w => r.name.toLowerCase().includes(w)));
+  const cars = carsOf(host), own = ownOf(host, cars).bySlug;
+  const shown = all.slice(skip, skip + most).map(r => ({ name: r.name, ...nameParts(r.name, cars, own), size_MB: fixed(r.size / 1e6, 1) }));
+  const leftOut = all.length - shown.length;
+  const notes = [
+    leftOut && `${leftOut} of the ${all.length} runs${words.length ? ' that hold every search word' : ''} are left out${skip ? ` (${Math.min(skip, all.length)} newer ones skipped)` : ''}: `
+      + 'use "skip" and "most" to list others.',
+    shown.some(r => r.trackAndSetup) && 'trackAndSetup: the stage and the setup\'s name as the file name holds them, where the setup is none the car knows now; run_overview gives each.',
+    shown.some(r => r.stageTime_s === null) && 'stageTime_s null: the file name holds no stage time, so the run holds no finish (run_overview says why).',
+    shown.some(r => r.nameNotRead) && 'nameNotRead: the file was renamed, so its name does not tell its car, stage and start; run_overview does.',
+  ].filter(Boolean);
+  return fitList({ count: all.length, runs: shown, leftOut, ...(notes.length ? { note: notes.join(' ') } : {}) }, 'runs', 'runs listed',
+    'Use "skip" and "most" to list the rest.');
+}
+
+// ------------------------------------------------------------------ run_overview
+
+const CHECK_TEXT = {
+  fits: `At the run's standstill the springs' compression the model gives for this setup is within ${FIT_MM} mm of the recorded one, so it fits.`,
+  off: 'The springs\' compression the model gives for this setup does not fit the run\'s records, so it is most likely not the setup that was driven.',
+  unchecked: 'The setup could not be checked: the run has no standstill long enough for the car to settle, so its springs\' compression cannot '
+    + 'be set against the model\'s.',
+};
+
+/** The run's check as an answer gives it. */
+function checkOf(run) {
+  const c = run.check;
+  if (!c) return null;
+  const texts = [CHECK_TEXT[c.state]];
+  if (c.bias === 'off') {
+    texts.push(`The brake bias recorded in the run differs from this setup's by more than ${BIAS_FIT}, so it is most likely not the setup that was `
+      + `driven${c.state === 'off' ? '' : ', although its springs fit'}.`);
+  }
+  if (run.setupSource === 'named' && (c.state === 'off' || c.bias === 'off')) texts.push('It is used all the same, as it was named.');
+  else if (run.setupSource === 'file' && c.state === 'unchecked') texts.push('It is used all the same.');
+  else if (run.setupSource === 'file' && c.bias === 'off') texts.push('It is used all the same: the brake bias does not change the model.');
+  return { state: c.state, largestDifference_mm: c.mm, brakeBias: c.bias, text: texts.join(' ') };
+}
+
+/** What the run cannot tell, in groups with one reason each: [{ reason, values }]. */
+function notKnownOf(run) {
+  const groups = new Map(), seen = new Set();
+  // the values an older run file lacks: one group, whatever each lacks
+  const OLDER = 'This run\'s file was saved before the run file kept what these need (the tyres\' forces and slip, temperatures, the brake '
+    + 'bias, ...), so they are not known for this run; a newer run of the same car and stage holds them.';
+  const add = (reason, id) => {
+    if (/runs saved before the run file kept/.test(reason)) reason = OLDER;
+    if (seen.has(id)) return;
+    seen.add(id);
+    if (!groups.has(reason)) groups.set(reason, []);
+    groups.get(reason).push(id);
+  };
+  const NOT_SENT = 'The game does not send these (or sends 0 in every recording so far): list_measurements gives each one\'s text.';
+  const NOT_CHECKED = 'These are not given: worked out from the recorded runs, they could not be checked against something independent; '
+    + 'list_measurements gives each one\'s reason, and most name a value that is given in their place.';
+  const NOT_WORKED_OUT = 'These are not worked out from a run (the setup tool gives the wheel rate at rest); list_measurements gives each one\'s text.';
+  for (const m of MEASUREMENTS) {
+    const why = m.needs.map(n => run.why(n)).find(Boolean);
+    if (why) { add(why, m.id); continue; }
+    if (m.args) { add('These need the road and the tyres, which the game does not record: give "road" and "tyre" (ask the player).', m.id); continue; }
+    // a value the game sends that this file lacks (a run saved before the file kept it): the value says why
+    if (m.source === 'game') {
+      try { valuesOf(run, m); } catch (e) { if (!(e instanceof AnalysisError)) throw e; add(e.message, m.id); }
+    }
+  }
+  for (const m of listMeasurements().filter(x => x.absent)) {
+    add(/not worked out/.test(m.text) ? NOT_WORKED_OUT : /not (sent by|in the data)/.test(m.text) ? NOT_SENT : NOT_CHECKED, m.id);
+  }
+  return [...groups].map(([reason, values]) => ({ reason, values }));
+}
+
+function overview(run, own) {
+  const T = timeOf(run), D = distanceOf(run);
+  const out = { run: run.name, carModel: run.carModel, car: run.slug, track: run.track };
+  if (!run.slug) out.carNote = run.why('car');
+  out.stage = {
+    time_s: given(run.stageMs) ? run.stageMs / 1000 : null, length_m: fixed(D[run.to] - D[run.from], 1), seconds: fixed(T[run.to] - T[run.from], 3),
+    records: run.to - run.from + 1,
+    ...(run.why('stage') ? { note: run.why('stage') } : {}), ...(run.stageNote ? { attempts: run.stageNote } : {}),
+  };
+  if (run.setup) {
+    out.setup = {
+      name: run.setup.name, surface: run.setup.surface, tyres: run.setup.compound, source: run.setupSource,
+      foundBy: run.setupSource === 'named' ? 'Named with the setup argument.'
+        : 'It is the setup saved with the run (the one selected on the site\'s Setups page when the run was saved), and the check did not refuse it.',
+    };
+  } else out.setup = { name: null, why: run.why('model') };
+  const check = checkOf(run);
+  if (check) out.check = check;
+  if (run.car) {
+    out.tyres = {
+      recorded: !run.why('tyres'), ofCar: run.car.data.compounds.map(c => c.id),
+      modelUses: run.setup?.compound ?? null,
+      text: 'The game does not record which tyres were fitted. The physics model works with the setup\'s tyres, as the Setups page picks them for '
+        + 'its surface; unused_grip and the grip values take the tyres the player names.',
+    };
+  } else out.tyres = { recorded: !run.why('tyres') };
+  if (out.tyres.recorded === false) out.tyres.why = run.why('tyres');
+  out.corners = corners(run).length;
+  const ev = eventsAnswer(run, { most: 1 });
+  out.events = ev.counts;
+  if (ev.missing.length) {
+    const byWhy = new Map();
+    for (const { kind, why } of ev.missing) byWhy.set(why, [...(byWhy.get(why) ?? []), kind]);
+    out.eventsNotKnown = [...byWhy].map(([why, kinds]) => ({ kinds, why }));
+  }
+  out.notKnown = notKnownOf(run);
+  const notes = [own.note].filter(Boolean);
+  out.notes = notes;
+  out.units = { 'stage.time_s': 's, the game\'s stage clock at the finish (null: no finish in this run)', 'stage.length_m': 'm driven from the stage\'s start',
+    'stage.seconds': 's from the stage\'s start to its end in this run', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference' };
+  return out;
+}
+
+// ------------------------------------------------------------------ setup
+
+function setupAnswer(host, args) {
+  const cars = carsOf(host), own = ownOf(host, cars);
+  let car, setup, from = null;
+  if (given(args.run)) {
+    const run = runOf(host, args.run, { car: args.car, setup: args.setup });
+    run.need('car');
+    if (!run.setup) throw new AnalysisError('not-known', run.why('model'));
+    car = { slug: run.slug, ...run.car };
+    setup = run.setup;
+    from = { run: run.name, source: run.setupSource };
+  } else {
+    if (!given(args.car)) throw bad('The tool setup needs a run ("run") or a car ("car", such as "lancia-stratos") with a setup\'s name ("setup").');
+    if (!Object.hasOwn(cars, args.car)) {
+      throw new AnalysisError('unknown-car', `There is no car "${args.car}". The cars are ${list(Object.keys(cars).map(quote))}.`);
+    }
+    car = carOf(args.car, cars[args.car]);
+    if (!given(args.setup)) {
+      throw bad(`Without a run, the tool setup needs "setup": the name of one of the ${args.car}'s default setups (${list(car.data.setups.map(s => quote(s.name)))}) `
+        + 'or of the player\'s own.');
+    }
+    setup = namedSetup(car, own.bySlug[args.car] ?? [], args.setup);
+  }
+  if (given(args.tyre)) {
+    const ids = car.data.compounds.map(c => c.id);
+    if (!ids.includes(args.tyre)) throw bad(`The ${car.slug} has no tyres "${args.tyre}"; its tyres are ${list(ids.map(quote))}.`);
+    setup = { ...setup, compound: args.tyre };
+  }
+  const against = given(args.against) ? namedSetup(car, own.bySlug[car.slug] ?? [], args.against) : null;
+  const info = setupInfo({ car, setup, changes: args.changes, against, travel: args.alongTravel === true });
+  const out = from ? { run: from.run, ...info, setupSource: from.source === 'named' ? 'named with the setup argument' : 'the setup saved with the run' } : info;
+  if (!given(args.tyre) && setup.compound === startCompound(car.data, setup.surface)) out.tyresNote = 'The tyres are the ones the Setups page picks for the setup\'s surface; the game does not record which were fitted.';
+  if (own.note) out.note = own.note;
+  return out;
+}
+
+// ------------------------------------------------------------------ the answer
+
+const without = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)));
+const runArgs = args => ({ car: args.car, setup: args.setup });
+
+function ask(tool, args, host) {
+  switch (tool) {
+    case 'list_runs': return listRuns(host, args);
+    case 'run_overview': {
+      const run = runOf(host, args.run, runArgs(args));
+      return overview(run, ownOf(host, carsOf(host)));
+    }
+    case 'list_measurements': {
+      if (!given(args.group) && !given(args.search)) {
+        return {
+          groups: GROUPS.map(g => {
+            const all = listMeasurements({ group: g });
+            const absent = all.filter(m => m.absent).map(m => m.id);
+            return { group: g, ids: all.filter(m => !m.absent).map(m => m.id), ...(absent.length ? { notGiven: absent } : {}) };
+          }),
+          note: 'Only the ids: ask with "group" or "search" for each value\'s unit, sign and meaning. notGiven: values that are not in the data '
+            + 'or not worked out; their text says why.',
+        };
+      }
+      return fitList({ measurements: listMeasurements({ group: args.group, search: args.search }) }, 'measurements', 'measurements',
+        'Ask with a narrower group or search word for the rest.');
+    }
+    case 'measure': return measure(runOf(host, args.run, runArgs(args)), without(args, ['run', 'car', 'setup']));
+    case 'series': return series(runOf(host, args.run, runArgs(args)), without(args, ['run', 'car', 'setup']));
+    case 'corners': {
+      const run = runOf(host, args.run, runArgs(args));
+      return fitList(cornersAnswer(run, given(args.corner) ? { corner: args.corner } : {}), 'corners', 'corners',
+        'Ask for one corner by its number for the rest.');
+    }
+    case 'events': {
+      const run = runOf(host, args.run, runArgs(args));
+      const request = without(args, ['run', 'car', 'setup']);
+      let most = request.most ?? MOST_EVENTS, a = eventsAnswer(run, { ...request, most });
+      // fewer, until it fits: the strongest of each kind stay
+      while (size(a) > MOST_CHARACTERS && most > 1) {
+        most = Math.max(1, Math.floor(most * MOST_CHARACTERS / size(a) * 0.95));
+        a = eventsAnswer(run, { ...request, most });
+        a.note = `${most} events are listed, the most that fit in one answer of at most ${MOST_CHARACTERS} characters. ${a.note}`.trim();
+      }
+      return a;
+    }
+    case 'unused_grip': {
+      const run = runOf(host, args.run, runArgs(args));
+      const request = without(args, ['run', 'car', 'setup']);
+      let most = request.most ?? MOST_PLACES, a = unusedGrip(run, { ...request, most });
+      while (size(a) > MOST_CHARACTERS && most > 1) {
+        most = Math.max(1, Math.floor(most * MOST_CHARACTERS / size(a) * 0.95));
+        a = unusedGrip(run, { ...request, most });
+        a.note = `${most} places of each kind are listed, the most that fit in one answer of at most ${MOST_CHARACTERS} characters. ${a.note}`;
+      }
+      return a;
+    }
+    case 'compare_runs': {
+      const a = runOf(host, args.run, runArgs(args));
+      const b = runOf(host, args.other, { car: args.otherCar, setup: args.otherSetup }, 'other');
+      return compareRuns(a, b, without(args, ['run', 'car', 'setup', 'other', 'otherCar', 'otherSetup']));
+    }
+    case 'setup': return setupAnswer(host, args);
+    default: throw new Error(`no tool ${tool}`);
+  }
+}
+
+/** The answer to a tool's call as JSON text (see the top of this file). Never throws. */
+export function answer(tool, argsJson, host = globalThis.host) {
+  try {
+    const t = BY_NAME.get(tool);
+    if (!t) throw bad(`There is no tool "${tool}". The tools are ${list(TOOLS.map(x => quote(x.name)))}.`);
+    const out = ask(tool, argsOf(t, argsJson), host);
+    const text = JSON.stringify(out);
+    if (text.length > MOST_CHARACTERS) throw bad(`The answer would hold ${text.length} characters, more than the ${MOST_CHARACTERS} one answer can. Ask for less.`);
+    return text;
+  } catch (e) {
+    if (e instanceof AnalysisError) return JSON.stringify({ error: e.code, message: e.message });
+    const code = e?.name === 'HostError' || Object.hasOwn(HOST_TEXT, e?.code ?? '') ? e.code : null;
+    if (code && Object.hasOwn(HOST_TEXT, code)) return JSON.stringify({ error: code, message: HOST_TEXT[code] });
+    try { host?.log?.(`${tool} failed: ${e?.message ?? e}\n${e?.stack ?? ''}`); } catch { /* the log is no part of the answer */ }
+    return JSON.stringify({ error: 'internal', message: INTERNAL });
+  }
+}
