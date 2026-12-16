@@ -66,7 +66,7 @@ export const MEASUREMENTS = [
   { group: 'brakes', source: 'calculated', per: 'car', needs: ['tyres'], id: 'brakes.frontShare', unit: '%', sign: '',
     text: 'The front tyres\' share of the force the four tyres hold the car back with, in percent, from the game\'s tyre forces, while the brake pedal is pressed 5 % or more and the four hold it back by 500 N or more; it is over 100 or under 0 when one axle\'s tyres push forwards (2 % of such records on the recorded runs). Engine braking and a locked wheel are in it too, and it is not the brake bias: braking hard without locking, its median is 2 to 31 points over brakes.bias on the 18 recorded runs with enough such braking.',
     get: frontShare },
-  { group: 'brakes', source: 'calculated', per: 'wheel', needs: ['tyres'], id: 'brakes.wheelLocked', unit: '%', sign: '', decimals: 0,
+  { group: 'brakes', source: 'calculated', per: 'wheel', needs: ['tyres'], id: 'brakes.wheelLocked', unit: '%', sign: '', decimals: 1,
     text: 'Whether the wheel is locked: 100 during each of its lock-ups as the run\'s lock-up events find them (the brake pressed and the slip ratio at -90 % or less for 0.05 s or longer), else 0. Its mean over a part of the run is the share of that time.',
     get: wheelLocked },
 ];

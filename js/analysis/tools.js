@@ -552,6 +552,7 @@ function overview(run, own) {
   const T = timeOf(run), D = distanceOf(run);
   const out = { run: run.name, carModel: run.carModel, car: run.slug, track: run.track };
   if (!run.slug) out.carNote = run.why('car');
+  else if (run.carDecided) out.carNote = run.carDecided;
   out.stage = {
     time_s: given(run.stageMs) ? run.stageMs / 1000 : null, length_m: fixed(D[run.to] - D[run.from], 1), seconds: fixed(T[run.to] - T[run.from], 3),
     records: run.to - run.from + 1,

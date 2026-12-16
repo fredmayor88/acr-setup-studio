@@ -700,3 +700,20 @@ test('pastTheLinks is true for the linkage solver\'s error past what the links r
   assert.equal(pastTheLinks(new RangeError('Array buffer allocation failed')), false);
   assert.equal(pastTheLinks(new TypeError('x is undefined')), false);
 });
+
+test('run_overview says when the car was told from the setup\'s values in the file (both Delta S4s), and only then', () => {
+  const S4 = 'lancia-delta-s4-1986', EVO2 = 'lancia-delta-s4-evo2-italtecnica-2021';
+  const overviewOf = made => {
+    const host = { runs: () => [{ name: made.name, size: made.bytes.length, modified: 0 }], runBytes: () => made.bytes, cars: () => Object.keys(carData),
+      carData: s => carData[s] ?? null, setups: s => carData[s]?.data.setups ?? null, saveBytes: () => null, log: () => {} };
+    return JSON.parse(answer('run_overview', JSON.stringify({ run: made.name }), host));
+  };
+  for (const slug of [S4, EVO2]) {
+    const o = overviewOf(madeRun({ slug }));
+    assert.equal(o.car, slug);
+    assert.equal(o.carNote, `The game sends the car name "Lancia Delta S4" for 2 cars (${[S4, EVO2].sort().join(' and ')}); `
+      + `the car is ${slug}, as only its settings take every value of the setup saved with this run.`);
+  }
+  assert.equal(overviewOf(madeRun()).carNote, undefined, 'a car name of one car');
+  assert.equal(open(madeRun()).carDecided, null);
+});

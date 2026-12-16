@@ -97,7 +97,7 @@ export const MEASUREMENTS = [
   { ...game, id: 'tyre.temperature', unit: '°C', sign: '',
     text: 'The tyre\'s temperature in °C, one value per tyre, as the game sends it.',
     get: recorded({ column: 'tyreCoreTemperature', label: 'tyres\' temperature', add: -273.15 }) },
-  { ...game, source: 'calculated', id: 'tyre.inAir', unit: '%', sign: '', decimals: 0,
+  { ...game, source: 'calculated', id: 'tyre.inAir', unit: '%', sign: '', decimals: 1,
     text: 'Whether the wheel is off the road: 100 while its tyre has no load (in the air, or in a crash with the body against something) and 0 on the road. Its mean over a part of the run is the share of that time the wheel was off the road.',
     get: inAir },
   { ...tyres, source: 'calculated', id: 'tyre.forceOverLoad', unit: '', sign: '', decimals: 3,

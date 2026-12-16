@@ -634,3 +634,16 @@ test('task 6 fix round 1: the time never steps back in a run the analysis opens;
   throwsCode(() => series(neg, { values: ['motion.speed'], by: 'distance' }), 'not-known', 'a series by a falling distance', 'distance');
   assert.ok(measure(neg, { values: ['motion.speed'], range: { time: [1, 5] } }).records > 0, 'by time it answers');
 });
+
+test('a flag given as a share of time (0 or 100 per record) has one decimal, so a short share is not rounded away', () => {
+  const flags = ['brakes.wheelLocked', 'driver.pedalOverlap', 'driver.coasting', 'driver.countersteer', 'suspension.onBumpStop',
+    'suspension.bumpStopFull', 'suspension.onDroopStop', 'suspension.fastDamping', 'tyre.inAir'];
+  for (const id of flags) assert.equal(measurement(id).decimals, 1, id);
+  const a = measure(run, { values: ['tyre.inAir'], stats: ['mean'] }), mean = a.rows[0]['tyre.inAir_pct'].fl.mean;
+  assert.ok(mean > 0 && mean < 10 && !Number.isInteger(mean), `${mean}`);
+});
+
+test('series: a step above 0 never shows as 0', () => {
+  const a = series(run, { values: ['motion.speed'], range: { time: [5, 5.1] }, points: 500 });
+  assert.ok(a.step_s > 0 && a.step_s < 0.001, `${a.step_s}`);
+});

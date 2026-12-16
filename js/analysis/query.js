@@ -87,6 +87,8 @@ const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${na
 // seconds to the millisecond and metres to the decimetre, whatever their size
 const fixed = (v, d) => { const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 const secs = v => fixed(v, 3);
+/** A series' step, rounded by `round`, never 0 for a step above 0: then to two significant digits. */
+const stepOf = (width, round) => { const r = round(width); return r === 0 && width > 0 ? Number(width.toPrecision(2)) : r; };
 const metres = v => fixed(v, 1);
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const unitText = m => (m.absent ? 'in its unit' : m.unit ? `in ${m.unit}` : 'without a unit');
@@ -716,7 +718,7 @@ export function series(run, request) {
       });
       rows.push(row);
     }
-    const answer = { run: run.name, range: { fromS, toS, fromM, toM }, by, [by === 'time' ? 'step_s' : 'step_m']: by === 'time' ? secs(width) : metres(width),
+    const answer = { run: run.name, range: { fromS, toS, fromM, toM }, by, [by === 'time' ? 'step_s' : 'step_m']: stepOf(width, by === 'time' ? secs : metres),
       points: rows.length, columns, rows };
     if (missing.length) answer.missing = missing;
     const notes = [

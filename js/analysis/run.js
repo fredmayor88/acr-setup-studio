@@ -18,6 +18,8 @@
 // Run = {
 //   name, cols (runfile.js decodeRun's columns), carModel, track, started (Date),
 //   slug: the car's slug | null (not known, or not decided: why('car')),
+//   carDecided: the sentence saying the car was told from the setup's values in the file, when its car name fits more
+//     than one car (both Delta S4s); null otherwise,
 //   car: { data, game (the car as the page prepares it: given.js prepareCar), axles, stages, gearing (carData's, or null) } | null,
 //   from, to, stageMs: the stage, from the game's stage clock (stageMs). The clock's records are cut into attempts at
 //     each drop (a time smaller than the one before, or -1 after a time, unless that -1 stands at most CLOCK_BLANK_S
@@ -134,7 +136,10 @@ function findCar({ carModel, fileSetup, carData, carSlug, named }) {
   if (slugs.length === 1) return { car: carOf(slugs[0], carData[slugs[0]]) };
   // one car name, several cars: the one whose settings accept every value of the run's setup
   const fit = fileSetup ? slugs.filter(s => acceptsAll(carData[s].data, fileSetup)) : [];
-  if (fit.length === 1) return { car: carOf(fit[0], carData[fit[0]]) };
+  if (fit.length === 1) {
+    return { car: carOf(fit[0], carData[fit[0]]), decided: `The game sends the car name "${carModel}" for ${slugs.length} cars (${list(slugs)}); `
+      + `the car is ${fit[0]}, as only its settings take every value of the setup saved with this run.` };
+  }
   const setupSays = fileSetup ? 'the setup saved with this run does not tell which' : 'this run\'s file holds no setup that tells which';
   return { problem: { code: 'ambiguous-car', text: `The game sends the car name "${carModel}" for ${slugs.length} cars (${list(slugs)}), and `
     + `${setupSays}, so the values that need the car's data are not known; the recorded values are there. Name the car (the car argument: `
@@ -346,6 +351,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
   const run = {
     name, cols, carModel, track, started,
     slug: car?.slug ?? null,
+    carDecided: found.decided ?? null,
     car: car ? { data: car.data, game: car.game, axles: car.axles, stages: car.stages, gearing: car.gearing } : null,
     stageMs: stage.ms, from: stage.from, to: stage.to, startSeen: stage.startSeen, stageNote: stage.note,
     // Task 11 fix 1: where a named setup came from ('default' or 'own', null when none was named), whether the car has a
