@@ -96,7 +96,9 @@ const made = new Map();
  * object (its values over the car's first default setup's), default the file's (the first default setup without one);
  * tyres: false for a run saved before the run file kept the game's other values (no tyre forces, slip, brake bias, ...);
  * stage: false for no stage clock; finish: false for a clock that never stops (no finish); step: s per record (0.003);
- * cgHeight: the centre of mass's height the loads are moved with (0.45 m).
+ * cgHeight: the centre of mass's height the loads are moved with (0.45 m); bends: in place of the corner, a list of bends
+ * [{ radius (m), degrees, side: 'left' | 'right', then: metres straight after it (0) }], each at 72 km/h ([] for none: a
+ * straight); engineOff: [[from, to], ...] in s of t where the engine is off (the game's isEngineRunning 0, the revs 0).
  * -> { name, bytes (the run file), cols, carModel, track, started, setup (the file's), known }. The same options give the
  * same object (made once): copy what you change.
  */
@@ -108,7 +110,8 @@ export function madeRun(opts = {}) {
 }
 
 function make(opts) {
-  const { slug = 'lancia-stratos', setup = 'Tarmac · Balanced', tyres = true, stage = true, finish = true, step = 0.003, cgHeight = 0.45 } = opts;
+  const { slug = 'lancia-stratos', setup = 'Tarmac · Balanced', tyres = true, stage = true, finish = true, step = 0.003, cgHeight = 0.45,
+    bends = null, engineOff = [] } = opts;
   const { data, game } = allCarData()[slug];
   const carModel = opts.carModel ?? game.car.replay.carModel;
   const file = fileSetup(data, setup);
@@ -139,9 +142,13 @@ function make(opts) {
 
   // the run's pieces: duration, lengthways acceleration (m/s²), curvature (1/m, + to the right), what the driver does
   const V = 20, R = 50, DROP = G * 0.5 * 0.5 / 2;
+  // the corner, or the bends asked for: each an arc at 72 km/h, then `then` metres straight
+  const turns = bends === null ? [{ kind: 'corner', dur: (Math.PI / 2 * R) / V, curv: 1 / R, gas: 0.45 }]
+    : bends.flatMap(({ radius, degrees, side, then = 0 }) => [{ kind: 'corner', dur: (degrees * Math.PI / 180 * radius) / V,
+      curv: (side === 'right' ? 1 : -1) / radius, gas: 0.45 }, ...(then > 0 ? [{ kind: 'straight', dur: then / V, gas: 0.3 }] : [])]);
   const segs = [
     { kind: 'stand', dur: 2 }, { kind: 'go', dur: 5, a: 4, gas: 1 }, { kind: 'straight', dur: 1.5, gas: 0.3 },
-    { kind: 'corner', dur: (Math.PI / 2 * R) / V, curv: 1 / R, gas: 0.45 }, { kind: 'straight', dur: 2, gas: 0.3 },
+    ...turns, { kind: 'straight', dur: 2, gas: 0.3 },
     { kind: 'air', dur: 0.5, gas: 0.3 }, { kind: 'landing', dur: 0.1, gas: 0.3 }, { kind: 'straight', dur: 1.4, gas: 0.3 },
     { kind: 'brake', dur: 1.25, a: -8, brake: 0.8 }, { kind: 'finish', dur: 1, gas: 0.2 }, { kind: 'stop', dur: 2, a: -5, brake: 0.5 },
     { kind: 'stand', dur: 2 },
@@ -237,6 +244,8 @@ function make(opts) {
     if (tyres) {
       cols.brakeBias[i] = bias; cols.airTemp[i] = 293.15; cols.roadTemp[i] = 298.15; cols.fuel[i] = 30;
       cols.currentMaxRpm[i] = 8000; cols.ignitionOn[i] = 1; cols.isEngineRunning[i] = 1;
+      // the engine off (the game's flag 0, the revs 0) in the times asked for
+      if (engineOff.some(([a, b]) => t >= a - 1e-9 && t < b - 1e-9)) { cols.isEngineRunning[i] = 0; cols.rpms[i] = 0; }
     }
     if (stage) cols.stageMs[i] = t < tStart ? 0 : finish && t >= tFinish - 1e-9 ? resultMs : Math.floor((t - tStart) * 100 + 1e-9) * 10;
     if (t >= tStart && t < tFinish - 1e-9 && i > 0) distance += s - sPrev;
@@ -244,7 +253,8 @@ function make(opts) {
   }
 
   const ix = time => Math.ceil(time / step - 1e-9);
-  const corner = at('corner'), brake = at('brake'), air = at('air'), land = at('landing');
+  const brake = at('brake'), air = at('air'), land = at('landing');
+  const corner = at('corner') ?? { t0: NaN, dur: NaN };
   Object.assign(known, {
     step, n, cgHeight, wheelbase: L, track: { front: car.track.front, rear: car.track.rear }, frontBias: bias, steerUnitDeg: STEER_UNIT_DEG,
     // the model's own (see the top of this file): no proof of it
@@ -253,6 +263,10 @@ function make(opts) {
     stage: { start: tStart, finish: tFinish, ms: resultMs, from: stage ? Math.ceil((tStart + 0.01) / step - 1e-9) - 1 : null, to: ix(tFinish), distance },
     corner: { from: corner.t0, to: corner.t0 + corner.dur, radius: R, side: 'right', kmh: V * 3.6, latG: V * V / R / G,
       yawRate: -V / R, length: Math.PI / 2 * R, degrees: 90 },
+    // every bend: its start and end in s of t, where it starts in m from the stage's start (the stage's distance), its radius and side
+    bends: segs.filter(g => g.kind === 'corner').map(g => ({ from: g.t0, to: g.t0 + g.dur, startM: g.s0 - at('go').s0, length: V * g.dur,
+      radius: 1 / Math.abs(g.curv), side: g.curv > 0 ? 'right' : 'left', degrees: Math.abs(g.curv) * V * g.dur * 180 / Math.PI })),
+    speed: V,
     braking: { from: brake.t0, to: brake.t0 + brake.dur, fromKmh: 72, toKmh: 36, g: 8 / G, distance: (V * V - 100) / 16 },
     jump: { from: air.t0, to: air.t0 + air.dur, seconds: air.dur, drop: DROP },
     landing: { from: land.t0, to: land.t0 + land.dur, g: 0.5 },

@@ -20,9 +20,11 @@
 //   Steps of a width: groups [k w, (k + 1) w) that hold records of the range; a width so small that a group is not a
 //   finite number or its two edges are one number is refused. Edges: every group [e_i, e_i+1), the last one with its top
 //   edge, and the time outside them in `outside`. Records without a number in the grouping value are in `noValue`. At
-//   most MOST_GROUPS groups. Corners and their phases: not known until Task 7.
+//   most MOST_GROUPS groups. By corner: a row per corner of the range (corners.js, numbered for this run), the records
+//   outside every corner in `outside`; by phase: a row per phase (corners.js CORNER_PHASES, in that order) of all the
+//   range's corners together, the records outside them in `outside`.
 // - range: one of { time: [a, b] } seconds or { distance: [a, b] } metres from the stage's start (both ends in), or
-//   { corner, phase? } (not known until Task 7). None: the stage, from run.from to run.to. Without a stage start (see
+//   { corner: n, phase? } (corners.js cornerRange: all the corner's phases, or one; a phase this corner lacks is not known). None: the stage, from run.from to run.to. Without a stage start (see
 //   run.why('stage')) the run's first record is 0, and the answer's note says so, with a range of its own too. A run with
 //   more than one attempt at the stage has run.stageNote in the note as well (series too).
 // - stats: of mean, median, spread (the standard deviation), min, max, p10, p90 (each value, each part), share and link
@@ -47,6 +49,7 @@
 import { AnalysisError } from './errors.js';
 import { AXLES, PER_VALUES, WHEELS, keyOf, measurement, round, rounded, valuesOf } from './measurements.js';
 import { distanceOf, rises, timeOf, weightsOf } from './along.js';
+import { CORNER_PHASES, checkPhase, cornerKeys, cornerRange } from './corners.js';
 
 export const STATS = Object.freeze(['mean', 'median', 'spread', 'min', 'max', 'p10', 'p90', 'share', 'link']);
 const DEFAULT_STATS = ['mean', 'min', 'max'];
@@ -72,8 +75,6 @@ const NO_LINK = 'one of the two values has no number, or does not change, in the
 const NO_LINK_ROUND = 'one of the two values goes round (an angle of a whole turn), which has no correlation';
 const NO_DIRECTION = 'the value points every way evenly in these records, so it has no mean direction';
 const ROUND_APART = 'the value\'s records lie half a turn or more apart, so only its mean direction is known';
-const CORNERS_NOT_KNOWN = 'Corners are not found in this version of the app yet, so a range or a grouping by corner or by a corner\'s phase '
-  + 'is not known. A range of time or distance works.';
 
 const bad = text => new AnalysisError('bad-request', text);
 const quote = s => `"${s}"`;
@@ -129,7 +130,7 @@ function unitFits(m, unit, what) {
 const RANGE_FORMS = 'A range is { "time": [from, to] } in seconds or { "distance": [from, to] } in metres from the stage\'s start, '
   + 'or { "corner": n, "phase": name } for a corner.';
 
-/** The range asked for: null (the stage), { kind: 'time' | 'distance', ab }, or { kind: 'corner' }. */
+/** The range asked for: null (the stage), { kind: 'time' | 'distance', ab }, or { kind: 'corner', corner, phase }. */
 function checkRange(range) {
   if (!given(range)) return null;
   if (typeof range !== 'object' || Array.isArray(range)) throw bad(RANGE_FORMS);
@@ -139,7 +140,10 @@ function checkRange(range) {
   }
   const kind = kinds[0];
   keysFit(range, kind === 'corner' ? ['corner', 'phase'] : [kind], `A ${kind} range`);
-  if (kind === 'corner') return { kind };
+  if (kind === 'corner') {
+    if (!Number.isInteger(range.corner) || range.corner < 1) throw bad('A corner range names the corner by its number, a whole number from 1 (the corners list gives them).');
+    return { kind, corner: range.corner, phase: given(range.phase) ? checkPhase(range.phase) : null };
+  }
   const ab = range[kind], unit = kind === 'time' ? 'seconds' : 'metres';
   if (!Array.isArray(ab) || ab.length !== 2 || !isNum(ab[0]) || !isNum(ab[1]) || !(ab[0] < ab[1])) {
     throw bad(`A ${kind} range is two numbers in ${unit} from the stage's start, the first smaller: { "${kind}": [from, to] }.`);
@@ -228,7 +232,7 @@ function axisOf(run, kind) {
 /** The records of a range: { a, b }, both in. */
 function span(run, range) {
   if (!range) return { a: run.from, b: run.to };
-  if (range.kind === 'corner') throw new AnalysisError('not-known', CORNERS_NOT_KNOWN);
+  if (range.kind === 'corner') return cornerRange(run, range.corner, range.phase);
   const { kind, ab } = range, axis = axisOf(run, kind), n = run.cols.n;
   const a = firstAtLeast(axis, ab[0]), b = firstAtLeast(axis, ab[1] + 1e-9 * Math.max(1, Math.abs(ab[1]))) - 1;
   if (a >= n || b < a) {
@@ -257,7 +261,14 @@ function passes(run, { m, k, is, to }) {
  *  label(key) -> group, value: true for a value's, check(key) for a width's }. */
 function grouping(run, spec) {
   if (spec.by) {
-    if (spec.by !== 'gear') throw new AnalysisError('not-known', CORNERS_NOT_KNOWN);
+    if (spec.by === 'corner') {
+      const { corner } = cornerKeys(run);
+      return { key: i => (corner[i] ? corner[i] : OUTSIDE), keys: null, label: n => ({ corner: n }), value: false };
+    }
+    if (spec.by === 'phase') {
+      const { phase } = cornerKeys(run);
+      return { key: i => (phase[i] >= 0 ? phase[i] : OUTSIDE), keys: CORNER_PHASES.map((_, k) => k), label: k => ({ phase: CORNER_PHASES[k] }), value: false };
+    }
     const m = measurement('driver.gear'), v = valuesOf(run, m);
     return { key: i => v[i], keys: null, label: g => ({ [keyOf(m)]: g }), value: false };
   }

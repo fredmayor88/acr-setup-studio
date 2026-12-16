@@ -314,12 +314,13 @@ test('task 6: grouping by gear, and by a value in steps of a width or between ed
   throwsCode(() => measure(run, { values: ['motion.speed'], groupBy: { by: 'colour' } }), 'bad-request', 'unknown grouping', ['gear', 'corner']);
 });
 
-test('task 6: grouping and ranges by corner are not known until the corners are found (Task 7)', () => {
-  throwsCode(() => measure(run, { values: ['motion.speed'], groupBy: { by: 'corner' } }), 'not-known', 'by corner');
-  throwsCode(() => measure(run, { values: ['motion.speed'], groupBy: { by: 'phase' } }), 'not-known', 'by phase');
-  throwsCode(() => measure(run, { values: ['motion.speed'], range: { corner: 1 } }), 'not-known', 'one corner');
-  throwsCode(() => measure(run, { values: ['motion.speed'], range: { corner: 1, phase: 'entry' } }), 'not-known', 'a phase');
-  throwsCode(() => series(run, { values: ['motion.speed'], range: { corner: 1 } }), 'not-known', 'series of a corner');
+test('task 7: a corner range names a corner by a whole number from 1, and a phase by its name; the made-up run has one corner', () => {
+  throwsCode(() => measure(run, { values: ['motion.speed'], range: { corner: 0 } }), 'bad-request', 'corner 0', ['whole number']);
+  throwsCode(() => measure(run, { values: ['motion.speed'], range: { corner: 1.5 } }), 'bad-request', 'corner 1.5', ['whole number']);
+  throwsCode(() => measure(run, { values: ['motion.speed'], range: { corner: 1, phase: 'apex' } }), 'bad-request', 'a phase', ['"braking"', '"exit"']);
+  throwsCode(() => series(run, { values: ['motion.speed'], range: { corner: 2 } }), 'bad-request', 'series of corner 2', ['1 corner']);
+  assert.ok(measure(run, { values: ['motion.speed'], range: { corner: 1, phase: 'middle' } }).range.records > 0, 'a steady speed: all of it the middle');
+  assert.equal(measure(run, { values: ['motion.speed'], groupBy: { by: 'corner' } }).rows.length, 1);
 });
 
 test('task 6: what the run does not have is missing with its sentence, and the other values still answer', () => {
