@@ -512,6 +512,24 @@ test('fix round 3: a clock that stands inside a run is a finish only when the ca
   assert.deepEqual([first.from, first.stageMs, first.why('stage')], [K.from, 3000, null]);
 });
 
+test('task 7 fix 1: a clock that stands while the speed shows 72 km/h but the car does not move is a pause, not a finish', () => {
+  const K = madeRun().known.stage;
+  // as "the first alone" above (the clock stands 1.5 s from 5 s, then a restart cut off), with the speed frozen at 72 km/h
+  // and the contact points standing still while the clock stands
+  const made = madeRun(), cols = { ...made.cols };
+  for (const k of ['stageMs', 'speedKmh', 'tyreContactPoint']) cols[k] = cols[k].slice();
+  const i5 = made.cols.t.findIndex(t => t >= 5 - 1e-9);
+  for (let i = 0; i < cols.n; i++) {
+    const t = cols.t[i];
+    cols.stageMs[i] = t < 2 ? 0 : t < 5 ? ms10(t - 2) : t < 6.5 ? 3000 : t < 7 ? 0 : t < 7.5 ? ms10(t - 7) : 0;
+    if (t >= 5 && t < 6.5) { cols.speedKmh[i] = 72; cols.tyreContactPoint.copyWithin(i * 12, i5 * 12, i5 * 12 + 12); }
+  }
+  const frozen = open({ name: 'frozen.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
+  assert.equal(frozen.from, K.from);
+  assert.equal(frozen.stageMs, null, 'not a finish');
+  assert.match(frozen.why('stage'), /pause/);
+});
+
 test('fix round 2: a run that ends 0.5 s after the clock stopped: not sure the finish is in it, no stage time', () => {
   const K = madeRun().known.stage;
   const stop = END - 0.5;

@@ -23,9 +23,11 @@
 //     whose clock does not rise is none (a time left standing from the run before). An attempt starts at its last record
 //     of 0, or, when it begins above 0, at its first record (its start is not in the run), and ends at the first record
 //     of its last time; it is finished when that time stands at least STAGE_DONE_S (1 s), and, when the clock drops after
-//     it (a time that stands inside the run), the car drives on while it stands: at least FINISH_ROLL_M (5 m, telemetry.js
-//     runDistances) from above FINISH_KMH (20 km/h) at its first record. Nobody stops on a stage's finish line, and in a
-//     pause the car does not move: a pause before a restart is no finish. The stage is the last finished
+//     it (a time that stands inside the run), the car drives on while it stands: at least FINISH_ROLL_M (5 m) from above
+//     FINISH_KMH (20 km/h) at its first record, both by the recorded speed (telemetry.js runDistances) and by where the
+//     car is (telemetry.js contactMiddle, from the first record to the last of that time): nobody knows whether the game
+//     goes on sending the last speed in a pause. Nobody stops on a stage's finish line, and in a pause the car does not
+//     move: a pause before a restart is no finish. The stage is the last finished
 //     attempt, else the attempt whose clock rose most: from and to (both included) are its start and end, stageMs its
 //     final time in whole ms when it is finished, else null. For a run that ends with its finish stageMs is telemetry.js
 //     stageResult's. Without a stage clock, or one that never rises, from..to is the whole run (why('stage')),
@@ -56,7 +58,7 @@ import { RunFileError, decodeRun } from '../setups/runfile.js';
 import { acceptedValues, paramsForSurface, runSetupOwn, runSetupSurface, saveSetupValues, setupCar, startCompound } from '../setups/runsetup.js';
 import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
-import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S, runDistances } from '../setups/telemetry.js';
+import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S, contactMiddle, runDistances } from '../setups/telemetry.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
 
@@ -228,7 +230,8 @@ function attemptsOf(cols) {
       let rolled = true;
       if (long && b < n - 1) {
         if (!D) D = runDistances(cols);
-        rolled = cols.speedKmh[to] > FINISH_KMH && D[b] - D[to] >= FINISH_ROLL_M;
+        const p = contactMiddle(cols.tyreContactPoint, to), q = contactMiddle(cols.tyreContactPoint, b);
+        rolled = cols.speedKmh[to] > FINISH_KMH && D[b] - D[to] >= FINISH_ROLL_M && Math.hypot(q.x - p.x, q.z - p.z) >= FINISH_ROLL_M;
       }
       out.push({ from, to, end: b, startSeen: S[a] === 0, rose: S[b] - S[a], ms: S[b], held, finished: long && rolled, paused: long && !rolled });
     }
