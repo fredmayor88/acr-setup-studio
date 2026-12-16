@@ -1688,7 +1688,7 @@ const SLIP_MOST = 999;
 // --slip-fill opacity (A11: stronger on the light theme)
 const SLIP_COLOURS = { spin: '--throttle', lock: '--brake' };
 
-/** Round 103: a wheel's spin or lock (wheelSlip's value) as the details panel and the wheel's tooltip write it: whole
+/** Round 103: a wheel's spin or lock (wheelSlipAround's value) as the details panel and the wheel's tooltip write it: whole
  *  percents of its size, at most SLIP_MOST, "spin 35%" or "lock 100%"; "0%" for one that rounds to 0; "in the air" for
  *  none (not a number). */
 function slipText(v) {
@@ -1863,8 +1863,6 @@ const wheelBox = k => {
   const P = PANEL, mid = k < 2 ? P.carX + P.carW - P.wheelX : P.carX + P.wheelX, edge = k % 2 === 0 ? P.carY : P.carY + P.carH;
   return { x: mid - P.wheelW / 2, y: edge - P.wheelH / 2, w: P.wheelW, h: P.wheelH };
 };
-/** Round 103: the four tyres' free radii of the setup on screen (m), in WHEELS' order: what wheelSlip takes. */
-const slipRadii = () => WHEELS.map(([w]) => S.measures[w].tyre.radius);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Round 98: h for the elements of an svg. */
 const sv = (tag, attrs = {}, ...kids) => {
@@ -2098,7 +2096,7 @@ function dotInCar(x, y) {
  * numbers. Only these move, and each is written only when it changed. A line of now is held 1 px inside its bar's ends,
  * so its 2 px are whole there too; the dot is held inside the car's outline (dotInCar), its dashed lines run straight
  * down and right to the weight bars, each on its bar's line of now (fix 2: beside the dot where it is held). No share: no line in its bar and dashes for its numbers, and no dot and no
- * dashed lines (the cross stays). Round 103: each corner's spin or lock (its slip, wheelSlip's value; none without a
+ * dashed lines (the cross stays). Round 103: each corner's spin or lock (its slip, wheelSlipAround's value; none without a
  * run) as its wheel's fill (slipFill), kept in shape.slip for the wheel's tooltip.
  * Round 161: `springs` (a Map) gets each corner's spring force (springShown), the one slack test of the bar's class (onslack) and of
  * the details' Spring cell.
@@ -2150,7 +2148,7 @@ function updatePanel(shape, snap, front, left, springs = new Map()) {
 }
 
 /**
- * Round 103: a wheel's fill on the panel's car for its spin or lock s (wheelSlip's value at the moment shown; none: not a
+ * Round 103: a wheel's fill on the panel's car for its spin or lock s (wheelSlipAround's value at the moment shown; none: not a
  * number), the wheel's block b (wheelBox): from the block's middle toward the nose (right) for a spin, toward the rear
  * (left) for a lock, min(1, |s|) of half the block's length, so a fully locked wheel has its rear half filled; in the
  * throttle's colour for a spin and the brake's for a lock, at the theme's --slip-fill opacity over the wheel's grey. No value, or one
@@ -4900,9 +4898,9 @@ function drawMoment() {
   // the weight bars: the shares on the front tyres and on the left tyres, averaged over WEIGHT_WINDOW_S around the record
   // drawn, from the recorded loads (the Tyre column keeps the moment's own)
   const weight = [R.cols.t, R.cols.wheelLoad, mo.index, WEIGHT_WINDOW_S];
-  // round 103: each wheel's spin or lock at the record drawn, from the tyres' free radii of the setup on screen, for the
-  // graphical panel's wheels, its details and the wheels' tooltip (fix round 3 of round 164: smoothed over SLIP_WINDOW_S around the record)
-  const slips = wheelSlipAround(R.cols, slipRadii(), mo.index);
+  // round 103: each wheel's spin or lock at the record drawn, the game's own slip ratio (task 2), for the graphical panel's
+  // wheels, its details and the wheels' tooltip (fix round 3 of round 164: smoothed over SLIP_WINDOW_S around the record)
+  const slips = wheelSlipAround(R.cols, mo.index);
   for (const c of snap) c.slip = slips[WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)];
   // round 100: the weight trail's pieces the time passed, marked as the G chart's are, before the panel draws them
   trailMoment(R);

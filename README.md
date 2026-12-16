@@ -185,7 +185,7 @@ checked in the game; what differs on the other cars is listed under "What differ
   when it locks. A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as
   fast as the ground under it moves. The details show it as a number in their last column, Slip: how much
   faster (spin, written +35% in green) or slower (lock, written −35% in red) the wheel turns than the ground under it moves, in percent of the ground's speed
-  (below 20 km/h, a spin is in percent of 20 km/h). The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump, and a wheel in the air shows a dash. The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
+  (the game's own value, the slip ratio it sends with each record; a run saved before the file kept it shows no slip). The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump, and a wheel in the air shows a dash. The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
   makes the weight's dot leave a dot at each place it has been while the run plays, and **Whole run** beside it
   shows the dot's places over the whole run, faint (both off at first, the choices kept); double-click the car to
   clear the trail. With the mouse over a part of the panel of values (a bar, its number, one of its two small lights, the car, a
@@ -239,7 +239,7 @@ checked in the game; what differs on the other cars is listed under "What differ
   setup that was driven, the file holds no setup. A file saved from a run that came from the app, or from a file
   that had it, also holds the version of the companion app that recorded the run; nothing on the page shows it.
   The file holds every value the game sent with the run, also the ones the page does not use yet (the tyres' forces, slip
-  and temperatures among them); a value that was zero for the whole run is left out.
+  angles and temperatures among them); a value that was zero for the whole run is left out.
   A run that has the stage clock also holds it as one more column (`stageMs`, whole milliseconds, -1 where it was not known; an older page skips it), and when the run holds the finish the file's name ends with the final stage time after the start, such as `2m40.127s`.
   Opening a file that holds a setup selects the setup in the list that is the same (name, surface and values), with
   the file's tyres; if there is none, the file's setup is one more entry,

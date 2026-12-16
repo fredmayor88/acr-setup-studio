@@ -4103,8 +4103,9 @@ test('drive round 102: the README describes the panel of values on every car: th
   for (const gone of ['table of values', 'droop stop on the left', 'untick **Pedals**', '**Road**, next to', 'Lancia Stratos only', 'The numbers in the top left']) {
     assert.ok(!readme.includes(gone), gone);
   }
-  // the Spin / lock percent as the panel's help says it
-  assert.ok(readme.includes('how much faster (spin, written +35% in green) or slower (lock, written \u221235% in red) the wheel turns than the ground under it moves, in percent of the ground\'s speed (below 20 km/h, a spin is in percent of 20 km/h)'));
+  // the Spin / lock percent as the panel's help says it; task 2: the game's own value, no floor of 20 km/h
+  assert.ok(readme.includes('how much faster (spin, written +35% in green) or slower (lock, written \u221235% in red) the wheel turns than the ground under it moves, in percent of the ground\'s speed (the game\'s own value, the slip ratio it sends with each record; a run saved before the file kept it shows no slip)'));
+  assert.ok(!readme.includes('a spin is in percent of 20 km/h'));
 });
 
 // ------------------------------------------------------------------ round 65: the setup's values are locked while a run is loaded
@@ -5730,12 +5731,12 @@ test('drive round 103: a wheel\'s tooltip follows the moment drawn under a still
   assert.match(body('updatePanel'), /shape\.slip\[k\] = c\.slip;\n {4}slipFill\(shape\.fills\[k\], wheelBox\(k\), c\.slip\);/);
 });
 
-test('drive round 103: drawMoment gives each corner its spin or lock at the record drawn (round 102: on every car), from the setup\'s free radii', () => {
+test('drive round 103: drawMoment gives each corner its spin or lock at the record drawn (round 102: on every car); task 2: the game\'s own slip ratio, no tyre radii', () => {
   const d = body('drawMoment');
-  assert.ok(d.includes('  const slips = wheelSlipAround(R.cols, slipRadii(), mo.index);\n'
+  assert.ok(d.includes('  const slips = wheelSlipAround(R.cols, mo.index);\n'
     + '  for (const c of snap) c.slip = slips[WHEELS.findIndex(([w, side]) => w === c.w && side === c.side)];\n'));
   assert.ok(!/newPanel|NEW_PANEL_CARS/.test(src), 'no switch');
-  assert.ok(src.includes("\nconst slipRadii = () => WHEELS.map(([w]) => S.measures[w].tyre.radius);\n"));
+  assert.ok(!/slipRadii/.test(src), 'no radii for the slip');
   assert.equal([...src.matchAll(/\bwheelSlipAround\(/g)].length, 1, 'worked out in drawMoment only') && assert.equal([...src.matchAll(/\bwheelSlip\(/g)].length, 0);
   // no marks of the whole run (A4)
   assert.ok(!/slipPeaks|SLIP_HOLD_S|rpeak/.test(src + tele));
@@ -9296,17 +9297,25 @@ test('drive round 164 (amendment 5): slipCell: spin +35% green, lock with the re
 });
 
 test('drive round 164 (fix round 3): the slip a moment shows is wheelSlipAround\'s, one call for the four wheels: a slip that alternates record by record reads 0% with no class; the fill and the tooltip take the same value', async () => {
-  const { wheelSlipAround, wheelSlip } = await import('../js/setups/telemetry.js');
+  const { wheelSlipAround } = await import('../js/setups/telemetry.js');
   const { slipCell } = pageFunction('charUnits', `${constSrc('SLIP_MOST')}${body('slipCell')}\nreturn { slipCell };`)(charUnits);
-  // a made-up run: ground moving at 20 m/s, the wheels alternating +20% / -20% record by record
-  const n = 200, t = new Float64Array(n), P = new Float32Array(n * 12), H = new Float32Array(n * 12), W = new Float32Array(n * 4), L = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    t[i] = i * 0.005;
-    for (let k = 0; k < 4; k++) { P[i * 12 + 3 * k + 2] = 20 * t[i]; H[i * 12 + 3 * k + 2] = -1; W[i * 4 + k] = 20 * (1 + (i % 2 ? 0.2 : -0.2)) / 0.3; L[i * 4 + k] = 3000; }
-  }
-  const cols = { n, t, tyreContactPoint: P, tyreContactHeading: H, wheelAngularSpeed: W, wheelLoad: L }, radii = [0.3, 0.3, 0.3, 0.3];
-  assert.equal(slipCell(wheelSlip(cols, radii)[100 * 4]).look !== '', true, 'the record\'s own value is coloured');
-  for (const v of wheelSlipAround(cols, radii, 100)) assert.deepEqual(slipCell(v), { text: '0%', look: '' });
+  // a made-up run (task 2: the game's slipRatio): the wheels alternating +20% / -20% record by record
+  const run = ratio => {
+    const n = 200, t = new Float64Array(n), L = new Float32Array(n * 4), R = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { t[i] = i * 0.005; for (let k = 0; k < 4; k++) { L[i * 4 + k] = 3000; R[i * 4 + k] = ratio(i); } }
+    return { n, t, wheelLoad: L, slipRatio: R };
+  };
+  const cols = run(i => (i % 2 ? 0.2 : -0.2));
+  assert.equal(slipCell(wheelSlipAround(cols, 100, 0)[0]).look !== '', true, 'the record\'s own value is coloured');
+  for (const v of wheelSlipAround(cols, 100)) assert.deepEqual(slipCell(v), { text: '0%', look: '' });
+  // task 2: lock -1 and spin +1 read -100% and +100% as before; a launch's +7.8 reads +780% (under SLIP_MOST); a run without
+  // the column shows the dash for all four wheels
+  for (const v of wheelSlipAround(run(() => -1), 100)) assert.deepEqual(slipCell(v), { text: '\u2212100%', look: 'lock' });
+  for (const v of wheelSlipAround(run(() => 1), 100)) assert.deepEqual(slipCell(v), { text: '+100%', look: 'spin' });
+  for (const v of wheelSlipAround(run(() => 7.8), 100)) assert.deepEqual(slipCell(v), { text: '+780%', look: 'spin' });
+  const { slipRatio, ...old } = run(() => 0.3);
+  assert.ok(slipRatio);
+  for (const v of wheelSlipAround(old, 100)) assert.deepEqual(slipCell(v), { text: '\u2014', look: '' });
   // drawMoment: one call for the moment's four wheels, whose value goes to each corner; it reaches the details' cell (drawReadout),
   // the wheel's fill (updatePanel) and the tooltip (carTipAgain) through c.slip, nowhere else
   const d = body('drawMoment');
