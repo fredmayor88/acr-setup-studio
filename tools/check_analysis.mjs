@@ -21,6 +21,7 @@ import { events } from '../js/analysis/events.js';
 import { levelFrame } from '../js/setups/replay.js';
 import { tyreStiffness } from '../js/setups/given.js';
 import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
+import { WEIGHT_WINDOW_S, frontShareAround, leftShareAround } from '../js/setups/derived.js';
 import { allCarData } from '../testlib/analysisRun.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
@@ -207,12 +208,18 @@ CHECKS.push({
 // C8 (tyre.forceOverLoad: the summed tyre forces and loads against the car's mass times its acceleration, slope 1 +- 0.08,
 // r >= 0.9 along, across and for the loads) failed on all 26 runs: across slope 0.83 to 0.96, loads 0.43 to 0.91 (Task 8
 // report). C9 (tyre.slipAngleFromMovement against the game's slip angle, slope 1 +- 0.05, r >= 0.95, median difference
-// <= 0.3 deg) failed on b-5 and c-6 (slope 1.71 and 1.54, r 0.67 and 0.73: spins). Both are absent from the table.
+// <= 0.3 deg) failed on b-5 and c-6 (slope 1.71 and 1.54, r 0.67 and 0.73: spins); it is absent from the table.
+// tyre.forceOverLoad is given since Task 8's second part (arithmetic on the game's values, checked by a hand-worked test),
+// C8 kept as a finding: across the car the shortfall is gravity's pull across the road. With m g x road.slopeAcross (as a
+// sine) taken off the mass times the sideways g, 0.1 s means above 30 km/h, all four loaded, the slope is 0.95 to 1.01 on
+// all 26 runs, r >= 0.99 (research/game-assumptions.md, accG). The loads' shortfall is not explained.
 
 // C10 (balance.frontMinusRearSlipAngle, the game's slip angles, against the front wheels' angle less wheelbase x yaw rate /
 // speed: slope 1 +- 0.1, r >= 0.9) failed on b-5, c-6 and stratos-1; C11 (balance.steeringExcess against it: slope
 // 1 +- 0.15, r >= 0.85) on 9 runs, as the two turned their values toward different sides (the push, the turn). Both are
-// absent from the table (Task 8 report, with how they did without the spins).
+// absent from the table (Task 8 report, with how they did without the spins). Since Task 8's second part
+// balance.frontMinusRearSlipAngle is given (arithmetic on the game's slip angles, hand-worked tests), C10 kept as a
+// finding; balance.steeringExcess stays absent (it says the same, less directly).
 // C12 (the delay from steering to turning: the lag, 0 to 400 ms, that best lines -steering up with the path's turning,
 // yaw rate / speed, above 30 km/h; the two halves of the stage within max(15 ms, 15 %)) failed on 19 of 26 runs (Task 8
 // report): it is absent from the table.
@@ -221,7 +228,10 @@ CHECKS.push({
 // rest; above 30 km/h, all four loaded, (b) the front share against the summed force along the car over the summed load,
 // r <= -0.9, (c) the axles' transfer x track over the load against the summed sideways force over it, r >= 0.95, the two
 // heights of the centre of mass within 15 %; (d) each axle's transfer with the sideways force's sign in >= 95 %) failed on
-// all 26 runs: (b) r -0.58 to -0.86, (c) r 0.72 to 0.98 (Task 8 report). They are absent from the table.
+// all 26 runs: (b) r -0.58 to -0.86, (c) r 0.72 to 0.98 (Task 8 report). Over 0.5 s means both pass on every run.
+// Since Task 8's second part weight.frontShare, leftShare and leftMinusRight are given over the page's 0.5 s window, their
+// texts saying the loads do not follow the acceleration from moment to moment; C19 below holds them to the page's weight
+// bar. weight.loadTransfer stays absent.
 
 // C16: driver.throttleSpeed, brakeSpeed, steeringSpeed (the change over 0.025 s each way) against a second way: the
 // least-squares slope of the input over 0.05 s each way. Changed after the first run (2026-12-16): a value with fewer than
@@ -261,7 +271,32 @@ CHECKS.push({
 // that is not driven pulls back (fx <= -0.05 x load) with the brake at 5 % or more and not under it, each in >= 95 % of the
 // records; (b) under 5 % throttle the driven wheels do not push (fx <= 0.02 x load) in >= 95 %) failed on 13 of 26 runs; C18
 // (driver.countersteer: in >= 90 % of its time the car slides 5 degrees or more with the nose into the turn) on all 12 runs
-// with 1 s or more of it. All three are absent from the table (Task 8 report).
+// with 1 s or more of it (Task 8 report). Since Task 8's second part all three are given, each text saying exactly its
+// rule; countersteer is now: the rear axle's slide angle is 5 deg or more and the steering, at 2 % or more, points the
+// same way (tests in test/analysis-driver.test.js).
+
+// C19: weight.frontShare and weight.leftShare against the page's weight bar (frontShareAround, leftShareAround over
+// WEIGHT_WINDOW_S) at every 97th record: within 0.001 points, and none exactly where the page has none.
+CHECKS.push({
+  id: 'C19', values: ['weight.frontShare', 'weight.leftShare'],
+  limit: 'the page\'s weight bar at every 97th record: within 0.001 points, none where it has none',
+  applies: () => null,
+  run(run) {
+    const { t, wheelLoad } = run.cols, F = values(run, 'weight.frontShare'), L = values(run, 'weight.leftShare');
+    let seen = 0, off = 0, worst = 0;
+    for (let i = 0; i < run.cols.n; i += 97) {
+      for (const [V, page] of [[F, frontShareAround], [L, leftShareAround]]) {
+        const p = page(t, wheelLoad, i, WEIGHT_WINDOW_S);
+        seen++;
+        if (p === null) { if (!Number.isNaN(V[i])) off++; continue; }
+        const d = Math.abs(V[i] - 100 * p);
+        if (!(d <= 1e-3)) off++;
+        if (d > worst) worst = d;
+      }
+    }
+    return { pass: off === 0, text: `${seen} compared, ${off} off, largest difference ${worst.toExponential(1)} points` };
+  },
+});
 
 // ------------------------------------------------------------------ the command
 
