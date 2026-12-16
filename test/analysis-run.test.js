@@ -91,15 +91,17 @@ test('task 5: the car data handed in is not changed; the car is prepared once fo
   assert.equal(b.check.state, 'fits');
 });
 
-test('task 5: the check and the replay are worked out on first use, once, through memo; memo keeps any value of a later task', () => {
+test('task 5: the check and the replay are worked out on first use, once, and kept apart from memo; memo keeps any value of a later task', () => {
   const run = open(madeRun());
-  // nothing asked yet: the first value memo is given for the key is the one kept
+  // fix round 1: memo's keys are the later tasks' own; no key of memo reaches the check or the replay
   assert.equal(run.memo('check', () => 'first'), 'first');
-  assert.equal(run.check, 'first');
+  assert.equal(run.memo('replay', () => 'second'), 'second');
+  assert.equal(run.check.state, 'fits');
+  assert.equal(run.replay.n, run.cols.n);
   const other = open(madeRun());
-  const replay = other.replay;
+  const replay = other.replay, check = other.check;
   assert.equal(other.replay, replay, 'the same object, not worked out again');
-  assert.equal(other.memo('replay', () => assert.fail('worked out again')), replay);
+  assert.equal(other.check, check, 'the same object, not worked out again');
   let calls = 0;
   const f = r => { calls++; assert.equal(r, other, 'the run is handed in'); return 7; };
   assert.equal(other.memo('corners', f), 7);
@@ -170,6 +172,49 @@ test('task 5: a file setup that fails the suspension check counts as no setup; t
   assert.equal(bias.check.bias, 'off');
   assert.equal(bias.setupSource, 'file');
   assert.equal(bias.why('model'), null);
+});
+
+// ------------------------------------------------------------------ fix round 1: a file setup the car does not take as it is
+
+test('fix round 1: a file setup with values the car does not accept as they are is refused, never filled in: why(\'model\') names the settings', () => {
+  const S = 'Suspensions.Front.SpringStiffness', B = 'Brakes.BrakesMain.FrontBias';
+  const refused = (setup, what) => {
+    const run = open(madeRun({ setup, driven: tarmac.name }));
+    assert.equal(run.slug, STRATOS, what);
+    assert.deepEqual([run.setup, run.setupSource, run.given, run.check, run.replay], [null, null, null, null, null], what);
+    const why = run.why('model');
+    plain(why, what);
+    assert.match(why, /"Tarmac · Balanced"/, what);
+    assert.match(why, /setup argument/, what);
+    throwsCode(() => run.need('model'), 'not-known', what);
+    return why;
+  };
+  // outside the range (35000 to 80000 N/m), and a brake bias of 9
+  const out = refused({ ...tarmac, values: { ...tarmac.values, [S]: 400000, [B]: 9 } }, 'out of range');
+  assert.ok(out.includes(`${S} 400000`) && out.includes(`${B} 9`), out);
+  // a setting the car has that the file lacks (an older page), and one the car does not have
+  const { [S]: _, ...lacking } = tarmac.values;
+  assert.match(refused({ ...tarmac, values: lacking }, 'missing'), new RegExp(`${S} \\(missing\\)`));
+  assert.match(refused({ ...tarmac, values: { ...tarmac.values, 'Wings.Rear.Angle': 3 } }, 'unknown'), /Wings\.Rear\.Angle \(not a setting of this car\)/);
+  // tyres the car does not have
+  assert.match(refused({ ...tarmac, values: { ...tarmac.values }, compound: 'NoSuchTyre' }, 'tyres'), /tyres NoSuchTyre/);
+  // at most five named, then how many more
+  const many = Object.fromEntries(Object.entries(tarmac.values).slice(8));
+  const n = Object.keys(tarmac.values).length - Object.keys(many).length;
+  assert.match(refused({ ...tarmac, values: many }, 'many'), new RegExp(`and ${n - 5} more`));
+  // a value between two steps is changed by the page's check: refused too
+  const step = refused({ ...tarmac, values: { ...tarmac.values, [B]: 0.5312 } }, 'between steps');
+  assert.ok(step.includes(`${B} 0.5312`), step);
+});
+
+test('fix round 1: a car named whose own setups do not fit the file\'s, while the other car of that name does: bad-request naming that car', () => {
+  const S4 = 'lancia-delta-s4-1986', EVO2 = 'lancia-delta-s4-evo2-italtecnica-2021';
+  const made = madeRun({ slug: EVO2 });
+  throwsCode(() => open(made, { carSlug: S4 }), 'bad-request', 'the other Delta S4');
+  try { open(made, { carSlug: S4 }); } catch (e) { plain(e.message, 'other car'); assert.ok(e.message.includes(EVO2), e.message); }
+  assert.equal(open(made, { carSlug: EVO2 }).setupSource, 'file');
+  // a setup named with the car: the file's setup does not matter
+  assert.equal(open(made, { carSlug: S4, setupName: 'Tarmac · Balanced' }).setupSource, 'named');
 });
 
 test('task 5: a named setup is used and checked: a default setup, one of the player\'s own; a name the car does not have', () => {
@@ -316,6 +361,56 @@ test('task 5: without the stage clock, or without its finish, from..to is the wh
   assert.doesNotMatch(open1.why('stage'), /start/);
 });
 
+// ------------------------------------------------------------------ fix round 1: the stage's start after a restart
+
+/** The made-up run with another stage clock: clock(i, t, was) gives each record's stageMs (was: the made-up one). */
+function withClock(clock, opts = {}) {
+  const made = madeRun(opts);
+  const cols = { ...made.cols, stageMs: Int32Array.from(made.cols.stageMs, (was, i) => clock(i, made.cols.t[i], was)) };
+  return { name: 'clock.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }), known: made.known };
+}
+
+test('fix round 1: from is the last start before the finish: aborted attempts in front of the stage, a clock reset without a 0, a clock already running, a clock that starts at -1', () => {
+  const K = madeRun().known.stage;
+  const ms = t => Math.floor(t * 100) * 10;
+  // one aborted attempt (0.2 to 1.2 s), then the wait at the start: the stage starts after the wait
+  const one = open(withClock((i, t, was) => (t >= 0.2 && t < 1.2 ? ms(t - 0.2) : was)));
+  assert.deepEqual([one.from, one.to, one.stageMs], [K.from, K.to, K.ms]);
+  assert.equal(one.why('stage'), null);
+  // two of them
+  const two = open(withClock((i, t, was) => (t >= 0.2 && t < 0.8 ? ms(t - 0.2) : t >= 1 && t < 1.6 ? ms(t - 1) : was)));
+  assert.deepEqual([two.from, two.to, two.stageMs], [K.from, K.to, K.ms]);
+  // an attempt that runs into the stage's start: the clock drops back to a small time without showing 0
+  const drop = open(withClock((i, t, was) => (t < K.start + 0.01 ? 30000 + ms(t) : was)));
+  const first = drop.cols.stageMs.findIndex(v => v < 30000);
+  assert.ok(first > 0 && drop.cols.stageMs[first] < drop.cols.stageMs[first - 1]);
+  assert.deepEqual([drop.from, drop.to, drop.why('stage')], [first, K.to, null]);
+  // the clock already running at the first record: no start in this run
+  const running = open(withClock((i, t, was) => (t < K.start + 0.01 ? 5000 + ms(t) : was + 7010)));
+  assert.equal(running.from, 0);
+  assert.equal(running.to, K.to);
+  assert.equal(running.stageMs, K.ms + 7010);
+  plain(running.why('stage'), 'no start');
+  assert.match(running.why('stage'), /start/);
+  // the clock -1 (not shown) before it shows 0 at the start: as before
+  const unknown = open(withClock((i, t, was) => (t < 1 ? -1 : was)));
+  assert.deepEqual([unknown.from, unknown.to, unknown.why('stage')], [K.from, K.to, null]);
+  // the clock -1 right up to its first step: the start is not seen; the stage counts from the clock's first record
+  const late = open(withClock((i, t, was) => (was === 0 && t < K.start + 0.01 ? -1 : was)));
+  assert.equal(late.from, K.from + 1);
+  assert.match(late.why('stage'), /start/);
+  // an attempt after the finish (the player drives off again): the finish found is the one held, the start the one before it
+  const after = open(withClock((i, t, was) => (t >= 20.6 && t < 21.6 ? ms(t - 20.6) : t >= 21.6 ? 0 : was)));
+  assert.deepEqual([after.from, after.stageMs], [K.from, null], 'the final time is not held at the end');
+  assert.match(after.why('stage'), /finish/);
+  // without the finish, the time of the run before left standing on the first records (as in a recording of the game):
+  // the stage is the longest stretch the clock ran, from its start
+  const stale = open(withClock((i, t, was) => (i < 17 ? 48367 : was), { finish: false }));
+  assert.deepEqual([stale.from, stale.to, stale.stageMs], [K.from, stale.cols.n - 1, null]);
+  assert.match(stale.why('stage'), /finish/);
+  assert.doesNotMatch(stale.why('stage'), /start/);
+});
+
 // ------------------------------------------------------------------ recordings of the game, saved as run files
 
 /** A recording of the game (test/fixtures) as the page saves it: its columns, the car's name and a setup. */
@@ -363,6 +458,17 @@ test('task 5: a run file saved before the page knew the setup\'s surface (empty 
   assert.equal(run.setup.surface, 'Gravel', 'the same-named default setup\'s surface');
   assert.equal(run.setup.compound, 'GravelSoft');
   assert.equal(run.check.state, 'fits');
+});
+
+test('fix round 1: madeRun\'s mass and front share are the car data\'s own numbers, worked out by hand', () => {
+  const car = carData[STRATOS].game.car, K = madeRun().known.model;
+  // the data's mass, its fuel (litres x density) and the crew (derived.js CREW_KG, 230.7 kg)
+  const mass = car.mass + car.fuel.litres * car.fuel.density + 230.7;
+  assert.ok(Math.abs(K.mass - mass) < 1e-6 * mass, `${K.mass} against ${mass}`);
+  // the sprung part splits by frontWeight; each hub (no live axle on the Stratos) sits on its own axle
+  const hubs = 2 * (car.hub.front.Mass + car.hub.rear.Mass), front = (mass - hubs) * car.frontWeight + 2 * car.hub.front.Mass;
+  assert.ok(Math.abs(K.frontShare - front / mass) < 1e-9, `${K.frontShare} against ${front / mass}`);
+  assert.equal(madeRun().known.mass, undefined, 'only under known.model');
 });
 
 test('task 5: every made-up run file reads back as it was made; the columns of the made-up run are all the run file holds', () => {

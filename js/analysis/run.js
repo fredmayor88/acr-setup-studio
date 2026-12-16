@@ -17,13 +17,21 @@
 //   name, cols (runfile.js decodeRun's columns), carModel, track, started (Date),
 //   slug: the car's slug | null (not known, or not decided: why('car')),
 //   car: { data, game (the car as the page prepares it: given.js prepareCar), axles, stages } | null,
-//   stageMs: the final stage time (whole ms) when the run holds the finish, else null,
-//   from, to: the first and the last record of the stage (both included): from the record before the stage clock's first
-//     step to the first record that shows the final time; without the start, from its first record; without the finish,
-//     to its last record; without a stage clock, the whole run (why('stage')),
+//   stageMs: the final stage time (whole ms) when the run holds the finish (telemetry.js stageResult), else null,
+//   from, to: the first and the last record of the stage (both included). to: the first record that shows the final
+//     time; without the finish, the last record of the longest stretch (in t) over which the clock ran without going
+//     back (an attempt; a time left standing from the run before is a short stretch). from: the
+//     last start before `to`, the record whose clock shows 0, or the first record of a stretch that begins below the time
+//     before it (a restart without a 0); aborted attempts before it do not count. Without a start in the run (the clock
+//     already running, or not shown before it starts), the first record of that stretch; without a stage clock, or one
+//     that never ran, the whole run (why('stage')),
 //   setup: { name, surface, values, compound } | null: the setup the model works with,
-//   setupSource: 'named' (setupName) | 'file' (the run file's, not refused by the check) | null (none: why('model')),
-//   check: replay.js checkSetup's result for the named setup, else for the file's (also when it refused it), else null,
+//   setupSource: 'named' (setupName) | 'file' (the run file's, not refused) | null (none: why('model')). The file's setup
+//     is refused when the car does not take it as it is (a value out of range or between two steps, an option or tyres
+//     the car does not have, a setting the car lacks, or one of the car's settings missing, as in a file of an older
+//     page: never filled in from a default), and when the check refuses it,
+//   check: replay.js checkSetup's result for the named setup, else for the file's (also when it refused it), else null
+//     (no setup, or a file setup the car does not take),
 //   given: given.js replayGiven's for `setup` | null, replay: replay.js buildReplay's for `setup` | null,
 //   why(need) -> null, or one or two plain sentences on why values that need it are not known in this run;
 //     need: 'tyres' (the tyres' forces and slip in the file) | 'car' (the car's data) | 'model' (a car and a setup) |
@@ -31,16 +39,18 @@
 //   need(need): throws why(need) as an AnalysisError (unknown-car or ambiguous-car for the car, else not-known),
 //   memo(key, fn) -> fn(run) worked out on the first call for `key` and kept with the run (a value that throws is not),
 // }
-// check, setup, setupSource, given and replay are worked out on first use, through memo (keys 'check', 'replay'): the
-// file's setup is used only once the check has not refused it. Nothing is worked out per record while opening but the
-// file's columns and the stage clock.
+// check, setup, setupSource, given and replay are worked out on first use and kept, apart from memo (whose keys are the
+// later tasks' own): the file's setup is used only once the check has not refused it. Nothing is worked out per record
+// while opening but the file's columns and the stage clock.
+// The car is prepared once per car data object (a WeakMap on carData[slug].game): the caller hands over the same objects
+// on every call; car data built again is prepared again (right, only slower).
 
 import { AnalysisError } from './errors.js';
 import { RunFileError, decodeRun } from '../setups/runfile.js';
 import { acceptedValues, paramsForSurface, runSetupOwn, runSetupSurface, saveSetupValues, setupCar, startCompound } from '../setups/runsetup.js';
 import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
-import { stageResult, stageTimes } from '../setups/telemetry.js';
+import { stageResult } from '../setups/telemetry.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
 
@@ -48,6 +58,8 @@ export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
 const TYRE_COLUMNS = { fx: 'force along the wheel', fy: 'force across it', slipRatio: 'slip ratio', slipAngle: 'slip angle' };
 // how many of the player's own setups a sentence names
 const OWN_NAMED_MAX = 20;
+// how many settings a sentence on a file setup the car does not take names
+const ODD_NAMED_MAX = 5;
 // a setting's value and the value the car accepts for it, as one (the page's steps are 0.0001 and more)
 const SAME = 1e-6;
 
@@ -74,7 +86,7 @@ function acceptsAll(data, setup) {
 }
 
 /** The run's car: { car } | { problem: { code, text } }. */
-function findCar({ carModel, fileSetup, carData, carSlug }) {
+function findCar({ carModel, fileSetup, carData, carSlug, named }) {
   const slugs = Object.keys(carData).filter(s => carData[s]?.game?.car?.replay?.carModel === carModel);
   if (carSlug !== undefined && carSlug !== null) {
     if (typeof carSlug !== 'string' || !Object.hasOwn(carData, carSlug)) {
@@ -84,6 +96,13 @@ function findCar({ carModel, fileSetup, carData, carSlug }) {
     if (!slugs.includes(carSlug)) {
       throw new AnalysisError('bad-request', `This run was recorded with "${carModel}", and the car ${carSlug} is another car.${slugs.length
         ? ` The cars this run's car name fits: ${list(slugs)}.` : ''}`);
+    }
+    // one car name, several cars: the setup saved with the run says it was the other one
+    const fit = slugs.length > 1 && fileSetup ? slugs.filter(s => acceptsAll(carData[s].data, fileSetup)) : [];
+    if (fit.length === 1 && fit[0] !== carSlug && !named) {
+      throw new AnalysisError('bad-request', `The setup saved with this run ("${fileSetup.name}") is one of the ${fit[0]}, not of the ${carSlug}: `
+        + `the game sends the car name "${carModel}" for both. Name the car ${fit[0]}, or name a setup of the ${carSlug} (the setup argument) `
+        + 'to use that one.');
     }
     return { car: carOf(carSlug, carData[carSlug]) };
   }
@@ -136,32 +155,74 @@ function fileSetupOf(car, own, file, track) {
     return { problem: `The setup saved with this run ("${file.name}") is for a road surface the ${car.slug} has no setups for, so the values `
       + `from the physics model are not known. Name a setup (${hint}) to get them.` };
   }
+  const odd = notTaken(car.data, file, setup);
+  if (odd.length) {
+    const shown = odd.slice(0, ODD_NAMED_MAX), more = odd.length - shown.length;
+    return { problem: `The setup saved with this run ("${file.name}") holds values the ${car.slug} does not take as they are: `
+      + `${more ? `${shown.join(', ')} and ${more} more` : list(shown)}. So it is not used, and the values from the physics model are not `
+      + `known. Name the setup that was driven (${hint}) to get them.` };
+  }
   return { setup: { name: setup.name, surface: setup.surface, values: setup.values, compound: setup.compound } };
 }
 
+/** What of the file's setup the page changed in making it a setup of the car (`made`: runSetupOwn's): one text each,
+ *  "<setting id> <the file's value>", "<setting id> (missing)", "<id> (not a setting of this car)", "tyres <id>". */
+function notTaken(data, file, made) {
+  const ids = new Set(data.params.map(p => p.id));
+  const shown = v => (v === '' ? '(empty)' : String(v));
+  const out = [];
+  for (const [id, v] of Object.entries(file.values)) {
+    if (!ids.has(id)) out.push(`${id} (not a setting of this car)`);
+    else if (!sameValue(made.values[id], v)) out.push(`${id} ${shown(v)}`);
+  }
+  for (const id of Object.keys(made.values)) if (!Object.hasOwn(file.values, id)) out.push(`${id} (missing)`);
+  // a file saved before the page knew the surface holds the tyres the page picked without one: the surface's own are used
+  if (file.surface !== '' && file.compound !== made.compound) out.push(`tyres ${shown(file.compound)}`);
+  return out;
+}
+const sameValue = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= SAME : a === b);
+
 /** The stage's records: { from, to, ms, problem }. */
 function stageOf(cols) {
-  const n = cols.n, whole = { from: 0, to: n - 1, ms: null };
-  const times = stageTimes(cols);
-  if (!times) {
+  const n = cols.n, S = cols.stageMs, whole = { from: 0, to: n - 1, ms: null };
+  if (!S || !S.length || !S.some(v => v >= 0)) {
     return { ...whole, problem: 'This run was saved without the game\'s stage clock, so its start and finish are not known: the whole run counts, '
       + 'with any time standing before the start and after the finish.' };
   }
-  let first = 0;
-  while (first < n && !(times[first] > 0)) first++;
-  if (first === n) {
+  const ms = stageResult(cols);
+  // to: the first record of the final time; without the finish, the last record of the longest stretch (in t) over which
+  // the clock ran, never going back (an attempt; a time left standing from the run before is a short one)
+  let to = -1;
+  if (ms !== null) {
+    to = n - 1;
+    while (to > 0 && S[to - 1] === ms) to--;
+  } else {
+    let longest = -1;
+    for (let a = 0; a < n;) {
+      if (!(S[a] > 0)) { a++; continue; }
+      let b = a;
+      while (b + 1 < n && S[b + 1] > 0 && S[b + 1] >= S[b]) b++;
+      if (cols.t[b] - cols.t[a] >= longest) { longest = cols.t[b] - cols.t[a]; to = b; }
+      a = b + 1;
+    }
+  }
+  if (to < 0) {
     return { ...whole, problem: 'The game\'s stage clock never ran in this run, so its start and finish are not known: the whole run counts.' };
   }
-  const startSeen = first > 0 && times[first - 1] === 0;
-  const ms = stageResult(cols);
-  let to = n - 1;
-  if (ms !== null) while (to > 0 && cols.stageMs[to - 1] === ms) to--;
-  const from = startSeen ? first - 1 : 0;
+  // from: back along the stretch that ends at `to`, to its start (a 0, or a time above the stretch's: a restart)
+  let i = to;
+  while (i > 0 && S[i - 1] > 0 && S[i - 1] <= S[i]) i--;
+  const startSeen = i > 0 && S[i - 1] >= 0;
+  const from = startSeen && S[i - 1] === 0 ? i - 1 : i;
   const missing = [!startSeen && 'start', ms === null && 'finish'].filter(Boolean);
   const problem = !missing.length ? null
-    : missing.length === 2 ? 'This run holds neither the stage\'s start nor its finish, so the whole run counts, from its first record to its last.'
-      : missing[0] === 'start' ? 'This run begins after the stage\'s start, so the stage counts from the run\'s first record.'
-        : 'This run ends before the stage\'s finish, so the stage counts up to the run\'s last record.';
+    : missing.length === 2 ? 'This run holds neither the stage\'s start nor its finish (the game\'s stage clock is already running at its first '
+      + 'record, or shows no time before it runs, and does not stand on a final time at its end), so the stage counts from the first record the '
+      + 'clock ran to the last record of the longest stretch over which it ran.'
+      : missing[0] === 'start' ? 'This run does not show the stage\'s start (the game\'s stage clock is already running at its first record, or '
+        + 'shows no time before it runs), so the stage counts from the first record the clock ran.'
+        : 'This run does not hold the stage\'s finish (the game\'s stage clock does not stand on a final time at its end), so the stage counts up '
+          + 'to the last record of the longest stretch over which the clock ran.';
   return { from, to, ms, problem };
 }
 
@@ -187,7 +248,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
     throw new AnalysisError('not-a-run', `"${name}" is not a saved run, or the file is damaged.`);
   }
   const { cols, carModel, track, started } = decoded;
-  const found = findCar({ carModel, fileSetup: decoded.setup, carData, carSlug });
+  const found = findCar({ carModel, fileSetup: decoded.setup, carData, carSlug, named: setupName !== undefined && setupName !== null });
   const car = found.car ?? null, carProblem = found.problem ?? null;
   const own = car && Array.isArray(setups?.[car.slug]) ? setups[car.slug] : [];
 
@@ -200,6 +261,8 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
   const triedGiven = tried ? givenOf(tried) : null;
   const stage = stageOf(cols);
   const cache = new Map();
+  // the check and the replay, worked out on first use (apart from memo)
+  let check, checked = false, replay, built = false;
 
   const run = {
     name, cols, carModel, track, started,
@@ -212,11 +275,17 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
       cache.set(key, value);
       return value;
     },
-    get check() { return run.memo('check', () => (triedGiven ? checkSetup(cols, triedGiven) : null)); },
+    get check() {
+      if (!checked) { check = triedGiven ? checkSetup(cols, triedGiven) : null; checked = true; }
+      return check;
+    },
     get setupSource() { return named ? 'named' : tried && run.check?.state !== 'off' ? 'file' : null; },
     get setup() { return run.setupSource ? tried : null; },
     get given() { return run.setupSource ? triedGiven : null; },
-    get replay() { return run.memo('replay', () => (run.given ? buildReplay(cols, run.given) : null)); },
+    get replay() {
+      if (!built) { replay = run.given ? buildReplay(cols, run.given) : null; built = true; }
+      return replay;
+    },
     why(need) {
       if (need === 'tyres') {
         const missing = Object.keys(TYRE_COLUMNS).filter(c => !cols[c]);

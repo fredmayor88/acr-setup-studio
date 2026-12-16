@@ -20,14 +20,20 @@
 // them; wheel order front left, front right, rear left, rear right):
 // - heading: atan2(-forward.x, forward.z), growing in a right-hand turn; the car's left in the world is
 //   (forward.z, 0, -forward.x). pitch and roll stay 0. steerAngle positive to the right, 33 degrees at the road wheels per
-//   unit (the Stratos's); the front wheels at the angle a corner of that radius needs (Ackermann, atan(wheelbase / R)).
+//   unit; the front wheels at the angle a corner of that radius needs (Ackermann, atan(wheelbase / R)). 33 degrees per
+//   unit is the Stratos's only: other cars turn their wheels from 21 to 35 degrees per unit (Task 6's recordings), so a
+//   made-up run of another car has the right path but not that car's steering.
 // - accG in g: [sideways, positive when the path bends to the left; vertical, 0 at rest; lengthways, positive when
-//   speeding up]. localVelocity [to the left, up, forward] in m/s; localAngularVel [0, yaw rate positive turning left, 0].
+//   speeding up]. localVelocity in m/s: [to the left, the vertical speed, forward]; localAngularVel [0, yaw rate positive turning
+//   left, 0]. The game's localVelocity[1] is not the vertical speed (against velocity.y it goes with r -0.08 to -0.23 on
+//   the Stratos, the 306 Maxi, the Audi and the Mini, Task 6's recordings; what it is is not known): nothing may read this
+//   run's second value as the game's.
 // - wheelLoad: the load at rest of the car's model (each wheel: its axle's sprung load and the hub's weight), moved
 //   lengthways by mass x acceleration x cgHeight / wheelbase and sideways per axle by its share of mass x acceleration x
 //   cgHeight / its track, then times (1 + vertical g); 0 in the air.
 // - fy (positive to the car's left) per axle as its share of mass x sideways acceleration, split by load; fx: speeding up
-//   all on the rear wheels, braking split by the setup's front brake bias, each axle's split by load. slipAngle = fy / (12
+//   all on the rear wheels (the Stratos's; a front-drive car drives its front wheels, a 4WD car all four: a made-up run of
+//   another car keeps the rear), braking split by the setup's front brake bias, each axle's split by load. slipAngle = fy / (12
 //   load) rad, slipRatio = fx / (15 load), mz = -0.02 fy; all 0 without load.
 // - suspensionTravel (the spring's compression): the compression the car's model gives at rest for the setup driven, plus
 //   its change per newton around rest times the load's change; at the droop stop (3 mm short of it) without load; never
@@ -38,6 +44,10 @@
 // - gear (the game's: 1 neutral, 2 first): 1 standing, then 2 under 8 m/s, 3 under 14 m/s, else 4; rpms from it.
 // - stageMs: 0 before the start, then the stage time in steps of 10 ms (the game rewrites its clock about 100 times a
 //   second), the final time from the finish on.
+// Answers that are the model's own (known.model: mass, frontShare, staticLoad) come from the code under test (given.js,
+// replay.js, derived.js), and so do wheelLoad and suspensionTravel, and with them the check's "fits" for the setup driven:
+// they prove nothing about the model, only that run.js hands the model what it needs. A test of the model's numbers
+// works them out from the car's data by hand (test/analysis-run.test.js does mass and front share).
 // What a recording of the game has that this run does not: noise; wheels that lose their load for a moment on a rough
 // road; records that are not evenly spaced (a saved run keeps the packets the app got); pitch and roll; a body that slides.
 // The tests of run.js also use recordings of the game (test/fixtures) for that.
@@ -233,13 +243,14 @@ function make(opts) {
     sPrev = s;
   }
 
-  const first = cols.stageMs ? cols.stageMs.findIndex(v => v > 0) : -1;
   const ix = time => Math.ceil(time / step - 1e-9);
   const corner = at('corner'), brake = at('brake'), air = at('air'), land = at('landing');
   Object.assign(known, {
-    step, n, mass, cgHeight, frontShare: share.front, wheelbase: L, track: { front: car.track.front, rear: car.track.rear },
-    staticLoad: [model.front.load0, model.front.load0, model.rear.load0, model.rear.load0], frontBias: bias, steerUnitDeg: STEER_UNIT_DEG,
-    stage: { start: tStart, finish: tFinish, ms: resultMs, from: first > 0 ? first - 1 : null, to: ix(tFinish), distance },
+    step, n, cgHeight, wheelbase: L, track: { front: car.track.front, rear: car.track.rear }, frontBias: bias, steerUnitDeg: STEER_UNIT_DEG,
+    // the model's own (see the top of this file): no proof of it
+    model: { mass, frontShare: share.front, staticLoad: [model.front.load0, model.front.load0, model.rear.load0, model.rear.load0] },
+    // from: the last record before the clock's first step of 10 ms (stageMs above), from the start time itself
+    stage: { start: tStart, finish: tFinish, ms: resultMs, from: stage ? Math.ceil((tStart + 0.01) / step - 1e-9) - 1 : null, to: ix(tFinish), distance },
     corner: { from: corner.t0, to: corner.t0 + corner.dur, radius: R, side: 'right', kmh: V * 3.6, latG: V * V / R / G,
       yawRate: -V / R, length: Math.PI / 2 * R, degrees: 90 },
     braking: { from: brake.t0, to: brake.t0 + brake.dur, fromKmh: 72, toKmh: 36, g: 8 / G, distance: (V * V - 100) / 16 },
