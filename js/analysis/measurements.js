@@ -70,6 +70,12 @@ const ABSENT = [
     + 'not match the tyres\' slip angles on every recorded run, so it could not be checked.'],
   ['balance.steeringDelay', 'balance', NOT_CHECKED, 'The delay from steering to turning is not given: worked out from how the car\'s turning follows '
     + 'the steering, the two halves of a recorded run give different delays on 19 of 26 runs, so it could not be checked.'],
+  ['driver.pedalOverlap', 'driver', NOT_CHECKED, 'Whether both pedals are pressed at once is not given: a pedal at 5 % is not where the tyres '
+    + 'feel it on every recorded run, so it could not be checked. driver.throttle and driver.brake are the game\'s own.'],
+  ['driver.coasting', 'driver', NOT_CHECKED, 'Whether the car rolls with neither pedal pressed is not given: a pedal at 5 % is not where the tyres '
+    + 'feel it on every recorded run, so it could not be checked. driver.throttle and driver.brake are the game\'s own.'],
+  ['driver.countersteer', 'driver', NOT_CHECKED, 'Countersteer is not given: steering away from the way the car turns is a slide with the nose into '
+    + 'the turn for only 19 to 76 % of that time on the recorded runs, so it could not be checked. motion.slideAngle is the slide.'],
   ['weight.frontShare', 'weight', NOT_CHECKED, 'The share of the load on the front tyres at each moment is not given: the tyres\' loads, record by '
     + 'record, do not move with the forces on the car closely enough on any recorded run, so it could not be checked. tyre.load is the game\'s own.'],
   ['weight.leftShare', 'weight', NOT_CHECKED, 'The share of the load on the left tyres at each moment is not given: the tyres\' loads, record by '
@@ -86,8 +92,8 @@ const BY_ID = new Map(ALL.map(m => [m.id, m]));
 export const GROUPS = Object.freeze(GROUP_ORDER.filter(g => ALL.some(m => m.group === g)));
 
 // an answer's key: the id and its unit ('motion.speed_kmh'); the unit's decimals unless a measurement sets its own
-const UNIT_KEY = { '%': 'pct', 'km/h': 'kmh', g: 'g', '°/s': 'degps', '°': 'deg', N: 'N', 'N·m': 'Nm', psi: 'psi', '°C': 'C', rpm: 'rpm', m: 'm', s: 's' };
-const UNIT_DECIMALS = { '%': 1, 'km/h': 1, g: 3, '°/s': 2, '°': 2, N: 0, 'N·m': 1, psi: 2, '°C': 1, rpm: 0, m: 2, s: 3, '': 2 };
+const UNIT_KEY = { '%': 'pct', '%/s': 'pctps', 'km/h': 'kmh', g: 'g', '°/s': 'degps', '°': 'deg', N: 'N', 'N·m': 'Nm', psi: 'psi', '°C': 'C', rpm: 'rpm', m: 'm', s: 's' };
+const UNIT_DECIMALS = { '%': 1, '%/s': 0, 'km/h': 1, g: 3, '°/s': 2, '°': 2, N: 0, 'N·m': 1, psi: 2, '°C': 1, rpm: 0, m: 2, s: 3, '': 2 };
 
 const quote = s => `"${s}"`;
 const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
@@ -103,12 +109,13 @@ function apart(a, b) {
   return prev[b.length];
 }
 
-/** The ids nearest to a word that is not one: by spelling, the whole id or its part after the dot, case ignored. */
+/** The ids nearest to a word that is not one: its part after the dot first, then the ids holding it, then by spelling (the
+ *  whole id or its part after the dot), case ignored. */
 export function closestIds(word, most = 3) {
   const w = String(word).toLowerCase();
   const score = id => {
     const l = id.toLowerCase(), tail = l.slice(l.indexOf('.') + 1);
-    if (l === w) return -2;
+    if (l === w || tail === w) return -2; // the word is the id's part after the dot: 'speed' is motion.speed before driver.throttleSpeed
     if (l.includes(w) || (w.length > 2 && w.includes(tail))) return -1;
     return Math.min(apart(w, l), apart(w, tail));
   };

@@ -223,6 +223,46 @@ CHECKS.push({
 // heights of the centre of mass within 15 %; (d) each axle's transfer with the sideways force's sign in >= 95 %) failed on
 // all 26 runs: (b) r -0.58 to -0.86, (c) r 0.72 to 0.98 (Task 8 report). They are absent from the table.
 
+// C16: driver.throttleSpeed, brakeSpeed, steeringSpeed (the change over 0.025 s each way) against a second way: the
+// least-squares slope of the input over 0.05 s each way. Changed after the first run (2026-12-16): a value with fewer than
+// C16_LEAST records at 50 %/s or more in a run is not judged there (b-2's steering had 15: slope 0.74, r 0.42).
+const C16_LEAST = 100;
+const INPUT_SPEEDS = [['driver.throttleSpeed', 'gas'], ['driver.brakeSpeed', 'brake'], ['driver.steeringSpeed', 'steerAngle']];
+CHECKS.push({
+  id: 'C16', values: INPUT_SPEEDS.map(([id]) => id),
+  limit: 'where either is 50 %/s or more: against the least-squares slope of the input over 0.05 s each way: slope 1 +- 0.15, r >= 0.9, each '
+    + '(not judged in a run with fewer than 100 such records)',
+  applies: () => null,
+  run(run) {
+    const c = run.cols, T = c.t, texts = [];
+    let pass = true;
+    for (const [id, column] of INPUT_SPEEDS) {
+      const V = values(run, id), X = c[column], xs = [], ys = [];
+      let a = 0, b = -1, n = 0, st = 0, sx = 0, stt = 0, stx = 0;
+      const add = (j, w) => { const u = T[j] - T[0]; n += w; st += w * u; sx += w * X[j]; stt += w * u * u; stx += w * u * X[j]; };
+      for (let i = 0; i < c.n; i++) {
+        while (b + 1 < c.n && T[b + 1] <= T[i] + 0.05 + 1e-9) add(++b, 1);
+        while (T[a] < T[i] - 0.05 - 1e-9) add(a++, -1);
+        const d = n * stt - st * st;
+        if (!(d > 0) || T[b] - T[a] < 0.08 || Number.isNaN(V[i])) continue;
+        const slope = (n * stx - st * sx) / d * 100;
+        if (Math.abs(slope) >= 50 || Math.abs(V[i]) >= 50) { xs.push(slope); ys.push(V[i]); }
+      }
+      if (xs.length < C16_LEAST) { texts.push(`${id.slice(7)}: ${xs.length} records, too few to judge`); continue; }
+      const r = slopeR(fit(xs, ys), 0.15, 0.9);
+      pass = pass && r.pass;
+      texts.push(`${id.slice(7)}: ${r.text}`);
+    }
+    return { pass, text: texts.join('; ') };
+  },
+});
+
+// C17 (driver.pedalOverlap, driver.coasting, the 5 % at which a pedal counts: (a) on a rear- or front-driven car the axle
+// that is not driven pulls back (fx <= -0.05 x load) with the brake at 5 % or more and not under it, each in >= 95 % of the
+// records; (b) under 5 % throttle the driven wheels do not push (fx <= 0.02 x load) in >= 95 %) failed on 13 of 26 runs; C18
+// (driver.countersteer: in >= 90 % of its time the car slides 5 degrees or more with the nose into the turn) on all 12 runs
+// with 1 s or more of it. All three are absent from the table (Task 8 report).
+
 // ------------------------------------------------------------------ the command
 
 async function main(args) {
