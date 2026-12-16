@@ -24,7 +24,7 @@ import { addSetup, carSetups, listSetups, parseSave, removeSetup, renameSetup, s
 import { CompanionError, connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
-import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, runLine, runs, noRunText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, marks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
+import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, runLine, runs, noRunText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, runMarks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, runLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlipAround,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptRunsText, MAP_PUSH_GAP, mapPush, clockText,
@@ -33,7 +33,7 @@ import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
-import { WHEELS, buildReplay, bumpStopTravel, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
+import { WHEELS, buildReplay, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
 import { axleValues, cap, compoundOf, measuresOf, prepareCar, replayGiven, rodOf, setupFor } from './given.js';
 import { applyToSetups, compoundForSurface, isGearingParam, keptInSaveOnly, onChange as onSharedGearing,
   publish as publishGearing, read as readSharedGearing, readCurrent, recordFromSetups,
@@ -3161,9 +3161,8 @@ function rebuildReplay() {
   const R = S.replay, given = replayGiven({ car: S.game, axles: S.axles, values: S.current.values, compound: S.compound });
   const replay = buildReplay(R.cols, given);
   const hits = R.hits ?? hitMarks(R.cols, bodyPush(R.cols));
-  // on a live axle a bump mark is where the axle reaches its stop, between its two wheels' travels
-  const mk = marks(R.cols, bumpStopTravel(replay.travel, S.axles), { front: S.axles.front.stopTravels().bump, rear: S.axles.rear.stopTravels().bump },
-    { front: S.axles.front.stopTravels().bumpFull, rear: S.axles.rear.stopTravels().bumpFull }).concat(hits).sort((a, b) => a.from - b.from);
+  // on a live axle a bump mark is where the axle reaches its stop, between its two wheels' travels (telemetry.js runMarks)
+  const mk = runMarks(R.cols, replay.travel, S.axles, hits);
   const check = checkSetup(R.cols, given);
   const states = wheelStates(R.cols, mk, shownMarkKinds());
   R.replay = replay;

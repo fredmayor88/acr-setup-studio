@@ -9,7 +9,7 @@
 // line driven for the map, and the timeline's zoom.
 
 import { dateLocale, sentences, withNodes, tr } from '../i18n.js';
-import { levelFrame } from './replay.js';
+import { bumpStopTravel, levelFrame } from './replay.js';
 import { frontShareAround, leftShareAround } from './derived.js';
 
 export const RECORD_BYTES = 808, PACKET_BYTES = 800;
@@ -507,7 +507,7 @@ export function runLine(run, nowDate, timeText = d => d.toLocaleTimeString(dateL
 
 // ------------------------------------------------------------------ marks
 
-const AIR_S = 0.03; // a wheel without load this long or longer is an air mark (s)
+export const AIR_S = 0.03; // a wheel without load this long or longer is an air mark (s)
 
 /** Marks for the timeline. bumpTravel: { front, rear } wheel travel where the bump stop is first touched (m), or null.
  *  travel: Float32Array n*4 of wheel travel (from the replay). -> [{ kind: 'air' | 'bump' | 'end', wheel: 0..3, from: s, to: s }]
@@ -535,6 +535,18 @@ export function marks(cols, travel, bumpTravel, fullTravel = null) {
     if (full != null) spans('end', w, i => travel[i * 4 + w] >= full, () => true);
   }
   return out.sort((a, b) => a.from - b.from || a.wheel - b.wheel);
+}
+
+/**
+ * The timeline's marks of a run for a replay's wheel travel (the page's, and the analysis' events): the air, bump stop
+ * (on a live axle where the axle reaches its stop, between its two wheels' travels: replay.js bumpStopTravel) and fully
+ * pressed stop marks of `marks` for each axle's stops (Axle.stopTravels(): bump, bumpFull), and the body hits `hits`
+ * (hitMarks), merged in time order. travel: a replay's travel (n * 4, m); axles: { front, rear } Axle. -> marks' marks.
+ */
+export function runMarks(cols, travel, axles, hits) {
+  const stops = { front: axles.front.stopTravels(), rear: axles.rear.stopTravels() };
+  return marks(cols, bumpStopTravel(travel, axles), { front: stops.front.bump, rear: stops.rear.bump },
+    { front: stops.front.bumpFull, rear: stops.rear.bumpFull }).concat(hits).sort((a, b) => a.from - b.from);
 }
 
 // drive round 154: a push up on the body that does not come through the tyres (bodyPush, hitMarks)
@@ -674,7 +686,8 @@ export function snapToMark(time, marks, kinds, secondsPerPx, px = MARK_SNAP_PX) 
 // ------------------------------------------------------------------ what ground() and travel() share
 
 const TRAVEL_SPAN = 5; // records each way the direction of travel is taken over (also: ground's backwards)
-const TRAVEL_KMH = 5, TRAVEL_M = 0.01; // slower, or moved less: no direction to show (backwards: less than this is forward)
+export const TRAVEL_KMH = 5; // slower: no direction of travel to show (also: the analysis' least speed for a corner, a spin, a slide's stop)
+const TRAVEL_M = 0.01; // moved less: no direction to show (backwards: less than this is forward)
 
 // ------------------------------------------------------------------ the ground
 
@@ -1011,6 +1024,14 @@ export function travel(cols, i, frame) {
 
 // ------------------------------------------------------------------ the map
 
+/** The middle of a record's four tyre contact points in the world, x and z (m): where the car is, from above. The one
+ *  place of the map's line (mapLine) and of the analysis (js/analysis/place.js). P: tyreContactPoint (n * 12). */
+export function contactMiddle(P, i) {
+  let x = 0, z = 0;
+  for (let w = 0; w < 4; w++) { x += P[i * 12 + w * 3] / 4; z += P[i * 12 + w * 3 + 2] / 4; }
+  return { x, z };
+}
+
 const MAP_STEP_M = 1; // the map's line keeps one point per this much of the front pair's path (m)
 const MAP_LINES = new WeakMap(); // cols -> mapLine
 
@@ -1029,9 +1050,7 @@ export function mapLine(cols) {
     }
   }
   m = { x: new Float32Array(kept.length), z: new Float32Array(kept.length), record: Int32Array.from(kept) };
-  kept.forEach((r, k) => {
-    for (let w = 0; w < 4; w++) { m.x[k] += P[r * 12 + w * 3] / 4; m.z[k] += P[r * 12 + w * 3 + 2] / 4; }
-  });
+  kept.forEach((r, k) => { const c = contactMiddle(P, r); m.x[k] = c.x; m.z[k] = c.z; });
   MAP_LINES.set(cols, m);
   return m;
 }

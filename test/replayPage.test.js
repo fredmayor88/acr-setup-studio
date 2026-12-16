@@ -7763,15 +7763,16 @@ test('drive round 154 (B): the three keys, and shownMarkKinds: Stops, air only w
   assert.deepEqual(kinds({ 'acr-setup-studio-marks-bottom': 'x', 'acr-setup-studio-marks-hits': 'shown' }), ['end', 'hit']);
 });
 
-test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull against the bump marks\' travels, merges the body hits (worked out once per run) in time order, and makes the states of the shown kinds', () => {
+test('drive round 154 (B): rebuildReplay hands runMarks the replay\'s travel, the axles and the body hits (worked out once per run), and makes the states of the shown kinds', () => {
   const axle = (bump, bumpFull) => ({ stopTravels: () => ({ bump, bumpFull, bumpEnd: 0.09, droop: -0.05, droopEnd: -0.07 }) });
   const S = { axles: { front: axle(0.05, 0.07), rear: axle(0.06, null) }, game: {}, current: { values: {} } };
-  const travels = new Float32Array(8), hits = [{ kind: 'hit', wheel: -1, from: 0.5, to: 0.6, peak: 9000 }];
+  const hits = [{ kind: 'hit', wheel: -1, from: 0.5, to: 0.6, peak: 9000 }];
+  const merged = [{ kind: 'bump', wheel: 0, from: 0.2, to: 0.3 }, hits[0], { kind: 'end', wheel: 1, from: 0.55, to: 0.7 }, { kind: 'air', wheel: 2, from: 0.9, to: 1 }];
   const calls = { marks: [], push: 0, hit: 0, states: [] };
   const fns = {
     replayGiven: () => ({}), buildReplay: () => ({ travel: 'replay travel' }),
-    bumpStopTravel: (travel, axles) => { assert.equal(travel, 'replay travel'); assert.equal(axles, S.axles); return travels; },
-    marks: (...a) => { calls.marks.push(a); return [{ kind: 'bump', wheel: 0, from: 0.2, to: 0.3 }, { kind: 'end', wheel: 1, from: 0.55, to: 0.7 }, { kind: 'air', wheel: 2, from: 0.9, to: 1 }]; },
+    // task 7: the merging moved to telemetry.js runMarks (tested in telemetry.test.js), so the analysis' events use it too
+    runMarks: (...a) => { calls.marks.push(a); return merged; },
     bodyPush: cols => { calls.push++; return { cols }; },
     hitMarks: (cols, fit) => { calls.hit++; assert.equal(fit.cols, cols); return hits; },
     checkSetup: () => 'check', wheelStates: (...a) => { calls.states.push(a); return 'states'; }, replayKey: () => 'key',
@@ -7781,9 +7782,10 @@ test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull again
     S, {}, { getItem: k => kept[k] ?? null }, R, ...Object.values(fns));
   const R = { cols: { n: 2, t: [0, 1] }, hits: null };
   rebuild(R);
-  assert.deepEqual(calls.marks, [[R.cols, travels, { front: 0.05, rear: 0.06 }, { front: 0.07, rear: null }]]);
+  assert.deepEqual(calls.marks, [[R.cols, 'replay travel', S.axles, hits]]);
+  assert.equal(calls.marks[0][2], S.axles);
   assert.equal(R.hits, hits);
-  assert.deepEqual(R.marks.map(m => [m.kind, m.from]), [['bump', 0.2], ['hit', 0.5], ['end', 0.55], ['air', 0.9]], 'in time order');
+  assert.equal(R.marks, merged);
   assert.deepEqual(calls.states, [[R.cols, R.marks, ['end', 'hit']]], 'the kinds shown at first');
   assert.equal(R.states, 'states');
   // another setup on the same run: the hits are not worked out again; the checkboxes' kinds as kept
@@ -7791,7 +7793,7 @@ test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull again
   kept['acr-setup-studio-marks-air'] = 'shown'; // drive round 157 (C): the two boxes
   rebuild(R);
   assert.deepEqual([calls.push, calls.hit], [1, 1], 'once per run');
-  assert.equal(R.marks.filter(m => m.kind === 'hit').length, 1);
+  assert.equal(calls.marks[1][3], hits);
   assert.deepEqual(calls.states[1][2], ['air', 'bump', 'end', 'hit']);
   // a new run starts without them
   assert.match(body('useReplay'), /S\.replay = \{ cols, run, setup, replay: null, marks: \[\], hits: null, /);
@@ -7800,8 +7802,7 @@ test('drive round 154 (B): rebuildReplay hands marks each axle\'s bumpFull again
   // all built before any is set, as before
   const b = body('rebuildReplay');
   assert.ok(b.indexOf('wheelStates(') < b.indexOf('R.replay ='), 'built before any is set');
-  assert.match(src, /import \{[^}]*\bbodyPush\b[^}]*\} from '\.\/telemetry\.js'/);
-  assert.match(src, /import \{[^}]*\bhitMarks\b[^}]*\} from '\.\/telemetry\.js'/);
+  for (const f of ['bodyPush', 'hitMarks', 'runMarks']) assert.match(src, new RegExp(String.raw`import \{[^}]*\b${f}\b[^}]*\} from '\./telemetry\.js'`), f);
 });
 
 /** Drive round 154: drawTimeline called on a recording canvas, 1000 x 40 px, a run of 10 s, the time now at 5 s, with this

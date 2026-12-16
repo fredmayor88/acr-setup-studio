@@ -3401,6 +3401,26 @@ test('drive round 154 (A1): marks with fullTravel: a run at or past the axle\'s 
   assert.ok(!/TRAVEL_END_M/.test(readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8')), 'no TRAVEL_END_M');
 });
 
+test('task 7: runMarks is the page\'s marks for a replay: marks with each axle\'s bump and bumpFull against bumpStopTravel\'s travels, and the hits, in time order', async () => {
+  const { Axle } = await import('../js/setups/derived.js');
+  const { bumpStopTravel } = await import('../js/setups/replay.js');
+  const { runMarks } = await import('../js/setups/telemetry.js');
+  // a car with a live rear axle (its bump marks between the two wheels' travels) and one without
+  for (const slug of ['alfa-romeo-gta-1300-junior-1972', 'lancia-stratos']) {
+    const car = JSON.parse(readFileSync(new URL(`../setups-data/${slug}.game.json`, import.meta.url), 'utf8')).car;
+    const axles = { front: new Axle(car, 'front'), rear: new Axle(car, 'rear') }, c = fixture('replay-bump.bin');
+    const travel = Float64Array.from({ length: c.n * 4 }, (_, k) => 0.12 * Math.sin(k * 0.01) + 0.02 * (k % 4));
+    const hits = [{ kind: 'hit', wheel: -1, from: c.t[5], to: c.t[9], peak: 9000 }];
+    const st = { front: axles.front.stopTravels(), rear: axles.rear.stopTravels() };
+    const want = marks(c, bumpStopTravel(travel, axles), { front: st.front.bump, rear: st.rear.bump }, { front: st.front.bumpFull, rear: st.rear.bumpFull })
+      .concat(hits).sort((a, b) => a.from - b.from);
+    const got = runMarks(c, travel, axles, hits);
+    assert.deepEqual(got, want, slug);
+    assert.ok(got.some(m => m.kind === 'bump') && got.some(m => m.kind === 'hit'), slug);
+    for (let i = 1; i < got.length; i++) assert.ok(got[i].from >= got[i - 1].from, 'in time order');
+  }
+});
+
 test('drive round 154 (A1): with three arguments, or fullTravel null, marks and wheelStates give today\'s results on the fixtures', () => {
   // the sha-256 (first 16 hex digits) of the marks' JSON and of the four state arrays, taken before drive round 154
   const today = {
