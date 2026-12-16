@@ -137,12 +137,31 @@ test('task 9 fix 1: the dampers that move with their springs, by the one rule on
 
 test('task 9 fix 1: suspension.wheelRate is the page\'s wheel rate at the wheel\'s travel, in kN/m', () => {
   const run = open(made), W = values(run, 'suspension.wheelRate'), a = run.given.axles.front, s = run.given.setup.front;
-  const travel = run.replay.travel, i = at(run, 10);
+  // a moment from 10 s on where the front left wheel touches no stop
+  const on = values(run, 'suspension.onBumpStop'), droop = values(run, 'suspension.onDroopStop');
+  let i = at(run, 10);
+  while (on[i * 4] === 100 || droop[i * 4] === 100) i++;
+  const travel = run.replay.travel;
   const profile = stiffnessProfile(a, s, travelEnds(a.stopTravels(), staticTravel(a, s)));
   near(W[i * 4], stiffnessAt(profile, travel[i * 4]) / 1000, 1e-3, 'the page\'s functions');
   // standing: the wheel rate at rest of the page's measures (Axle.measure)
   const M = measuresOf({ car: run.car.game, axles: run.car.axles, values: run.setup.values, compound: run.setup.compound });
   near(W[at(run, 1) * 4], M.front.m.wheelRate / 1000, 0.02 * M.front.m.wheelRate / 1000, 'at rest');
+});
+
+test('suspension.wheelRate has no value while a bump stop or a droop stop touches: the stops\' rubber is not confirmed', () => {
+  const base = open(made), stops = base.given.axles.front.stopTravels();
+  const spans = [[9, 9.3, stops.bump + 0.002], [11, 11.3, stops.droop - 0.002]];
+  const run = edited(cols => {
+    for (const [a, b, t] of spans) for (let i = 0; i < cols.n; i++) if (cols.t[i] >= a && cols.t[i] < b) cols.suspensionTravel[i * 4] = compressionAt(base, 'front', t);
+  });
+  const W = values(run, 'suspension.wheelRate'), on = values(run, 'suspension.onBumpStop'), droop = values(run, 'suspension.onDroopStop');
+  assert.ok(Number.isNaN(W[at(run, 9.1) * 4]), 'on the bump stop');
+  assert.ok(Number.isNaN(W[at(run, 11.1) * 4]), 'on the droop stop');
+  assert.ok(Number.isFinite(W[at(run, 13) * 4]), 'on neither');
+  // one rule: no value exactly where suspension.onBumpStop or onDroopStop is 100
+  for (let j = 0; j < W.length; j++) assert.equal(Number.isNaN(W[j]), on[j] === 100 || droop[j] === 100, `wheel-record ${j}`);
+  assert.match(measurement('suspension.wheelRate').text, /no value while .*stop touches/);
 });
 
 test('task 9 fix 1: the stops\' texts say they compare the travel with where the car\'s data puts the stops', () => {
@@ -162,29 +181,10 @@ test('task 9: the suspension\'s worked-out values need the car\'s model', () => 
   assert.equal(values(run, 'suspension.springCompression').length, run.cols.n * 4);
 });
 
-test('task 9 fix 1: suspension.floorClearance is the replay\'s Ride height box, per wheel, with the page\'s numbers', async () => {
-  const { rideLabels } = await import('../js/setups/view3d.js');
-  for (const slug of ['lancia-stratos', 'mini-cooper-s-1964', 'audi-quattro-gr4-1981', 'peugeot-206-wrc-1999']) {
-    const mr = madeRun({ slug }), run = open(mr), F = values(run, 'suspension.floorClearance');
-    assert.equal(F.length, run.cols.n * 4);
-    const M = measuresOf({ car: run.car.game, axles: run.car.axles, values: run.setup.values, compound: run.setup.compound });
-    for (const t of [1, 5, 10, 13, 17.05]) {
-      const i = at(run, t), mo = run.replay.at(run.cols.t[i]);
-      // the scene as the page's drawMoment builds it with Ride height ticked
-      const axles = {}, rideGround = { front: {}, rear: {} };
-      for (const w of ['front', 'rear']) {
-        const h = M[w].loadedRadius - M[w].m.travel;
-        axles[w] = { axle: run.car.axles[w], m: M[w].m, tyre: M[w].tyre, disc: M[w].disc, loadedRadius: M[w].loadedRadius, heights: { 1: h, [-1]: h }, ring: M[w].ring };
-      }
-      for (const wh of mo.wheels) rideGround[wh.w][wh.side] = wh.ground;
-      const labels = rideLabels({ car: run.car.game, axles, pose: mo.pose, rideGround });
-      const page = ['front', 'rear'].flatMap(w => [1, -1].map(side => labels.find(l => l.axle === w && l.side === side).text));
-      const ours = [0, 1, 2, 3].map(k => { const v = Math.round(F[i * 4 + k]); return `${v < 0 ? '−' : ''}${Math.abs(v)} mm`; });
-      assert.deepEqual(ours, page, `${slug} at ${t} s`);
-    }
-  }
+test('suspension.floorClearance is not given: worked out from a flat plane under the wheels, it could not be confirmed', () => {
   const m = measurement('suspension.floorClearance');
-  assert.deepEqual([m.per, m.unit, m.decimals, m.needs], ['wheel', 'mm', 0, ['model']]);
-  assert.match(m.text, /Ride height box/);
-  assert.match(m.text, /model's pose of the car, not a value the game sends/);
+  assert.equal(m.absent, 'could not be checked');
+  assert.match(m.text, /flat plane under the wheels/);
+  assert.match(m.text, /9 mm below the ground/);
+  assert.throws(() => values(open(made), 'suspension.floorClearance'), e => e.code === 'not-known' && /could not be confirmed/.test(e.message));
 });

@@ -1,7 +1,6 @@
-// Task 9 fix 1: the 3D view's ride heights moved, unchanged, from view3d.js to ride.js, so that the analysis gives the
-// numbers of the replay's Ride height box (suspension.floorClearance). Below is a frozen copy of the code as it was in
-// view3d.js before the move; on several cars and moments of made-up runs the moved code gives exactly what it gave, and
-// the view's labels and markers are the moved code's.
+// The 3D view's ride heights live in ride.js. Below is a frozen copy of the code as it was in view3d.js before it moved
+// there; on several cars and moments of made-up runs the moved code gives exactly what it gave, and the view's labels and
+// markers are the moved code's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openRun } from '../js/analysis/run.js';
