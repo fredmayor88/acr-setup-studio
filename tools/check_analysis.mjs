@@ -21,7 +21,8 @@ import { events } from '../js/analysis/events.js';
 import { levelFrame } from '../js/setups/replay.js';
 import { tyreStiffness } from '../js/setups/given.js';
 import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
-import { WEIGHT_WINDOW_S, frontShareAround, leftShareAround } from '../js/setups/derived.js';
+import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
+import { tyreRadiusCheck } from '../js/analysis/slide.js';
 import { allCarData } from '../testlib/analysisRun.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
@@ -82,12 +83,13 @@ CHECKS.push({
       const f = levelFrame(c, i), fx = -f.forward[0], fy = f.forward[2], lx = -f.left[0], ly = f.left[2];
       if (-fy * lx + fx * ly >= 0.999) right++;
     }
-    // every corner's side against the yaw rate (positive turning left) summed over its records
+    // every corner's side against the yaw rate (positive turning left) summed over its bend (from bendFrom: since Task 7
+    // fix 1 a corner starts where its braking begins, which may be in the bend before)
     const yaw = values(run, 'motion.yawRate'), list = corners(run);
     let sided = 0;
     for (const k of list) {
       let turn = 0;
-      for (let i = k.from; i < k.to; i++) turn += yaw[i] * (c.t[i + 1] - c.t[i]);
+      for (let i = k.bendFrom ?? k.from; i < k.to; i++) turn += yaw[i] * (c.t[i + 1] - c.t[i]);
       if ((k.side === 'left') === (turn > 0)) sided++;
     }
     // the length along the trusted positions in the stage against the speed's
@@ -212,7 +214,8 @@ CHECKS.push({
 // tyre.forceOverLoad is given since Task 8's second part (arithmetic on the game's values, checked by a hand-worked test),
 // C8 kept as a finding: across the car the shortfall is gravity's pull across the road. With m g x road.slopeAcross (as a
 // sine) taken off the mass times the sideways g, 0.1 s means above 30 km/h, all four loaded, the slope is 0.95 to 1.01 on
-// all 26 runs, r >= 0.99 (research/game-assumptions.md, accG). The loads' shortfall is not explained.
+// all 26 runs, r >= 0.99 (research/game-assumptions.md, accG); C20 below holds it. The loads' shortfall is not
+// explained.
 
 // C10 (balance.frontMinusRearSlipAngle, the game's slip angles, against the front wheels' angle less wheelbase x yaw rate /
 // speed: slope 1 +- 0.1, r >= 0.9) failed on b-5, c-6 and stratos-1; C11 (balance.steeringExcess against it: slope
@@ -275,18 +278,36 @@ CHECKS.push({
 // rule; countersteer is now: the rear axle's slide angle is 5 deg or more and the steering, at 2 % or more, points the
 // same way (tests in test/analysis-driver.test.js).
 
-// C19: weight.frontShare and weight.leftShare against the page's weight bar (frontShareAround, leftShareAround over
-// WEIGHT_WINDOW_S) at every 97th record: within 0.001 points, and none exactly where the page has none.
+// C19: weight.frontShare and weight.leftShare against the page's weight bar as it was before Task 8 fix 1 (the per-record
+// sum, written out here; the page and the run analysis now share derived.js weightShares) at every 97th record: within
+// 0.001 points, and none exactly where it has none.
+function oldShareAround(t, load, i, window, mine) {
+  const half = window / 2 + 1e-9;
+  let a = i, b = i;
+  while (a > 0 && t[i] - t[a - 1] <= half) a--;
+  while (b < t.length - 1 && t[b + 1] - t[i] <= half) b++;
+  let front = 0, all = 0;
+  for (let j = a; j <= b; j++) {
+    for (let k = 0; k < 4; k++) {
+      const v = load[j * 4 + k];
+      if (!Number.isFinite(v)) return null;
+      if (v <= 0) continue;
+      all += v;
+      if (mine(k)) front += v;
+    }
+  }
+  return all < 50 * (b - a + 1) ? null : Math.max(0, Math.min(1, front / all));
+}
 CHECKS.push({
   id: 'C19', values: ['weight.frontShare', 'weight.leftShare'],
-  limit: 'the page\'s weight bar at every 97th record: within 0.001 points, none where it has none',
+  limit: 'the page\'s weight bar\'s old per-record sum at every 97th record: within 0.001 points, none where it has none',
   applies: () => null,
   run(run) {
     const { t, wheelLoad } = run.cols, F = values(run, 'weight.frontShare'), L = values(run, 'weight.leftShare');
     let seen = 0, off = 0, worst = 0;
     for (let i = 0; i < run.cols.n; i += 97) {
-      for (const [V, page] of [[F, frontShareAround], [L, leftShareAround]]) {
-        const p = page(t, wheelLoad, i, WEIGHT_WINDOW_S);
+      for (const [V, mine] of [[F, k => k < 2], [L, k => k % 2 === 0]]) {
+        const p = oldShareAround(t, wheelLoad, i, WEIGHT_WINDOW_S, mine);
         seen++;
         if (p === null) { if (!Number.isNaN(V[i])) off++; continue; }
         const d = Math.abs(V[i] - 100 * p);
@@ -295,6 +316,57 @@ CHECKS.push({
       }
     }
     return { pass: off === 0, text: `${seen} compared, ${off} off, largest difference ${worst.toExponential(1)} points` };
+  },
+});
+
+// C20 (Task 8 fix 1): the tyres' summed sideways force against the car's mass times its sideways acceleration less
+// gravity's pull across the road, m (g_side x 9.81 - 9.81 x sin(atan(road.slopeAcross / 100))), over 0.1 s means above
+// 30 km/h with all four tyres loaded. The mass: the car data's axle loads and hubs, as C8. The forces in the level frame,
+// each turned by its tyre's heading. Limit written down after round 2's numbers (slope 0.95 to 1.01) were seen: slope
+// 1 +- 0.06, r >= 0.98.
+CHECKS.push({
+  id: 'C20', values: ['tyre.forceSideways', 'motion.gSideways', 'road.slopeAcross'],
+  limit: '0.1 s means above 30 km/h, all four loaded: summed sideways force against m (g_side - g sin(slope across)): slope 1 +- 0.06, r >= 0.98',
+  applies: run => run.why('car') ?? run.why('tyres'),
+  run(run) {
+    const c = run.cols, H = c.tyreContactHeading, ax = run.car.axles, G = 9.81;
+    const m = 2 * (ax.front.load + ax.rear.load) / G + 2 * (ax.front.unsprungMass + ax.rear.unsprungMass);
+    const gs = values(run, 'motion.gSideways'), across = values(run, 'road.slopeAcross');
+    const xs = [], ys = [];
+    let box = null;
+    const close = () => { if (box && box.k > 15) { xs.push(box.x / box.k); ys.push(box.y / box.k); } };
+    for (let i = 0; i < c.n; i++) {
+      if (!(c.speedKmh[i] > 30) || !Number.isFinite(across[i]) || !Number.isFinite(gs[i])) continue;
+      let ok = true;
+      for (let k = 0; k < 4; k++) if (!(c.wheelLoad[i * 4 + k] > 0)) ok = false;
+      if (!ok) continue;
+      const fr = levelFrame(c, i);
+      let side = 0;
+      for (let k = 0; k < 4; k++) {
+        const j = i * 4 + k, wx = -H[j * 3], wz = -H[j * 3 + 2];
+        const d = Math.atan2(wx * fr.left[0] + wz * fr.left[2], wx * fr.forward[0] + wz * fr.forward[2]);
+        side += c.fx[j] * Math.sin(d) + c.fy[j] * Math.cos(d);
+      }
+      const slope = across[i] / 100, want = m * (G * gs[i] - G * slope / Math.hypot(1, slope));
+      if (!box || c.t[i] - box.t0 > 0.1) { close(); box = { t0: c.t[i], k: 0, x: 0, y: 0 }; }
+      box.k++; box.x += want; box.y += side;
+    }
+    close();
+    return slopeR(fit(xs, ys), 0.06, 0.98);
+  },
+});
+
+// C21 (Task 8 fix 1): js/analysis/slide.js tyreRadiusCheck for the tyres of the setup in the run file (the page's choice
+// for the run's surface: on these runs the tyre they most likely had): 'fits' on both axles. The limit (within 1 mm, 200
+// steady wheel-records an axle) was written down before it ran.
+CHECKS.push({
+  id: 'C21', values: ['slideShares'],
+  limit: 'tyreRadiusCheck with the run file\'s setup\'s tyres: fits on both axles (within 1 mm)',
+  applies: run => run.why('car') ?? run.why('tyres') ?? (run.setup ? null : 'no setup that fits in the run file'),
+  run(run) {
+    const r = tyreRadiusCheck(run, run.setup.compound), mm = x => (x * 1000).toFixed(2);
+    return { pass: r.front.state === 'fits' && r.rear.state === 'fits',
+      text: `${run.setup.compound}: front ${mm(r.front.measured)} against ${mm(r.front.data)} mm (${r.front.records}), rear ${mm(r.rear.measured)} against ${mm(r.rear.data)} mm (${r.rear.records})` };
   },
 });
 
