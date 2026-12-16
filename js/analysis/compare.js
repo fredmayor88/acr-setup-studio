@@ -23,7 +23,8 @@
 // clock less that: positive, the second run is slower there (it reached the place later). At a finish both runs hold, it
 // equals the difference of the two stage times (the check C26 checks it within CHECK_S).
 // Once a record of the second run has passed the end of the first run's line, the rest of the second run counts as past
-// that end (beyond), not as off the line. Cars: "different cars" only when both are known and differ, or their car names
+// that end (beyond), not as off the line; so do its records with no match before its first match, when that lies within
+// OFF_LINE_M of the line's start (the first run does not hold the stage's start, the second does: round 2). Cars: "different cars" only when both are known and differ, or their car names
 // differ; one car name with a car not known says which run's car is not known.
 // Positions are the first run's metres from its stage's start (along.js distanceOf). Rows: equal steps of them over the
 // stretch both runs cover; each row gives the place at its step's end and, per value, the time-weighted mean of each
@@ -147,6 +148,8 @@ function match(a, b) {
   const aTime = (k, u) => lerp(A, k, u);
   const out = { j: [], d: [], at: [], bt: [], ta: [], tb: [] };
   let k0 = -1, u0 = 0, lx = 0, ly = 0, ended = false;
+  // records with no match before the first one: before the line's start when the first match lies near it, else off the line
+  let before = 0, beforeS = 0;
   const lineEnd = cum[nSeg];
   const segLength = k => cum[k + 1] - cum[k];
   const left = { offLine: 0, offLineS: 0, back: 0, inHole: 0, noPlace: 0, beyond: 0, noClock: 0 };
@@ -174,16 +177,23 @@ function match(a, b) {
     // nothing found near the line's end, after a match close to it: the second run has gone on past the end
     if (best < 0 && k0 >= 0 && lineEnd - (cum[k0] + u0 * segLength(k0)) <= OFF_LINE_M) { ended = true; left.beyond++; continue; }
     if (best < 0 && behind) { left.back++; continue; }
+    if (best < 0 && k0 < 0) { before++; beforeS += wb[j]; continue; }
     if (best < 0) { left.offLine++; left.offLineS += wb[j]; continue; }
     // before the line's start or past its end: not on the line
     if (best === nSeg - 1 && bestU === 1 && k0 >= 0) { ended = true; left.beyond++; continue; }
     if ((best === 0 && bestU === 0) || (best === nSeg - 1 && bestU === 1)) { left.beyond++; continue; }
+    if (k0 < 0 && before) {
+      if (cum[best] + bestU * segLength(best) <= OFF_LINE_M) left.beyond += before;
+      else { left.offLine += before; left.offLineS += beforeS; }
+      before = 0;
+    }
     k0 = best; u0 = bestU; lx = x; ly = y;
     if (broken[best]) { left.inHole++; continue; }
     const at = aTime(best, bestU);
     if (!Number.isFinite(at)) { left.noClock++; continue; }
     out.j.push(j); out.d.push(lerp(Da, best, bestU)); out.at.push(at); out.bt.push(bt); out.ta.push(lerp(Ta, best, bestU)); out.tb.push(Tb[j]);
   }
+  if (before) { left.offLine += before; left.offLineS += beforeS; }
   return { ...out, left };
 }
 
@@ -203,10 +213,11 @@ function gapAt(M, d) {
 /** The times of match r. */
 const pointAt = (M, r) => ({ gap: M.bt[r] - M.at[r], ta: M.ta[r], tb: M.tb[r] });
 
-/** The cars of an answer: { car } for one car, { car, otherCar } for two different cars; a car not known by its car name. */
+/** The cars of an answer: { car } for one car, { car, otherCar } for two different cars; each the run's own, a car not known
+ *  by its car name. */
 function carsOf(a, b) {
   const differ = (a.slug && b.slug && a.slug !== b.slug) || a.carModel !== b.carModel;
-  return differ ? { car: a.slug ?? a.carModel, otherCar: b.slug ?? b.carModel } : { car: a.slug ?? b.slug ?? a.carModel };
+  return differ ? { car: a.slug ?? a.carModel, otherCar: b.slug ?? b.carModel } : { car: a.slug ?? a.carModel };
 }
 
 /** One car name and a car not known on one side or both: which, and why (run.js why('car')). */
@@ -217,6 +228,20 @@ function carNoteOf(a, b) {
 }
 
 // ------------------------------------------------------------------ the answer
+
+/** On the start: what atStart holds when both runs hold the stage's start and the comparison begins there; when a run does
+ *  not hold it, that the rows' other_s less s is off by about the difference of the clocks at their first records. */
+function startNote(a, b, head, fromStart) {
+  const late = [a, b].filter(r => r.startSeen !== true);
+  if (!late.length) {
+    return fromStart && 'atStart is otherBehind_s at the first place compared: it holds any time either run stood at the start with the '
+      + 'stage clock running, and the small difference of where each car\'s place (the middle of its four tyres) sat on the start line.';
+  }
+  const who = late.length === 2 ? 'Neither run holds' : `${late[0] === a ? 'The first' : 'The second'} run does not hold`;
+  const { s, other_s: o, otherBehind_s: g } = head.atStart;
+  return `${who} the stage's start, so in the rows other_s less s is not the time difference at a place (it is about `
+    + `${fixed(Math.abs(o - s - g), 1)} s off); otherBehind_s is.`;
+}
 
 function checkRange(range) {
   if (range === undefined || range === null) return null;
@@ -340,8 +365,7 @@ export function compareRuns(a, b, request = {}) {
     L.inHole && `${L.inHole} records of the second run lie where the first run's recording has a gap, so nothing is compared there.`,
     L.noPlace && `${L.noPlace} records of the second run have no place on the ground and are left out.`,
     L.noClock && `${L.noClock} records of the second run, or the places of the first run they match, show no stage clock and are left out.`,
-    'atStart is otherBehind_s at the first place compared: it holds any time either run stood at the start with the stage clock running, and '
-      + 'the small difference of where each car\'s place (the middle of its four tyres) sat on the start line.',
+    startNote(a, b, head, lo === M.d[0]),
     a.why('stage') && `The first run: ${a.why('stage')}`,
     b.why('stage') && `The second run: ${b.why('stage')}`,
     a.stageNote && `The first run: ${a.stageNote}`,

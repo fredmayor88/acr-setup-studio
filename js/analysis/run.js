@@ -34,6 +34,8 @@
 //     attempt, else the attempt whose clock rose most: from and to (both included) are its start and end, stageMs its
 //     final time in whole ms when it is finished, else null. For a run that ends with its finish stageMs is telemetry.js
 //     stageResult's. Without a stage clock, or one that never rises, from..to is the whole run (why('stage')),
+//   startSeen: true when the run holds the stage's start (its attempt starts at a record of 0), false when it does not,
+//     null without a stage clock that rises (Task 11 round 2),
 //   stageNote: null, or a sentence when the run holds more than one attempt: how many, and which one counts (also for a
 //     finished stage, where why('stage') is null: it is no reason a value is not known),
 //   setup: { name, surface, values, compound } | null: the setup the model works with,
@@ -260,7 +262,7 @@ const ATTEMPT = k => (k === 1 ? 'attempt' : 'attempts');
 
 /** The stage's records: { from, to, ms, problem, note }. */
 function stageOf(cols) {
-  const n = cols.n, S = cols.stageMs, whole = { from: 0, to: n - 1, ms: null, note: null };
+  const n = cols.n, S = cols.stageMs, whole = { from: 0, to: n - 1, ms: null, startSeen: null, note: null };
   if (!S || !S.length || !S.some(v => v >= 0)) {
     return { ...whole, problem: 'This run was saved without the game\'s stage clock, so its start and finish are not known: the whole run counts, '
       + 'with any time standing before the start and after the finish.' };
@@ -298,7 +300,7 @@ function stageOf(cols) {
     : 'the one on which the clock got furthest, as none reaches the finish';
   const note = m > 1 ? `This run holds ${m} ${ATTEMPT(m)} at the stage (the game's stage clock started again ${m - 1} `
     + `${m - 1 === 1 ? 'time' : 'times'}); attempt ${k + 1} counts, ${which}.` : null;
-  return { from: st.from, to: st.to, ms: st.finished ? st.ms : null, problem: sentences.length ? sentences.join(' ') : null, note };
+  return { from: st.from, to: st.to, ms: st.finished ? st.ms : null, startSeen: st.startSeen, problem: sentences.length ? sentences.join(' ') : null, note };
 }
 
 /** Open a saved run (see the top of this file). Throws AnalysisError. */
@@ -343,7 +345,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
     name, cols, carModel, track, started,
     slug: car?.slug ?? null,
     car: car ? { data: car.data, game: car.game, axles: car.axles, stages: car.stages, gearing: car.gearing } : null,
-    stageMs: stage.ms, from: stage.from, to: stage.to, stageNote: stage.note,
+    stageMs: stage.ms, from: stage.from, to: stage.to, startSeen: stage.startSeen, stageNote: stage.note,
     // Task 11 fix 1: where a named setup came from ('default' or 'own', null when none was named), whether the car has a
     // default setup and the player an own one of its name, and whether the player's own setups (the save file) count for
     // this run: a named setup of theirs or of that name, or a file saved before the page knew the setup's surface

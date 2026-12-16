@@ -410,6 +410,43 @@ test('task 11 fix 1: compare_runs: the rows\' times are each run\'s own, the dif
   assert.match(none.note, /The car of neither run is known/);
 });
 
+test('task 11 round 2: compare_runs: a run without the stage\'s start is said with how far other_s less s is off; before the line\'s start is beyond; the first run\'s car', () => {
+  const made = madeRun();
+  const cols = decodeRun(made.bytes).cols;
+  const OFF = /does not hold the stage's start, so in the rows other_s less s is not the time difference at a place \(it is about ([\d.]+) s off\); otherBehind_s is\./;
+  const AT_START = /atStart is otherBehind_s at the first place compared/;
+  // both hold the start: the atStart note, and no sentence on the offset
+  const self = ask(hostOf(), 'compare_runs', { run: made.name, other: made.name, points: 5 });
+  assert.match(self.note, AT_START);
+  assert.doesNotMatch(self.note, OFF);
+  // a range that does not begin at the start: atStart is not at the start, its note is left out
+  const part = ask(hostOf(), 'compare_runs', { run: made.name, other: made.name, points: 5, range: { distance: [50, 150] } });
+  assert.doesNotMatch(part.note, AT_START);
+  // the second run without its first 2.5 s (its clock shows 0.5 s at its first record): about 0.5 s off
+  const late = remade(made, cutCols(cols, 0, 2.5, false), { minutes: 1 });
+  const c = ask(hostOf([made, late]), 'compare_runs', { run: made.name, other: late.name, points: 5 });
+  assert.match(c.note, new RegExp(`The second run ${OFF.source}`));
+  assert.equal(Number(c.note.match(OFF)[1]), 0.5);
+  assert.doesNotMatch(c.note, AT_START);
+  // the first run without its first 6 s: the second run's records before that run's line starts are beyond it, not off it
+  const later = remade(made, cutCols(cols, 0, 6, false), { minutes: 2 });
+  const b = ask(hostOf([later, made]), 'compare_runs', { run: later.name, other: made.name, points: 5 });
+  assert.match(b.note, new RegExp(`The first run ${OFF.source}`));
+  assert.equal(Number(b.note.match(OFF)[1]), 4);
+  assert.doesNotMatch(b.note, /further than/);
+  assert.match(b.note, /before the start or past the end of that line/);
+  // the head's car is the first run's; when it is not known, its car name
+  const s4 = madeRun({ slug: 'lancia-delta-s4-1986', setup: null });
+  const s4b = remade(s4, decodeRun(s4.bytes).cols, { setup: null, minutes: 1 });
+  const host = hostOf([s4, s4b]);
+  const known = ask(host, 'compare_runs', { run: s4b.name, car: 'lancia-delta-s4-1986', other: s4.name, points: 5 });
+  assert.equal(known.car, 'lancia-delta-s4-1986');
+  const first = ask(host, 'compare_runs', { run: s4b.name, other: s4.name, otherCar: 'lancia-delta-s4-1986', points: 5 });
+  assert.equal(first.car, 'Lancia Delta S4');
+  assert.equal(first.otherCar, undefined);
+  assert.match(first.note, /The first run's car is not known/);
+});
+
 test('task 11: setup: the page\'s numbers at rest, the values with range and default, what is not known', () => {
   const made = madeRun();
   const host = hostOf();
