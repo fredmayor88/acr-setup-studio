@@ -113,7 +113,7 @@ export function springForce(hub, k, x) {
 }
 /** Its rate (N/m) there. */
 export const springRate = (hub, k, x) => k + (hub.ProgressiveK || 0) * Math.max(0, x);
-/** Task 11: the ride frequency (Hz) of a sprung mass (kg) on a rate at the wheel (N/m): how many times a second it would
+/** The ride frequency (Hz) of a sprung mass (kg) on a rate at the wheel (N/m): how many times a second it would
  *  bounce on it without the dampers. Axle.measure's frequency, the Setups page's spring-alone frequency and the run
  *  analysis' setup tool all use this one. */
 export const rideFrequency = (rate, sprungMass) => Math.sqrt(rate / sprungMass) / (2 * Math.PI);
@@ -780,7 +780,7 @@ export function leftShare(corners) {
 export const WEIGHT_WINDOW_S = 0.5;
 
 /**
- * The weight bar's shares in a replay, for every record of the run at once (Task 8 fix 1: the one calculation of the page's
+ * The weight bar's shares in a replay, for every record of the run at once (the one calculation of the page's
  * weight bar, frontShareAround and leftShareAround, and of the run analysis' weight values): over the records within
  * window / 2 seconds of each record (before and after; at the ends of the run, what exists of it), the front tyres' loads
  * summed over all four tyres' loads summed, the left tyres' the same way, and each axle's left tyre's load less its right

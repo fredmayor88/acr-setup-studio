@@ -1,4 +1,4 @@
-// Task 8: the balance group (js/analysis/groups/balance.js): the size of the front axle's slip angle less the rear's, from
+// The balance group (js/analysis/groups/balance.js): the size of the front axle's slip angle less the rear's, from
 // the game's recorded slip angles; and the values left out as their checks failed. On made-up runs
 // (testlib/analysisRun.js), some with the slip angles changed by hand, never on the player's runs. Known answers are worked
 // out by hand from the slip angles written here, not by the code under test.
@@ -27,7 +27,7 @@ const DEG = 180 / Math.PI;
 const MIDDLE = 8.5 + 3.927 / 2; // the middle of the made-up run's 50 m right-hand corner (s)
 const ID = 'balance.frontMinusRearSlipAngle';
 
-test('task 8, second part: balance.frontMinusRearSlipAngle is the size of the front axle\'s slip angle less the rear\'s', () => {
+test('balance.frontMinusRearSlipAngle is the size of the front axle\'s slip angle less the rear\'s', () => {
   // by hand: every made-up tyre's slip angle is fy / (12 load), the same for all four in the corner: 0
   const run = open(madeRun());
   near(values(run, ID)[at(run, MIDDLE)], 0, 1e-4, 'the made-up corner');
@@ -59,7 +59,7 @@ test('task 8, second part: balance.frontMinusRearSlipAngle is the size of the fr
   notKnown(() => values(open(madeRun({ tyres: false })), ID));
 });
 
-test('task 8: the steering beyond what the turning needs and the delay from steering to turning are absent', () => {
+test('the steering beyond what the turning needs and the delay from steering to turning are absent', () => {
   const run = open(madeRun());
   assert.deepEqual(listMeasurements({ group: 'balance' }).map(m => m.id), [ID, 'balance.steeringExcess', 'balance.steeringDelay']);
   for (const id of ['balance.steeringExcess', 'balance.steeringDelay']) {
@@ -69,7 +69,7 @@ test('task 8: the steering beyond what the turning needs and the delay from stee
   assert.match(measurement('balance.steeringDelay').text, /halves/);
 });
 
-test('task 8 fix 1: balance.frontMinusRearSlipAngle has no value below 5 km/h (TRAVEL_KMH)', () => {
+test('balance.frontMinusRearSlipAngle has no value below 5 km/h (TRAVEL_KMH)', () => {
   // the front axle slips at 0.01 rad more than the rear from 7.0 to 7.1 s; there the speed is set by hand to 4.9 km/h for
   // the first half and to 5 km/h for the second
   const run = edited(cols => each(cols, 7.0, 7.1, i => {

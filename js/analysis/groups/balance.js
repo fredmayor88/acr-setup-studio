@@ -1,11 +1,11 @@
-// The car's balance, from the game's recorded slip angles (Task 8, second part): the size of the front axle's slip angle
+// The car's balance, from the game's recorded slip angles: the size of the front axle's slip angle
 // less the rear's. Pure.
 //
 // A value that is only arithmetic on values the game recorded, each with a confirmed sign and unit, is given when its text
-// says that arithmetic and claims nothing more (Task 8, second part). Its check is a hand-worked test.
+// says that arithmetic and claims nothing more. Its check is a hand-worked test.
 // - balance.frontMinusRearSlipAngle: each axle's slip angle is its tyres' recorded ones weighted by their loads (the tyres
 //   with load only); the value is the front's size less the rear's (degrees), the sides not looked at; none below
-//   TRAVEL_KMH (Task 8 fix 1), where the slip angles of a standing or creeping car say nothing. Known not to follow
+//   TRAVEL_KMH, where the slip angles of a standing or creeping car say nothing. Known not to follow
 //   from it: in a spin the game's slip angle stays within 90 degrees and lags the tyres' movement (checks C9 and C10, kept
 //   as findings in tools/check_analysis.mjs), so there it says nothing about the car.
 // Not given (measurements.js lists them as absent): the steering beyond what the turning needs (it says the same as this

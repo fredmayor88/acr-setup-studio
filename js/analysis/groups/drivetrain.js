@@ -1,9 +1,9 @@
-// The drivetrain (Task 9): the engine's revs as the game recorded them, and, worked out from them and the wheels' speeds,
+// The drivetrain: the engine's revs as the game recorded them, and, worked out from them and the wheels' speeds,
 // the revs over the driven wheels' speed, each axle's left wheel's speed less its right one's, and on a car that drives all
 // four wheels the front axle's speed less the rear's. The force each tyre drives with is the game's fx (tyre.forceAlong,
 // groups/tyres.js). Pure.
 //
-// How each was confirmed or checked on the 26 recorded runs (Task 9 report; research/game-assumptions.md):
+// How each was confirmed or checked on the 26 recorded runs (research/game-assumptions.md):
 // - rpms: the engine's speed in revolutions a minute (game-assumptions.md: the dashboard's number).
 // - The driven wheels: the axles with a differential setting in the car's setups data (Differentials.Front, .Rear). On
 //   every run under full throttle (gas and clutch 0.99 or more, a forward gear, 30 km/h or more; check C24) the median fx
@@ -11,15 +11,15 @@
 //   `axle` field is not used: it says 'Rear' for four-wheel-driven cars too.
 // - wheelAngularSpeed: rad/s, positive forwards (game-assumptions.md).
 // A value that is only arithmetic on values the game recorded, each with a confirmed sign and unit, is given when its text
-// says that arithmetic and claims nothing more (Task 8, second part). Its check is a hand-worked test.
+// says that arithmetic and claims nothing more. Its check is a hand-worked test.
 // - drivetrain.engineOverWheels: rpms over the driven wheels' mean speed in rpm; none under WHEELS_TURN_RPM. Known not to
-//   follow from it (check D2 in the Task 9 report): record by record it is not the gear's ratio. In each gear with the
+//   follow from it (check D2 in tools/check_analysis.mjs): record by record it is not the gear's ratio. In each gear with the
 //   clutch engaged and the driven wheels within 3 % slip, its median is within 1 % of the gearing file's ratio in 92 of
 //   94 gears, but its spread (p90 over p10) is above 1.02 in most gears with 300 such records or more (up to 1.25).
 // - drivetrain.wheelSpeedDifference: each axle's left wheel's speed less its right one's, in rpm.
-// - drivetrain.axleSpeedDifference (Task 9 fix 1): on a car with both axles driven, the front wheels' mean speed less the
+// - drivetrain.axleSpeedDifference: on a car with both axles driven, the front wheels' mean speed less the
 //   rear wheels' mean speed, in rpm; not known on a car that drives one axle.
-// Not given (measurements.js lists them as absent; the Task 9 report has the numbers): the gear's ratio worked out from the
+// Not given (measurements.js lists them as absent; tools/check_analysis.mjs says how they were checked): the gear's ratio worked out from the
 // run (its spread above), the power the tyres put on the road and the power lost in wheelspin, and the drivetrain's loss:
 // the driven tyres' fx times their rim speed against the engine curve's power at the recorded revs, under full throttle,
 // is 0.61 to 0.88 of it (median per run), with r 0.03 to 0.76 between the two, so neither where the power goes nor the

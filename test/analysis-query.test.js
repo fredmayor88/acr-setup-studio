@@ -1,4 +1,4 @@
-// Task 6: the table of measurements (js/analysis/measurements.js, its groups in js/analysis/groups/) and the questions an AI
+// The table of measurements (js/analysis/measurements.js, its groups in js/analysis/groups/) and the questions an AI
 // program asks about them (js/analysis/query.js: measure, series), with the run's time, distance and record weights
 // (js/analysis/along.js). On the made-up run of testlib/analysisRun.js, against answers worked out by hand from how it is
 // made (its corner, its braking, its jump, its speeds and pedals), never against the car's model.
@@ -52,7 +52,7 @@ const STAGE_S = (run.to + 1 - run.from) * STEP;
 
 // ------------------------------------------------------------------ the table
 
-test('task 6: every measurement has its id, group, unit, values per record, source, sign, text and needs, and gives one value per record and part', () => {
+test('every measurement has its id, group, unit, values per record, source, sign, text and needs, and gives one value per record and part', () => {
   assert.ok(MEASUREMENTS.length >= 20, `${MEASUREMENTS.length} measurements`);
   const ids = new Set();
   for (const m of MEASUREMENTS) {
@@ -68,7 +68,7 @@ test('task 6: every measurement has its id, group, unit, values per record, sour
     plain(m.text, m.id);
     assert.ok(m.text.split(/(?<=\.)\s+(?=[A-Z])/).length <= 2, `${m.id}: one or two sentences: ${m.text}`);
     assert.doesNotMatch(m.text, /\b(soften|stiffen|raise|lower|increase|reduce|improve)\b/i, `${m.id}: no tip`);
-    // the grip values take the road and the tyres (Task 10); grip used needs an axle at its limit, which the made-up run
+    // the grip values take the road and the tyres; grip used needs an axle at its limit, which the made-up run
     // never reaches (test/analysis-grip.test.js has its values)
     const args = m.args ? { road: 'dry', tyre: made.setup.compound } : undefined;
     // the Stratos drives one axle: no axle speed difference (test/analysis-drivetrain.test.js has its values)
@@ -88,7 +88,7 @@ test('task 6: every measurement has its id, group, unit, values per record, sour
   assert.equal(valuesOf(run, m), valuesOf(run, m));
 });
 
-test('task 6: the recorded values in the units a player uses: percent, degrees, °C, the gear as the dashboard shows it', () => {
+test('the recorded values in the units a player uses: percent, degrees, °C, the gear as the dashboard shows it', () => {
   const c = run.cols, i = Math.round(10 / STEP); // in the corner, t = 10 s
   const v = (id, k = 0) => valuesOf(run, measurement(id))[i * { car: 1, axle: 2, wheel: 4 }[measurement(id).per] + k];
   near(v('motion.speed'), 72, 1e-3, 'km/h');
@@ -124,7 +124,7 @@ test('task 6: the recorded values in the units a player uses: percent, degrees, 
   assert.ok(v('tyre.forceSideways', 0) < 0 && v('tyre.slipAngle', 0) < 0);
 });
 
-test('task 6: listMeasurements by group and by a search word; a measurement by its id; an unknown id names the closest ones', () => {
+test('listMeasurements by group and by a search word; a measurement by its id; an unknown id names the closest ones', () => {
   const driver = listMeasurements({ group: 'driver' });
   assert.ok(driver.length >= 5 && driver.every(m => m.group === 'driver'));
   assert.ok(driver.every(m => !('get' in m)), 'no functions in the list');
@@ -149,7 +149,7 @@ test('task 6: listMeasurements by group and by a search word; a measurement by i
 
 // ------------------------------------------------------------------ time, distance, weights
 
-test('task 6: time and distance count from the stage\'s start; each record weighs the time up to the next one, a gap of more than 0.1 s nothing', () => {
+test('time and distance count from the stage\'s start; each record weighs the time up to the next one, a gap of more than 0.1 s nothing', () => {
   const time = timeOf(run), dist = distanceOf(run), w = weightsOf(run);
   assert.equal(time, timeOf(run), 'kept with the run');
   assert.equal(dist, distanceOf(run), 'kept with the run');
@@ -177,7 +177,7 @@ test('task 6: time and distance count from the stage\'s start; each record weigh
   near(distanceOf(gapped)[3001] - distanceOf(gapped)[3000], 20 * STEP, 1e-3, 'after the gap: the speed again');
 });
 
-test('task 6 fix round 1: the distance is the page\'s, record by record, and the gap is the analysis\' one hole', () => {
+test('the distance is the page\'s, record by record, and the gap is the analysis\' one hole', () => {
   assert.equal(GAP_S, TRAVEL_HOLE_S, 'one hole in the analysis');
   const D = runDistances(run.cols), dist = distanceOf(run);
   for (let i = 0; i < run.cols.n; i += 97) assert.equal(dist[i], D[i] - D[run.from]);
@@ -187,7 +187,7 @@ test('task 6 fix round 1: the distance is the page\'s, record by record, and the
   assert.doesNotMatch(src, /tyreContactPoint|JUMP_M|= 0\.1\b/, 'no line of its own, no gap of its own');
 });
 
-test('task 6: the distance follows the speed, so a record placed far away changes nothing', () => {
+test('the distance follows the speed, so a record placed far away changes nothing', () => {
   const P = made.cols.tyreContactPoint.slice();
   for (let k = 0; k < 4; k++) P[(3000 * 4 + k) * 3] += 400;
   const cols = { ...made.cols, tyreContactPoint: P };
@@ -198,7 +198,7 @@ test('task 6: the distance follows the speed, so a record placed far away change
 
 // ------------------------------------------------------------------ measure
 
-test('task 6: measure without a range covers the stage from its start to its finish and says which seconds and metres', () => {
+test('measure without a range covers the stage from its start to its finish and says which seconds and metres', () => {
   const a = measure(run, { values: ['motion.speed'] });
   assert.equal(a.run, run.name);
   assert.equal(a.range.fromS, 0);
@@ -217,7 +217,7 @@ test('task 6: measure without a range covers the stage from its start to its fin
   clean(a, 'stage');
 });
 
-test('task 6: each statistic against a hand-worked number: speeding up from 14.4 to 43.2 km/h evenly over 2 s', () => {
+test('each statistic against a hand-worked number: speeding up from 14.4 to 43.2 km/h evenly over 2 s', () => {
   const a = measure(run, { values: ['motion.speed'], range: { time: [at(3), at(5)] }, stats: ['mean', 'median', 'spread', 'min', 'max', 'p10', 'p90'] });
   const s = a.rows[0]['motion.speed_kmh'];
   near(a.seconds, 2, 0.004, 'two seconds');
@@ -235,7 +235,7 @@ test('task 6: each statistic against a hand-worked number: speeding up from 14.4
   near(b.rows[0]['motion.speed_kmh'].mean, 28.8, 0.1, 'the same stretch by its metres');
 });
 
-test('task 6: share is the share of the range\'s time a filter keeps; link is the correlation of two values with its record count', () => {
+test('share is the share of the range\'s time a filter keeps; link is the correlation of two values with its record count', () => {
   // full throttle from the start to 7 s, of the stage's time
   const full = measure(run, { values: ['driver.throttle'], where: [{ value: 'driver.throttle', is: '>=', to: 99 }], stats: ['share', 'mean'] });
   near(full.rows[0].share_of_range_pct, 100 * (7 - T0) / STAGE_S, 0.1, 'share of full throttle');
@@ -263,7 +263,7 @@ test('task 6: share is the share of the range\'s time a filter keeps; link is th
   throwsCode(() => measure(run, { values: ['motion.speed'], stats: ['link'] }), 'bad-request', 'link needs two values', 'two');
 });
 
-test('task 6: a filter on one wheel; per-wheel values answer per wheel', () => {
+test('a filter on one wheel; per-wheel values answer per wheel', () => {
   // the front left tyre has no load only in the air: 0.5 s
   const a = measure(run, { values: ['tyre.load', 'motion.gVertical'], where: [{ value: 'tyre.load', wheel: 'fl', is: '<=', to: 0 }],
     stats: ['mean', 'max'] });
@@ -282,7 +282,7 @@ test('task 6: a filter on one wheel; per-wheel values answer per wheel', () => {
     'a wheel for a car value');
 });
 
-test('task 6: a filter that keeps nothing gives 0 records and no numbers', () => {
+test('a filter that keeps nothing gives 0 records and no numbers', () => {
   const a = measure(run, { values: ['motion.speed', 'tyre.load'], where: [{ value: 'driver.brake', is: '>', to: 100 }],
     stats: ['mean', 'median', 'share', 'p90'] });
   assert.equal(a.records, 0);
@@ -291,7 +291,7 @@ test('task 6: a filter that keeps nothing gives 0 records and no numbers', () =>
   clean(a, 'nothing kept');
 });
 
-test('task 6: grouping by gear, and by a value in steps of a width or between edges', () => {
+test('grouping by gear, and by a value in steps of a width or between edges', () => {
   // gears as the dashboard shows them: first under 8 m/s (to 4 s), second under 14 m/s (to 5.5 s, and again from 17.177 s
   // braking), third above
   const g = measure(run, { values: ['motion.speed'], groupBy: { by: 'gear' }, stats: ['share', 'max'] });
@@ -322,7 +322,7 @@ test('task 6: grouping by gear, and by a value in steps of a width or between ed
   throwsCode(() => measure(run, { values: ['motion.speed'], groupBy: { by: 'colour' } }), 'bad-request', 'unknown grouping', ['gear', 'corner']);
 });
 
-test('task 7: a corner range names a corner by a whole number from 1, and a phase by its name; the made-up run has one corner', () => {
+test('a corner range names a corner by a whole number from 1, and a phase by its name; the made-up run has one corner', () => {
   throwsCode(() => measure(run, { values: ['motion.speed'], range: { corner: 0 } }), 'bad-request', 'corner 0', ['whole number']);
   throwsCode(() => measure(run, { values: ['motion.speed'], range: { corner: 1.5 } }), 'bad-request', 'corner 1.5', ['whole number']);
   throwsCode(() => measure(run, { values: ['motion.speed'], range: { corner: 1, phase: 'apex' } }), 'bad-request', 'a phase', ['"braking"', '"exit"']);
@@ -331,7 +331,7 @@ test('task 7: a corner range names a corner by a whole number from 1, and a phas
   assert.equal(measure(run, { values: ['motion.speed'], groupBy: { by: 'corner' } }).rows.length, 1);
 });
 
-test('task 6: what the run does not have is missing with its sentence, and the other values still answer', () => {
+test('what the run does not have is missing with its sentence, and the other values still answer', () => {
   const old = madeRun({ tyres: false });
   const r = open(old);
   const a = measure(r, { values: ['tyre.slipAngle', 'motion.speed', 'tyre.temperature', 'tyre.wear', 'road.surface', 'tyre.load'] });
@@ -357,7 +357,7 @@ test('task 6: what the run does not have is missing with its sentence, and the o
   assert.deepEqual(Object.keys(none.rows[0]).sort(), ['records', 'seconds']);
 });
 
-test('task 6: a run without the stage clock counts the whole run and says so', () => {
+test('a run without the stage clock counts the whole run and says so', () => {
   const r = open(madeRun({ stage: false }));
   const a = measure(r, { values: ['motion.speed'] });
   assert.equal(a.range.records, r.cols.n);
@@ -367,7 +367,7 @@ test('task 6: a run without the stage clock counts the whole run and says so', (
   assert.match(series(r, { values: ['motion.speed'], range: { time: [0, 5] }, points: 5 }).note, /stage clock/);
 });
 
-test('task 5 fix round 2: a run with more than one attempt at the stage: the answers\' note says how many and which counts (run.stageNote)', () => {
+test('a run with more than one attempt at the stage: the answers\' note says how many and which counts (run.stageNote)', () => {
   // an aborted attempt (0.2 to 1.2 s) before the stage
   const cols = { ...made.cols, stageMs: Int32Array.from(made.cols.stageMs, (was, i) => {
     const t = made.cols.t[i];
@@ -386,7 +386,7 @@ test('task 5 fix round 2: a run with more than one attempt at the stage: the ans
   assert.equal(measure(r2, { values: ['motion.speed'] }).note, `${r2.why('stage')} ${r2.stageNote}`);
 });
 
-test('task 6: NaN never reaches the answer: a value without a number in some records answers from the others, and says it', () => {
+test('NaN never reaches the answer: a value without a number in some records answers from the others, and says it', () => {
   const speed = made.cols.speedKmh.slice();
   const a0 = Math.round(10 / STEP), b0 = Math.round(11 / STEP);
   for (let i = a0; i < b0; i++) speed[i] = Number.NaN;
@@ -411,7 +411,7 @@ test('task 6: NaN never reaches the answer: a value without a number in some rec
   assert.ok(sr.rows.some(row => row.includes(null)) && /null/.test(sr.note), 'a step without a value: null, said in the note');
 });
 
-test('task 6: requests that are wrong name what is allowed', () => {
+test('requests that are wrong name what is allowed', () => {
   const bad = (req, says, what) => throwsCode(() => measure(run, req), 'bad-request', what, says);
   bad({}, 'values', 'no values');
   bad({ values: [] }, 'values', 'empty values');
@@ -434,7 +434,7 @@ test('task 6: requests that are wrong name what is allowed', () => {
 
 // ------------------------------------------------------------------ series
 
-test('task 6: series: at most 500 steps over the range, each with its step\'s lowest and highest', () => {
+test('series: at most 500 steps over the range, each with its step\'s lowest and highest', () => {
   const a = series(run, { values: ['motion.speed', 'tyre.load'] });
   assert.equal(a.run, run.name);
   assert.equal(a.by, 'time');
@@ -468,14 +468,14 @@ test('task 6: series: at most 500 steps over the range, each with its step\'s lo
   assert.equal(miss.columns.length, 5);
 });
 
-// ------------------------------------------------------------------ fix round 1
+// ------------------------------------------------------------------ the request's checks
 
 const remade = (cols, name) => openRun({ name, bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started,
   setup: made.setup }), carData });
 const TEN = ['tyre.load', 'tyre.pressure', 'tyre.wheelSpeed', 'tyre.slipRatio', 'tyre.slipAngle', 'tyre.forceAlong', 'tyre.forceSideways',
   'tyre.aligningTorque', 'tyre.temperature', 'motion.speed'];
 
-test('task 6 fix round 1: slip ratio and slip angle have no value while the wheel has no load, by the page\'s one rule; the texts say so', () => {
+test('slip ratio and slip angle have no value while the wheel has no load, by the page\'s one rule; the texts say so', () => {
   const sr = valuesOf(run, measurement('tyre.slipRatio')), sa = valuesOf(run, measurement('tyre.slipAngle')), L = run.cols.wheelLoad;
   let air = 0;
   for (let j = 0; j < L.length; j++) {
@@ -493,7 +493,7 @@ test('task 6 fix round 1: slip ratio and slip angle have no value while the whee
   for (const id of ['tyre.forceAlong', 'tyre.forceSideways', 'tyre.aligningTorque']) assert.match(measurement(id).text, /0 while the wheel is in the air/, id);
 });
 
-test('task 6 fix round 1: every level refuses a key it does not know, and combinations that make no sense, naming what it takes', () => {
+test('every level refuses a key it does not know, and combinations that make no sense, naming what it takes', () => {
   const bad = (req, says, what, fn = measure) => throwsCode(() => fn(run, req), 'bad-request', what, says);
   const v = ['motion.speed'];
   bad({ values: v, filter: [] }, ['"filter"', '"where"', '"groupBy"', '"range"', '"stats"'], 'filter');
@@ -516,7 +516,7 @@ test('task 6 fix round 1: every level refuses a key it does not know, and combin
     'wrong before not known');
 });
 
-test('task 6 fix round 1: with a grouping, the share of each group\'s own time too; a group the filter empties still answers', () => {
+test('with a grouping, the share of each group\'s own time too; a group the filter empties still answers', () => {
   // full throttle (to 7 s) in each gear: all of first gear (to 4 s), 1.5 s of second (to 5.5 s), 1.5 s of third (5.5 to 7 s)
   const g = measure(run, { values: ['driver.throttle'], where: [{ value: 'driver.throttle', is: '>=', to: 99 }], groupBy: { by: 'gear' },
     stats: ['share'] });
@@ -534,7 +534,7 @@ test('task 6 fix round 1: with a grouping, the share of each group\'s own time t
   clean(b, 'braking by gear');
 });
 
-test('task 6 fix round 1: no answer passes MOST_CHARACTERS: a series gives fewer points evenly and says so, a measure too large is refused', () => {
+test('no answer passes MOST_CHARACTERS: a series gives fewer points evenly and says so, a measure too large is refused', () => {
   assert.equal(MOST_CHARACTERS, 24000);
   const s = series(run, { values: TEN, points: MOST_POINTS });
   const size = JSON.stringify(s).length;
@@ -558,7 +558,7 @@ test('task 6 fix round 1: no answer passes MOST_CHARACTERS: a series gives fewer
   clean(one, 'every statistic of ten values');
 });
 
-test('task 6 fix round 1: records without a number in the grouping value are noValue, not outside; a width without finite or distinct groups is refused', () => {
+test('records without a number in the grouping value are noValue, not outside; a width without finite or distinct groups is refused', () => {
   const speed = made.cols.speedKmh.slice();
   for (let i = Math.round(10 / STEP); i < Math.round(11 / STEP); i++) speed[i] = Number.NaN;
   const r = remade({ ...made.cols, speedKmh: speed }, 'nan.acrdrive');
@@ -575,7 +575,7 @@ test('task 6 fix round 1: records without a number in the grouping value are noV
     groupBy: { value: 'tyre.temperature', wheel: 'fl', steps: 1e-12 } }), 'bad-request', 'a width whose edges are one number', 'width');
 });
 
-test('task 6 fix round 1: a value that goes round: its mean by direction, the rest around that mean, or refused with the reason', () => {
+test('a value that goes round: its mean by direction, the rest around that mean, or refused with the reason', () => {
   const m = { id: 'test.heading', unit: '°', wraps: 360 };
   assert.deepEqual(statisticsOf([350, 10, 0], [1, 1, 1], m, ['mean', 'min', 'max', 'spread', 'median']),
     { mean: 0, min: -10, max: 10, spread: Math.round(Math.sqrt(200 / 3) * 100) / 100, median: 0 }); // degrees to 0.01
@@ -591,19 +591,19 @@ test('task 6 fix round 1: a value that goes round: its mean by direction, the re
   assert.match(d.notKnown, /every way/);
   // the same numbers of a value that does not go round
   assert.deepEqual(statisticsOf([350, 10, 0], [1, 1, 1], { id: 'test.x', unit: '°' }, ['mean', 'min', 'max']), { mean: 120, min: 0, max: 350 });
-  // the slide angle goes round (Task 8: it passes 90 degrees moving backwards); nothing else in the table does: the slip
+  // the slide angle goes round (it passes 90 degrees moving backwards); nothing else in the table does: the slip
   // angle stays under 90 degrees on every recorded run, and the heading is not in it
   assert.deepEqual(MEASUREMENTS.filter(x => 'wraps' in x).map(x => [x.id, x.wraps]), [['motion.slideAngle', 360]]);
   assert.deepEqual(listMeasurements().filter(x => 'wraps' in x).map(x => x.id), ['motion.slideAngle']);
 });
 
-test('task 6 fix round 1: the tyre texts claim only what was confirmed', () => {
+test('the tyre texts claim only what was confirmed', () => {
   assert.doesNotMatch(measurement('tyre.temperature').text, /slow|over a stage|degrees/);
   assert.doesNotMatch(measurement('tyre.pressure').text, /rising|about 1 psi/);
   assert.match(measurement('tyre.pressure').text, /as the game sends it/);
 });
 
-test('task 6 fix round 1: a wrong filter or grouping on a value the run lacks is a wrong request first', () => {
+test('a wrong filter or grouping on a value the run lacks is a wrong request first', () => {
   const r = open(madeRun({ tyres: false }));
   const q = where => () => measure(r, { values: ['motion.speed'], where: [where] });
   throwsCode(q({ value: 'tyre.slipAngle', wheel: 'fl', is: '=', to: 1 }), 'bad-request', 'a wrong comparison', '<');
@@ -616,7 +616,7 @@ test('task 6 fix round 1: a wrong filter or grouping on a value the run lacks is
   assert.doesNotMatch(readFileSync(new URL('../js/analysis/groups/recorded.js', import.meta.url), 'utf8'), /\bmap\b/);
 });
 
-test('task 6 fix round 1: the time never steps back in a run the analysis opens; records that share a time are found by a range', () => {
+test('the time never steps back in a run the analysis opens; records that share a time are found by a range', () => {
   const back = made.cols.t.slice();
   back[3000] = back[2998];
   throwsCode(() => remade({ ...made.cols, t: back }, 'back.acrdrive'), 'not-a-run', 'the time stepping back');

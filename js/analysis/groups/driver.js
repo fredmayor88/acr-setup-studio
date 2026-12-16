@@ -1,30 +1,30 @@
-// The driver's inputs as the game recorded them: pedals, steering and gear; and, worked out from them (Task 8), how fast
+// The driver's inputs as the game recorded them: pedals, steering and gear; and, worked out from them, how fast
 // the pedals and the steering move, both pedals at once, neither pedal, and countersteer. Steering reversals and gear
 // changes are kinds of event (events.js). Pure.
 //
-// How each sign and unit was confirmed on the recorded runs (Task 6 report; research/game-assumptions.md):
+// How each sign and unit was confirmed on the recorded runs (research/game-assumptions.md):
 // - gas, brake: 0 to 1 on every run (0 released, 1 pressed fully).
 // - clutch: 1 while driving in gear and 0 at the lowest point of every gear change (all 26 runs): 1 is engaged.
 // - steerAngle: positive to the right (game-assumptions.md: r = -0.999 against the wheels' own direction); its scale is
 //   the game's own: 21 to 35 degrees at the front wheels per unit, by car; it reached -1 and never passed it.
 // - gear: 0 reverse, 1 neutral, 2 first (game-assumptions.md, gearText).
 //
-// Worked out (Task 8; tools/check_analysis.mjs, Task 8 report):
+// Worked out (tools/check_analysis.mjs):
 // - driver.throttleSpeed, brakeSpeed, steeringSpeed: the change over the records within SPEED_HALF_S each way, over the
 //   time between the first and the last of them (the pedals and the steering are sent about 100 times a second, every
 //   third record or so). Check C16: against the least-squares slope over twice as long.
 // A value that is only arithmetic on values the game recorded, each with a confirmed sign and unit, is given when its text
-// says that arithmetic and claims nothing more (Task 8, second part). Its check is a hand-worked test.
+// says that arithmetic and claims nothing more. Its check is a hand-worked test.
 // - driver.pedalOverlap, driver.coasting: both pedals at PEDAL_ON or more; both under it while the car moves at TRAVEL_KMH
 //   or more. Known not to follow from them (check C17, kept as a finding): a pedal at 5 % is not where the tyres feel it on
 //   every run.
 // - driver.countersteer: the rear axle slides by COUNTER_SLIDE_DEG or more (the angle between where the car points and
 //   where the middle of its two rear contact points moves, telemetry.js travel for those two; up to 90 degrees: not moving
 //   backwards) and the steering, COUNTER_MIN or more, points to the side the rear moves towards (both angles positive to
-//   the right). By the two signs alone. None within TRAVEL_SPAN records of a hole of more than TRAVEL_HOLE_S (Task 8 fix 1). The rear axle, not the four contact
+//   the right). By the two signs alone. None within TRAVEL_SPAN records of a hole of more than TRAVEL_HOLE_S. The rear axle, not the four contact
 //   points' middle (motion.slideAngle): in a hairpin at walking pace the middle of a car that does not slide at all moves
-//   10 to 15 degrees off its axis, and on the recorded runs that showed up as countersteer at full lock into the turn (Task
-//   8 report: places looked at on the runs). Rear wheels that do not steer move along the car's axis unless it slides.
+//   10 to 15 degrees off its axis, and on the recorded runs that showed up as countersteer at full lock into the turn (places
+//   looked at on the runs). Rear wheels that do not steer move along the car's axis unless it slides.
 import { recorded } from './recorded.js';
 import { TRAVEL_HOLE_S, TRAVEL_KMH, travel } from '../../setups/telemetry.js';
 import { levelFrame } from '../../setups/replay.js';

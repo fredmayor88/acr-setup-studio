@@ -1,4 +1,4 @@
-// Task 8: the driver's values worked out from the recorded inputs (js/analysis/groups/driver.js): how fast the pedals and
+// The driver's values worked out from the recorded inputs (js/analysis/groups/driver.js): how fast the pedals and
 // the steering move, both pedals at once, neither pedal, and countersteer. On made-up runs
 // (testlib/analysisRun.js) with the inputs changed by hand, never on the player's runs. Known answers are worked out by
 // hand from the inputs written here, not by the code under test.
@@ -22,7 +22,7 @@ function edited(edit) {
 }
 function each(cols, a, b, fn) { for (let i = 0; i < cols.n; i++) if (cols.t[i] >= a - 1e-9 && cols.t[i] < b - 1e-9) fn(i, cols.t[i]); }
 
-test('task 8: driver.throttleSpeed, brakeSpeed and steeringSpeed are how fast each moves, in percent per second', () => {
+test('driver.throttleSpeed, brakeSpeed and steeringSpeed are how fast each moves, in percent per second', () => {
   // by hand: the throttle from 0 to 100 % in 1 s (7 to 8 s) is 100 %/s; the brake from 0 to 50 % in 0.5 s (7 to 7.5 s)
   // also 100 %/s, then back to 0 in 0.25 s (7.5 to 7.75 s): -200 %/s; the steering from 0 to 20 % right in 0.4 s: 50 %/s
   const run = edited(cols => each(cols, 7, 8.5, (i, t) => {
@@ -43,7 +43,7 @@ test('task 8: driver.throttleSpeed, brakeSpeed and steeringSpeed are how fast ea
   }
 });
 
-test('task 8, second part: driver.pedalOverlap is 100 with both pedals at 5 % or more, driver.coasting 100 with both under 5 % on the move', () => {
+test('driver.pedalOverlap is 100 with both pedals at 5 % or more, driver.coasting 100 with both under 5 % on the move', () => {
   const run = edited(cols => {
     each(cols, 7, 7.5, i => { cols.gas[i] = 0.3; cols.brake[i] = 0.1; });
     each(cols, 7.5, 8, i => { cols.gas[i] = 0.04; cols.brake[i] = 0.04; });
@@ -68,7 +68,7 @@ const sliding = (deg, steer, a = 7.1, b = 8.4) => edited(cols => each(cols, a, b
   cols.steerAngle[i] = steer;
 }));
 
-test('task 8, second part: driver.countersteer is 100 while the rear slides 5 degrees or more and the steering points the way it moves', () => {
+test('driver.countersteer is 100 while the rear slides 5 degrees or more and the steering points the way it moves', () => {
   // the nose 10 degrees right of the path: the car, its rear axle too, moves to the left of where it points (motion.slideAngle
   // -10); the steering 5 % to the left points the way it moves: countersteer. 5 % to the right: none
   const left = sliding(10, -0.05), right = sliding(10, 0.05);
@@ -99,13 +99,13 @@ test('task 8, second part: driver.countersteer is 100 while the rear slides 5 de
   assert.deepEqual([...measurement('driver.countersteer').needs], []);
 });
 
-test('task 8 fix 1: the countersteer text says it is measured at the rear axle and names no turning side', () => {
+test('the countersteer text says it is measured at the rear axle and names no turning side', () => {
   const text = measurement('driver.countersteer').text;
   assert.match(text, /rear axle/);
   assert.doesNotMatch(text, /side the car turns to/);
 });
 
-test('task 8 fix 1: countersteer has no value where the records it looks over hold a hole of more than 0.05 s', () => {
+test('countersteer has no value where the records it looks over hold a hole of more than 0.05 s', () => {
   // the slide of the test above (nose 10 degrees right, steering 5 % left), with the records after 7.70 s and before
   // 7.76 s taken out: within 5 records of the hole there is no value, further away it is 100 as before
   const made = madeRun({ tyres: false });

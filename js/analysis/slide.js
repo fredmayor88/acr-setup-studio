@@ -1,16 +1,16 @@
 // The share of the limit slip (spec, "Grip used and unused"): how near each tyre is to its limit slip, from the game's own
 // slip angle and slip ratio and the limit angle and limit ratio of the tyres the caller names (the car's game data). 1 is
-// the limit. Task 10's grip values are built on it; Task 8 gives no measurement of its own from it. Pure: no browser and
+// the limit. The grip values (grip.js) are built on it. Pure: no browser and
 // no Node.
 //
 // Which tyres were on the car is not recorded: the game's tyre name field is empty in the recordings, and the run file's
 // and the setup's compound is the page's own choice. The limit slip differs about three times between the tyre families
-// (in the cars' data: tarmac 9 to 11 degrees, gravel 31 to 35, snow 35 to 40), so nothing is assumed (Task 8 fix 1): the caller
+// (in the cars' data: tarmac 9 to 11 degrees, gravel 31 to 35, snow 35 to 40), so nothing is assumed: the caller
 // names the tyre (a compound id of the car's data), there is no default, and an id the car does not have is a bad
 // request that names the ones it has.
 //
-// What the run can say about the tyre: tyreRadiusCheck. The game turns each wheel on its tyre's unloaded radius (Task 8:
-// the rolling radius from its wheel speed and slip ratio is the unloaded one, not the squashed one), so the radius the
+// What the run can say about the tyre: tyreRadiusCheck. The game turns each wheel on its tyre's unloaded radius (the
+// rolling radius from its wheel speed and slip ratio is the unloaded one, not the squashed one), so the radius the
 // wheels roll on is measured from the game's own wheel speed, slip ratio and the wheel's speed along itself, and set
 // against the named tyre's radius in the car's data. A tyre whose radius it contradicts gets no shares. Where tyre
 // families share a radius (many cars' tarmac and wet tyres, the Skoda's every tyre, the WRC cars' tarmac and gravel within
@@ -22,13 +22,13 @@
 // has a load in that window.
 //
 // The limit angle is the file's base value: the game moves it between limitAngle x limitAngleMin and x limitAngleMax by a
-// rule that is not known (task 1), which is why the spec gives these for dry roads only.
+// rule that is not known, which is why the spec gives these for dry roads only.
 import { AnalysisError } from './errors.js';
 import { wheelAlong } from '../setups/telemetry.js';
 
 export const SLIDE_SMOOTH_S = 0.1; // the box an axle's share is smoothed over (s)
 const DEG = Math.PI / 180;
-// tyreRadiusCheck (limits written down before the check was run on the recorded runs, Task 8 report)
+// tyreRadiusCheck (limits written down before the check was run on the recorded runs)
 export const RADIUS_FIT_M = 0.001; // the radius rolled on fits the tyre's when within this of it (m)
 export const RADIUS_LEAST = 200; // fewer steady wheel-records on an axle: not known
 const STEADY_KMH = 30; // a steady wheel-record: the car at this speed or more,
@@ -78,7 +78,7 @@ function rolledRadii(run) {
   });
 }
 
-// How close the check is (Task 10 fix 1): the speed along the wheel is the contact point's movement in all three
+// How close the check is: the speed along the wheel is the contact point's movement in all three
 // directions, so a road sloping along the car does not shorten it (the level movement alone is short by the slope's
 // cosine: a slope of 5 % is 0.13 %, 0.4 mm of a 320 mm radius, which put the radius 0.4 to 0.5 mm under the data's on
 // most recorded runs before). With the run's likely tyre the radius measured here is within 0.20 mm of the data's on

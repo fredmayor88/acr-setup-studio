@@ -1,4 +1,4 @@
-// Task 11: the tools an AI program uses through the companion app (js/analysis/tools.js: TOOLS and answer), with the
+// The tools an AI program uses through the companion app (js/analysis/tools.js: TOOLS and answer), with the
 // setup tool (js/analysis/setupInfo.js) and the comparison of two runs (js/analysis/compare.js). Every question goes
 // through answer, with a host made here the way the app makes its own (the app's internal/analysis/host.go): the runs
 // and the car data in memory, nothing read from the player's files.
@@ -73,7 +73,7 @@ function remade(made, cols, { track = made.track, setup = made.setup, minutes = 
   return { name: runFileName({ carModel: made.carModel, track, started, setupName: setup?.name, stageMs }), bytes, track, started };
 }
 
-test('task 11: the tools, their descriptions and inputs', () => {
+test('the tools, their descriptions and inputs', () => {
   assert.deepEqual(TOOLS.map(t => t.name), ['list_runs', 'run_overview', 'list_measurements', 'measure', 'series', 'corners', 'events',
     'unused_grip', 'compare_runs', 'setup']);
   const shared = {};
@@ -98,9 +98,9 @@ test('task 11: the tools, their descriptions and inputs', () => {
   assert.deepEqual(shared.road.enum, [...ROADS]);
   for (const k of ['road', 'tyre']) assert.match(shared[k].description, /ask the player/i, k);
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
-  // Task 10 round 3: the player's word on the tyres, wherever "tyre" is an argument, never set by the AI program on its own
+  // The player's word on the tyres, wherever "tyre" is an argument, never set by the AI program on its own
   for (const t of TOOLS) if (t.name !== 'setup') assert.equal('tyreConfirmed' in t.input.properties, 'tyre' in t.input.properties, t.name);
-  // round 4: a text the refusal names, so it cannot be set ahead of time
+  // A text the refusal names, so it cannot be set ahead of time
   assert.equal(shared.tyreConfirmed.type, 'string');
   assert.equal(shared.tyreConfirmed.description, 'Only after a refusal that names a value here: ask the player again which tyres were fitted, '
     + 'and when the player is sure, send that value. Never without asking the player.');
@@ -113,7 +113,7 @@ test('task 11: the tools, their descriptions and inputs', () => {
   for (const id of quoted) assert.ok(ids.has(id), `${id} is a value id`);
 });
 
-test('task 11: answer never throws: a wrong call is a bad-request that says what to do', () => {
+test('answer never throws: a wrong call is a bad-request that says what to do', () => {
   const host = hostOf();
   refused(ask(host, 'nope'), 'bad-request', 'an unknown tool', ['list_runs']);
   refused(ask(host, 'list_runs', '{not json'), 'bad-request', 'not JSON');
@@ -129,7 +129,7 @@ test('task 11: answer never throws: a wrong call is a bad-request that says what
   assert.ok(Array.isArray(JSON.parse(answer('list_runs', '', host)).runs));
 });
 
-test('task 11: an unexpected error is internal, with a fixed sentence; its details go to the log only', () => {
+test('an unexpected error is internal, with a fixed sentence; its details go to the log only', () => {
   const host = hostOf([madeRun()], { carData: () => { throw new Error('broken at C:\\Users\\Somebody\\site\\x.json'); } });
   const a = ask(host, 'run_overview', { run: madeRun().name });
   refused(a, 'internal', 'internal');
@@ -140,7 +140,7 @@ test('task 11: an unexpected error is internal, with a fixed sentence; its detai
   refused(ask(quiet, 'run_overview', { run: madeRun().name }), 'internal', 'without a log');
 });
 
-test('task 11: the host\'s own errors, each with its sentence; never the host\'s message', () => {
+test('the host\'s own errors, each with its sentence; never the host\'s message', () => {
   const fail = code => () => { const e = new Error(`secret ${code} C:\\Users\\Somebody`); e.name = 'HostError'; e.code = code; throw e; };
   const name = madeRun().name;
   for (const code of ['unreadable', 'too-large']) {
@@ -153,7 +153,7 @@ test('task 11: the host\'s own errors, each with its sentence; never the host\'s
   refused(ask(hostOf([madeRun()], { carData: fail('car-data') }), 'run_overview', { run: name }), 'car-data', 'car data');
 });
 
-test('task 11: list_runs: newest first, with a limit and how many were left out, the car and stage time from each name', () => {
+test('list_runs: newest first, with a limit and how many were left out, the car and stage time from each name', () => {
   const made = madeRun();
   const runs = [made, ...[1, 2, 3, 4].map(k => remade(made, made.cols, { minutes: k, stageMs: made.known.stage.ms }))];
   const host = hostOf(runs);
@@ -186,7 +186,7 @@ test('task 11: list_runs: newest first, with a limit and how many were left out,
   refused(ask(host, 'list_runs', { most: MOST_RUNS + 1 }), 'bad-request', 'too many');
 });
 
-test('task 11: every tool once on the made-up run', () => {
+test('every tool once on the made-up run', () => {
   const made = madeRun();
   const host = hostOf();
   const run = made.name;
@@ -210,7 +210,7 @@ test('task 11: every tool once on the made-up run', () => {
   assert.equal(host.reads, 1);
 });
 
-test('task 11: the last two runs are kept, and a changed file is read again', () => {
+test('the last two runs are kept, and a changed file is read again', () => {
   const made = madeRun();
   const b = remade(made, made.cols, { minutes: 1 }), c = remade(made, made.cols, { minutes: 2 });
   const host = hostOf([made, b, c]);
@@ -224,7 +224,7 @@ test('task 11: the last two runs are kept, and a changed file is read again', ()
   assert.equal(host.reads, 5);
 });
 
-test('task 11: run_overview: the setup and how it was found, the check, the tyres, and what the run cannot tell in groups', () => {
+test('run_overview: the setup and how it was found, the check, the tyres, and what the run cannot tell in groups', () => {
   const made = madeRun();
   const host = hostOf();
   const a = ask(host, 'run_overview', { run: made.name });
@@ -266,7 +266,7 @@ test('task 11: run_overview: the setup and how it was found, the check, the tyre
   refused(ask(host, 'run_overview', { run: made.name, setup: 'No such setup' }), 'unknown-setup', 'an unknown setup', ['Tarmac · Balanced']);
 });
 
-test('task 11: run_overview: the brake bias alone off; a setup the check could not judge is used', () => {
+test('run_overview: the brake bias alone off; a setup the check could not judge is used', () => {
   const made = madeRun();
   const tarmac = cars[STRATOS].data.setups.find(s => s.name === 'Tarmac · Balanced');
   // the same springs, another brake bias: the springs fit, the bias does not
@@ -286,7 +286,7 @@ test('task 11: run_overview: the brake bias alone off; a setup the check could n
   assert.match(u.check.text, /could not be checked.*used all the same/);
 });
 
-test('task 11: list_measurements: short without a group or a word, whole with one', () => {
+test('list_measurements: short without a group or a word, whole with one', () => {
   const host = hostOf();
   const all = ask(host, 'list_measurements');
   assert.deepEqual(all.groups.map(g => g.group), [...GROUPS]);
@@ -299,7 +299,7 @@ test('task 11: list_measurements: short without a group or a word, whole with on
   refused(ask(host, 'list_measurements', { group: 'nope' }), 'bad-request', 'a group', ['"motion"']);
 });
 
-test('task 11: a cut list says how many were left out', () => {
+test('a cut list says how many were left out', () => {
   // a stage of many bends: more corners than one answer holds
   const bends = Array.from({ length: 120 }, (_, k) => ({ radius: 30, degrees: 60, side: k % 2 ? 'left' : 'right', then: 25 }));
   const made = madeRun({ bends });
@@ -312,7 +312,7 @@ test('task 11: a cut list says how many were left out', () => {
   assert.equal(one.corners[0].n, 119);
 });
 
-test('task 11: compare_runs: the run against itself, a piece cut out, a gap in the recording', () => {
+test('compare_runs: the run against itself, a piece cut out, a gap in the recording', () => {
   const made = madeRun();
   const cols = decodeRun(made.bytes).cols;
   const host0 = hostOf();
@@ -344,7 +344,7 @@ test('task 11: compare_runs: the run against itself, a piece cut out, a gap in t
   near(back.atEnd.otherBehind_s, 0, 0.01, 'the gap in the first run');
 });
 
-test('task 11: compare_runs: values side by side, the same stage only, another car said, a run off the line', () => {
+test('compare_runs: values side by side, the same stage only, another car said, a run off the line', () => {
   const made = madeRun();
   const host = hostOf();
   const v = ask(host, 'compare_runs', { run: made.name, other: made.name, values: ['motion.speed', 'tyre.load'], points: 10 });
@@ -370,7 +370,7 @@ test('task 11: compare_runs: values side by side, the same stage only, another c
   refused(ask(hostOf([made, clockless]), 'compare_runs', { run: made.name, other: clockless.name }), 'not-known', 'no clock', ['stage clock']);
 });
 
-test('task 11 fix 1: compare_runs: the rows\' times are each run\'s own, the difference is the clock\'s; past the line\'s end is beyond; one car name', () => {
+test('compare_runs: the rows\' times are each run\'s own, the difference is the clock\'s; past the line\'s end is beyond; one car name', () => {
   const made = madeRun();
   const cols = decodeRun(made.bytes).cols;
   // the second run without its first 2.5 s: its stage clock already shows 0.5 s at its first record
@@ -410,7 +410,7 @@ test('task 11 fix 1: compare_runs: the rows\' times are each run\'s own, the dif
   assert.match(none.note, /The car of neither run is known/);
 });
 
-test('task 11 round 2: compare_runs: a run without the stage\'s start is said with how far other_s less s is off; before the line\'s start is beyond; the first run\'s car', () => {
+test('compare_runs: a run without the stage\'s start is said with how far other_s less s is off; before the line\'s start is beyond; the first run\'s car', () => {
   const made = madeRun();
   const cols = decodeRun(made.bytes).cols;
   const OFF = /does not hold the stage's start, so in the rows other_s less s is not the time difference at a place \(it is about ([\d.]+) s off\); otherBehind_s is\./;
@@ -447,7 +447,7 @@ test('task 11 round 2: compare_runs: a run without the stage\'s start is said wi
   assert.match(first.note, /The first run's car is not known/);
 });
 
-test('task 11 round 2: "own" only where a setup counts and only with the argument it belongs to', () => {
+test('"own" only where a setup counts and only with the argument it belongs to', () => {
   const input = name => TOOLS.find(t => t.name === name).input.properties;
   for (const name of ['corners', 'unused_grip']) assert.equal(input(name).own, undefined, name);
   for (const name of ['run_overview', 'measure', 'series', 'events', 'compare_runs', 'setup']) assert.ok(input(name).own, name);
@@ -474,7 +474,7 @@ test('task 11 round 2: "own" only where a setup counts and only with the argumen
   assert.equal(ask(host, 'setup', { run: made.name, againstOwn: false }).error, undefined);
 });
 
-test('task 11 round 2: an empty text in an optional text argument counts as left out, and the answer says so naming it; in a required one it is refused', () => {
+test('an empty text in an optional text argument counts as left out, and the answer says so naming it; in a required one it is refused', () => {
   const made = madeRun();
   const host = hostOf();
   /** The answer without emptyLeftOut, after checking that it names exactly these arguments. */
@@ -499,7 +499,7 @@ test('task 11 round 2: an empty text in an optional text argument counts as left
   refused(ask(host, 'unused_grip', { run: made.name, road: 'dry', tyre: '' }), 'bad-request', 'an empty tyre where it is required', ['"tyre"']);
 });
 
-test('task 11: setup: the page\'s numbers at rest, the values with range and default, what is not known', () => {
+test('setup: the page\'s numbers at rest, the values with range and default, what is not known', () => {
   const made = madeRun();
   const host = hostOf();
   const a = ask(host, 'setup', { run: made.name });
@@ -586,7 +586,7 @@ test('setup: a change that cannot be a real value is refused with the setting an
   assert.equal(ask(host, 'setup', { run: made.name, changes: { [camber.id]: camber.min * 3 } }).changed.values[0].legal, false);
 });
 
-test('task 11: setup: changed values, another setup, a setup by name without a run, and refusals', () => {
+test('setup: changed values, another setup, a setup by name without a run, and refusals', () => {
   const made = madeRun();
   const host = hostOf();
   const params = cars[STRATOS].data.params;
@@ -629,7 +629,7 @@ test('task 11: setup: changed values, another setup, a setup by name without a r
   refused(ask(host, 'setup', { run: made.name, tyre: 'Slicks' }), 'bad-request', 'a tyre', ['TarmacSoft']);
 });
 
-test('task 11 fix 1: which setup the model\'s numbers are of: in the setup answer always, elsewhere when it was named, does not fit or its bias is off', () => {
+test('which setup the model\'s numbers are of: in the setup answer always, elsewhere when it was named, does not fit or its bias is off', () => {
   const made = madeRun();
   const host = hostOf();
   const run = made.name;
@@ -664,7 +664,7 @@ test('task 11 fix 1: which setup the model\'s numbers are of: in the setup answe
   assert.ok(!('note' in ask(host, 'events', { run, kinds: ['jump'] })));
 });
 
-test('task 11 fix 1: own setups: one named like a default is said, and "own" takes it; values the car does not take are marked and worked out', () => {
+test('own setups: one named like a default is said, and "own" takes it; values the car does not take are marked and worked out', () => {
   const made = madeRun();
   const spring = 'Suspensions.Front.SpringStiffness';
   const p = cars[STRATOS].data.params.find(x => x.id === spring);
@@ -696,7 +696,7 @@ test('task 11 fix 1: own setups: one named like a default is said, and "own" tak
   assert.ok(ow.notes.some(n => /outside what the car's data takes/.test(n)), JSON.stringify(ow.notes));
 });
 
-test('task 11 fix 1: a changed save file opens a kept run again only when its setup comes from the player\'s own', () => {
+test('a changed save file opens a kept run again only when its setup comes from the player\'s own', () => {
   const made = madeRun();
   const spring = 'Suspensions.Front.SpringStiffness';
   const p = cars[STRATOS].data.params.find(x => x.id === spring);
@@ -713,7 +713,7 @@ test('task 11 fix 1: a changed save file opens a kept run again only when its se
   assert.equal(a.values.find(x => x.id === spring).value, p.min + p.step);
 });
 
-test('task 11: the player\'s own setups come from the save file, by name; the file\'s path never', () => {
+test('the player\'s own setups come from the save file, by name; the file\'s path never', () => {
   const host = hostOf([madeRun()], { save: new Uint8Array([1, 2, 3]) });
   const a = ask(host, 'run_overview', { run: madeRun().name });
   assert.ok(a.notes.some(s => /save file/.test(s)), JSON.stringify(a.notes));

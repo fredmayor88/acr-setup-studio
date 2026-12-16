@@ -1,4 +1,4 @@
-// The tools an AI program uses to ask about the player's saved runs, through the companion app's MCP server (Task 11):
+// The tools an AI program uses to ask about the player's saved runs, through the companion app's MCP server:
 // TOOLS, each { name, description, input (a JSON Schema) }, and answer(tool, argsJson, host), which gives the answer as
 // JSON text. Pure: no browser and no Node; the app runs it in its JavaScript engine, about 25 times slower than Node. It
 // reads nothing itself: everything comes through the host.
@@ -18,7 +18,7 @@
 // name, never a path). The last MOST_KEPT runs opened are kept, with the car data and the save file's setups: a question
 // on the same run (same name, size, time, car and setup arguments) reads nothing again; a changed save file opens it again
 // only when the player's own setups count for it (run.js usesOwn).
-// Task 11 fix 1: every answer about a run whose numbers came from the physics model says which setup they are of
+// Every answer about a run whose numbers came from the physics model says which setup they are of
 // (setupTag) when that is worth saying: the setup was named, its check is not 'fits', or its brake bias is off.
 // Nothing is worked out over all saved runs, and nothing is written.
 
@@ -55,7 +55,7 @@ const ROAD = { type: 'string', enum: [...ROADS], description: 'Whether the road 
   + '"unknown" when the player does not know. The game does not record it: ask the player, never guess.' };
 const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids), or '
   + '"unknown". The game does not record it: ask the player, never guess.' };
-// "own" and its kin belong to the argument that names the setup (OWN_OF): without it they are a bad request (round 2)
+// "own" and its kin belong to the argument that names the setup (OWN_OF): without it they are a bad request
 const OWN_OF = { own: 'setup', otherOwn: 'otherSetup', againstOwn: 'against' };
 const OWN = key => ({ type: 'boolean', description: `true to take the player's own setup named in "${OWN_OF[key]}" when the car also has a default `
   + `setup of that name (the answer says when both exist); without it, false: the default setup. Send true only together with "${OWN_OF[key]}".` });
@@ -258,7 +258,7 @@ function argsOf(tool, argsJson) {
   }
   if (!TYPES.object(args)) throw bad(`The arguments of ${tool.name} are one object, such as {}.`);
   const props = tool.input.properties, names = Object.keys(props);
-  // false for "own" and its kin, and "" for an optional text, count as left out: AI programs often send them by default (round 2)
+  // false for "own" and its kin, and "" for an optional text, count as left out: AI programs often send them by default
   const empty = Object.keys(args).filter(k => args[k] === '' && props[k]?.type === 'string' && !tool.input.required.includes(k));
   args = Object.fromEntries(Object.entries(args).filter(([k, v]) => !((Object.hasOwn(OWN_OF, k) && v === false) || empty.includes(k))));
   const extra = Object.keys(args).filter(k => !Object.hasOwn(props, k));
@@ -269,7 +269,7 @@ function argsOf(tool, argsJson) {
   for (const [k, v] of Object.entries(args)) {
     if (!given(v)) continue;
     const p = props[k];
-    // tyreConfirmed true or false (Task 10 round 3's form) is let through: grip.js answers it as left out (round 4)
+    // tyreConfirmed true or false is let through: grip.js answers it as left out
     if (!TYPES[p.type](v) && !(k === 'tyreConfirmed' && typeof v === 'boolean')) throw bad(`"${k}" is ${TYPE_TEXT[p.type]}: ${p.description}`);
     if (p.enum && !p.enum.includes(v)) throw bad(`"${k}" is one of ${list(p.enum.map(quote), 'or')}, not ${quote(v)}.`);
     if (p.type === 'integer' && ((given(p.minimum) && v < p.minimum) || (given(p.maximum) && v > p.maximum))) {

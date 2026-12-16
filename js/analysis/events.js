@@ -40,14 +40,14 @@
 //     apart are one. strength: null.
 //   - limiter: never known. The car data's red line (the game's currentMaxRpm) is not where the revs stop: on 7 of
 //     the 26 recorded runs they pass it by up to a third, and no run shows the revs piling up at one value.
-//   - steeringReversal (Task 8): the steering, after moving one way, turns back by REVERSAL_MIN (10 % of the game's
+//   - steeringReversal: the steering, after moving one way, turns back by REVERSAL_MIN (10 % of the game's
 //     steering scale) or more, and from where that stops turns again the other way by REVERSAL_MIN or more. The points
 //     where it turns are found with REVERSAL_MIN of slack (a turn counts once the steering has come back that far from the
 //     farthest point); from: where it turned back, to: where it turned again; strength: how far it turned back (% of the
 //     scale). Only the stage's records count, and the first turn needs a move into it, so a run's first move is none.
 //     A hole of more than TRAVEL_HOLE_S (telemetry.js) in the recording ends the stretch looked at: the steering starts
-//     afresh after it, so no reversal spans a hole (Task 8 fix 1).
-//   - gearChange (Task 8): the recorded gear leaves a gear (reverse or a forward gear, not neutral) and, after no more
+//     afresh after it, so no reversal spans a hole.
+//   - gearChange: the recorded gear leaves a gear (reverse or a forward gear, not neutral) and, after no more
 //     than GEAR_NEUTRAL_MAX_S in neutral, is in another one. from: the first record out of the old gear, to: the first
 //     one in the new; seconds: the time between them (0 when the game records no neutral between); strength: null;
 //     fromGear, toGear: as the dashboard shows them (-1 reverse, 1 first); rpmLeft: the revs at the last record in the
@@ -240,7 +240,7 @@ const KINDS = {
   limiter: () => ({ why: LIMITER_WHY }),
   steeringReversal(run) {
     const S = run.cols.steerAngle, T = run.cols.t, out = [];
-    // each stretch without a hole of more than TRAVEL_HOLE_S on its own (Task 8 fix 1): after a hole the steering starts
+    // each stretch without a hole of more than TRAVEL_HOLE_S on its own: after a hole the steering starts
     // afresh, so no reversal joins the moves on the two sides of one
     for (let start = run.from; start <= run.to;) {
       let end = start;
@@ -310,7 +310,7 @@ function slipPieces(run, kind, on, brake) {
   return [0, 1, 2, 3].map(w => piecesOf(run, i => wheelHasLoad(L[i * 4 + w]) && on(R[i * 4 + w]) && moving(i) && pedal(i), SLIP_JOIN_S, SLIP_MIN_S));
 }
 
-/** Task 9: each wheel's lock-ups (the lockUp events' own pieces, before they are joined across wheels and kept by where
+/** Each wheel's lock-ups (the lockUp events' own pieces, before they are joined across wheels and kept by where
  *  they start), over the whole run: [[{ a, b (the first record after) }] x 4]. Needs the tyres' values. */
 export function lockUpPieces(run) {
   run.need('tyres');
@@ -440,7 +440,6 @@ export function eventsAnswer(run, request = {}) {
     missing,
     units: { x: 'm', y: 'm', time: 's from the stage\'s start', distance: 'm from the stage\'s start', seconds: 's',
       strength: Object.fromEntries(kindsOf(request.kinds).filter(k => STRENGTH_TEXT[k]).map(k => [k, STRENGTH_TEXT[k]])) },
-    // Task 11 fix 1: no note, no field
     ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }

@@ -1,4 +1,4 @@
-// Task 11 round 2: the setup tool's alongTravel ends inside the page's free travel, on every car once. In a file of its own,
+// The setup tool's alongTravel ends inside the page's free travel, on every car once. In a file of its own,
 // as it takes several seconds and no other test needs to wait for it (node --test runs the files side by side).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ const hostOf = () => ({ runs: () => [], runBytes: () => null, cars: () => Object
   saveBytes: () => null, log: () => {} });
 const ask = (host, tool, args) => JSON.parse(answer(tool, JSON.stringify(args), host));
 
-test('task 11 round 2: alongTravel ends inside the page\'s free travel, on every car once', () => {
+test('alongTravel ends inside the page\'s free travel, on every car once', () => {
   // every car once, the surfaces in turn (each one on some car), and the Mini's Tarmac setup: the one whose bump stop touches at
   // rest. Fewer than every default setup, as working out the travel takes about 0.15 s per axle
   const surfaces = new Set();

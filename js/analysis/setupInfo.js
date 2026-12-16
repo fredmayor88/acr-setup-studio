@@ -1,4 +1,4 @@
-// A setup of a car, for an AI program (Task 11, the spec's "Setup" group): its values with their range and default, and
+// A setup of a car, for an AI program: its values with their range and default, and
 // what the site's model of the car works out from them at rest, as the Setups page shows it; how the wheel rate and the
 // motion ratio change along the wheel's travel (the page's suspension bars); the gearing as the Gearing page gives it;
 // the tyres' grip data as raw game values; with some values changed, or against a second setup, the differences.
@@ -15,7 +15,7 @@
 //   against: a second setup of the car (optional), compared with the first;
 //   travel: true for alongTravel too: per axle, every TRAVEL_STEP_MM inside the travel where no stop touches (the setup
 //     with its changes, when there are some); slow (about 0.3 to 0.6 s in Node, so 25 times that in the app).
-// Task 11 fix 1: a value the page's own check (model.js problems) finds outside what the car takes is marked legal:
+// A value the page's own check (model.js problems) finds outside what the car takes is marked legal:
 // false with its problem, and the answer's note says what is worked out from it is given all the same. With changes or
 // against, values lists only the settings that differ. units holds only the fields the answer holds. The numbers are
 // rounded as the Setups page shows them.
@@ -139,7 +139,7 @@ function notLegalOf(params, values) {
   return new Map(problems(params, values).map(x => [x.id, problemOf(byId.get(x.id), values[x.id])]));
 }
 
-/** Task 11 fix 1, for run_overview: the values of a setup of the car that its data does not take: [{ id, problem }]. */
+/** For run_overview: the values of a setup of the car that its data does not take: [{ id, problem }]. */
 export function notLegal(car, setup) {
   const params = paramsForSurface(car.data.params, setup.surface || undefined);
   return [...notLegalOf(params, setup.values)].map(([id, problem]) => ({ id, problem }));

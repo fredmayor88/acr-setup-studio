@@ -1,27 +1,27 @@
-// The brakes (Task 9): the discs' temperature and the front brake bias as the game recorded them, the setup's bias, and,
+// The brakes: the discs' temperature and the front brake bias as the game recorded them, the setup's bias, and,
 // worked out from the recorded tyre forces, the front tyres' share of the force holding the car back; and each wheel's
 // lock-ups as the run's lock-up events find them. Pure.
 //
-// How each was confirmed or checked on the 26 recorded runs (Task 9 report; research/game-assumptions.md):
+// How each was confirmed or checked on the 26 recorded runs (research/game-assumptions.md):
 // - brakeTemp: kelvin. At each run's first record every disc is at the recorded air temperature (to 0.1 K) on 25 runs,
 //   and above it on the other (309 to 325 K against 296 K); every run's discs warm
 //   while braking (brake 0.3 or more: 11 to 41 K a second on the mean) and cool otherwise (brake under 0.05: -0.8 to -4.0
 //   K a second).
 // - brakeBias: the setup's Front Bias (Brakes.BrakesMain.FrontBias) as a share, the same through a run; 0.5 on a car
-//   without the setting (game-assumptions.md, Task 4).
+//   without the setting (game-assumptions.md).
 // - fx: newtons, negative holding the car back (groups/tyres.js).
 // A value that is only arithmetic on values the game recorded, each with a confirmed sign and unit, is given when its text
-// says that arithmetic and claims nothing more (Task 8, second part). Its check is a hand-worked test.
+// says that arithmetic and claims nothing more. Its check is a hand-worked test.
 // - brakes.frontShare: the front tyres' fx over the four tyres' summed fx, while the brake pedal is at BRAKE_ON or more
 //   and the four hold the car back by SHARE_LEAST_N or more; over 100 or under 0 where one axle's tyres push forwards (2,631
-//   of 118,069 such records on the 26 runs, 2 %). Known not to follow from it (Task 9 fix 1): it is not the brake bias.
+//   of 118,069 such records on the 26 runs, 2 %). Known not to follow from it: it is not the brake bias.
 //   Braking with 0.3 or more above 30 km/h, every wheel loaded and none locking (slip ratio -0.05 to 0), its median per run
 //   is 0.02 to 0.31 over the recorded bias on the 18 runs with 300 such records or more (the front-driven cars most), and
 //   that also with the clutch open (no engine braking): on these cars the brake's own split is not the bias setting alone.
-//   (Check D3 in the Task 9 report measured the same with torque, the force times the radius: 0.02 to 0.31 over on 17.)
+//   (Check D3 in tools/check_analysis.mjs measured the same with torque, the force times the radius: 0.02 to 0.31 over on 17.)
 // - brakes.wheelLocked: the lock-up events' own pieces of each wheel (events.js lockUpPieces), not a second rule.
-// The brakes' own torque and the grip not used while braking are not given here: the game does not send the brakes'
-// torque, and the grip used comes with Task 10.
+// The brakes' own torque is not given: the game does not send it. The grip used and unused while braking are the grip
+// values' (grip.js).
 import { AnalysisError } from '../errors.js';
 import { recorded } from './recorded.js';
 import { BRAKE_ON, lockUpPieces } from '../events.js';

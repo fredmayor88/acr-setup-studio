@@ -2017,7 +2017,7 @@ test('drive round 98: the panel collapsed is the table\'s short line; a run that
   assert.deepEqual(decls('.readout.offsetup .readsvg', 'filter'), ['grayscale(1)']);
 });
 
-test('task 4: the brake bias alone off: the panel shows its warning, open and folded, over the chart column, and is not greyed', async () => {
+test('the brake bias alone off: the panel shows its warning, open and folded, over the chart column, and is not greyed', async () => {
   const page = await panelPage();
   page.set({ open: false, S: page.pageS({ replay: { check: { state: 'fits', bias: 'off' } } }) });
   page.now.warn = 'This is most likely not the setup you drove.';

@@ -1,7 +1,7 @@
 // The road under the car: its height, its slope along and across the car, crests and dips, and the air's and the road's
 // temperature. Worked out from the four tyres' contact points (where each tyre touches the road), or recorded. Pure.
 //
-// How each was checked on the 26 recorded runs (Task 7 report), in the stage:
+// How each was checked on the 26 recorded runs, in the stage:
 // - road.height, the middle of the four contact points' heights: its change over each second against the car's vertical
 //   speed (velocity's y) summed over that second: r 0.996 to 1.000, slope 0.98 to 1.00.
 // - road.slopeAlong, from the front pair's middle against the rear pair's: against the height's change over the 10 m of

@@ -21,12 +21,12 @@
 // there). The most the tyres give: the least-squares line of
 // force / load (the recorded fx and fy, hypot, over the recorded load) on load through those tyre-records (the moments at
 // the limit), each weighted by its seconds; one line per axle, braking and cornering together.
-// How much that most varied (Task 10 fix 1): the moments at the limit in the stage's first half (by time, up to the middle
+// How much that most varied: the moments at the limit in the stage's first half (by time, up to the middle
 // between its first and last record) and in its second half each give a line; halvesApartPct is their difference at the
 // middle load of all the moments (the load with half of their seconds under it), in percent of the one line there. The
 // spread: force / load of each moment against the one line at its load, in percent; spreadPct is the width of the middle
 // 80 % of the moments (by seconds), from the 10th to the 90th percentile. Halves more than HALVES_APART_PCT (10 %) apart, a
-// half with under HALF_LEAST_S (0.5 s) at the limit, a half whose loads do not vary, or (Task 10 round 2) a spread of
+// half with under HALF_LEAST_S (0.5 s) at the limit, a half whose loads do not vary, or a spread of
 // SPREAD_MOST_PCT (30 %) or more as the answer rounds it: grip used is not given for that axle, with the reason.
 //
 // Grip used (gripUsed): per axle and record, its two tyres' force (hypot of fx and fy) over the line at each tyre's load
@@ -38,10 +38,10 @@
 //
 // A place with unused grip (unusedGrip), one rule: at least PLACE_S (0.5 s) of records in a row inside the stage, each
 // above PLACE_KMH (30 km/h), with the throttle under PLACE_THROTTLE (95 %), both axles' slide share under PLACE_SLIDE
-// (0.30) and each axle with a loaded tyre (fix 1: a jump or rough ground ends a place). A step of more than TRAVEL_HOLE_S
+// (0.30) and each axle with a loaded tyre (a jump or rough ground ends a place). A step of more than TRAVEL_HOLE_S
 // (0.05 s) between two records ends a place (a hole in the recording), and the record before it stands for no time. Each
 // record stands for the time up to the next one. Places are ordered by the sum over their records of (1 - the larger
-// axle's slide share) x its seconds, the most first. A place is on a straight (kind 'straight', Task 10 round 3) when none
+// axle's slide share) x its seconds, the most first. A place is on a straight (kind 'straight') when none
 // of its records lies in a corner and the path is near straight on all through it: its curvature over 20 m under the one
 // corners.js takes for near straight on (a radius of over 1000 m; corners.js straightThrough). Every other place is in a
 // corner (kind 'corner'): corner is the corner holding most of its time, or null when it is in no listed corner and the
@@ -49,15 +49,15 @@
 // with a slight curve or a corner's edge in it. The two kinds are listed apart, as on a straight what is left is
 // throttle, not grip.
 //
-// The check without the tyres' limits (fix 1): per axle and record, its force over its load (as above, over 0.1 s); the
+// The check without the tyres' limits: per axle and record, its force over its load (as above, over 0.1 s); the
 // run's own highest is its 99th percentile over the stage's records above LIMIT_KMH with both tyres of the axle over
 // LIMIT_LOAD_N (the sorted value at 0.99 x (count - 1), rounded down). With at least SELF_LEAST_S (2 s) of places, at
 // least SELF_STANDS (95 %) of their time must have both axles under SELF_UNDER (70 %) of their highest; otherwise the
 // forces do not fit the named tyre and the answer is not known. With less, the check is not made and the note says so.
-// It guards the table too (round 2): tyre.slideShare, axle.slideShare and axle.gripUsed are not known with the same
+// It guards the table too: tyre.slideShare, axle.slideShare and axle.gripUsed are not known with the same
 // reason, and with under 2 s of places a question's note says the tyres could not be checked by the forces.
-// A failed check cannot tell a wrong tyre from a run that stayed far under the limit from start to end (round 3). So the
-// refusal says both and asks for the player's word. It cannot be given ahead of time (round 4): the refusal names the
+// A failed check cannot tell a wrong tyre from a run that stayed far under the limit from start to end. So the
+// refusal says both and asks for the player's word. It cannot be given ahead of time: the refusal names the
 // value to send once the player confirmed, the tyre's id and the check's percentage ("TarmacSoft 78 %", confirmValue),
 // in its message and as the field tyreConfirmedValue (AnalysisError.fields). With that value in tyreConfirmed (spaces
 // aside) the answer is given; it carries tyreConfirmed, and its note says that the forces could not confirm the tyres
@@ -66,7 +66,7 @@
 // passes or is not made, tyreConfirmed is ignored and not echoed. It never overrules the wheels' size (slide.js), and
 // does not help when an axle reached the named tyres' limit (2 s) and the check still fails: the run then contradicts
 // itself with these tyres, other tyres were most likely fitted, and it stays not known with no value named.
-// On the 26 recorded runs (Task 10 fix 1 report) it does not catch every wrong tyre: of the 7 tarmac runs whose wheels' size
+// On the 26 recorded runs it does not catch every wrong tyre: of the 7 tarmac runs whose wheels' size
 // cannot tell the gravel tyres from the tarmac ones, a gravel tyre named gets through on 1 (the Xsara's); a tarmac tyre
 // named for the Skoda's gravel run gets through (with narrower limits the places are fewer, and their forces low), and so
 // does another tarmac tyre for a tarmac run. The answer's note says so.
@@ -81,7 +81,7 @@
 //   { front?, rear? }, kmh, throttle, brake, pedals, steering, sidewaysG, corner }: where it starts (x, y: place.js placeOf; distance
 //   and time from the stage's start), its seconds, and over its records, each weighted by its seconds: the larger axle's
 //   slide share, each axle's grip used or force over load, the speed, the pedals (%), the steering (% of the game's scale,
-//   positive to the right), the median size of the sideways acceleration (g, Task 11 fix 1); pedals: 'brake', 'throttle', 'both' or 'none', by which pedal is at PEDAL_ON (5 %) or more for
+//   positive to the right), the median size of the sideways acceleration (g); pedals: 'brake', 'throttle', 'both' or 'none', by which pedal is at PEDAL_ON (5 %) or more for
 //   more than half of the place's time; corner: the corner holding most of its time, null when most of it lies in none.
 // limitReached(run, { road, tyre }) -> { front, rear: { reached, seconds, halvesApartPct?, spreadPct? } }.
 // gripUsed(run, { road, tyre }) -> Float32Array(n * 2): grip used in percent per record and axle (front, rear) from the
@@ -122,7 +122,7 @@ export const SELF_STANDS = 0.95; // ... for at least this share of their time
 export const SELF_LEAST_S = 2; // ... checked with at least this many seconds of places
 export const SELF_PERCENTILE = 0.99; // the run's highest force over load: this percentile
 export const MOST_PLACES = 10; // unusedGrip lists at most this many places of each kind unless asked otherwise
-// the recordings the rule was tested on (Task 10 fix 1, tools/check_analysis.mjs C25): those with 2 s of places or more
+// the recordings the rule was tested on (tools/check_analysis.mjs C25): those with 2 s of places or more
 export const TESTED_TARMAC = 19, TESTED_GRAVEL = 2;
 const PEDAL_ON = 0.05; // a pedal at this or more is pressed (as driver.js's)
 const AXLES = ['front', 'rear'];
@@ -148,9 +148,9 @@ const ON_WORD = (tyre, pct) => `The run's forces could not confirm the ${tyre} t
 const ON_WORD_SHORT = (tyre, pct) => `The run's forces could not confirm the ${tyre} tyres (only ${pct} % of the places' time under `
   + `${SELF_UNDER * 100} % of the run's highest force over load): these grip values rest only on the player's word.`;
 export const NOTE_CONFIRMED_MOST = 1400; // ... and this many with ON_WORD
-/** The value tyreConfirmed takes once the player confirmed tyre, the check having found pct % (Task 10 round 4). */
+/** The value tyreConfirmed takes once the player confirmed tyre, the check having found pct %. */
 const confirmValue = (tyre, pct) => `${tyre} ${pct} %`;
-/** Whether v is a value tyreConfirmed may be (a text, or true or false: Task 10 round 3's form, taken as left out). */
+/** Whether v is a value tyreConfirmed may be (a text, or true or false, which is taken as left out). */
 export const tyreConfirmedFits = v => v === undefined || v === null || typeof v === 'string' || typeof v === 'boolean';
 export const TYRE_CONFIRMED_BAD = '"tyreConfirmed" is a text: the value a refusal named, such as "TarmacSoft 78 %", sent only after the '
   + 'player confirmed the tyres.';
@@ -566,9 +566,9 @@ export function unusedGrip(run, request = {}) {
   const inCorners = corners.slice(0, most).map(describe), onStraights = straights.slice(0, most).map(describe);
   const totalOf = ps => ({ places: ps.length, seconds: fixed(ps.reduce((s, p) => s + p.seconds, 0), 3) });
 
-  // the note: only what a reader of the lists needs (Task 10 round 2: at most NOTE_MOST characters); how each field is
+  // the note: only what a reader of the lists needs (at most NOTE_MOST characters); how each field is
   // worked out is in units, and what the stage holds in stage
-  // on the player's word (round 4) the sentence on the wrong tyres the check does not notice is left out
+  // on the player's word the sentence on the wrong tyres the check does not notice is left out
   const note = [NAMED(road, tyre), PLACE_RULE, OTHER_REASONS, STRAIGHTS, verdict.note, verdict.confirmed ? null : NOT_NOTICED, TESTED_ON]
     .filter(Boolean).join(' ');
   const stage = [run.why('stage'), run.stageNote].filter(Boolean).join(' ');
@@ -597,10 +597,10 @@ function medianSize(col, per, k, w, a, b) {
   return pairs[pairs.length - 1][0];
 }
 
-/** A place in inCorners with corner null (Task 10 round 4). */
+/** A place in inCorners with corner null. */
 const NO_CORNER = 'in no listed corner, and the path is not straight all through it: a gentle bend, or a straight with a slight curve or a '
   + 'corner\'s edge in it; see sidewaysG';
-/** The texts of unusedGrip's fields (Task 10 round 2: how each is worked out, which the note no longer says). */
+/** The texts of unusedGrip's fields: how each is worked out, which the note does not say. */
 const UNITS = Object.freeze({
   x: 'm', y: 'm', distance: 'm from the stage\'s start, where the place starts', time: 's from the stage\'s start, where the place starts',
   seconds: 's', slideShare: 'the larger axle\'s share of its limit slip, 1 at the limit; each list puts first the places that stay furthest under it for longest',

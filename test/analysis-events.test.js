@@ -1,4 +1,4 @@
-// Task 7: the events of a run (js/analysis/events.js): jumps, landings, stop contact, bottoming out, hits, slides,
+// The events of a run (js/analysis/events.js): jumps, landings, stop contact, bottoming out, hits, slides,
 // lock-ups, wheelspin, spins, stalls and the limiter, inside the stage; the page's own detections (telemetry.js marks,
 // hitMarks, slides) give the ones the page shows, so the page and the analysis name the same events. On made-up runs
 // (testlib/analysisRun.js), some with columns changed, never on the player's runs.
@@ -33,7 +33,7 @@ const of = (list, kind) => list.filter(e => e.kind === kind);
 /** Every record whose time lies in [a, b) s gets fn(cols, i). */
 const during = (cols, a, b, fn) => { for (let i = 0; i < cols.n; i++) if (cols.t[i] >= a - 1e-9 && cols.t[i] < b - 1e-9) fn(i); };
 
-test('task 7: the made-up run\'s jump: one, all four wheels, 0.5 s in the air, 10 m flown, where and when it begins', () => {
+test('the made-up run\'s jump: one, all four wheels, 0.5 s in the air, 10 m flown, where and when it begins', () => {
   const made = madeRun(), run = open(made), K = made.known;
   const { events: list } = events(run);
   const jumps = of(list, 'jump');
@@ -51,7 +51,7 @@ test('task 7: the made-up run\'s jump: one, all four wheels, 0.5 s in the air, 1
   near(j.y, P.y[j.from], 1e-9, 'y');
 });
 
-test('task 7: the landing: the largest wheel load within 0.3 s of touching down, times that wheel\'s load at rest; only with the model', () => {
+test('the landing: the largest wheel load within 0.3 s of touching down, times that wheel\'s load at rest; only with the model', () => {
   const made = madeRun(), run = open(made);
   const lands = of(events(run).events, 'landing');
   assert.equal(lands.length, 1);
@@ -68,7 +68,7 @@ test('task 7: the landing: the largest wheel load within 0.3 s of touching down,
   for (const k of ['stopContact', 'bottomingOut']) assert.ok(r.missing.some(m => m.kind === k), k);
 });
 
-test('task 7: stop contact, bottoming out and hits are the page\'s own marks (telemetry.js runMarks, hitMarks), inside the stage', () => {
+test('stop contact, bottoming out and hits are the page\'s own marks (telemetry.js runMarks, hitMarks), inside the stage', () => {
   // the made-up landing pressed harder: every wheel 4 times its load at rest and its spring far in, so the stops are met
   const made = edited({}, (cols, K) => during(cols, K.landing.from, K.landing.to, i => {
     for (let w = 0; w < 4; w++) { cols.wheelLoad[i * 4 + w] *= 4; cols.suspensionTravel[i * 4 + w] += 0.08; }
@@ -91,7 +91,7 @@ test('task 7: stop contact, bottoming out and hits are the page\'s own marks (te
   for (const e of of(list, 'stopContact')) assert.equal(e.unit, 'mm');
 });
 
-test('task 7: slides are the page\'s (telemetry.js slides), with their largest angle', () => {
+test('slides are the page\'s (telemetry.js slides), with their largest angle', () => {
   // the car's nose turned 25 degrees away from its path for 1 s on the straight after the corner
   const made = edited({}, (cols, K) => during(cols, K.corner.to + 0.3, K.corner.to + 1.3, i => { cols.heading[i] -= 25 * Math.PI / 180; }));
   const run = open(made), list = of(events(run).events, 'slide'), page = slides(run.cols, Infinity).filter(s => s.from >= run.from && s.from <= run.to);
@@ -102,7 +102,7 @@ test('task 7: slides are the page\'s (telemetry.js slides), with their largest a
   assert.deepEqual(list[0].wheels, []);
 });
 
-test('task 7: lock-ups: a wheel with load at -90 % slip or less for at least 0.05 s; the wheels that lock together are one event; strength the largest lock in percent', () => {
+test('lock-ups: a wheel with load at -90 % slip or less for at least 0.05 s; the wheels that lock together are one event; strength the largest lock in percent', () => {
   const made = edited({}, (cols, K) => {
     during(cols, K.braking.from + 0.2, K.braking.from + 0.5, i => { cols.slipRatio[i * 4] = -1; cols.slipRatio[i * 4 + 1] = -0.95; });
     during(cols, K.braking.from + 0.8, K.braking.from + 0.83, i => { cols.slipRatio[i * 4 + 2] = -1; }); // too short
@@ -118,7 +118,7 @@ test('task 7: lock-ups: a wheel with load at -90 % slip or less for at least 0.0
   assert.equal(of(events(open(air)).events, 'lockUp').length, 0);
 });
 
-test('task 7: wheelspin: 50 % slip or more for at least 0.05 s; the launch at the start line is named as such', () => {
+test('wheelspin: 50 % slip or more for at least 0.05 s; the launch at the start line is named as such', () => {
   const made = edited({}, (cols, K) => {
     during(cols, K.stage.start + 0.05, K.stage.start + 0.6, i => { cols.slipRatio[i * 4 + 2] = 1.5; cols.slipRatio[i * 4 + 3] = 1.4; });
     during(cols, 15.5, 15.8, i => { cols.slipRatio[i * 4 + 3] = 0.8; });
@@ -132,7 +132,7 @@ test('task 7: wheelspin: 50 % slip or more for at least 0.05 s; the launch at th
   near(list[1].strength, 80, 1e-4, 'spin');
 });
 
-test('task 7 fix 1: no lock-up without the brake pedal (a handbrake is not in the data: counted in the note), none at walking speed', () => {
+test('no lock-up without the brake pedal (a handbrake is not in the data: counted in the note), none at walking speed', () => {
   // the rear wheels stopped for 0.4 s at 72 km/h with no brake pedal: a handbrake pull
   const hand = edited({}, (cols, K) => during(cols, K.corner.to + 0.5, K.corner.to + 0.9, i => { cols.slipRatio[i * 4 + 2] = -1; cols.slipRatio[i * 4 + 3] = -1; cols.brake[i] = 0; }));
   const run = open(hand);
@@ -190,7 +190,7 @@ test('tyre.slipRatio is positive for spin and negative for lock in both directio
   assert.ok(inSpan(b, i => Math.abs(sb[i * 4 + 2] - 100 * b.cols.slipRatio[i * 4 + 2]) < 1e-3).every(Boolean));
 });
 
-test('task 7: a spin: the car\'s direction turned more than 90 degrees from its path while it moves, not in reverse gear', () => {
+test('a spin: the car\'s direction turned more than 90 degrees from its path while it moves, not in reverse gear', () => {
   const spun = edited({}, () => {});
   const made = edited({}, cols => during(cols, 15.2, 15.6, i => { cols.heading[i] += Math.PI; }));
   const list = of(events(open(made)).events, 'spin');
@@ -204,7 +204,7 @@ test('task 7: a spin: the car\'s direction turned more than 90 degrees from its 
   assert.equal(of(events(open(reverse)).events, 'spin').length, 0);
 });
 
-test('task 7: stalls: the engine stops while the stage clock runs; standing before the start with the engine off is none', () => {
+test('stalls: the engine stops while the stage clock runs; standing before the start with the engine off is none', () => {
   const before = open(madeRun({ engineOff: [[0, 1.5]] }));
   assert.equal(of(events(before).events, 'stall').length, 0);
   const inside = open(madeRun({ engineOff: [[0, 1.5], [10, 10.6], [10.65, 10.8], [19, 19.5]] }));
@@ -219,7 +219,7 @@ test('task 7: stalls: the engine stops while the stage clock runs; standing befo
   assert.ok(old.missing.some(m => m.kind === 'stall'));
 });
 
-test('task 7: the limiter is not known: the car data gives no limiter and the revs show none', () => {
+test('the limiter is not known: the car data gives no limiter and the revs show none', () => {
   const r = events(open(madeRun()), { kinds: ['limiter'] });
   assert.deepEqual(r.events, []);
   assert.equal(r.missing.length, 1);
@@ -227,7 +227,7 @@ test('task 7: the limiter is not known: the car data gives no limiter and the re
   assert.match(r.missing[0].why, /^[A-Z].*\.$/s);
 });
 
-test('task 7: kinds asked for only; an unknown kind names the kinds; a run without the tyres\' values lacks lock-ups and wheelspin', () => {
+test('kinds asked for only; an unknown kind names the kinds; a run without the tyres\' values lacks lock-ups and wheelspin', () => {
   const run = open(madeRun());
   const r = events(run, { kinds: ['jump'] });
   assert.ok(r.events.every(e => e.kind === 'jump'));
@@ -239,7 +239,7 @@ test('task 7: kinds asked for only; an unknown kind names the kinds; a run witho
   assert.deepEqual(EVENT_KINDS, ['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp', 'wheelspin', 'spin', 'stall', 'limiter', 'steeringReversal', 'gearChange']);
 });
 
-test('task 7: the events answer: in time order, counts by kind, a list that is too long thinned by strength with a note', () => {
+test('the events answer: in time order, counts by kind, a list that is too long thinned by strength with a note', () => {
   // many short lock-ups on the front left during the braking
   const made = edited({}, (cols, K) => {
     for (let k = 0; k < 6; k++) during(cols, K.braking.from + 0.05 + k * 0.2, K.braking.from + 0.12 + k * 0.2, i => { cols.slipRatio[i * 4] = -0.91 - k * 0.01; });

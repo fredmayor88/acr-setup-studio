@@ -261,7 +261,7 @@ test('the setup check line: the three sentences when it does not fit, nothing ot
   assert.equal(checkText(null), '');
 });
 
-test('task 4: the brake bias alone off: the first sentence alone; the springs off: the three sentences, whatever the bias; nothing greyed for the bias', () => {
+test('the brake bias alone off: the first sentence alone; the springs off: the three sentences, whatever the bias; nothing greyed for the bias', () => {
   const { checkText, setupOff } = pageFunction(`${body('checkText')}\n${body('setupOff')}\nreturn { checkText, setupOff };`)();
   const off = 'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.';
   for (const state of ['fits', 'unchecked']) {
@@ -286,7 +286,7 @@ test('task 4: the brake bias alone off: the first sentence alone; the springs of
   assert.ok(body('replayKey').includes('Brakes.BrakesMain.FrontBias'));
 });
 
-test('task 4: the line under the timeline with the bias alone off: what it is drawn with, the instruction to select, then the first sentence', () => {
+test('the line under the timeline with the bias alone off: what it is drawn with, the instruction to select, then the first sentence', () => {
   const line = check => pageFunction('S', 'DF', 'h', 'P', 'changed', 'replayRun', 'GET_APP', 'trackEvent',
     `${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('getAppLink')}\n${body('replayLines')}\nreturn replayLines();`)(
     { replay: { check }, data: { compounds: [] }, compound: 'G', current: { name: 'N', values: {}, base: {} } },
@@ -4680,8 +4680,8 @@ test('drive round 84 follow-up 1: the share at a moment is the same after playin
     assert.equal(backward, jumped, `${target}: backward`);
     assert.ok(typeof jumped === 'number' && jumped > 0 && jumped < 1, `${target}: ${jumped}`);
   }
-  // the calculation holds nothing between calls: weightShares' source runs alone, with only its arguments (Task 8 fix 1:
-  // frontShareAround reads it, kept per load column), and gives what the page reads
+  // the calculation holds nothing between calls: weightShares' source runs alone, with only its arguments
+  // (frontShareAround reads it, kept per load column), and gives what the page reads
   const src2 = readFileSync(new URL('../js/setups/derived.js', import.meta.url), 'utf8');
   const fn = src2.slice(src2.indexOf('export function weightShares('), src2.indexOf('\n}\n', src2.indexOf('export function weightShares(')) + 2);
   const alone = new Function(`${fn.replace('export ', '')}\nreturn weightShares;`)()(cols.t, cols.wheelLoad, 0.5);
@@ -7772,7 +7772,7 @@ test('drive round 154 (B): rebuildReplay hands runMarks the replay\'s travel, th
   const calls = { marks: [], push: 0, hit: 0, states: [] };
   const fns = {
     replayGiven: () => ({}), buildReplay: () => ({ travel: 'replay travel' }),
-    // task 7: the merging moved to telemetry.js runMarks (tested in telemetry.test.js), so the analysis' events use it too
+    // the merging moved to telemetry.js runMarks (tested in telemetry.test.js), so the analysis' events use it too
     runMarks: (...a) => { calls.marks.push(a); return merged; },
     bodyPush: cols => { calls.push++; return { cols }; },
     hitMarks: (cols, fit) => { calls.hit++; assert.equal(fit.cols, cols); return hits; },

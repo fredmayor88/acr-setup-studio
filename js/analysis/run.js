@@ -8,11 +8,11 @@
 // openRun({ name, bytes, carData, setups, setupName, carSlug, setupOwn }) -> Run
 //   name: the run file's name (said in sentences; never a path). bytes: the file's bytes (Uint8Array or ArrayBuffer;
 //   null or undefined: no run of that name). carData: { <slug>: { data: setups-data/<slug>.json, game:
-//   setups-data/<slug>.game.json, gearing: data/<slug>.json (Task 9; may be left out: null) } }, every car the caller
+//   setups-data/<slug>.game.json, gearing: data/<slug>.json (may be left out: null) } }, every car the caller
 //   knows; it is not changed. setups: { <slug>: [the player's own
 //   setups of that car, as savefile.js carSetups gives them] } (a car missing: none). setupName: a setup to use in place
 //   of the file's: one of the car's default setups or of the player's own, by name. carSlug: the car, for a run whose
-//   car name fits more than one car (both Delta S4s send "Lancia Delta S4"). setupOwn (Task 11 fix 1): true to take the
+//   car name fits more than one car (both Delta S4s send "Lancia Delta S4"). setupOwn: true to take the
 //   player's own setup of setupName when the car also has a default setup of that name.
 //
 // Run = {
@@ -37,7 +37,7 @@
 //     final time in whole ms when it is finished, else null. For a run that ends with its finish stageMs is telemetry.js
 //     stageResult's. Without a stage clock, or one that never rises, from..to is the whole run (why('stage')),
 //   startSeen: true when the run holds the stage's start (its attempt starts at a record of 0), false when it does not,
-//     null without a stage clock that rises (Task 11 round 2),
+//     null without a stage clock that rises,
 //   stageNote: null, or a sentence when the run holds more than one attempt: how many, and which one counts (also for a
 //     finished stage, where why('stage') is null: it is no reason a value is not known),
 //   setup: { name, surface, values, compound } | null: the setup the model works with,
@@ -55,7 +55,7 @@
 //   memo(key, fn) -> fn(run) worked out on the first call for `key` and kept with the run (a value that throws is not),
 // }
 // check, setup, setupSource, given and replay are worked out on first use and kept, apart from memo (whose keys are the
-// later tasks' own): the file's setup is used only once the check has not refused it. Nothing is worked out per record
+// other modules' own): the file's setup is used only once the check has not refused it. Nothing is worked out per record
 // while opening but the file's columns and the stage clock.
 // The car is prepared once per car data object (a WeakMap on carData[slug].game): the caller hands over the same objects
 // on every call; car data built again is prepared again (right, only slower).
@@ -89,7 +89,7 @@ const quoted = names => names.map(n => `"${n}"`);
 
 // the car as the page prepares it, once per car data object: { game, axles }
 const prepared = new WeakMap();
-/** Task 11: the car of carData's entry `entry` (one of carData's values) as the page prepares it: { slug, data, game,
+/** The car of carData's entry `entry` (one of carData's values) as the page prepares it: { slug, data, game,
  *  axles, stages, gearing }; prepared once per entry.game object, as openRun does (the setup tool of a car without a run). */
 export function carOf(slug, entry) {
   if (!prepared.has(entry.game)) {
@@ -154,8 +154,8 @@ function nameHint(car, own) {
 
 /** A setup named by the caller: { name, surface, values, compound, from: 'default' | 'own', both } of the car (carOf's):
  *  one of its default setups, else the newest of the player's own (`own`: savefile.js carSetups' entries of the car) of
- *  that name; with preferOwn (Task 11 fix 1) the player's own first. both: the car has a default setup and the player an
- *  own one of that name. Throws unknown-setup when the car has none of that name. Task 11: the setup tool names setups
+ *  that name; with preferOwn the player's own first. both: the car has a default setup and the player an
+ *  own one of that name. Throws unknown-setup when the car has none of that name. The setup tool names setups
  *  the same way. */
 export function namedSetup(car, own, name, preferOwn = false) {
   const d = car.data.setups.find(x => x.name === name);
@@ -354,7 +354,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
     carDecided: found.decided ?? null,
     car: car ? { data: car.data, game: car.game, axles: car.axles, stages: car.stages, gearing: car.gearing } : null,
     stageMs: stage.ms, from: stage.from, to: stage.to, startSeen: stage.startSeen, stageNote: stage.note,
-    // Task 11 fix 1: where a named setup came from ('default' or 'own', null when none was named), whether the car has a
+    // Where a named setup came from ('default' or 'own', null when none was named), whether the car has a
     // default setup and the player an own one of its name, and whether the player's own setups (the save file) count for
     // this run: a named setup of theirs or of that name, or a file saved before the page knew the setup's surface
     namedFrom: named?.from ?? null, namedBoth: !!named?.both,

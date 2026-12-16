@@ -10,7 +10,7 @@ import { Corner, add, len, rotation, scale, sub } from './kinematics.js';
 import { floorProfileAt } from './derived.js';
 import { RH_OUT, layout, placer, posedRide, rideOverGround } from './ride.js';
 
-// moved to ride.js (Task 9 fix 1), still offered here for the callers that import them from the view
+// moved to ride.js, still offered here for the callers that import them from the view
 export { layout, rideOverGround };
 
 const TAU = Math.PI * 2;

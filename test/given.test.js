@@ -88,7 +88,7 @@ test('setupFor: the dampers, ring, spring and toe of the setup; the anti-roll ba
   assert.equal(setupFor({}, 'rear', v).toe, 0, 'no toe setting: 0');
 });
 
-test('task 4: replayGiven gives the setup\'s front brake bias for the setup check; a car without the setting: undefined', () => {
+test('replayGiven gives the setup\'s front brake bias for the setup check; a car without the setting: undefined', () => {
   assert.equal(replayGiven(caseOf('lancia-stratos', 'Tarmac · Balanced', 'TarmacSoft')).frontBias, 0.53);
   assert.equal(replayGiven(caseOf('skoda-fabia-rs-rally2-2022', 'Gravel · Balanced', 'GravelSoft')).frontBias, 0.5);
   const mini = replayGiven(caseOf('mini-cooper-s-1964', 'Tarmac · Balanced', 'TarmacSoft'));
@@ -121,7 +121,7 @@ test('the module has no browser and no page state; page.js takes it from there a
   }
 });
 
-test('task 5: prepareCar gives the car what the page measures on its body (floor, lanes, ride height per lane and the least of them, boxes, crew) and its two axles; page.js useGame calls it and keeps no copy', async () => {
+test('prepareCar gives the car what the page measures on its body (floor, lanes, ride height per lane and the least of them, boxes, crew) and its two axles; page.js useGame calls it and keeps no copy', async () => {
   const { prepareCar } = await import('../js/setups/given.js');
   const { Axle, bodyFloor, floorLanes, rideLanes, rideRefOfLanes } = await import('../js/setups/derived.js');
   for (const slug of ['lancia-stratos', 'peugeot-306-ii-maxi-1997', 'lancia-delta-s4-1986']) {

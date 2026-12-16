@@ -93,8 +93,8 @@ CHECKS.push({
       const f = levelFrame(c, i), fx = -f.forward[0], fy = f.forward[2], lx = -f.left[0], ly = f.left[2];
       if (-fy * lx + fx * ly >= 0.999) right++;
     }
-    // every corner's side against the yaw rate (positive turning left) summed over its bend (from bendFrom: since Task 7
-    // fix 1 a corner starts where its braking begins, which may be in the bend before)
+    // every corner's side against the yaw rate (positive turning left) summed over its bend (from bendFrom: a corner
+    // starts where its braking begins, which may be in the bend before)
     const yaw = values(run, 'motion.yawRate'), list = corners(run);
     let sided = 0;
     for (const k of list) {
@@ -158,7 +158,7 @@ CHECKS.push({
   },
 });
 
-// C4 (motion.cornerRadius, the path's radius at each record) failed (Task 8 report) and is not in the table.
+// C4 (motion.cornerRadius, the path's radius at each record) failed and is not in the table.
 
 // C5: motion.rollToRoad and pitchToRoad against the suspension's and the tyres' compression
 CHECKS.push({
@@ -218,10 +218,9 @@ CHECKS.push({
 });
 
 // C8 (tyre.forceOverLoad: the summed tyre forces and loads against the car's mass times its acceleration, slope 1 +- 0.08,
-// r >= 0.9 along, across and for the loads) failed on all 26 runs: across slope 0.83 to 0.96, loads 0.43 to 0.91 (Task 8
-// report). C9 (tyre.slipAngleFromMovement against the game's slip angle, slope 1 +- 0.05, r >= 0.95, median difference
+// r >= 0.9 along, across and for the loads) failed on all 26 runs: across slope 0.83 to 0.96, loads 0.43 to 0.91. C9 (tyre.slipAngleFromMovement against the game's slip angle, slope 1 +- 0.05, r >= 0.95, median difference
 // <= 0.3 deg) failed on a Fulvia's and a Delta S4's run (slope 1.71 and 1.54, r 0.67 and 0.73: spins); it is absent from the table.
-// tyre.forceOverLoad is given since Task 8's second part (arithmetic on the game's values, checked by a hand-worked test),
+// tyre.forceOverLoad is given (arithmetic on the game's values, checked by a hand-worked test),
 // C8 kept as a finding: across the car the shortfall is gravity's pull across the road. With m g x road.slopeAcross (as a
 // sine) taken off the mass times the sideways g, 0.1 s means above 30 km/h, all four loaded, the slope is 0.95 to 1.01 on
 // all 26 runs, r >= 0.99 (research/game-assumptions.md, accG); C20 below holds it. The loads' shortfall is not
@@ -230,19 +229,17 @@ CHECKS.push({
 // C10 (balance.frontMinusRearSlipAngle, the game's slip angles, against the front wheels' angle less wheelbase x yaw rate /
 // speed: slope 1 +- 0.1, r >= 0.9) failed on a Fulvia's, a Delta S4's and a Stratos's run; C11 (balance.steeringExcess against it: slope
 // 1 +- 0.15, r >= 0.85) on 9 runs, as the two turned their values toward different sides (the push, the turn). Both are
-// absent from the table (Task 8 report, with how they did without the spins). Since Task 8's second part
-// balance.frontMinusRearSlipAngle is given (arithmetic on the game's slip angles, hand-worked tests), C10 kept as a
+// absent from the table. balance.frontMinusRearSlipAngle is now given (arithmetic on the game's slip angles, hand-worked tests), C10 kept as a
 // finding; balance.steeringExcess stays absent (it says the same, less directly).
 // C12 (the delay from steering to turning: the lag, 0 to 400 ms, that best lines -steering up with the path's turning,
-// yaw rate / speed, above 30 km/h; the two halves of the stage within max(15 ms, 15 %)) failed on 19 of 26 runs (Task 8
-// report): it is absent from the table.
+// yaw rate / speed, above 30 km/h; the two halves of the stage within max(15 ms, 15 %)) failed on 19 of 26 runs: it is absent from the table.
 
 // C13 (weight.frontShare, leftShare, loadTransfer: (a) standing, the front share within 1.5 points of the car data's at
 // rest; above 30 km/h, all four loaded, (b) the front share against the summed force along the car over the summed load,
 // r <= -0.9, (c) the axles' transfer x track over the load against the summed sideways force over it, r >= 0.95, the two
 // heights of the centre of mass within 15 %; (d) each axle's transfer with the sideways force's sign in >= 95 %) failed on
-// all 26 runs: (b) r -0.58 to -0.86, (c) r 0.72 to 0.98 (Task 8 report). Over 0.5 s means both pass on every run.
-// Since Task 8's second part weight.frontShare, leftShare and leftMinusRight are given over the page's 0.5 s window, their
+// all 26 runs: (b) r -0.58 to -0.86, (c) r 0.72 to 0.98. Over 0.5 s means both pass on every run.
+// weight.frontShare, leftShare and leftMinusRight are given over the page's 0.5 s window, their
 // texts saying the loads do not follow the acceleration from moment to moment; C19 below holds them to the page's weight
 // bar. weight.loadTransfer stays absent.
 
@@ -284,11 +281,11 @@ CHECKS.push({
 // that is not driven pulls back (fx <= -0.05 x load) with the brake at 5 % or more and not under it, each in >= 95 % of the
 // records; (b) under 5 % throttle the driven wheels do not push (fx <= 0.02 x load) in >= 95 %) failed on 13 of 26 runs; C18
 // (driver.countersteer: in >= 90 % of its time the car slides 5 degrees or more with the nose into the turn) on all 12 runs
-// with 1 s or more of it (Task 8 report). Since Task 8's second part all three are given, each text saying exactly its
+// with 1 s or more of it. All three are given, each text saying exactly its
 // rule; countersteer is now: the rear axle's slide angle is 5 deg or more and the steering, at 2 % or more, points the
 // same way (tests in test/analysis-driver.test.js).
 
-// C19: weight.frontShare and weight.leftShare against the page's weight bar as it was before Task 8 fix 1 (the per-record
+// C19: weight.frontShare and weight.leftShare against the page's weight bar as it was before it took weightShares (the per-record
 // sum, written out here; the page and the run analysis now share derived.js weightShares) at every 97th record: within
 // 0.001 points, and none exactly where it has none.
 function oldShareAround(t, load, i, window, mine) {
@@ -329,10 +326,10 @@ CHECKS.push({
   },
 });
 
-// C20 (Task 8 fix 1): the tyres' summed sideways force against the car's mass times its sideways acceleration less
+// C20: the tyres' summed sideways force against the car's mass times its sideways acceleration less
 // gravity's pull across the road, m (g_side x 9.81 - 9.81 x sin(atan(road.slopeAcross / 100))), over 0.1 s means above
 // 30 km/h with all four tyres loaded. The mass: the car data's axle loads and hubs, as C8. The forces in the level frame,
-// each turned by its tyre's heading. Limit written down after round 2's numbers (slope 0.95 to 1.01) were seen: slope
+// each turned by its tyre's heading. Limit written down after the numbers (slope 0.95 to 1.01) were seen: slope
 // 1 +- 0.06, r >= 0.98.
 CHECKS.push({
   id: 'C20', values: ['tyre.forceSideways', 'motion.gSideways', 'road.slopeAcross'],
@@ -366,7 +363,7 @@ CHECKS.push({
   },
 });
 
-// C21 (Task 8 fix 1): js/analysis/slide.js tyreRadiusCheck for the tyres of the setup in the run file (the page's choice
+// C21: js/analysis/slide.js tyreRadiusCheck for the tyres of the setup in the run file (the page's choice
 // for the run's surface: on these runs the tyre they most likely had): 'fits' on both axles. The limit (within 1 mm, 200
 // steady wheel-records an axle) was written down before it ran.
 CHECKS.push({
@@ -380,7 +377,7 @@ CHECKS.push({
   },
 });
 
-// C22 (Task 9, fix 1): suspension.fastDamping's ground: on an axle whose model damper moves with its spring (suspension.js
+// C22: suspension.fastDamping's ground: on an axle whose model damper moves with its spring (suspension.js
 // damperWithSpring), the game's damper runs at the spring's compression speed (suspension.compressionSpeed), through the
 // balance of forces at each wheel. The tyre's recorded load against what the model puts on it: the spring and the stops at
 // the wheel (replay.js wheelForces), the anti-roll bar (its rate times this wheel's travel less the other's, pushing up on
@@ -388,14 +385,14 @@ CHECKS.push({
 // times its motion ratio), the hub's weight with the car's vertical g and the hub's own acceleration, less the axle's
 // springExtra. Records with all four wheels loaded, above 30 km/h, a spring on such an axle compressed or extended at 0.1
 // m/s or faster, and no stop pushing (more than 1 N): the bumps; the wheels of such axles pooled, a live axle's two as
-// their mean. The limit was written before it first ran (Task 9, with the damper's speed through the motion ratio, which
+// their mean. The limit was written before it first ran (with the damper's speed through the motion ratio, which
 // is the same on these axles). Fewer than 200 wheel-records, or no such axle: does not apply. It does not show the scale
 // of a damper speed through the model's motion ratio where the damper does not move with the spring (the balance would
 // close as badly with a speed too low): that value is not given.
 // What it can resolve, and no more: it catches a wrong sign and a factor of about 2 in the damper's speed on most runs (half
 // the speed still passes on one), not an error of a few tens of percent. So it confirms the rule of which dampers move with
 // their spring (the geometry) coarsely, and does not measure the damper's speed or force.
-// Kept as findings (Task 9 report), the same balance with every axle: standing (median error within 300 N on all 25 runs
+// Kept as findings, the same balance with every axle: standing (median error within 300 N on all 25 runs
 // with a model), straight on a smooth road (fails on one, a Mini's, slope 1.117), in corners without fast dampers (fails on 9 of
 // 24: slope to 1.211 and r to 0.830, so the links' push, which the model does not hold, matters there), on the stops (fails
 // on 5). The damper force's own scale (a least-squares fit of the load on the rest of the balance and the damper force,
@@ -457,10 +454,10 @@ CHECKS.push({
   },
 });
 
-// C23 (Task 9): brakes.discTemperature is in kelvin: at the run's first record every disc is within 40 K of the recorded
+// C23: brakes.discTemperature is in kelvin: at the run's first record every disc is within 40 K of the recorded
 // air temperature or above it (the car has not braked yet, or has warm discs from before), and over the stage the discs'
 // mean change per second is larger with the brake at 0.3 or more than with it under 0.05. Written before it first ran.
-// Task 9 fix 1, added after the numbers were seen (said openly in the report): on a run whose discs start cold (the four
+// Added after the numbers were seen: on a run whose discs start cold (the four
 // within 0.5 K of each other at the first record: a car that has braked has warmer front discs), each disc is the air's
 // temperature within 0.5 K. That is what shows the unit is kelvin; the tally line counts those runs.
 CHECKS.push({
@@ -486,7 +483,7 @@ CHECKS.push({
   },
 });
 
-// C24 (Task 9): the driven wheels of drivetrain.engineOverWheels (drivetrain.js drivenWheels, the axles with a differential
+// C24: the driven wheels of drivetrain.engineOverWheels (drivetrain.js drivenWheels, the axles with a differential
 // setting): under full throttle (gas 0.99 or more, clutch 0.99 or more, a forward gear, 30 km/h or more) the median fx of
 // each driven wheel is above 0 and of each other wheel under 0. Planned before the drivetrain checks first ran.
 CHECKS.push({
@@ -505,7 +502,7 @@ CHECKS.push({
 });
 const WHEELS_NAMES = ['fl', 'fr', 'rl', 'rr'];
 
-// Kept as findings, Task 9 (the limits written before they first ran; the Task 9 report has every run's numbers):
+// Kept as findings (the limits written before they first ran):
 // D1 (the power the tyres put on the road): under full throttle (as C24, the revs changing by less than 1000 rpm/s and
 // inside the engine curve), the driven tyres' fx x their rim speed (wheel speed x the radius rolled on, slide.js
 // tyreRadiusCheck) over the engine curve's power at the recorded revs: median 0.70 to 1.00 and r >= 0.8 on every run with
@@ -519,19 +516,18 @@ const WHEELS_NAMES = ['fl', 'fr', 'rl', 'rr'];
 // D3 (the brake split): braking at 0.3 or more, 30 km/h or more, every wheel loaded with a slip ratio from -0.05 to 0: the
 // front tyres' share of the braking torque (-fx x the radius rolled on) within 0.04 of the recorded bias (median, every run
 // with 300 such records). On the 17 runs with 300 such records (a Fabia's has no model, so no radius) it was 0.02 to 0.31
-// over (Task 9 fix 1: the first report said 0.05 under to 0.37 over; no judged run is under, and 0.37 is a Mini's with 199
-// records). The share of the force alone, as brakes.frontShare takes it, is 0.02 to 0.31 over on 18 such runs:
+// over (no judged run is under; 0.37 over was a Mini's with 199 records). The share of the force alone, as brakes.frontShare takes it, is 0.02 to 0.31 over on 18 such runs:
 // brakes.frontShare says it is not the bias.
 
-// C25 (Task 10): unused grip, slide.py's test of the spec. A place with unused grip is found by the slide share alone (grip.js
+// C25: unused grip, slide.py's test of the spec. A place with unused grip is found by the slide share alone (grip.js
 // unusedGripPlaces); is the grip really low there? Three references, per record: (1) the larger axle's grip used (grip.js
 // gripUsed, against the most its tyres gave in this run; only where both axles reached their limit); and two without the
-// tyres' limits (Task 10 fix 1), both from the run's own forces and movement: (2) each axle's force over its load over
+// tyres' limits, both from the run's own forces and movement: (2) each axle's force over its load over
 // 0.1 s (grip.js forceLoadReference) against the run's own 99th percentile, the larger axle's share; (3) the car's
 // horizontal acceleration (accG across and along, hypot, the mean over 0.1 s) against its own 99th percentile over the
 // stage's records above 30 km/h. The rule stands on a run when at least 95 % of the places' time is under 70 % of each
-// reference it has; a run with under 2 s of places is listed and not counted. The limits were the spec's (written
-// 2026-12-16, before the check ran here) and the fix list's. Also printed: the places in corners and on straights, how much
+// reference it has; a run with under 2 s of places is listed and not counted. The limits were written down
+// before the check ran here. Also printed: the places in corners and on straights, how much
 // the most varied per axle (the stage's halves apart, the spread at the limit), and, as slide.py did, the places the same
 // rule finds by grip used under 70 % in place of the slide share, and how much of their time the places by slide share
 // find. One general rule: nothing is set per car.
@@ -625,10 +621,10 @@ CHECKS.push({
   },
 });
 
-// C26 (Task 11): two runs compared place by place (compare.js). The run against itself with CUT_S seconds of records taken out
+// C26: two runs compared place by place (compare.js). The run against itself with CUT_S seconds of records taken out
 // at 40 % of its stage's time, and the time after them moved back by as much (a run faster by exactly CUT_S from there on):
 // at the end the second run is CUT_S ahead within CHECK_S, and before the cut level within CHECK_S; and where the run holds
-// its finish, the difference at the end is the difference of the two stage times within CHECK_S (the decisions of Task 11).
+// its finish, the difference at the end is the difference of the two stage times within CHECK_S.
 // The same with the records taken out and every time kept (a gap in the recording): level at the end within CHECK_S.
 const CUT_S = 2;
 CHECKS.push({

@@ -1,5 +1,5 @@
-// Task 8: the tyres' values worked out from the recorded ones (js/analysis/groups/tyres.js): the wheel off the road, the
-// share of the limit slip (js/analysis/slide.js, which Task 10's grip values use), and the ones left out as their checks
+// The tyres' values worked out from the recorded ones (js/analysis/groups/tyres.js): the wheel off the road, the
+// share of the limit slip (js/analysis/slide.js, which the grip values use), and the ones left out as their checks
 // failed. On made-up runs (testlib/analysisRun.js), never
 // on the player's runs. Known answers are worked out by hand from how the made-up run is made and from the car's data.
 import { test } from 'node:test';
@@ -26,7 +26,7 @@ function edited(opts, edit) {
 const DEG = 180 / Math.PI;
 const MIDDLE = 8.5 + 3.927 / 2; // the middle of the made-up run's 50 m corner (s)
 
-test('task 8: tyre.inAir is 100 while a wheel has no load and 0 on the road, so its mean is the share of time off the road', () => {
+test('tyre.inAir is 100 while a wheel has no load and 0 on the road, so its mean is the share of time off the road', () => {
   const run = open(madeRun()), A = values(run, 'tyre.inAir');
   for (let k = 0; k < 4; k++) {
     assert.equal(A[at(run, 14.6) * 4 + k], 100, `wheel ${k} in the jump`);
@@ -41,7 +41,7 @@ test('task 8: tyre.inAir is 100 while a wheel has no load and 0 on the road, so 
   assert.equal(values(open(madeRun({ tyres: false })), 'tyre.inAir').length, run.cols.n * 4, 'needs no tyre forces');
 });
 
-test('task 8, second part: tyre.forceOverLoad is the size of the tyre\'s recorded force over its recorded load, none under 1200 N', () => {
+test('tyre.forceOverLoad is the size of the tyre\'s recorded force over its recorded load, none under 1200 N', () => {
   const run = open(madeRun()), F = values(run, 'tyre.forceOverLoad');
   // by hand: the made-up corner holds 8 m/s² sideways and every tyre takes its share of m x 8 by its load, of loads that
   // add up to m g, along the wheel nothing: 8 / 9.81 = 0.8155; the inner front tyre of the light-nosed Stratos carries
@@ -63,14 +63,14 @@ test('task 8, second part: tyre.forceOverLoad is the size of the tyre\'s recorde
   notKnown(() => values(open(madeRun({ tyres: false })), 'tyre.forceOverLoad'));
 });
 
-test('task 8: the slip angle from the movement is absent: it differs from the game\'s in spins', () => {
+test('the slip angle from the movement is absent: it differs from the game\'s in spins', () => {
   const m = measurement('tyre.slipAngleFromMovement');
   assert.equal(m.absent, 'could not be checked');
   assert.match(m.text, /spins/);
   notKnown(() => values(open(madeRun()), 'tyre.slipAngleFromMovement'));
 });
 
-test('task 8: slideShares: each tyre\'s share of its limit slip, and each axle\'s by load, smoothed over 0.1 s (Task 10 uses them)', () => {
+test('slideShares: each tyre\'s share of its limit slip, and each axle\'s by load, smoothed over 0.1 s', () => {
   const made = madeRun(), run = open(made), S = slideShares(run, made.setup.compound), i = at(run, MIDDLE);
   // by hand from the car data: the run's tyres are the Tarmac setup's; the made-up slip angle is fy / (12 load) rad. The
   // made-up corner holds 8 m/s² sideways and every tyre takes its share of m x 8 by its load, of loads that add up to m g,
@@ -88,7 +88,7 @@ test('task 8: slideShares: each tyre\'s share of its limit slip, and each axle\'
   assert.equal(slideShares(run, made.setup.compound), S, 'worked out once per run and tyre');
 });
 
-test('task 8: slideShares smooths an axle over 0.1 s, its tyres weighted by load', () => {
+test('slideShares smooths an axle over 0.1 s, its tyres weighted by load', () => {
   // the front left tyre alone slips at its limit angle for one record on the straight: the axle's share is that tyre's
   // share x its load over the records' loads within 0.05 s each way
   const made = edited({}, cols => {
@@ -104,7 +104,7 @@ test('task 8: slideShares smooths an axle over 0.1 s, its tyres weighted by load
   near(S.axle[(i + 30) * 2], 0, 1e-9, '0.09 s later the record is out of the window');
 });
 
-test('task 8 fix 1: slideShares takes the tyre from its caller: no default, an id the car does not have names the ones it has', () => {
+test('slideShares takes the tyre from its caller: no default, an id the car does not have names the ones it has', () => {
   const made = madeRun(), tyre = made.setup.compound;
   notKnown(() => slideShares(open(madeRun({ tyres: false })), tyre));
   // without a setup the run still has its car: the tyre given is enough
@@ -119,7 +119,7 @@ test('task 8 fix 1: slideShares takes the tyre from its caller: no default, an i
   assert.equal(slideShares(run, 'TarmacSoft'), slideShares(run, 'TarmacSoft'));
 });
 
-test('task 8 fix 1: tyreRadiusCheck: the wheels\' unloaded radius from the game\'s wheel speed, slip ratio and speed, against the tyre\'s', () => {
+test('tyreRadiusCheck: the wheels\' unloaded radius from the game\'s wheel speed, slip ratio and speed, against the tyre\'s', () => {
   // by hand: the made-up run turns each wheel on its tyre's unloaded radius (testlib/analysisRun.js), the Stratos's
   // tarmac tyres' 0.296 m front and rear (setups-data); its gravel tyres are 0.2975 m front and 0.299 m rear, 1.5 and
   // 3 mm more than the wheels roll on, both over the 1 mm limit
@@ -151,7 +151,7 @@ test('task 8 fix 1: tyreRadiusCheck: the wheels\' unloaded radius from the game\
   assert.throws(() => tyreRadiusCheck(run, 'Slicks'), e => e instanceof AnalysisError && e.code === 'bad-request');
 });
 
-test('task 10 fix 1: tyreRadiusCheck takes the contact point\'s movement in all three directions, so a road sloping along the car does not shorten it', () => {
+test('tyreRadiusCheck takes the contact point\'s movement in all three directions, so a road sloping along the car does not shorten it', () => {
   // the made-up run on a road that climbs 10 % along the car: each contact point moves the same distance as before, but up
   // the slope, so over the ground it moves the cosine of the slope as far (0.995) and rises 0.1 m per metre of that; the
   // tyre's heading points up the road as well. The wheels still roll on 0.296 m; taken from the level movement alone the
@@ -179,7 +179,7 @@ test('task 10 fix 1: tyreRadiusCheck takes the contact point\'s movement in all 
   }
 });
 
-test('task 8 fix 1: the reason when the tyres\' limits are missing says only that', () => {
+test('the reason when the tyres\' limits are missing says only that', () => {
   const tyre = madeRun().setup.compound, data = structuredClone(carData);
   for (const w of ['front', 'rear']) delete data['lancia-stratos'].game.car.compounds[tyre][w].tyre.grip.limitAngle;
   const made = madeRun(), run = openRun({ name: made.name, bytes: made.bytes, carData: data, setups: {} });
@@ -187,14 +187,14 @@ test('task 8 fix 1: the reason when the tyres\' limits are missing says only tha
     && e.message === 'The limit slip angle and slip ratio of these tyres are not in the car\'s data.');
 });
 
-test('task 8: the tyre\'s squash is absent: the game\'s wheel speed and slip ratio go with the unloaded radius, so it could not be checked', () => {
+test('the tyre\'s squash is absent: the game\'s wheel speed and slip ratio go with the unloaded radius, so it could not be checked', () => {
   const m = measurement('tyre.squash');
   assert.equal(m.absent, 'could not be checked');
   assert.match(m.text, /unloaded radius/);
   notKnown(() => values(open(madeRun()), 'tyre.squash'));
 });
 
-test('task 10 (task 8 minor C): a tyre without a radius in the car\'s data is not known to the radius check, with that reason, never "contradicts"', () => {
+test('a tyre without a radius in the car\'s data is not known to the radius check, with that reason, never "contradicts"', () => {
   const tyre = madeRun().setup.compound, data = structuredClone(carData);
   delete data['lancia-stratos'].game.car.compounds[tyre].rear.tyre.radius;
   const made = madeRun(), run = openRun({ name: made.name, bytes: made.bytes, carData: data, setups: {} });

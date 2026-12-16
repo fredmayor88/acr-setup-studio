@@ -38,7 +38,7 @@
 //     TRAVEL_KMH (never back through a stop), not before the end of the corner before's middle (or the stage's start). It may so begin in the corner before's exit: that
 //     corner's exit, and the corner, end where it begins (brakingInCorner). null without a press in those 50 m (then
 //     whyNot says whether the car braked only once the bend began, in its entry), and null when the car stood (below
-//     TRAVEL_KMH) between the last press and the bend (Task 9 fix 1: whyNot says so);
+//     TRAVEL_KMH) between the last press and the bend (whyNot says so);
 //   - entry: from where it starts to bend up to the middle;
 //   - middle: the tightest part of the bend: around its tightest point, the points in a row whose curvature over 20 m is
 //     at least MIDDLE_CURVE (80 %) of the tightest;
@@ -203,8 +203,8 @@ export function corners(run) {
       let press = -1, late = false, stood = false;
       if (x.c.cut !== 'start') {
         // the last press within APPROACH_M before the bend (a car may speed up again after it, into the bend); back from
-        // it, the fastest point of the slowing it belongs to; the braking from the first press after that. Task 9 fix 1:
-        // the search for the last press ends at a stop (below TRAVEL_KMH): a press before it is no braking for this bend
+        // it, the fastest point of the slowing it belongs to; the braking from the first press after that.
+        // The search for the last press ends at a stop (below TRAVEL_KMH): a press before it is no braking for this bend
         let last = -1;
         for (let i = x.bendFrom - 1; i > limit && D[x.bendFrom] - D[i] <= APPROACH_M; i--) {
           if (S[i] < TRAVEL_KMH) {
@@ -320,7 +320,7 @@ export function cornerKeys(run) {
   });
 }
 
-/** Task 10 round 3 (grip.js, a place on a straight): whether the path is near straight on, its curvature over BEND_SPAN_M
+/** For grip.js (a place on a straight): whether the path is near straight on, its curvature over BEND_SPAN_M
  *  under STRAIGHT_MAX either way (a radius of over 1000 m), at every path point between records a and b (the points whose
  *  record, the one at or just after them, is after a and at most b). False where such a point's curvature is not known
  *  (the stage's first and last 10 m, a piece's ends) and where no point lies there. */

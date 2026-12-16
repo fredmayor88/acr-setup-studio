@@ -1,4 +1,4 @@
-// Task 8, second part: two kinds of event from the driver's recorded inputs (js/analysis/events.js): steering reversals and
+// Two kinds of event from the driver's recorded inputs (js/analysis/events.js): steering reversals and
 // gear changes. Both can be many: the events answer counts them always and lists them only when their kind is asked for.
 // On made-up runs (testlib/analysisRun.js) with the inputs changed by hand, never on the player's runs. Known answers are
 // worked out by hand from the inputs written here and from how the made-up run picks its gears and revs (its top comment).
@@ -27,7 +27,7 @@ const zigzag = end => edited(cols => each(cols, 12.6, 18.2, (i, t) => {
   cols.steerAngle[i] = t < 12.8 ? (t - 12.6) : t < 13.1 ? 0.2 - (t - 12.8) : t < 13.3 ? -0.1 + (end + 0.1) * (t - 13.1) / 0.2 : end;
 }));
 
-test('task 8, second part: a steering reversal: the steering turns back by 10 % of its scale or more, then again by as much the other way', () => {
+test('a steering reversal: the steering turns back by 10 % of its scale or more, then again by as much the other way', () => {
   // by hand: 20 % right at 12.8 s, back by 30 % to 10 % left at 13.1 s, then 15 % to the right again (to 5 %): one
   // reversal, from 12.8 to 13.1 s, strength 30 %. The made-up corner's own steering (7.6 % right, in and out) moves less
   // than 10 % and turns nothing
@@ -42,7 +42,7 @@ test('task 8, second part: a steering reversal: the steering turns back by 10 % 
   assert.equal(of(open(madeRun()), 'steeringReversal').length, 0, 'the made-up run as made');
 });
 
-test('task 8, second part: a gear change: from which gear to which, the revs leaving the old one and in the new one, the time between', () => {
+test('a gear change: from which gear to which, the revs leaving the old one and in the new one, the time between', () => {
   // by hand: the made-up run changes 1st to 2nd at 8 m/s (4 s) and 2nd to 3rd at 14 m/s (5.5 s) speeding up, 3rd to 2nd
   // at 14 m/s braking (17.177 s), all in the stage, each straight from one gear to the next. Revs: 900 + speed x 500 in
   // 1st, x 330 in 2nd, x 260 in 3rd
@@ -64,7 +64,7 @@ test('task 8, second part: a gear change: from which gear to which, the revs lea
   assert.ok(!list.some(e => e.fromGear === 0));
 });
 
-test('task 8, second part: reversals and gear changes are counted in the answer but listed only when asked for', () => {
+test('reversals and gear changes are counted in the answer but listed only when asked for', () => {
   assert.deepEqual(EVENT_KINDS.slice(-2), ['steeringReversal', 'gearChange']);
   const run = zigzag(0.05), answer = eventsAnswer(run, {});
   assert.equal(answer.counts.steeringReversal, 1);
@@ -100,7 +100,7 @@ function editedWith(edit, hole) {
 }
 const zig = (t, end) => (t < 12.8 ? (t - 12.6) : t < 13.1 ? 0.2 - (t - 12.8) : t < 13.3 ? -0.1 + (end + 0.1) * (t - 13.1) / 0.2 : end);
 
-test('task 8 fix 1: no steering reversal across a hole of more than 0.05 s in the recording', () => {
+test('no steering reversal across a hole of more than 0.05 s in the recording', () => {
   // the zigzag of the test above, with the records from 12.94 to 13.0 s taken out (a hole of 0.06 s in the swing back): the
   // steering starts afresh after the hole, so the swing it saw before is not joined to the one after it: no reversal
   const holed = editedWith(cols => each(cols, 12.6, 18.2, (i, t) => { cols.steerAngle[i] = zig(t, 0.05); }), [12.94, 13.0]);
@@ -111,7 +111,7 @@ test('task 8 fix 1: no steering reversal across a hole of more than 0.05 s in th
   assert.equal(of(small, 'steeringReversal').length, 1);
 });
 
-test('task 8 fix 1: steering noise under 10 % is no reversal; steering that moves in steps is one', () => {
+test('steering noise under 10 % is no reversal; steering that moves in steps is one', () => {
   // by hand: +-4 % at 10 Hz on the straight after the corner (8 % from top to bottom, under the 10 % slack): none
   const noisy = edited(cols => each(cols, 12.6, 18.2, (i, t) => { cols.steerAngle[i] = 0.04 * Math.sin(2 * Math.PI * 10 * t); }));
   assert.equal(of(noisy, 'steeringReversal').length, 0);
@@ -125,7 +125,7 @@ test('task 8 fix 1: steering noise under 10 % is no reversal; steering that move
   near(stepped.cols.t[list[0].from], 13.0, 0.004, 'from the first record at 20 %');
 });
 
-test('task 8 fix 1: gear changes into and out of reverse, and none through more than 1 s of neutral', () => {
+test('gear changes into and out of reverse, and none through more than 1 s of neutral', () => {
   // by hand, the made-up run's gears (game numbering: 0 reverse, 1 neutral, 2 first): 3rd (game 4) from 5.5 s on; from
   // 15.0 s neutral for 0.1 s, reverse for 0.5 s, neutral for 0.1 s, then 3rd again: 3rd to reverse and reverse to 3rd,
   // each 0.1 s, the dashboard's -1 for reverse

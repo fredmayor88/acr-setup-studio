@@ -1,4 +1,4 @@
-// Task 9: each wheel's suspension (js/analysis/groups/suspension.js). On made-up runs (testlib/analysisRun.js), never on
+// Each wheel's suspension (js/analysis/groups/suspension.js). On made-up runs (testlib/analysisRun.js), never on
 // the player's runs. The known answers are worked out by hand from how the made-up run makes its spring compression (its
 // top comment: the model's compression at rest, changed with the load; 3 mm short of the droop stop in the air), or set
 // by hand in an edited copy, and checked against the page's own functions (derived.js).
@@ -30,13 +30,13 @@ function edited(edit) {
 /** The spring compression (m) of an axle at a wheel travel t (m, from the design position), as the model gives it. */
 const compressionAt = (run, w, t) => { const a = run.given.axles[w], s = run.given.setup[w]; return a.forces(t, s.rod, s.ring, s.k).x; };
 
-test('task 9: suspension.springCompression is the game\'s spring compression in millimetres', () => {
+test('suspension.springCompression is the game\'s spring compression in millimetres', () => {
   const run = open(made), X = values(run, 'suspension.springCompression'), i = at(run, 10);
   for (let k = 0; k < 4; k++) near(X[i * 4 + k], made.cols.suspensionTravel[i * 4 + k] * 1000, 1e-3, `wheel ${k}`);
   assert.deepEqual(measurement('suspension.springCompression').needs, []);
 });
 
-test('task 9: suspension.wheelTravel is 0 at rest and the droop stop less the rest travel, plus 3 mm, in the air', () => {
+test('suspension.wheelTravel is 0 at rest and the droop stop less the rest travel, plus 3 mm, in the air', () => {
   const run = open(made), W = values(run, 'suspension.wheelTravel');
   // standing before the start: every wheel on its load at rest, so at the travel at rest
   for (let k = 0; k < 4; k++) near(W[at(run, 1) * 4 + k], 0, 0.3, `standing, wheel ${k}`);
@@ -50,12 +50,12 @@ test('task 9: suspension.wheelTravel is 0 at rest and the droop stop less the re
   assert.ok(W[at(run, 14.98) * 4] > 1);
 });
 
-test('task 9: toDroopStop is 3 mm in the air, and the wheel is on no stop there', () => {
+test('toDroopStop is 3 mm in the air, and the wheel is on no stop there', () => {
   const run = open(made), i = at(run, 14.7), D = values(run, 'suspension.toDroopStop'), on = values(run, 'suspension.onDroopStop');
   for (let k = 0; k < 4; k++) { near(D[i * 4 + k], 3, 0.3, `wheel ${k}`); assert.equal(on[i * 4 + k], 0); }
 });
 
-test('task 9: the stops by the page\'s rules: a wheel pressed onto its bump stop, then fully, then onto its droop stop', () => {
+test('the stops by the page\'s rules: a wheel pressed onto its bump stop, then fully, then onto its droop stop', () => {
   // the front left spring held at chosen travels: 2 mm into the bump stop, 1 mm past fully pressed, 2 mm past the droop stop
   const base = open(made), stops = base.given.axles.front.stopTravels();
   const spans = [[9, 9.3, stops.bump + 0.002], [10, 10.3, stops.bumpFull + 0.001], [11, 11.3, stops.droop - 0.002]];
@@ -71,7 +71,7 @@ test('task 9: the stops by the page\'s rules: a wheel pressed onto its bump stop
   assert.deepEqual([v('suspension.onBumpStop', 13), v('suspension.onDroopStop', 13)], [0, 0], 'on a straight on neither');
 });
 
-test('task 9: suspension.springForce is the game\'s spring formula at the recorded compression', () => {
+test('suspension.springForce is the game\'s spring formula at the recorded compression', () => {
   const run = open(made), F = values(run, 'suspension.springForce'), i = at(run, 10), hub = run.given.axles.front.hub;
   const x = made.cols.suspensionTravel[i * 4], k = run.given.setup.front.k;
   near(F[i * 4], k * x + 0.5 * (hub.ProgressiveK || 0) * x * x, 0.5, 'by hand');
@@ -88,7 +88,7 @@ const ramp = cols => {
   }
 };
 
-test('task 9 fix 1: suspension.compressionSpeed is the recorded compression\'s change over 2 records each way, in mm/s', () => {
+test('suspension.compressionSpeed is the recorded compression\'s change over 2 records each way, in mm/s', () => {
   const run = edited(ramp), V = values(run, 'suspension.compressionSpeed');
   near(V[at(run, 9.15) * 4], 50, 0.5, 'compressing');
   near(V[at(run, 9.325) * 4], -300, 1, 'extending');
@@ -96,7 +96,7 @@ test('task 9 fix 1: suspension.compressionSpeed is the recorded compression\'s c
   assert.deepEqual(measurement('suspension.compressionSpeed').needs, []);
 });
 
-test('task 9 fix 1: no compression speed where the records it looks over hold a gap or a reset of the car', () => {
+test('no compression speed where the records it looks over hold a gap or a reset of the car', () => {
   // a gap of 0.2 s after 11 s; from 12.5 s on the car put 10 m to the side (every contact point), as a reset puts it
   const run = edited(cols => {
     for (let i = 0; i < cols.n; i++) {
@@ -111,7 +111,7 @@ test('task 9 fix 1: no compression speed where the records it looks over hold a 
   for (const j of [gap - 3, gap + 2, reset - 3, reset + 2]) assert.ok(!Number.isNaN(V[j * 4]), `record ${j} has a value`);
 });
 
-test('task 9 fix 1: suspension.fastDamping is the compression speed against the knee, where the damper moves with the spring', () => {
+test('suspension.fastDamping is the compression speed against the knee, where the damper moves with the spring', () => {
   const run = edited(ramp), fast = values(run, 'suspension.fastDamping');
   // the Stratos's front knee is 0.1 m/s both ways: 0.05 is slow, 0.3 fast
   assert.equal(fast[at(run, 9.15) * 4], 0);
@@ -149,7 +149,7 @@ test('suspension.fastDamping: on a car with Bump Transition and Rebound Transiti
   assert.match(measurement('suspension.fastDamping').text, /Bump Transition or Rebound Transition where the car has that setting, else the car's data's/);
 });
 
-test('task 9 fix 1: the dampers that move with their springs, by the one rule on the geometry', () => {
+test('the dampers that move with their springs, by the one rule on the geometry', () => {
   const pass = [];
   for (const [slug, e] of Object.entries(carData)) {
     const run = open(madeRun({ slug })), { front, rear } = run.given.setup;
@@ -160,7 +160,7 @@ test('task 9 fix 1: the dampers that move with their springs, by the one rule on
   assert.deepEqual(not, ['alfa-romeo-gta-1300-junior-1972 -R', 'alpine-a110-1-8-1973 --', 'lancia-fulvia-coupe-hf-1970 --', 'mini-cooper-s-1964 --']);
 });
 
-test('task 9 fix 1: suspension.wheelRate is the page\'s wheel rate at the wheel\'s travel, in kN/m', () => {
+test('suspension.wheelRate is the page\'s wheel rate at the wheel\'s travel, in kN/m', () => {
   const run = open(made), W = values(run, 'suspension.wheelRate'), a = run.given.axles.front, s = run.given.setup.front;
   // a moment from 10 s on where the front left wheel touches no stop
   const on = values(run, 'suspension.onBumpStop'), droop = values(run, 'suspension.onDroopStop');
@@ -189,7 +189,7 @@ test('suspension.wheelRate has no value while a bump stop or a droop stop touche
   assert.match(measurement('suspension.wheelRate').text, /no value while .*stop touches/);
 });
 
-test('task 9 fix 1: the stops\' texts say they compare the travel with where the car\'s data puts the stops', () => {
+test('the stops\' texts say they compare the travel with where the car\'s data puts the stops', () => {
   for (const id of ['suspension.onBumpStop', 'suspension.bumpStopFull', 'suspension.onDroopStop', 'suspension.toBumpStop', 'suspension.toDroopStop']) {
     const { text } = measurement(id);
     assert.match(text, /car's data/, id);
@@ -200,7 +200,7 @@ test('task 9 fix 1: the stops\' texts say they compare the travel with where the
   assert.equal(measurement('suspension.damperSpeed').absent, 'could not be checked');
 });
 
-test('task 9: the suspension\'s worked-out values need the car\'s model', () => {
+test('the suspension\'s worked-out values need the car\'s model', () => {
   const run = open(madeRun({ driven: 'Tarmac · Balanced', setup: null }));
   assert.throws(() => values(run, 'suspension.wheelTravel'), e => e.code === 'not-known');
   assert.equal(values(run, 'suspension.springCompression').length, run.cols.n * 4);

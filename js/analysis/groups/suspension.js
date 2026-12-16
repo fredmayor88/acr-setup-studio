@@ -1,18 +1,18 @@
-// Each wheel's suspension (Task 9): the spring's compression as the game recorded it, and, worked out from it with the
+// Each wheel's suspension: the spring's compression as the game recorded it, and, worked out from it with the
 // car's model for the setup driven (the replay's, replay.js), how far the wheel has moved, where its stops are, the
 // spring's own force and the spring's compression speed. Pure.
 //
-// How each was confirmed or checked on the 26 recorded runs (Task 9 report; research/game-assumptions.md):
+// How each was confirmed or checked on the 26 recorded runs (research/game-assumptions.md):
 // - suspensionTravel: the spring's compression in metres (free length + adjuster ring - its length now), the same x as
 //   derived.js Axle.forces; the replay derives the wheel's travel from it (replay.js), and its setup check fits the
-//   setups that were driven at a standstill (Task 4).
+//   setups that were driven at a standstill.
 // - suspension.wheelTravel: the replay's travel (replay.js buildReplay: the wheel's height against the body, up
 //   positive) less the travel at rest for this setup (Axle.staticTravel, the page's travel bar's mark at rest). Check
-//   C5 (Task 8) holds it against the body's roll and pitch on every run with a model.
+//   C5 holds it against the body's roll and pitch on every run with a model.
 // - suspension.onBumpStop, bumpStopFull, onDroopStop, toBumpStop, toDroopStop: arithmetic on that travel against where
 //   the car's data puts each stop's first touch (Axle.stopTravels; bumpFull at 70 % of the bump stop's length), with the
 //   page's own rules (derived.js stopOn and bumpFullOn). Nobody confirmed where the game's stops really touch, and the
-//   balance of forces on the stops does not close on every car (Task 9 report, B1 and B3). The bump stop is held, as on the
+//   balance of forces on the stops does not close on every car (tools/check_analysis.mjs, B1 and B3). The bump stop is held, as on the
 //   run's timeline (telemetry.js runMarks), against replay.js bumpStopTravel: on a live axle the axle's height where the
 //   stop sits (the replay's travel bar reads the wheel's own travel there, and can differ); the droop stop against the
 //   wheel's own travel.
@@ -22,7 +22,7 @@
 //   the axle's stiffnessProfile for this setup (kept per axle and setup), at the wheel's travel; no value while a stop
 //   touches (the rules of suspension.onBumpStop and onDroopStop, derived.js stopOn), as the stops' rubber, up to
 //   541 kN/m on one recorded run, was not confirmed against the game.
-// - suspension.compressionSpeed (Task 9 fix 1): the recorded compression's change over DAMPER_SPAN records each way, over
+// - suspension.compressionSpeed: the recorded compression's change over DAMPER_SPAN records each way, over
 //   the time between them. Plain arithmetic. No value where those records hold a step longer than TRAVEL_HOLE_S or a reset
 //   of the car (place.js: two pieces of path). The game records 333 times a second and its physics runs faster, so a
 //   movement shorter than that is smoothed away.
@@ -33,7 +33,7 @@
 //   live axle the damper sits where the spring sits along the axle (within DAMPER_WITH_SPRING of its width). One rule on
 //   the geometry. On the 20 cars of game 0.7 every axle whose damper is on the spring's line passes; the Alpine A110
 //   (both: 0.965 to 1.034), the Alfa GTA's front (1.97 to 2.28), the Fulvia (both) and the Mini (both) do not.
-// Not given (measurements.js lists them as absent; the Task 9 report has the numbers): the damper's speed through the
+// Not given (measurements.js lists them as absent; tools/check_analysis.mjs says how they were checked): the damper's speed through the
 // model's motion ratio, and its force (the balance in bumps would have closed as badly with a speed too low); the stops' and
 // the anti-roll bar's forces (their scales in the balance 0.47 to 1.62); camber and toe while driving, and the settling
 // time (not worked out).

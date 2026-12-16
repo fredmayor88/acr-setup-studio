@@ -1012,7 +1012,7 @@ export function wheelStates(cols, marks, kinds = ['air', 'bump', 'end', 'hit']) 
  *  angle: the slide angle in degrees, 0 to 90, between the direction of travel and the car's long
  *  axis (moving backwards, against the tail). null under 5 km/h or a displacement under 1 cm. `wheels`: whose contact
  *  points' middle (0 to 3, fl fr rl rr), all four unless given (the run analysis' countersteer takes the rear two).
- *  `holeS` (Task 8 fix 1): null too when two of the records it looks over are more than this apart; the run analysis
+ *  `holeS`: null too when two of the records it looks over are more than this apart; the run analysis
  *  gives TRAVEL_HOLE_S, the page none, as a run recorded at a low rate (one record every 0.06 s, test/fixtures'
  *  replay-run.bin) would otherwise show no direction at all. */
 const ALL_WHEELS = [0, 1, 2, 3];
@@ -2015,7 +2015,7 @@ export function wheelSlipRatio(cols) {
 /**
  * Drive round 164 (fix round 3): the slip of the four wheels at record i, smoothed: per wheel the mean of the slip over the
  * records within window / 2 s of record i's time, before and after, both ends included (1e-9 s slack for the rounding of
- * t; at the run's ends what exists of it). Task 2: the slip is the game's own, the column slipRatio with its sign made
+ * t; at the run's ends what exists of it). The slip is the game's own, the column slipRatio with its sign made
  * the same in both directions (wheelSlipRatio; the field's order: front left, front right, rear left, rear right): how
  * much faster (spin, positive) or slower (lock, negative) the wheel turns than the ground under it moves, as a share of
  * the ground's speed: 0 rolling, -1 a wheel standing still on moving ground, 1 a wheel turning twice as fast as the

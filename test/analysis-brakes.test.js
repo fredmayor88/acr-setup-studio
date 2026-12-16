@@ -1,4 +1,4 @@
-// Task 9: the brakes (js/analysis/groups/brakes.js). On made-up runs (testlib/analysisRun.js), never on the player's runs.
+// The brakes (js/analysis/groups/brakes.js). On made-up runs (testlib/analysisRun.js), never on the player's runs.
 // The known answers are worked out by hand from how the made-up run makes its values (its top comment: braking split
 // by the setup's front brake bias, discs at 400 K), or set by hand in an edited copy.
 import { test } from 'node:test';
@@ -18,13 +18,13 @@ const BRAKING = 17.05; // braking at 8 m/s² in a straight line, 16.427 to 17.67
 const made = madeRun();
 const setupBias = made.setup.values['Brakes.BrakesMain.FrontBias'];
 
-test('task 9: brakes.discTemperature is the game\'s disc temperature in °C', () => {
+test('brakes.discTemperature is the game\'s disc temperature in °C', () => {
   const run = open(made), D = values(run, 'brakes.discTemperature');
   for (let k = 0; k < 4; k++) near(D[at(run, 10) * 4 + k], 400 - 273.15, 1e-3, `wheel ${k}`);
   assert.match(measurement('brakes.discTemperature').text, /the air's temperature when the discs start cold\./);
 });
 
-test('task 9: brakes.bias is the game\'s front brake bias in percent, and brakes.setupBias the setup\'s', () => {
+test('brakes.bias is the game\'s front brake bias in percent, and brakes.setupBias the setup\'s', () => {
   assert.equal(typeof setupBias, 'number');
   const run = open(made);
   near(values(run, 'brakes.bias')[at(run, 10)], 100 * made.cols.brakeBias[0], 1e-4, 'recorded');
@@ -34,12 +34,12 @@ test('task 9: brakes.bias is the game\'s front brake bias in percent, and brakes
   assert.throws(() => values(mini, 'brakes.setupBias'), e => e.code === 'not-known' && /bias/.test(e.message));
 });
 
-test('task 9: brakes.frontShare is the front tyres\' share of the force holding the car back, while braking', () => {
+test('brakes.frontShare is the front tyres\' share of the force holding the car back, while braking', () => {
   const run = open(made), S = values(run, 'brakes.frontShare');
   // the made-up run splits its braking force by the setup's front bias
   near(S[at(run, BRAKING)], 100 * setupBias, 1e-3, 'braking');
   assert.ok(Number.isNaN(S[at(run, 10)]), 'no brake: no value');
-  // Task 9 fix 1: the text says force, that it can leave 0..100, and gives the judged runs' numbers only
+  // The text says force, that it can leave 0..100, and gives the judged runs' numbers only
   const text = measurement('brakes.frontShare').text;
   assert.match(text, /share of the force/);
   assert.match(text, /over 100 or under 0 when one axle's tyres push forwards/);
@@ -47,7 +47,7 @@ test('task 9: brakes.frontShare is the front tyres\' share of the force holding 
   assert.doesNotMatch(text, /torque|37 points/);
 });
 
-test('task 9: brakes.wheelLocked is the run\'s lock-ups, wheel by wheel', () => {
+test('brakes.wheelLocked is the run\'s lock-ups, wheel by wheel', () => {
   // the front left wheel locked (slip ratio -1) from 17.0 to 17.2 s, while braking
   const cols = { ...made.cols };
   for (const k of Object.keys(cols)) if (ArrayBuffer.isView(cols[k])) cols[k] = cols[k].slice();

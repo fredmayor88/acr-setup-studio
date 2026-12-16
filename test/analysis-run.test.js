@@ -1,4 +1,4 @@
-// Task 5: opening a saved run for the analysis (js/analysis/run.js): the run file's bytes and the car data in, the run
+// Opening a saved run for the analysis (js/analysis/run.js): the run file's bytes and the car data in, the run
 // with its car, its setup, the setup check, the stage's start and finish and the reasons why something is not known out.
 // On the made-up run of testlib/analysisRun.js and on recordings of the game (test/fixtures), saved as run files.
 import { test } from 'node:test';
@@ -31,7 +31,7 @@ const stratos = carData[STRATOS].data;
 const def = (data, name) => data.setups.find(s => s.name === name);
 const tarmac = def(stratos, 'Tarmac · Balanced'), gravel = def(stratos, 'Gravel · Balanced');
 
-test('task 5: the error codes, and an AnalysisError carries its code and its sentence', () => {
+test('the error codes, and an AnalysisError carries its code and its sentence', () => {
   assert.deepEqual([...ERROR_CODES], ['not-a-run', 'unknown-run', 'unknown-car', 'ambiguous-car', 'unknown-setup', 'bad-request', 'not-known']);
   const e = new AnalysisError('not-known', 'Not known.');
   assert.ok(e instanceof Error);
@@ -41,7 +41,7 @@ test('task 5: the error codes, and an AnalysisError carries its code and its sen
   assert.throws(() => new AnalysisError('nope', 'x'), TypeError);
 });
 
-test('task 5: a run with everything: its car, the setup of its file checked and used, the stage from its start to its finish, nothing missing', () => {
+test('a run with everything: its car, the setup of its file checked and used, the stage from its start to its finish, nothing missing', () => {
   const made = madeRun();
   const run = open(made);
   assert.equal(run.name, made.name);
@@ -82,7 +82,7 @@ test('task 5: a run with everything: its car, the setup of its file checked and 
   throwsCode(() => run.why('weather'), 'bad-request', 'an unknown need');
 });
 
-test('task 5: the car data handed in is not changed; the car is prepared once for all runs of it', () => {
+test('the car data handed in is not changed; the car is prepared once for all runs of it', () => {
   const fresh = { [STRATOS]: JSON.parse(JSON.stringify(carData[STRATOS])) };
   const before = JSON.stringify(fresh);
   const a = openRun({ name: 'a', bytes: madeRun().bytes, carData: fresh, setups: {} });
@@ -93,9 +93,9 @@ test('task 5: the car data handed in is not changed; the car is prepared once fo
   assert.equal(b.check.state, 'fits');
 });
 
-test('task 5: the check and the replay are worked out on first use, once, and kept apart from memo; memo keeps any value of a later task', () => {
+test('the check and the replay are worked out on first use, once, and kept apart from memo; memo keeps any value of another module', () => {
   const run = open(madeRun());
-  // fix round 1: memo's keys are the later tasks' own; no key of memo reaches the check or the replay
+  // Memo's keys are the other modules' own; no key of memo reaches the check or the replay
   assert.equal(run.memo('check', () => 'first'), 'first');
   assert.equal(run.memo('replay', () => 'second'), 'second');
   assert.equal(run.check.state, 'fits');
@@ -114,7 +114,7 @@ test('task 5: the check and the replay are worked out on first use, once, and ke
   assert.equal(other.memo('bad', () => 3), 3);
 });
 
-test('task 5: an old run saved before the tyre values were kept: why(\'tyres\') says so; the rest works', () => {
+test('an old run saved before the tyre values were kept: why(\'tyres\') says so; the rest works', () => {
   const run = open(madeRun({ tyres: false }));
   for (const c of ['fx', 'fy', 'slipRatio', 'slipAngle', 'brakeBias']) assert.equal(run.cols[c], undefined, c);
   const why = run.why('tyres');
@@ -128,7 +128,7 @@ test('task 5: an old run saved before the tyre values were kept: why(\'tyres\') 
   assert.equal(run.check.bias, null, 'no recorded bias: no bias check');
 });
 
-test('task 5: no setup in the file: the recorded values are there, why(\'model\') says how to name one, no setup is chosen', () => {
+test('no setup in the file: the recorded values are there, why(\'model\') says how to name one, no setup is chosen', () => {
   const made = madeRun({ setup: null });
   const run = open(made);
   assert.equal(run.setup, null);
@@ -148,7 +148,7 @@ test('task 5: no setup in the file: the recorded values are there, why(\'model\'
   assert.equal(run.why('tyres'), null);
 });
 
-test('task 5: a file setup that fails the suspension check counts as no setup; the check says why', () => {
+test('a file setup that fails the suspension check counts as no setup; the check says why', () => {
   // driven on the tarmac default, saved with the gravel default
   const run = open(madeRun({ setup: gravel.name, driven: tarmac.name }));
   assert.equal(run.check.state, 'off');
@@ -176,9 +176,9 @@ test('task 5: a file setup that fails the suspension check counts as no setup; t
   assert.equal(bias.why('model'), null);
 });
 
-// ------------------------------------------------------------------ fix round 1: a file setup the car does not take as it is
+// ------------------------------------------------------------------ a file setup the car does not take as it is
 
-test('fix round 1: a file setup with values the car does not accept as they are is refused, never filled in: why(\'model\') names the settings', () => {
+test('a file setup with values the car does not accept as they are is refused, never filled in: why(\'model\') names the settings', () => {
   const S = 'Suspensions.Front.SpringStiffness', B = 'Brakes.BrakesMain.FrontBias';
   const refused = (setup, what) => {
     const run = open(madeRun({ setup, driven: tarmac.name }));
@@ -196,7 +196,7 @@ test('fix round 1: a file setup with values the car does not accept as they are 
   assert.ok(out.includes(`${S} 400000`) && out.includes(`${B} 9`), out);
   // a setting the car has that the file lacks (an older page), and one the car does not have
   const { [S]: _, ...lacking } = tarmac.values;
-  // fix round 2: a setting the file lacks is said apart from the values the car does not take
+  // A setting the file lacks is said apart from the values the car does not take
   const older = refused({ ...tarmac, values: lacking }, 'missing');
   assert.match(older, new RegExp(`^This run was saved without the setting ${S}, which the lancia-stratos has now, so`));
   assert.doesNotMatch(older, /does not take|\(missing\)/);
@@ -214,7 +214,7 @@ test('fix round 1: a file setup with values the car does not accept as they are 
   assert.ok(step.includes(`${B} 0.5312`), step);
 });
 
-test('fix round 1: a car named whose own setups do not fit the file\'s, while the other car of that name does: bad-request naming that car', () => {
+test('a car named whose own setups do not fit the file\'s, while the other car of that name does: bad-request naming that car', () => {
   const S4 = 'lancia-delta-s4-1986', EVO2 = 'lancia-delta-s4-evo2-italtecnica-2021';
   const made = madeRun({ slug: EVO2 });
   throwsCode(() => open(made, { carSlug: S4 }), 'bad-request', 'the other Delta S4');
@@ -224,7 +224,7 @@ test('fix round 1: a car named whose own setups do not fit the file\'s, while th
   assert.equal(open(made, { carSlug: S4, setupName: 'Tarmac · Balanced' }).setupSource, 'named');
 });
 
-test('task 5: a named setup is used and checked: a default setup, one of the player\'s own; a name the car does not have', () => {
+test('a named setup is used and checked: a default setup, one of the player\'s own; a name the car does not have', () => {
   const made = madeRun({ setup: gravel.name, driven: tarmac.name });
   const named = open(made, { setupName: tarmac.name });
   assert.equal(named.setupSource, 'named');
@@ -260,7 +260,7 @@ test('task 5: a named setup is used and checked: a default setup, one of the pla
   throwsCode(() => open(made, { setupName: 7 }), 'bad-request', 'a setup name that is not a text');
 });
 
-test('task 5: an unknown car: the recorded values are there, the car and the model are not known, and a car or a setup asked for says so', () => {
+test('an unknown car: the recorded values are there, the car and the model are not known, and a car or a setup asked for says so', () => {
   const made = madeRun({ carModel: 'Lancia Rally 999' });
   const run = open(made);
   assert.equal(run.slug, null);
@@ -286,7 +286,7 @@ test('task 5: an unknown car: the recorded values are there, the car and the mod
   throwsCode(() => open(madeRun(), { carSlug: 'mini-cooper-s-1964' }), 'bad-request', 'another car than the run\'s');
 });
 
-test('task 5: both Delta S4s send the same car name: the setup\'s values tell them apart; when they do not, ambiguous-car until the car is named', () => {
+test('both Delta S4s send the same car name: the setup\'s values tell them apart; when they do not, ambiguous-car until the car is named', () => {
   const S4 = 'lancia-delta-s4-1986', EVO2 = 'lancia-delta-s4-evo2-italtecnica-2021';
   assert.equal(carData[S4].game.car.replay.carModel, carData[EVO2].game.car.replay.carModel);
   for (const slug of [S4, EVO2]) {
@@ -336,7 +336,7 @@ test('only a run file\'s own error means a damaged file: another error while rea
   assert.ok(logs.some(l => l.includes('Array buffer allocation failed')), logs.join('\n'));
 });
 
-test('task 5: a damaged file, a file of a newer version, no bytes: a plain sentence and its code, never a crash', () => {
+test('a damaged file, a file of a newer version, no bytes: a plain sentence and its code, never a crash', () => {
   const good = madeRun().bytes;
   const cases = [
     ['too short', good.slice(0, 10), 'not-a-run'],
@@ -364,7 +364,7 @@ test('task 5: a damaged file, a file of a newer version, no bytes: a plain sente
   throwsCode(() => openRun({ name: 'x', bytes: 'text', carData, setups: {} }), 'bad-request', 'not bytes');
 });
 
-test('task 5: without the stage clock, or without its finish, from..to is the whole run (from its first record to its last) and why(\'stage\') says so', () => {
+test('without the stage clock, or without its finish, from..to is the whole run (from its first record to its last) and why(\'stage\') says so', () => {
   const none = open(madeRun({ stage: false }));
   assert.equal(none.cols.stageMs, undefined);
   assert.equal(none.from, 0);
@@ -377,7 +377,7 @@ test('task 5: without the stage clock, or without its finish, from..to is the wh
   const made = madeRun({ finish: false });
   const open1 = open(made);
   assert.equal(open1.from, made.known.stage.from, 'the start is known');
-  // fix round 2: to the first record of the clock's last time (the run's last records may share it)
+  // To the first record of the clock's last time (the run's last records may share it)
   assert.equal(open1.to, lastTime(open1.cols));
   assert.ok(open1.cols.n - 1 - open1.to < 0.01 / made.known.step + 1);
   assert.equal(open1.stageMs, null);
@@ -386,7 +386,7 @@ test('task 5: without the stage clock, or without its finish, from..to is the wh
   assert.doesNotMatch(open1.why('stage'), /start/);
 });
 
-// ------------------------------------------------------------------ fix rounds 1 and 2: the stage's attempts
+// ------------------------------------------------------------------ the stage's attempts
 
 /** The made-up run with another stage clock: clock(i, t, was) gives each record's stageMs (was: the made-up one). */
 function withClock(clock, opts = {}) {
@@ -404,7 +404,7 @@ function lastTime(cols) {
 const ms10 = t => Math.floor(t * 100 + 1e-9) * 10;
 const END = madeRun().cols.t[madeRun().cols.n - 1];
 
-test('fix round 2: the clock cut into attempts at each drop; the stage is the last finished attempt, from its last 0 to the first record of its final time', () => {
+test('the clock cut into attempts at each drop; the stage is the last finished attempt, from its last 0 to the first record of its final time', () => {
   const K = madeRun().known.stage;
   // one aborted attempt (0.2 to 1.2 s), then the wait at the start
   const one = open(withClock((i, t, was) => (t >= 0.2 && t < 1.2 ? ms10(t - 0.2) : was)));
@@ -430,7 +430,7 @@ test('fix round 2: the clock cut into attempts at each drop; the stage is the la
   assert.equal(open(madeRun()).stageNote, null);
 });
 
-test('fix round 2: a time that stands still is no attempt: a time left from the run before, alone or before an attempt; a clock that never rises', () => {
+test('a time that stands still is no attempt: a time left from the run before, alone or before an attempt; a clock that never rises', () => {
   const K = madeRun().known.stage;
   // 48367 ms from the run before, held 6 s, then 0, then an attempt of 3 s up to the run's end: that attempt
   const stale = withClock((i, t) => (t < 6 ? 48367 : t < END - 3 ? 0 : ms10(t - (END - 3))));
@@ -454,7 +454,7 @@ test('fix round 2: a time that stands still is no attempt: a time left from the 
   }
 });
 
-test('fix round 2: an attempt starts at its last 0; one that begins above 0 (the clock already running, back from a higher time, after -1) has no start in the run', () => {
+test('an attempt starts at its last 0; one that begins above 0 (the clock already running, back from a higher time, after -1) has no start in the run', () => {
   const K = madeRun().known.stage;
   // a higher time running into the stage, back to 10 ms without a 0: two attempts, the stage's start not in the run
   const drop = open(withClock((i, t, was) => (t < K.start + 0.01 ? 30000 + ms10(t) : was)));
@@ -477,7 +477,7 @@ test('fix round 2: an attempt starts at its last 0; one that begins above 0 (the
   assert.match(late.why('stage'), /start/);
 });
 
-test('task 7: a short piece of -1 (up to 0.1 s) inside the stage, the clock going on from where it was or higher, does not cut it; a longer one, or one the clock drops after, does', () => {
+test('a short piece of -1 (up to 0.1 s) inside the stage, the clock going on from where it was or higher, does not cut it; a longer one, or one the clock drops after, does', () => {
   const K = madeRun().known.stage;
   const hole = (at, long) => (i, t, was) => (t >= at && t < at + long - 1e-9 ? -1 : was);
   // one record of -1, and 0.1 s of it, in the middle of the stage: one attempt, as without them
@@ -499,7 +499,7 @@ test('task 7: a short piece of -1 (up to 0.1 s) inside the stage, the clock goin
   assert.match(back.stageNote, /2 attempts/);
 });
 
-test('fix round 3: a clock that stands inside a run is a finish only when the car drives on through it: a pause before a restart is none', () => {
+test('a clock that stands inside a run is a finish only when the car drives on through it: a pause before a restart is none', () => {
   const K = madeRun().known.stage;
   // an attempt from 17 s; its clock stands 1.2 s from 20.8 s, the car standing still since 20.677 s (a pause); then 0
   // and a restart up to the run's end
@@ -530,7 +530,7 @@ test('fix round 3: a clock that stands inside a run is a finish only when the ca
   assert.deepEqual([first.from, first.stageMs, first.why('stage')], [K.from, 3000, null]);
 });
 
-test('task 7 fix 1: a clock that stands while the speed shows 72 km/h but the car does not move is a pause, not a finish', () => {
+test('a clock that stands while the speed shows 72 km/h but the car does not move is a pause, not a finish', () => {
   const K = madeRun().known.stage;
   // as "the first alone" above (the clock stands 1.5 s from 5 s, then a restart cut off), with the speed frozen at 72 km/h
   // and the contact points standing still while the clock stands
@@ -548,7 +548,7 @@ test('task 7 fix 1: a clock that stands while the speed shows 72 km/h but the ca
   assert.match(frozen.why('stage'), /pause/);
 });
 
-test('task 7 minor C: the finish check reads the place guarded against a contact point at 0, 0, 0', () => {
+test('the finish check reads the place guarded against a contact point at 0, 0, 0', () => {
   // as the frozen case above (the clock stands 1.5 s from 5 s while the car does not move), with one wheel's contact point
   // at 0, 0, 0 on the last record of the time that stands: that point is no place, so the car did not move 5 m
   const K = madeRun().known.stage;
@@ -570,7 +570,7 @@ test('task 7 minor C: the finish check reads the place guarded against a contact
   assert.match(run.why('stage'), /pause/);
 });
 
-test('fix round 2: a run that ends 0.5 s after the clock stopped: not sure the finish is in it, no stage time', () => {
+test('a run that ends 0.5 s after the clock stopped: not sure the finish is in it, no stage time', () => {
   const K = madeRun().known.stage;
   const stop = END - 0.5;
   const r = open(withClock((i, t) => (t < K.start ? 0 : ms10(Math.min(t, stop) - K.start))));
@@ -584,7 +584,7 @@ test('fix round 2: a run that ends 0.5 s after the clock stopped: not sure the f
   assert.doesNotMatch(open(madeRun({ finish: false })).why('stage'), /stopped/);
 });
 
-test('fix round 2: for a run that ends with its finish, stageMs is telemetry.js stageResult\'s: the made-up runs, its clocks and the recordings', () => {
+test('for a run that ends with its finish, stageMs is telemetry.js stageResult\'s: the made-up runs, its clocks and the recordings', () => {
   const run = Array.from({ length: 500 }, (_, i) => Math.floor(i * 3 / 10) * 10 + 100), hold = k => new Array(k).fill(160127);
   const n = madeRun().cols.n;
   // telemetry.test.js's stageResult cases, at the end of the made-up run (-1 before them)
@@ -615,7 +615,7 @@ function recorded(file, carModel, setup, track = 'Greece Loutraki - Aghii Theodo
 }
 const asFile = (d, compound) => ({ name: d.name, surface: d.surface, values: { ...d.values }, compound });
 
-test('task 5: recordings of the game: no stage clock, not every packet kept, the setup that was driven used, the other one refused', () => {
+test('recordings of the game: no stage clock, not every packet kept, the setup that was driven used, the other one refused', () => {
   // the Stratos at speed on gravel: 1000 records over 60 s, not every packet; no standstill to check the springs on
   const run = recorded('replay-run.bin', 'Lancia Stratos HF', asFile(gravel, 'GravelSoft'));
   assert.ok(run.cols.t[1] - run.cols.t[0] > 10 * run.cols.step, 'not every packet of the game is a record');
@@ -647,7 +647,7 @@ test('task 5: recordings of the game: no stage clock, not every packet kept, the
   assert.deepEqual([g.slug, g.check.state, g.check.bias, g.setupSource], ['alfa-romeo-gta-1300-junior-1972', 'fits', null, 'file']);
 });
 
-test('task 5: a run file saved before the page knew the setup\'s surface (empty surface): the surface found as the page finds it, with that surface\'s tyres', () => {
+test('a run file saved before the page knew the setup\'s surface (empty surface): the surface found as the page finds it, with that surface\'s tyres', () => {
   const still = recorded('replay-still.bin', 'Lancia Stratos HF', { name: gravel.name, surface: '', values: { ...gravel.values }, compound: 'TarmacSoft' });
   const run = open(still);
   assert.equal(run.setup.surface, 'Gravel', 'the same-named default setup\'s surface');
@@ -655,7 +655,7 @@ test('task 5: a run file saved before the page knew the setup\'s surface (empty 
   assert.equal(run.check.state, 'fits');
 });
 
-test('fix round 1: madeRun\'s mass and front share are the car data\'s own numbers, worked out by hand', () => {
+test('madeRun\'s mass and front share are the car data\'s own numbers, worked out by hand', () => {
   const car = carData[STRATOS].game.car, K = madeRun().known.model;
   // the data's mass, its fuel (litres x density) and the crew (derived.js CREW_KG, 230.7 kg)
   const mass = car.mass + car.fuel.litres * car.fuel.density + 230.7;
@@ -666,7 +666,7 @@ test('fix round 1: madeRun\'s mass and front share are the car data\'s own numbe
   assert.equal(madeRun().known.mass, undefined, 'only under known.model');
 });
 
-test('task 5: every made-up run file reads back as it was made; the columns of the made-up run are all the run file holds', () => {
+test('every made-up run file reads back as it was made; the columns of the made-up run are all the run file holds', () => {
   const made = madeRun();
   for (const name of Object.keys(FIELDS)) assert.ok(made.cols[name], name);
   const run = open(made);
@@ -676,7 +676,7 @@ test('task 5: every made-up run file reads back as it was made; the columns of t
   }
 });
 
-test('task 5: js/analysis has no browser and no Node API, and the site modules it imports none of Node\'s', () => {
+test('js/analysis has no browser and no Node API, and the site modules it imports none of Node\'s', () => {
   const seen = new Set();
   const visit = url => {
     if (seen.has(url.href)) return;

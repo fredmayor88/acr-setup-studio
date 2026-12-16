@@ -1,4 +1,4 @@
-// Two runs of the same stage, side by side (Task 11): where along the stage the second run gained or lost time on the first,
+// Two runs of the same stage, side by side: where along the stage the second run gained or lost time on the first,
 // at the same place on the ground, and any measurements of both at those places. Pure: no browser and no Node.
 //
 // compareRuns(a, b, { values, points, range, road, tyre, tyreConfirmed }) -> answer
@@ -14,7 +14,7 @@
 // gap in the first run's recording (where nothing is known of the first run). A record of the second run that moved less than
 // STAND_M from its last match is passed over, so a place counts when the second run leaves it too. The first match is the point within
 // OFF_LINE_M whose stage time is nearest the second run's, so a stage that passes a place twice is matched right.
-// Two times (Task 11 fix 1). The rows' s and other_s are each run's time from its own stage's start (along.js timeOf), the
+// Two times. The rows' s and other_s are each run's time from its own stage's start (along.js timeOf), the
 // time corners, events and series give, so a place in this answer can be found in theirs. otherBehind_s is the difference
 // on the game's stage clock (telemetry.js stageTimes, the page's: the clock's steps of 10 ms filled in by the recorded time),
 // so a run that does not show the stage's start, or stands in a pause, counts as the game counts; on the real runs the
@@ -24,7 +24,7 @@
 // equals the difference of the two stage times (the check C26 checks it within CHECK_S).
 // Once a record of the second run has passed the end of the first run's line, the rest of the second run counts as past
 // that end (beyond), not as off the line; so do its records with no match before its first match, when that lies within
-// OFF_LINE_M of the line's start (the first run does not hold the stage's start, the second does: round 2). Cars: "different cars" only when both are known and differ, or their car names
+// OFF_LINE_M of the line's start (the first run does not hold the stage's start, the second does). Cars: "different cars" only when both are known and differ, or their car names
 // differ; one car name with a car not known says which run's car is not known.
 // Positions are the first run's metres from its stage's start (along.js distanceOf). Rows: equal steps of them over the
 // stretch both runs cover; each row gives the place at its step's end and, per value, the time-weighted mean of each

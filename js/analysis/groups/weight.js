@@ -1,11 +1,11 @@
-// Where the tyres' recorded loads sit (Task 8, second part): the front and the left share and each axle's left less right,
+// Where the tyres' recorded loads sit: the front and the left share and each axle's left less right,
 // over the page's weight bar's window. Pure.
 //
 // A value that is only arithmetic on values the game recorded, each with a confirmed sign and unit, is given when its text
-// says that arithmetic and claims nothing more (Task 8, second part). Its check is a hand-worked test and agreement with
+// says that arithmetic and claims nothing more. Its check is a hand-worked test and agreement with
 // the page, which shows the same shares.
 // - weight.frontShare, weight.leftShare, weight.leftMinusRight: derived.js weightShares over WEIGHT_WINDOW_S (0.5 s), the
-//   page's weight bar's own calculation (Task 8 fix 1: one calculation for both): the front (left) tyres' loads summed over
+//   page's weight bar's own calculation (one calculation for both): the front (left) tyres' loads summed over
 //   the records within 0.25 s each way, over all four tyres' loads summed over the same records, and each axle's left
 //   tyre's load less its right one's, the mean over them; a load of 0 or less counts 0; no value where the loads add up
 //   to less than 50 N a record, or one is not a number.

@@ -2530,7 +2530,7 @@ test('runLengthM: an empty run and a single record are 0', () => {
   assert.equal(runLengthM(lengthCols([1], [50])), 0);
 });
 
-test('Task 6 fix round 1: runDistances is runLengthM record by record (the analysis\' distance), its last value runLengthM', () => {
+test('runDistances is runLengthM record by record (the analysis\' distance), its last value runLengthM', () => {
   const t = [0, 0.05, 0.10, 5.10, 5.15, 5.10, 5.175];
   const v = [36, 36, NaN, 36, 36, 36, 36];
   const d = runDistances(lengthCols(t, v));
@@ -2546,7 +2546,7 @@ test('Task 6 fix round 1: runDistances is runLengthM record by record (the analy
   assert.equal(runDistances(lengthCols([0, 0.1001], [36, 36]))[1], 0);
 });
 
-test('Task 6 fix round 1: wheelHasLoad is the one rule for a wheel on the ground: a load above 0; the slip a moment shows uses it', () => {
+test('wheelHasLoad is the one rule for a wheel on the ground: a load above 0; the slip a moment shows uses it', () => {
   assert.equal(wheelHasLoad(1), true);
   assert.equal(wheelHasLoad(0), false);
   assert.equal(wheelHasLoad(-5), false);
@@ -2743,7 +2743,7 @@ function slipCols(n, { ratio = () => 0, load = () => 3000, dt = 0.005 } = {}) {
   return ratio ? { n, t, wheelLoad: L, slipRatio: R } : { n, t, wheelLoad: L };
 }
 
-test('task 2: wheelSlipAround reads the game\'s slipRatio: rolling 0, locked -1, twice the ground\'s speed +1; each wheel its own; the old calculation is gone', async () => {
+test('wheelSlipAround reads the game\'s slipRatio: rolling 0, locked -1, twice the ground\'s speed +1; each wheel its own; the old calculation is gone', async () => {
   const tele = await import('../js/setups/telemetry.js'), { wheelSlipAround, SLIP_WINDOW_S } = tele;
   for (const gone of ['wheelSlip', 'SLIP_SPAN_S', 'SLIP_SPIN_FLOOR_MS', 'SLIP_LOCK_FLOOR_MS']) assert.ok(!(gone in tele), gone);
   assert.equal(SLIP_WINDOW_S, 0.5);
@@ -2783,14 +2783,14 @@ test('wheelSlipAround: positive is spin and negative lock in both directions; th
   assert.equal(wheelSlipRatio(slipCols(400, { ratio: () => 1 }))[200 * 4], 1);
 });
 
-test('task 2: wheelSlipAround: a run without slipRatio has no spin or lock: NaN for all four wheels, wherever the moment', async () => {
+test('wheelSlipAround: a run without slipRatio has no spin or lock: NaN for all four wheels, wherever the moment', async () => {
   const { wheelSlipAround } = await import('../js/setups/telemetry.js');
   const old = slipCols(300, { ratio: null });
   for (const i of [0, 150, 299]) for (const v of wheelSlipAround(old, i)) assert.ok(Number.isNaN(v), `record ${i}: ${v}`);
   for (const v of wheelSlipAround(old, 150, 0)) assert.ok(Number.isNaN(v), 'window 0 too');
 });
 
-test('task 2: wheelSlipAround: the mean of slipRatio over the records within window / 2 of the moment; a wheel without load or a value that is not finite is no value; NaN when under half of them have one; nothing kept', async () => {
+test('wheelSlipAround: the mean of slipRatio over the records within window / 2 of the moment; a wheel without load or a value that is not finite is no value; NaN when under half of them have one; nothing kept', async () => {
   const { wheelSlipAround } = await import('../js/setups/telemetry.js');
   const close = (x, y, why) => assert.ok(Math.abs(x - y) < 1e-4, `${why}: ${x} against ${y}`);
   // a steady slip is that slip, in the middle and at both ends of the run (what exists of the span)
@@ -3429,7 +3429,7 @@ test('drive round 154 (A1): marks with fullTravel: a run at or past the axle\'s 
   assert.ok(!/TRAVEL_END_M/.test(readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8')), 'no TRAVEL_END_M');
 });
 
-test('task 7: runMarks is the page\'s marks for a replay: marks with each axle\'s bump and bumpFull against bumpStopTravel\'s travels, and the hits, in time order', async () => {
+test('runMarks is the page\'s marks for a replay: marks with each axle\'s bump and bumpFull against bumpStopTravel\'s travels, and the hits, in time order', async () => {
   const { Axle } = await import('../js/setups/derived.js');
   const { bumpStopTravel } = await import('../js/setups/replay.js');
   const { runMarks } = await import('../js/setups/telemetry.js');
@@ -3895,7 +3895,7 @@ test('drive round 157: recordTime: the run\'s time at a record, blended between 
   assert.equal(recordTime(cols, 99), 10.01);
 });
 
-test('task 8 fix 1: travel() gives no direction across a hole of more than 0.05 s in the records it looks over, when asked', async () => {
+test('travel() gives no direction across a hole of more than 0.05 s in the records it looks over, when asked', async () => {
   const { TRAVEL_HOLE_S, travel } = await import('../js/setups/telemetry.js');
   // 20 records 0.01 s apart, the car going straight ahead (+z) at 10 m/s, one hole between records 10 and 11 of `gap` s
   const make = gap => {

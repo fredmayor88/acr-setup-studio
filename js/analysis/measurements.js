@@ -14,7 +14,7 @@
 // - get(run): one value per record and part, NaN where there is none; through valuesOf it is worked out once per run;
 // - decimals: the most decimals an answer gives (by unit when absent); every number also keeps at most 4 significant
 //   digits;
-// - args: the arguments beside the run the value needs (Task 10: ['road', 'tyre', 'tyreConfirmed'] for the grip values, which the game does
+// - args: the arguments beside the run the value needs (['road', 'tyre', 'tyreConfirmed'] for the grip values, which the game does
 //   not send); get(run, args) then has them, and without them answers not-known with the sentence that names them;
 // - wraps: for a value that goes round, a whole turn in its unit (360 for degrees): its statistics are taken by direction
 //   (query.js statisticsOf). Only motion.slideAngle goes round (a car moving backwards is at 180 degrees); the slip angle
@@ -41,7 +41,7 @@ const GROUP_ORDER = ['driver', 'motion', 'tyres', 'balance', 'weight', 'suspensi
 
 const NOT_SENT = 'not sent by the game', NOT_IN_DATA = 'not in the data', NOT_CHECKED = 'could not be checked', NOT_WORKED = 'not worked out';
 // the game sends 0 for these in every recording so far (research/game-assumptions.md, and every one of the 26 runs
-// checked for Task 6), or does not send them at all
+// checked), or does not send them at all
 const ABSENT = [
   ['driver.handbrake', 'driver', NOT_IN_DATA, 'The handbrake is not in the data: the game does not send it.'],
   ['motion.bodyDamage', 'motion', NOT_SENT, 'Damage to the body is not sent by the game: it is 0 in every recording so far.'],
@@ -57,12 +57,12 @@ const ABSENT = [
   ['brakes.absActive', 'brakes', NOT_SENT, 'Whether the ABS acts is not sent by the game: it is 0 in every recording so far.'],
   ['road.surface', 'road', NOT_IN_DATA, 'The road\'s surface (tarmac, gravel, snow, wet) is not in the data: the game does not send it.'],
   ['road.weather', 'road', NOT_IN_DATA, 'The weather is not in the data: the game does not send it.'],
-  // Task 7: worked out from the contact points, they do not follow the wheels' movement on every recorded run (groups/road.js)
+  // Worked out from the contact points, they do not follow the wheels' movement on every recorded run (groups/road.js)
   ['road.roughness', 'road', NOT_CHECKED, 'The road\'s roughness is not given: worked out from where the tyres touch the road, it does not '
     + 'follow how fast the wheels move up and down on every recorded run, so it could not be checked.'],
   ['road.bumps', 'road', NOT_CHECKED, 'The bumps under each wheel are not given: worked out from where each tyre touches the road, they do '
     + 'not follow how fast the wheels move up and down on every recorded run, so they could not be checked.'],
-  // Task 8: their checks failed (groups/motion.js, groups/tyres.js and tools/check_analysis.mjs say how)
+  // Their checks failed (groups/motion.js, groups/tyres.js and tools/check_analysis.mjs say how)
   ['motion.cornerRadius', 'motion', NOT_CHECKED, 'The radius of the car\'s path at each moment is not given: worked out from the path, it does not match '
     + 'the speed and turning rate in gentle bends on every recorded run, so it could not be checked. The list of corners gives each corner\'s radius.'],
   ['tyre.squash', 'tyres', NOT_CHECKED, 'How far each tyre is squashed is not given: the game\'s wheel speed and slip ratio go with the tyre\'s '
@@ -80,7 +80,7 @@ const ABSENT = [
   ['weight.loadTransfer', 'weight', NOT_CHECKED, 'The load moved across each axle, and its split into springs, anti-roll bars, stops, dampers and links, is not '
     + 'given: record by record the tyres\' loads do not follow the sideways force, and the dampers\' forces are not known. '
     + 'weight.leftMinusRight, weight.leftShare and weight.frontShare give where the recorded loads sit over 0.5 s.'],
-  // Task 9: their checks failed, or they are not worked out (groups/suspension.js and tools/check_analysis.mjs say how)
+  // Their checks failed, or they are not worked out (groups/suspension.js and tools/check_analysis.mjs say how)
   ['suspension.damperSpeed', 'suspension', NOT_CHECKED, 'The damper\'s speed through the car\'s model is not given: where the damper does not move '
     + 'with the spring its scale is not proven, as the forces at each wheel would add up as badly with a speed too low, so it could not be checked. '
     + 'suspension.compressionSpeed gives the spring\'s compression speed, and suspension.fastDamping the damper\'s fast range where it moves with the spring.'],

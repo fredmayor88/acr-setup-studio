@@ -1,4 +1,4 @@
-// Task 8: the car's movement worked out from the recorded values (js/analysis/groups/motion.js): where the car is on the
+// The car's movement worked out from the recorded values (js/analysis/groups/motion.js): where the car is on the
 // ground, its slide angle and slide score, and its roll and pitch against the road. On made-up runs
 // (testlib/analysisRun.js), some with columns changed, never on the player's runs. Known answers are worked out by hand
 // from how the made-up run is made (its top comment), not by the code under test.
@@ -28,7 +28,7 @@ function edited(opts, edit) {
 function each(cols, a, b, fn) { for (let i = 0; i < cols.n; i++) if (cols.t[i] >= a - 1e-9 && cols.t[i] < b - 1e-9) fn(i); }
 const DEG = 180 / Math.PI;
 
-test('task 8: motion.positionX and positionY are metres on the ground seen from above, the right way round', () => {
+test('motion.positionX and positionY are metres on the ground seen from above, the right way round', () => {
   const run = open(madeRun()), X = values(run, 'motion.positionX'), Y = values(run, 'motion.positionY');
   // the made-up run starts heading along the game's +z: up on the map. 72 km/h = 20 m/s on the straight from 7 to 8.5 s
   const a = at(run, 7.1), b = at(run, 8.4);
@@ -46,7 +46,7 @@ test('task 8: motion.positionX and positionY are metres on the ground seen from 
   assert.deepEqual(listMeasurements({ group: 'motion' }).filter(m => m.id.startsWith('motion.position')).map(m => [m.unit, m.source]), [['m', 'calculated'], ['m', 'calculated']]);
 });
 
-test('task 8: one record put far away has no place, and the records around it keep theirs', () => {
+test('one record put far away has no place, and the records around it keep theirs', () => {
   const made = edited({}, (cols, K) => {
     const i = Math.round(7.5 / K.step);
     for (let w = 0; w < 4; w++) cols.tyreContactPoint[i * 12 + w * 3] += 477;
@@ -64,7 +64,7 @@ const turned = (deg, a, b) => edited({}, cols => each(cols, a, b, i => {
   V[i * 3] = l * c + f * s; V[i * 3 + 2] = f * c - l * s;
 }));
 
-test('task 8: motion.slideAngle is 0 without a slide, minus the nose\'s turn to the right of the path, 180 going backwards, none standing', () => {
+test('motion.slideAngle is 0 without a slide, minus the nose\'s turn to the right of the path, 180 going backwards, none standing', () => {
   const run = open(madeRun()), A = values(run, 'motion.slideAngle');
   near(A[at(run, 7.5)], 0, 1e-6, 'straight');
   // by hand: the Stratos carries 41.2 % of its weight on the front axle (its data's frontWeight), so the middle of its four
@@ -83,7 +83,7 @@ test('task 8: motion.slideAngle is 0 without a slide, minus the nose\'s turn to 
   assert.equal(m.unit, '°');
 });
 
-test('task 8: motion.slideScore is the score of the slide a record is in, 0 outside: a 20 degree slide at 72 km/h for 1.2 s', () => {
+test('motion.slideScore is the score of the slide a record is in, 0 outside: a 20 degree slide at 72 km/h for 1.2 s', () => {
   assert.ok(values(open(madeRun()), 'motion.slideScore').every(v => v === 0), 'no slide, no score');
   const run = open(turned(20, 7.1, 8.3));
   const S = values(run, 'motion.slideScore');
@@ -95,13 +95,13 @@ test('task 8: motion.slideScore is the score of the slide a record is in, 0 outs
   assert.equal(S[at(run, 6.5)], 0, 'before the slide');
 });
 
-test('task 8: the radius of the path at each record is absent: it failed its check; the corners list keeps each corner\'s', () => {
+test('the radius of the path at each record is absent: it failed its check; the corners list keeps each corner\'s', () => {
   const m = measurement('motion.cornerRadius');
   assert.equal(m.absent, 'could not be checked');
   assert.match(m.text, /corners/);
 });
 
-test('task 8: motion.rollToRoad and pitchToRoad are the body\'s roll and pitch less the road\'s slopes', () => {
+test('motion.rollToRoad and pitchToRoad are the body\'s roll and pitch less the road\'s slopes', () => {
   // roll 2 degrees left side down on a road falling 3 % to the car's left; pitch 1 degree nose up on a road rising 2 %.
   // The first straight runs along the game's +z with the car's left at +x.
   const run = open(edited({}, cols => {
@@ -117,7 +117,7 @@ test('task 8: motion.rollToRoad and pitchToRoad are the body\'s roll and pitch l
   near(values(flat, 'motion.rollToRoad')[i], 0, 1e-6, 'level on a level road');
 });
 
-test('task 8: the movement values need neither the tyres\' values nor the model', () => {
+test('the movement values need neither the tyres\' values nor the model', () => {
   const run = open(madeRun({ tyres: false, setup: null }));
   for (const id of ['motion.positionX', 'motion.positionY', 'motion.slideAngle', 'motion.slideScore', 'motion.rollToRoad', 'motion.pitchToRoad']) {
     assert.deepEqual([...measurement(id).needs], [], id);
@@ -125,7 +125,7 @@ test('task 8: the movement values need neither the tyres\' values nor the model'
   }
 });
 
-test('task 8 fix 1: the slide angle\'s text says that in a tight turn it is not 0 without a slide', () => {
+test('the slide angle\'s text says that in a tight turn it is not 0 without a slide', () => {
   const text = measurement('motion.slideAngle').text;
   assert.match(text, /tight turn/);
   assert.match(text, /not 0 even without any slide/);
@@ -158,7 +158,7 @@ function turnIn(cols, deg, a, b) {
   });
 }
 
-test('task 10 (task 8 minor A): motion.slideAngle has no value where the records it looks over hold a hole of more than 0.05 s', () => {
+test('motion.slideAngle has no value where the records it looks over hold a hole of more than 0.05 s', () => {
   // the slide of the test above (nose 10 degrees right of the path), with the records after 7.70 s and before 7.76 s taken
   // out: within 5 records of the hole there is no value, further away it is -10 as before
   const run = holed(cols => turnIn(cols, 10, 7.1, 8.4), 7.70, 7.76), A = values(run, 'motion.slideAngle'), after = at(run, 7.75);
@@ -169,12 +169,12 @@ test('task 10 (task 8 minor A): motion.slideAngle has no value where the records
   // a hole of 0.03 s is no hole
   const small = holed(cols => turnIn(cols, 10, 7.1, 8.4), 7.70, 7.73);
   near(values(small, 'motion.slideAngle')[at(small, 7.73)], -10, 1e-4, 'across a step of 0.03 s');
-  // the hole has a sentence of its own (Task 10 fix 1)
+  // the hole has a sentence of its own
   const sentences = measurement('motion.slideAngle').text.split(/(?<=\.)\s+(?=[A-Z])/);
   assert.ok(sentences.some(x => /hole in the recording/.test(x) && !/tight turn|hairpin/.test(x)), `a sentence of its own: ${sentences.join(' | ')}`);
 });
 
-test('task 10 (task 8 minor A): motion.slideScore has no value in a slide whose records, or the records it looks over, hold a hole', () => {
+test('motion.slideScore has no value in a slide whose records, or the records it looks over, hold a hole', () => {
   // the 20 degree slide of the test above with a hole of 0.06 s inside it: the whole slide has no score; before it, away
   // from the hole, the score is 0 as before
   const run = holed(cols => turnIn(cols, 20, 7.1, 8.3), 7.70, 7.76), S = values(run, 'motion.slideScore');

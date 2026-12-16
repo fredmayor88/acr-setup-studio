@@ -27,7 +27,7 @@
 //   { corner: n, phase? } (corners.js cornerRange: all the corner's phases, or one; a phase this corner lacks is not known). None: the stage, from run.from to run.to. Without a stage start (see
 //   run.why('stage')) the run's first record is 0, and the answer's note says so, with a range of its own too. A run with
 //   more than one attempt at the stage has run.stageNote in the note as well (series too).
-// - road, tyre (Task 10): the arguments the grip values take (measurement.args), handed on to them; road one of grip.js
+// - road, tyre: the arguments the grip values take (measurement.args), handed on to them; road one of grip.js
 //   ROADS, tyre a text. A value that needs them answers not-known without them, in `missing` or as the filter's error.
 // - stats: of mean, median, spread (the standard deviation), min, max, p10, p90 (each value, each part), share and link
 //   (the correlation of the first two values, with its record count). Default: mean, min and max. share gives
@@ -41,7 +41,7 @@
 // its other statistics as that mean plus each record's difference from it, or `notKnown` with the reason when its records
 // lie half a turn or more apart (statisticsOf).
 //
-// Task 11: compare.js asks for its values the same way, through keysFit, valuesAsked, argsAsked, argNotes, read and partsOf.
+// Compare.js asks for its values the same way, through keysFit, valuesAsked, argsAsked, argNotes, read and partsOf.
 //
 // series(run, { values, range, points = 200, by = 'time', road, tyre }) -> { run, range, by, step_s | step_m, points, columns, rows,
 //   missing?, note? }: the range cut in equal steps of time or distance, `points` of them (at most MOST_POINTS, and fewer
@@ -102,9 +102,9 @@ export function keysFit(obj, allowed, what) {
   if (extra.length) throw bad(`${what} takes ${list(allowed.map(quote))} only, not ${list(extra.map(quote))}.`);
 }
 
-/** The arguments some measurements take beside the run (measurement.args: Task 10's grip values): { road, tyre,
+/** The arguments some measurements take beside the run (measurement.args: the grip values): { road, tyre,
  *  tyreConfirmed }, each null when not given. road is one of ROADS, tyre a text and tyreConfirmed a text, or true or false
- *  (Task 10 rounds 3 and 4: the player's word on the tyres, the value a refusal named); whether the car has that tyre and
+ *  (the player's word on the tyres, the value a refusal named); whether the car has that tyre and
  *  whether that value is the one named is the value's own answer. */
 export function argsAsked(request) {
   const { road, tyre, tyreConfirmed } = request;
@@ -116,7 +116,7 @@ export function argsAsked(request) {
   return { road: road ?? null, tyre: tyre ?? null, tyreConfirmed: tyreConfirmed ?? null };
 }
 
-/** The sentences the values that take arguments add to the note (measurement.note: Task 10 fix 1, the road and the tyres
+/** The sentences the values that take arguments add to the note (measurement.note: the road and the tyres
  *  given, which the game records neither), each once, for the measurements `ms` a question used. */
 export function argNotes(run, ms, args) {
   const out = [];

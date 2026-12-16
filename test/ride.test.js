@@ -87,7 +87,7 @@ function sceneAt(slug, t) {
   return { car: run.car.game, axles, pose: mo.pose, rideGround };
 }
 
-test('task 9 fix 1: ride.js gives what view3d.js gave before the move, on six cars and six moments each', () => {
+test('ride.js gives what view3d.js gave before the move, on six cars and six moments each', () => {
   for (const slug of CARS) for (const t of TIMES) {
     const scene = sceneAt(slug, t);
     assert.deepEqual(ride.posedRide(scene), posedRide(scene), `${slug} at ${t} s`);
@@ -100,7 +100,7 @@ test('task 9 fix 1: ride.js gives what view3d.js gave before the move, on six ca
   assert.equal(viewRideOverGround, ride.rideOverGround);
 });
 
-test('task 9 fix 1: the view\'s ride-height labels and markers are the moved code\'s', () => {
+test('the view\'s ride-height labels and markers are the moved code\'s', () => {
   for (const slug of CARS) for (const t of TIMES) {
     const scene = sceneAt(slug, t), old = posedRide(scene);
     const mm = y => { const v = Math.round(y * 1000); return `${v < 0 ? '−' : ''}${Math.abs(v)} mm`; };

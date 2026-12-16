@@ -1,4 +1,4 @@
-// Task 9: the drivetrain (js/analysis/groups/drivetrain.js), and the car's gearing handed over with its data. On made-up
+// The drivetrain (js/analysis/groups/drivetrain.js), and the car's gearing handed over with its data. On made-up
 // runs (testlib/analysisRun.js), never on the player's runs. The known answers are worked out by hand from the made-up
 // run's columns (its top comment: the wheels' speed over the ground over their unloaded radius, the revs from the gear).
 import { test } from 'node:test';
@@ -15,7 +15,7 @@ const values = (run, id) => valuesOf(run, measurement(id));
 const at = (run, t) => run.cols.t.findIndex(x => x >= t - 1e-9);
 const RPM = 60 / (2 * Math.PI);
 
-test('task 9: the car data handed over holds the gearing (data/<slug>.json), and the run keeps it', () => {
+test('the car data handed over holds the gearing (data/<slug>.json), and the run keeps it', () => {
   assert.ok(Array.isArray(carData['lancia-stratos'].gearing.engine.curve));
   const run = open(madeRun());
   assert.equal(run.car.gearing, carData['lancia-stratos'].gearing);
@@ -25,19 +25,19 @@ test('task 9: the car data handed over holds the gearing (data/<slug>.json), and
   assert.equal(openRun({ name: made.name, bytes: made.bytes, carData: bare }).car.gearing, null);
 });
 
-test('task 9: the driven wheels are the axles with a differential setting: rear, front, or all four', () => {
+test('the driven wheels are the axles with a differential setting: rear, front, or all four', () => {
   assert.deepEqual(drivenWheels(carData['lancia-stratos'].data), [2, 3]);
   assert.deepEqual(drivenWheels(carData['mini-cooper-s-1964'].data), [0, 1]);
   assert.deepEqual(drivenWheels(carData['audi-quattro-gr4-1981'].data), [0, 1, 2, 3]);
 });
 
-test('task 9: drivetrain.engineSpeed is the game\'s revs', () => {
+test('drivetrain.engineSpeed is the game\'s revs', () => {
   const made = madeRun(), run = open(made), E = values(run, 'drivetrain.engineSpeed');
   assert.equal(E[at(run, 10)], made.cols.rpms[at(run, 10)]);
   assert.deepEqual(measurement('drivetrain.engineSpeed').needs, []);
 });
 
-test('task 9: drivetrain.engineOverWheels is the revs over the driven wheels\' mean speed in rpm', () => {
+test('drivetrain.engineOverWheels is the revs over the driven wheels\' mean speed in rpm', () => {
   const made = madeRun(), run = open(made), R = values(run, 'drivetrain.engineOverWheels'), w = made.cols.wheelAngularSpeed;
   // the Stratos drives its rear wheels: in the corner at 10 s, by hand from the columns
   const i = at(run, 10), rear = (w[i * 4 + 2] + w[i * 4 + 3]) / 2 * RPM;
@@ -50,7 +50,7 @@ test('task 9: drivetrain.engineOverWheels is the revs over the driven wheels\' m
   near(M[j], mini.cols.rpms[j] / ((v[j * 4] + v[j * 4 + 1]) / 2 * RPM), 1e-4, 'Mini in the corner');
 });
 
-test('task 9: drivetrain.wheelSpeedDifference is each axle\'s left wheel\'s speed less its right one\'s, in rpm', () => {
+test('drivetrain.wheelSpeedDifference is each axle\'s left wheel\'s speed less its right one\'s, in rpm', () => {
   const made = madeRun(), run = open(made), D = values(run, 'drivetrain.wheelSpeedDifference'), w = made.cols.wheelAngularSpeed, i = at(run, 10);
   // a right-hand corner: the left wheels run on the outside, faster
   near(D[i * 2], (w[i * 4] - w[i * 4 + 1]) * RPM, 1e-3, 'front');
@@ -59,11 +59,11 @@ test('task 9: drivetrain.wheelSpeedDifference is each axle\'s left wheel\'s spee
   near(D[at(run, 13) * 2], 0, 1e-3, 'straight');
 });
 
-test('task 9 fix 1: drivetrain.engineOverWheels says it is given in neutral and with the clutch open too', () => {
+test('drivetrain.engineOverWheels says it is given in neutral and with the clutch open too', () => {
   assert.match(measurement('drivetrain.engineOverWheels').text, /given in neutral and with the clutch open too/);
 });
 
-test('task 9 fix 1: drivetrain.axleSpeedDifference is the front driven axle\'s mean wheel speed less the rear\'s, on a car that drives both', () => {
+test('drivetrain.axleSpeedDifference is the front driven axle\'s mean wheel speed less the rear\'s, on a car that drives both', () => {
   const made = madeRun({ slug: 'audi-quattro-gr4-1981' }), run = open(made), D = values(run, 'drivetrain.axleSpeedDifference'), w = made.cols.wheelAngularSpeed;
   assert.equal(D.length, run.cols.n);
   for (const t of [1, 10, 13]) {
@@ -76,7 +76,7 @@ test('task 9 fix 1: drivetrain.axleSpeedDifference is the front driven axle\'s m
   assert.throws(() => values(open(madeRun({ slug: 'mini-cooper-s-1964' })), 'drivetrain.axleSpeedDifference'), e => e.code === 'not-known' && /drives only its front wheels/.test(e.message));
 });
 
-test('task 9 fix 1: the absent gear\'s ratio says what was found', () => {
+test('the absent gear\'s ratio says what was found', () => {
   const text = measurement('drivetrain.gearRatio').text;
   assert.match(text, /single records of .+ spread too far/);
   assert.match(text, /median fits the data's ratio within 1 % in 92 of 94 gears/);

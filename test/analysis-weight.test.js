@@ -1,4 +1,4 @@
-// Task 8: where the tyres' recorded loads sit (js/analysis/groups/weight.js): the front and the left share and each axle's
+// Where the tyres' recorded loads sit (js/analysis/groups/weight.js): the front and the left share and each axle's
 // left less right, over the page's weight bar's window (0.5 s). On made-up runs (testlib/analysisRun.js), never on the
 // player's runs. Known answers are worked out by hand from how the made-up run makes its loads (its top comment: the load
 // at rest of each wheel, moved lengthways by mass x acceleration x cgHeight / wheelbase and sideways per axle by its share
@@ -24,7 +24,7 @@ const BRAKING = 17.05; // braking at 8 m/s² in a straight line, 16.427 to 17.67
 const made = madeRun(), K = made.known, rest = K.model.staticLoad, all = rest.reduce((a, b) => a + b, 0);
 const m = K.model.mass, h = K.cgHeight, sf = K.model.frontShare;
 
-test('task 8, second part: weight.frontShare is the front tyres\' share of the recorded loads over 0.5 s, in percent', () => {
+test('weight.frontShare is the front tyres\' share of the recorded loads over 0.5 s, in percent', () => {
   const run = open(made), F = values(run, 'weight.frontShare');
   // the corner moves load across, not along: the front's share at rest
   near(F[at(run, MIDDLE)], 100 * (rest[0] + rest[1]) / all, 1e-3, 'in the corner');
@@ -32,7 +32,7 @@ test('task 8, second part: weight.frontShare is the front tyres\' share of the r
   near(F[at(run, BRAKING)], 100 * (rest[0] + rest[1] + m * 8 * h / K.wheelbase) / all, 1e-3, 'braking');
 });
 
-test('task 8, second part: weight.leftShare is the left tyres\' share of the recorded loads over 0.5 s, in percent', () => {
+test('weight.leftShare is the left tyres\' share of the recorded loads over 0.5 s, in percent', () => {
   const run = open(made), S = values(run, 'weight.leftShare');
   // the right-hand corner moves each axle's share of m x 8 x h over its track onto the left (outer) tyre
   const moved = m * 8 * h * (sf / K.track.front + (1 - sf) / K.track.rear);
@@ -40,7 +40,7 @@ test('task 8, second part: weight.leftShare is the left tyres\' share of the rec
   near(S[at(run, BRAKING)], 50, 1e-3, 'braking straight');
 });
 
-test('task 8, second part: weight.leftMinusRight is each axle\'s left tyre\'s recorded load less its right one\'s over 0.5 s', () => {
+test('weight.leftMinusRight is each axle\'s left tyre\'s recorded load less its right one\'s over 0.5 s', () => {
   const run = open(made), D = values(run, 'weight.leftMinusRight'), i = at(run, MIDDLE);
   // in the right-hand corner the left tyre of each axle has its share of m x 8 x h over the track more, the right one less
   near(D[i * 2], 2 * sf * m * 8 * h / K.track.front, 0.1, 'front');
@@ -49,7 +49,7 @@ test('task 8, second part: weight.leftMinusRight is each axle\'s left tyre\'s re
   assert.equal(measurement('weight.leftMinusRight').per, 'axle');
 });
 
-test('task 8, second part: the shares are the page\'s weight bar\'s, record for record', () => {
+test('the shares are the page\'s weight bar\'s, record for record', () => {
   // a run with holes in its loads: one wheel lifted for a moment and a stretch of wheels with no load
   const cols = { ...made.cols };
   for (const k of Object.keys(cols)) if (ArrayBuffer.isView(cols[k])) cols[k] = cols[k].slice();
@@ -73,14 +73,14 @@ test('task 8, second part: the shares are the page\'s weight bar\'s, record for 
   }
 });
 
-test('task 8, second part: weight.loadTransfer is absent and names the three that are given', () => {
+test('weight.loadTransfer is absent and names the three that are given', () => {
   const m = measurement('weight.loadTransfer');
   assert.equal(m.absent, 'could not be checked');
   assert.match(m.text, /weight\.leftMinusRight/);
   assert.throws(() => values(open(made), 'weight.loadTransfer'), e => e instanceof AnalysisError && e.code === 'not-known');
 });
 
-// The page's weight bar before Task 8 fix 1, as it was (derived.js frontShareAround, round 98), kept here only to compare
+// The page's weight bar before it took weightShares, as it was (derived.js frontShareAround), kept here only to compare
 // the one whole-run calculation with it: the page's numbers must not change.
 function oldShareAround(t, load, i, window, mine = k => k < 2) {
   const half = window / 2 + 1e-9;
@@ -100,7 +100,7 @@ function oldShareAround(t, load, i, window, mine = k => k < 2) {
   return all < 50 * (b - a + 1) ? null : Math.max(0, Math.min(1, front / all));
 }
 
-test('task 8 fix 1: one calculation of the weight shares, the page\'s numbers the same as before, with wheels in the air and a hole', () => {
+test('one calculation of the weight shares, the page\'s numbers the same as before, with wheels in the air and a hole', () => {
   // made data: the made-up run's loads, one wheel in the air for a moment, all four for a jump, a load that is not a
   // number, and a hole of 0.4 s in the recording (the records from 6.0 to 6.4 s taken out)
   const made = madeRun(), src = made.cols, keep = [];
@@ -128,7 +128,7 @@ test('task 8 fix 1: one calculation of the weight shares, the page\'s numbers th
   assert.match(readFileSync(new URL('../js/analysis/groups/weight.js', import.meta.url), 'utf8'), /weightShares\(/);
 });
 
-test('task 8 fix 1: the weight texts say the recorded loads over 0.5 s and that from moment to moment they do not follow the acceleration, nothing more', () => {
+test('the weight texts say the recorded loads over 0.5 s and that from moment to moment they do not follow the acceleration, nothing more', () => {
   for (const id of ['weight.frontShare', 'weight.leftShare', 'weight.leftMinusRight']) {
     const text = measurement(id).text;
     assert.match(text, /recorded loads? .*over 0\.5 s/, id);

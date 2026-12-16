@@ -1,9 +1,9 @@
 // Each tyre as the game recorded it: load, pressure, wheel speed, slip, forces, aligning torque, temperature; and, worked
-// out (Task 8), whether the wheel is off the road and the size of its force over its load; and (Task 10) the share of the
+// out, whether the wheel is off the road and the size of its force over its load; and the share of the
 // limit slip per tyre and axle (js/analysis/slide.js) and grip used per axle (js/analysis/grip.js), which take the
 // arguments "road" and "tyre" (measurements.js valuesOf). Pure.
 //
-// How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (Task 6 report; game-assumptions.md):
+// How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (game-assumptions.md):
 // - slipAngle: in radians, minus the angle from where the tyre points (tyreContactHeading, backwards) to where its contact
 //   point moves: r -0.99 to -0.999, slope -0.99 to -1.03 on 24 runs (on the other two, a Fulvia's and a Delta S4's, the same within
 //   20 degrees). So it is positive when the tyre moves to the right of where it points. fy has its sign: r 0.47 to 0.92.
@@ -25,12 +25,12 @@
 // - tyreCoreTemperature kelvin. tyreTemp holds the same numbers (in 23 runs in every record, in three others all but 2 to 4
 //   records, at most 0.0004 K apart), so it is not given twice.
 //
-// Worked out (Task 8; tools/check_analysis.mjs, Task 8 report):
+// Worked out (tools/check_analysis.mjs):
 // - tyre.inAir: 100 where the wheel's load is 0 or less (the page's rule, wheelHasLoad). Check C7 on the 26 runs: there the
 //   game's fx and fy are exactly 0 on all 56,790 wheel-records. The four stretches of 0.1 s or more with all four wheels
 //   off the road are all in crashes: three fall (mean vertical g -0.96 to -1.02), one is the body against something (-0.12),
 //   so the text says off the road, not in the air.
-// - tyre.forceOverLoad: hypot(fx, fy) / load, the game's own values and nothing more (Task 8, second part: a value that is
+// - tyre.forceOverLoad: hypot(fx, fy) / load, the game's own values and nothing more (a value that is
 //   only arithmetic on recorded values says that arithmetic and claims nothing more). None under FORCE_LOAD_MIN, where the
 //   ratio is only noise. Known not to follow from it (check C8, kept as a finding): record by record the four tyres' summed
 //   loads do not follow the car's vertical acceleration (slope 0.43 to 0.91), so it is not the grip the car moves by. Their
@@ -47,7 +47,7 @@ import { gripNote, gripValues } from '../grip.js';
 const game = { group: 'tyres', source: 'game', per: 'wheel', needs: [] };
 const tyres = { ...game, needs: ['tyres'] };
 const onTheGround = { column: 'wheelLoad', label: 'wheel loads', rule: wheelHasLoad };
-// the grip values (Task 10, js/analysis/grip.js): they need the road and the tyres, which the game does not send
+// the grip values (js/analysis/grip.js): they need the road and the tyres, which the game does not send
 const grip = { group: 'tyres', source: 'calculated', needs: ['tyres', 'car'], args: ['road', 'tyre', 'tyreConfirmed'] };
 const ARGS = 'It needs the arguments "road" (only "dry" is known so far) and "tyre" (the tyres fitted), as the game records neither, and '
   + 'it is not known when the run\'s forces do not fit those tyres, unless "tyreConfirmed" is the value the refusal named, sent once the player confirmed them.';

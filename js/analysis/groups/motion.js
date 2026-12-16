@@ -1,7 +1,7 @@
 // The car's movement: as the game recorded it (speed, accelerations, turning speeds, pitch and roll), and worked out from it
 // (where the car is on the ground, its slide angle and slide score, its roll and pitch against the road). Pure.
 //
-// How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (Task 6 report):
+// How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h:
 // (Two runs hold a crash of up to 460 g, which spoils their correlations; they are left out of the ranges below.)
 // - accG[2] (along): against the speed's change, slope 0.99 to 1.01 on 20 runs and 0.81 to 1.04 on four more, r 0.85 to
 //   0.996: g, positive speeding up.
@@ -19,7 +19,7 @@
 // Not given: localVelocity's second value, which does not follow the vertical speed (r -0.08 to -0.23): its meaning is not
 // known. Its first and third (sideways and forward speed) check the slide angle (tools/check_analysis.mjs).
 //
-// Worked out (Task 8), each checked on the recorded runs with tools/check_analysis.mjs (its numbers: the Task 8 report):
+// Worked out, each checked on the recorded runs with tools/check_analysis.mjs:
 // - motion.positionX, positionY: place.js placeOf, the page's map line (the middle of the four contact points) seen from
 //   above the right way round, a record far from the path left out. Checked: the car's left is its forward turned left
 //   (as the page's map draws it), every corner's side has the yaw rate's sign, the length along them is the speed's.
@@ -29,7 +29,7 @@
 //   of the contact points by the car data's front share (that middle lies 0.04 to 0.29 m ahead of or behind it, by car).
 // - motion.slideScore: the page's slide score (telemetry.js allSlides) of the slide a record is in.
 // - Both have no value where the records the direction of travel looks over (5 each way) hold a step of more than
-//   TRAVEL_HOLE_S (Task 8 minor A): the page reads such a hole as a straight line, and keeps doing so (a run recorded at a
+//   TRAVEL_HOLE_S: the page reads such a hole as a straight line, and keeps doing so (a run recorded at a
 //   low rate would otherwise show no direction at all on the page).
 // - motion.rollToRoad, pitchToRoad: the recorded roll and pitch less the road's slopes (groups/road.js). Checked against
 //   the suspension's and the tyres' compression left against right and front against rear.
@@ -48,7 +48,7 @@ const calc = { group: 'motion', source: 'calculated', per: 'car', needs: [] };
 const placeAxis = axis => run => Float32Array.from(placeOf(run)[axis]);
 
 // The page's direction of travel (telemetry.js travel) looks over this many records each way; the page reads it across a
-// hole in the recording as a straight line, so the analysis gives no value where those records hold a hole (Task 8 minor A)
+// hole in the recording as a straight line, so the analysis gives no value where those records hold a hole
 const TRAVEL_RECORDS = 5;
 
 /** For each record, whether the records the direction of travel looks over (TRAVEL_RECORDS each way, within the run) hold
