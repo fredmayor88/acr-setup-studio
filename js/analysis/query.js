@@ -54,7 +54,7 @@ import { AnalysisError } from './errors.js';
 import { AXLES, PER_VALUES, WHEELS, keyOf, measurement, round, rounded, valuesOf } from './measurements.js';
 import { distanceOf, rises, timeOf, weightsOf } from './along.js';
 import { CORNER_PHASES, CORNERS_NOTE, checkPhase, cornerKeys, cornerRange } from './corners.js';
-import { ROADS } from './grip.js';
+import { ROADS, TYRE_CONFIRMED_BAD, tyreConfirmedFits } from './grip.js';
 
 export const STATS = Object.freeze(['mean', 'median', 'spread', 'min', 'max', 'p10', 'p90', 'share', 'link']);
 const DEFAULT_STATS = ['mean', 'min', 'max'];
@@ -101,11 +101,12 @@ export function keysFit(obj, allowed, what) {
 }
 
 /** The arguments some measurements take beside the run (measurement.args: Task 10's grip values): { road, tyre,
- *  tyreConfirmed }, each null when not given. road is one of ROADS, tyre a text and tyreConfirmed true or false (Task 10
- *  round 3: the player's word on the tyres); whether the car has that tyre is the value's own answer. */
+ *  tyreConfirmed }, each null when not given. road is one of ROADS, tyre a text and tyreConfirmed a text, or true or false
+ *  (Task 10 rounds 3 and 4: the player's word on the tyres, the value a refusal named); whether the car has that tyre and
+ *  whether that value is the one named is the value's own answer. */
 export function argsAsked(request) {
   const { road, tyre, tyreConfirmed } = request;
-  if (given(tyreConfirmed) && typeof tyreConfirmed !== 'boolean') throw bad('"tyreConfirmed" is true or false: true only once the player confirmed the tyres named.');
+  if (!tyreConfirmedFits(tyreConfirmed)) throw bad(TYRE_CONFIRMED_BAD);
   if (given(road) && !ROADS.includes(road)) {
     throw bad(`"road" is ${list(ROADS.map(quote), 'or')}: whether the road was dry, which the game does not send.`);
   }
@@ -240,7 +241,7 @@ function reader(run, m, k, what, args) {
   try {
     v = valuesOf(run, m, args);
   } catch (e) {
-    if (e instanceof AnalysisError) throw new AnalysisError(e.code, `${what[0].toUpperCase()}${what.slice(1)} on ${m.id} cannot be answered for this run. ${e.message}`);
+    if (e instanceof AnalysisError) throw new AnalysisError(e.code, `${what[0].toUpperCase()}${what.slice(1)} on ${m.id} cannot be answered for this run. ${e.message}`, e.fields);
     throw e;
   }
   const per = PER_VALUES[m.per];
@@ -522,7 +523,7 @@ export function read(run, ms, args) {
       got.push({ m, v: valuesOf(run, m, args) });
     } catch (e) {
       if (!(e instanceof AnalysisError)) throw e;
-      missing.push({ value: m.id, why: e.message });
+      missing.push({ value: m.id, why: e.message, ...e.fields });
     }
   }
   return { got, missing };

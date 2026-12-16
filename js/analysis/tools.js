@@ -57,9 +57,8 @@ const TYRE = { type: 'string', description: 'The id of the tyres that were fitte
   + '"unknown". The game does not record it: ask the player, never guess.' };
 const OWN = { type: 'boolean', description: 'true to take the player\'s own setup named in "setup" when the car also has a default setup of that '
   + 'name (the answer says when both exist); without it, false: the default setup.' };
-const TYRE_CONFIRMED = { type: 'boolean', description: 'true only when an answer said the run\'s forces do not fit the tyres named and '
-  + 'the player then confirmed that those tyres were fitted: the answer is then given and rests on the player\'s word. Never set it on '
-  + 'your own; without it, false.' };
+const TYRE_CONFIRMED = { type: 'string', description: 'Only after a refusal that names a value here: ask the player again which tyres were '
+  + 'fitted, and when the player is sure, send that value. Never without asking the player.' };
 const VALUES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MOST_VALUES, description: `1 to ${MOST_VALUES} measurement ids from `
   + 'list_measurements, such as ["motion.speed", "tyre.load"]. A value of each wheel comes in four parts (fl, fr, rl, rr), of each axle in two.' };
 const RANGE = { type: 'object', description: 'Part of the stage, one of: { "time": [from, to] } seconds from the stage\'s start, { "distance": [from, to] } '
@@ -261,7 +260,8 @@ function argsOf(tool, argsJson) {
   for (const [k, v] of Object.entries(args)) {
     if (!given(v)) continue;
     const p = props[k];
-    if (!TYPES[p.type](v)) throw bad(`"${k}" is ${TYPE_TEXT[p.type]}: ${p.description}`);
+    // tyreConfirmed true or false (Task 10 round 3's form) is let through: grip.js answers it as left out (round 4)
+    if (!TYPES[p.type](v) && !(k === 'tyreConfirmed' && typeof v === 'boolean')) throw bad(`"${k}" is ${TYPE_TEXT[p.type]}: ${p.description}`);
     if (p.enum && !p.enum.includes(v)) throw bad(`"${k}" is one of ${list(p.enum.map(quote), 'or')}, not ${quote(v)}.`);
     if (p.type === 'integer' && ((given(p.minimum) && v < p.minimum) || (given(p.maximum) && v > p.maximum))) {
       throw bad(`"${k}" is a whole number from ${p.minimum}${given(p.maximum) ? ` to ${p.maximum}` : ''}, not ${v}.`);
@@ -717,7 +717,7 @@ export function answer(tool, argsJson, host = globalThis.host) {
     if (text.length > MOST_CHARACTERS) throw bad(`The answer would hold ${text.length} characters, more than the ${MOST_CHARACTERS} one answer can. Ask for less.`);
     return text;
   } catch (e) {
-    if (e instanceof AnalysisError) return JSON.stringify({ error: e.code, message: e.message });
+    if (e instanceof AnalysisError) return JSON.stringify({ error: e.code, message: e.message, ...e.fields });
     const code = e?.name === 'HostError' || Object.hasOwn(HOST_TEXT, e?.code ?? '') ? e.code : null;
     if (code && Object.hasOwn(HOST_TEXT, code)) return JSON.stringify({ error: code, message: HOST_TEXT[code] });
     try { host?.log?.(`${tool} failed: ${e?.message ?? e}\n${e?.stack ?? ''}`); } catch { /* the log is no part of the answer */ }

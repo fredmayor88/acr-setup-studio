@@ -100,8 +100,10 @@ test('task 11: the tools, their descriptions and inputs', () => {
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
   // Task 10 round 3: the player's word on the tyres, wherever "tyre" is an argument, never set by the AI program on its own
   for (const t of TOOLS) if (t.name !== 'setup') assert.equal('tyreConfirmed' in t.input.properties, 'tyre' in t.input.properties, t.name);
-  assert.equal(shared.tyreConfirmed.type, 'boolean');
-  assert.match(shared.tyreConfirmed.description, /Never set it on your own/);
+  // round 4: a text the refusal names, so it cannot be set ahead of time
+  assert.equal(shared.tyreConfirmed.type, 'string');
+  assert.equal(shared.tyreConfirmed.description, 'Only after a refusal that names a value here: ask the player again which tyres were fitted, '
+    + 'and when the player is sure, send that value. Never without asking the player.');
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
   // every value id a description quotes is one the tools know
   const ids = new Set(listMeasurements().map(x => x.id));

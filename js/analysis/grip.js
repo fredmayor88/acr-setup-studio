@@ -42,9 +42,10 @@
 // axle's slide share) x its seconds, the most first. A place is on a straight (kind 'straight', Task 10 round 3) when none
 // of its records lies in a corner and the path is near straight on all through it: its curvature over 20 m under the one
 // corners.js takes for near straight on (a radius of over 1000 m; corners.js straightThrough). Every other place is in a
-// corner (kind 'corner'): corner is the corner holding most of its time, or null for a bend that is not in the corner
-// list (a radius over 400 m or under 30 degrees of turn). The two kinds are listed apart, as on a straight what is left
-// is throttle, not grip.
+// corner (kind 'corner'): corner is the corner holding most of its time, or null when it is in no listed corner and the
+// path is not straight all through it: a gentle bend (a radius over 400 m or under 30 degrees of turn), or a straight
+// with a slight curve or a corner's edge in it. The two kinds are listed apart, as on a straight what is left is
+// throttle, not grip.
 //
 // The check without the tyres' limits (fix 1): per axle and record, its force over its load (as above, over 0.1 s); the
 // run's own highest is its 99th percentile over the stage's records above LIMIT_KMH with both tyres of the axle over
@@ -54,20 +55,25 @@
 // It guards the table too (round 2): tyre.slideShare, axle.slideShare and axle.gripUsed are not known with the same
 // reason, and with under 2 s of places a question's note says the tyres could not be checked by the forces.
 // A failed check cannot tell a wrong tyre from a run that stayed far under the limit from start to end (round 3). So the
-// refusal says both and asks for the player's word: with tyreConfirmed true the answer is given, and its note says that
-// the forces could not confirm the tyres and it rests on the player's word. tyreConfirmed never overrules the wheels'
-// size (slide.js), and does not help when an axle reached the named tyres' limit (2 s) and the check still fails: the run
-// then contradicts itself with these tyres and stays not known.
+// refusal says both and asks for the player's word. It cannot be given ahead of time (round 4): the refusal names the
+// value to send once the player confirmed, the tyre's id and the check's percentage ("TarmacSoft 78 %", confirmValue),
+// in its message and as the field tyreConfirmedValue (AnalysisError.fields). With that value in tyreConfirmed (spaces
+// aside) the answer is given; it carries tyreConfirmed, and its note says that the forces could not confirm the tyres
+// and it rests only on the player's word, without the sentence on the wrong tyres the check does not notice. Any other
+// value, also true, gets the same refusal; one that is not a text or true or false is a bad request. Where the check
+// passes or is not made, tyreConfirmed is ignored and not echoed. It never overrules the wheels' size (slide.js), and
+// does not help when an axle reached the named tyres' limit (2 s) and the check still fails: the run then contradicts
+// itself with these tyres, other tyres were most likely fitted, and it stays not known with no value named.
 // On the 26 recorded runs (Task 10 fix 1 report) it does not catch every wrong tyre: of the 7 tarmac runs whose wheels' size
 // cannot tell the gravel tyres from the tarmac ones, a gravel tyre named gets through on 1 (the Xsara's); a tarmac tyre
 // named for the Skoda's gravel run gets through (with narrower limits the places are fewer, and their forces low), and so
 // does another tarmac tyre for a tarmac run. The answer's note says so.
 //
-// unusedGrip(run, { road, tyre, tyreConfirmed = false, most = MOST_PLACES }) -> { run, known: true, road, tyre,
-//   tyreConfirmed? (when true), inCorners: [place], onStraights:
+// unusedGrip(run, { road, tyre, tyreConfirmed?, most = MOST_PLACES }) -> { run, known: true, road, tyre,
+//   tyreConfirmed? (the value, when it gave the answer), inCorners: [place], onStraights:
 //   [place], total: { inCorners, onStraights: { places, seconds } }, limit: { front, rear: { reached, seconds,
 //   halvesApartPct?, spreadPct?, noGripUsed? } }, forcesUnderPct?, units, note, stage? } | { run, known: false, road,
-//   tyre, why }. The note is at most NOTE_MOST (1200) characters; units holds how each field is worked out, stage what
+//   tyre, why, tyreConfirmedValue? }. The note is at most NOTE_MOST (1200) characters; units holds how each field is worked out, stage what
 //   the run holds of the stage when that is not all of it. Each list at most `most`
 //   places. A place: { n, kind, x, y, distance, time, seconds, slideShare, gripUsed?: { front?, rear? }, forceOverLoad?:
 //   { front?, rear? }, kmh, throttle, brake, pedals, steering, sidewaysG, corner }: where it starts (x, y: place.js placeOf; distance
@@ -134,8 +140,18 @@ const NOT_NOTICED = 'The run\'s forces are checked against the named tyres, whic
   + 'another tarmac tyre for a tarmac run, or (on 1 of 7 tarmac runs tested) a gravel tyre of the same size.';
 const NOT_CHECKED = tyre => `With under ${SELF_LEAST_S} s of places, the ${tyre} tyres could not be checked by the run's forces.`;
 const TESTED_ON = `The rule was tested on ${TESTED_TARMAC} dry tarmac and ${TESTED_GRAVEL} gravel recordings, whose tyres were assumed, not recorded.`;
-const ON_WORD = tyre => `The run's forces could not confirm the ${tyre} tyres: this answer rests on the player's word that they were fitted.`;
+const ON_WORD = (tyre, pct) => `The run's forces could not confirm the ${tyre} tyres: only ${pct} % of the places' time is under `
+  + `${SELF_UNDER * 100} % of the run's highest force over load. Tyres of another kind look the same, so this answer rests only on the `
+  + 'player\'s word.';
+const ON_WORD_SHORT = (tyre, pct) => `The run's forces could not confirm the ${tyre} tyres (only ${pct} % of the places' time under `
+  + `${SELF_UNDER * 100} % of the run's highest force over load): these grip values rest only on the player's word.`;
 export const NOTE_CONFIRMED_MOST = 1400; // ... and this many with ON_WORD
+/** The value tyreConfirmed takes once the player confirmed tyre, the check having found pct % (Task 10 round 4). */
+const confirmValue = (tyre, pct) => `${tyre} ${pct} %`;
+/** Whether v is a value tyreConfirmed may be (a text, or true or false: Task 10 round 3's form, taken as left out). */
+export const tyreConfirmedFits = v => v === undefined || v === null || typeof v === 'string' || typeof v === 'boolean';
+export const TYRE_CONFIRMED_BAD = '"tyreConfirmed" is a text: the value a refusal named, such as "TarmacSoft 78 %", sent only after the '
+  + 'player confirmed the tyres.';
 const ROAD_NOT_KNOWN = road => `Grip used and unused grip are not known for a ${road} road yet: the game does not send the road's surface or `
   + 'the weather, and it moves the tyres\' limit slip angle there by a rule that is not known, so they are worked out for a dry road only.';
 const ROAD_UNKNOWN = 'Grip used and unused grip are worked out for a dry road only, and the game does not send the road\'s surface or the '
@@ -363,8 +379,8 @@ const ARGS_NEEDED = 'This value needs two arguments beside the run: "road", whet
 export function gripValues(run, args, which) {
   if (args?.road === undefined || args?.road === null || args?.tyre === undefined || args?.tyre === null) throw notKnown(ARGS_NEEDED);
   const { tyre } = checked(run, args);
-  const verdict = forcesVerdict(run, tyre, args.tyreConfirmed === true);
-  if (verdict.refuse) throw notKnown(verdict.refuse);
+  const verdict = forcesVerdict(run, tyre, args.tyreConfirmed);
+  if (verdict.refuse) throw new AnalysisError('not-known', verdict.refuse, verdict.fields ?? undefined);
   if (which === 'wheel') return slideShares(run, tyre).wheel;
   if (which === 'axle') return slideShares(run, tyre).axle;
   const lim = limitOf(run, tyre);
@@ -383,7 +399,7 @@ export function gripNote(run, args, which) {
   try {
     ({ road, tyre } = checked(run, args ?? {}));
     // values the check refuses are missing with its reason, so no sentence for them
-    verdict = forcesVerdict(run, tyre, args?.tyreConfirmed === true);
+    verdict = forcesVerdict(run, tyre, args?.tyreConfirmed);
     if (verdict.refuse) return null;
     if (which === 'used') lim = limitOf(run, tyre);
   } catch (e) {
@@ -392,7 +408,7 @@ export function gripNote(run, args, which) {
   }
   const out = [`The grip values are worked out for a ${road} road and the ${tyre} tyres, as given: the game records neither the road's surface `
     + 'nor which tyres were fitted.'];
-  if (verdict.note) out.push(verdict.note);
+  if (verdict.short) out.push(verdict.short);
   if (lim && !lim.every(l => l.why)) {
     AXLES.forEach((ax, a) => { if (lim[a].why) out.push(`There is no axle.gripUsed at the ${ax}: ${lim[a].why}; tyre.forceOverLoad gives its tyres' force over their load.`); });
   }
@@ -420,23 +436,29 @@ function selfCheckOf(run, tyre) {
 }
 
 /** What the check without the tyres' limits makes of tyre in this run (see the top of this file): { refuse: the reason
- *  it is not known, or null; note: the sentence an answer adds, or null }. confirmed: the player's word (tyreConfirmed).
- *  Throws as slideShares. */
-function forcesVerdict(run, tyre, confirmed) {
+ *  it is not known, or null; fields: what the refusal carries beside it, or null; note and short: the sentence an answer
+ *  and a question's note add, or null; confirmed: the value that gave the answer, or null }. sent: tyreConfirmed as
+ *  asked. Throws as slideShares. */
+function forcesVerdict(run, tyre, sent) {
+  const none = { refuse: null, fields: null, note: null, short: null, confirmed: null };
   const c = selfCheckOf(run, tyre);
-  if (!c.made) return { refuse: null, note: NOT_CHECKED(tyre) };
-  if (!(c.under < SELF_STANDS - 1e-9)) return { refuse: null, note: null };
+  if (!c.made) return { ...none, note: NOT_CHECKED(tyre), short: NOT_CHECKED(tyre) };
+  if (!(c.under < SELF_STANDS - 1e-9)) return none;
+  const pct = Math.floor(100 * c.under), value = confirmValue(tyre, pct);
   const found = `The forces in this run do not fit the ${tyre} tyres: at the places these tyres' limits give, both axles' force over their `
-    + `load is under ${SELF_UNDER * 100} % of the run's own highest (its 99th percentile) for only ${Math.floor(100 * c.under)} % of the time, and `
+    + `load is under ${SELF_UNDER * 100} % of the run's own highest (its 99th percentile) for only ${pct} % of the time, and `
     + `${SELF_STANDS * 100} % is needed.`;
   const lim = limitOf(run, tyre), at = AXLES.filter((_, a) => lim[a].reached);
   if (at.length) {
-    return { refuse: `${found} Yet the ${list(at)} ${at.length > 1 ? 'axles' : 'axle'} reached these tyres' limit for ${LIMIT_S} s or more, so `
-      + 'the run contradicts itself with these tyres, and it is not known for them, also with "tyreConfirmed".', note: null };
+    return { ...none, refuse: `${found} Yet the ${list(at)} ${at.length > 1 ? 'axles' : 'axle'} reached these tyres' limit for ${LIMIT_S} s `
+      + 'or more, so the run contradicts itself with these tyres: other tyres were most likely fitted. Ask the player which tyres were fitted.' };
   }
-  if (confirmed) return { refuse: null, note: ON_WORD(tyre) };
-  return { refuse: `${found} Either other tyres were fitted, or the whole run stayed far under these tyres' limit. Ask the player again which `
-    + 'tyres were fitted; when the player is sure of these, ask again with "tyreConfirmed": true.', note: null };
+  if (typeof sent === 'string' && sent.trim().split(/\s+/).join(' ') === value) {
+    return { ...none, note: ON_WORD(tyre, pct), short: ON_WORD_SHORT(tyre, pct), confirmed: value };
+  }
+  return { ...none, fields: { tyreConfirmedValue: value }, refuse: `${found} Either other tyres were fitted, or the whole run stayed far under `
+    + 'these tyres\' limit. Ask the player again which tyres were fitted. Only when the player is sure that these were, ask again with '
+    + `"tyreConfirmed": "${value}".` };
 }
 
 /** Every place with unused grip in the run's stage, for tyre, the most unused grip first: [{ a, b (records, both in),
@@ -490,18 +512,18 @@ export function unusedGrip(run, request = {}) {
   if (extra.length) throw bad(`A question about unused grip takes ${list(quoted(KEYS))} only, not ${list(quoted(extra))}.`);
   const most = request.most ?? MOST_PLACES;
   if (!Number.isInteger(most) || most < 1) throw bad('"most" is how many places of each kind to list at most, a whole number from 1.');
-  const { road, tyre } = request, confirmed = request.tyreConfirmed ?? false;
-  if (typeof confirmed !== 'boolean') throw bad('"tyreConfirmed" is true or false: true only once the player confirmed the tyres named.');
+  const { road, tyre } = request;
+  if (!tyreConfirmedFits(request.tyreConfirmed)) throw bad(TYRE_CONFIRMED_BAD);
   let shares, lim, self, verdict;
   try {
     checked(run, request);
     shares = slideShares(run, tyre).axle;
     lim = limitOf(run, tyre);
     self = selfCheckOf(run, tyre);
-    verdict = forcesVerdict(run, tyre, confirmed);
-    if (verdict.refuse) throw notKnown(verdict.refuse);
+    verdict = forcesVerdict(run, tyre, request.tyreConfirmed);
+    if (verdict.refuse) throw new AnalysisError('not-known', verdict.refuse, verdict.fields ?? undefined);
   } catch (e) {
-    if (e instanceof AnalysisError && e.code === 'not-known') return { run: run.name, known: false, road, tyre, why: e.message };
+    if (e instanceof AnalysisError && e.code === 'not-known') return { run: run.name, known: false, road, tyre, why: e.message, ...e.fields };
     throw e;
   }
   const { gas, brake, speedKmh: V, steerAngle, accG } = run.cols, w = stepWeights(run);
@@ -540,12 +562,14 @@ export function unusedGrip(run, request = {}) {
 
   // the note: only what a reader of the lists needs (Task 10 round 2: at most NOTE_MOST characters); how each field is
   // worked out is in units, and what the stage holds in stage
-  const note = [NAMED(road, tyre), PLACE_RULE, OTHER_REASONS, STRAIGHTS, verdict.note, NOT_NOTICED, TESTED_ON].filter(Boolean).join(' ');
+  // on the player's word (round 4) the sentence on the wrong tyres the check does not notice is left out
+  const note = [NAMED(road, tyre), PLACE_RULE, OTHER_REASONS, STRAIGHTS, verdict.note, verdict.confirmed ? null : NOT_NOTICED, TESTED_ON]
+    .filter(Boolean).join(' ');
   const stage = [run.why('stage'), run.stageNote].filter(Boolean).join(' ');
   const limit = Object.fromEntries(Object.entries(limitAnswer(lim)).map(([ax, l], a) => [ax, { ...l, seconds: fixed(l.seconds, 2),
     ...(lim[a].why ? { noGripUsed: `${capital(lim[a].why)}.` } : {}) }]));
   return {
-    run: run.name, known: true, road, tyre, ...(confirmed ? { tyreConfirmed: true } : {}), inCorners, onStraights,
+    run: run.name, known: true, road, tyre, ...(verdict.confirmed ? { tyreConfirmed: verdict.confirmed } : {}), inCorners, onStraights,
     total: { inCorners: totalOf(corners), onStraights: totalOf(straights) },
     limit, ...(self.made ? { forcesUnderPct: Math.floor(100 * self.under) } : {}),
     units: UNITS, note, ...(stage ? { stage } : {}),
@@ -567,6 +591,9 @@ function medianSize(col, per, k, w, a, b) {
   return pairs[pairs.length - 1][0];
 }
 
+/** A place in inCorners with corner null (Task 10 round 4). */
+const NO_CORNER = 'in no listed corner, and the path is not straight all through it: a gentle bend, or a straight with a slight curve or a '
+  + 'corner\'s edge in it; see sidewaysG';
 /** The texts of unusedGrip's fields (Task 10 round 2: how each is worked out, which the note no longer says). */
 const UNITS = Object.freeze({
   x: 'm', y: 'm', distance: 'm from the stage\'s start, where the place starts', time: 's from the stage\'s start, where the place starts',
@@ -580,9 +607,9 @@ const UNITS = Object.freeze({
   sidewaysG: 'the median size of the recorded sideways acceleration in g over the place (left and right alike), by time; most places in '
     + 'inCorners without a corner\'s number lie in gentle bends: where it is small, the tyres do little sideways work, and what is left is '
     + 'mostly throttle, as on a straight',
-  kind: 'straight: outside every corner, the path straight (a radius over 1000 m) all through it; corner: every other place',
-  corner: 'the corner holding most of the place\'s time, by its number in corners; null in inCorners for a bend that is not in the corner '
-    + 'list (a radius over 400 m or under 30 degrees of turn)',
+  kind: 'straight: outside every corner, the path straight (a radius over 1000 m) all through it; corner: every other place, in a '
+    + `listed corner or, with corner null: ${NO_CORNER}`,
+  corner: `the corner holding most of the place's time, by its number in corners; null in inCorners: ${NO_CORNER}`,
   limit: `per axle, seconds: the time its tyres spent at ${LIMIT_FROM} to ${LIMIT_TO} of their limit slip with over ${LIMIT_LOAD_N} N above ${LIMIT_KMH} km/h; `
     + `${LIMIT_S} s are needed for grip used`,
   halvesApartPct: `% between the most the tyres gave in the stage's first and second half, at the middle load at the limit; over ${HALVES_APART_PCT} %, `

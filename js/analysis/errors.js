@@ -14,11 +14,13 @@ export const ERROR_CODES = Object.freeze(['not-a-run', 'unknown-run', 'unknown-c
   'not-known']);
 
 export class AnalysisError extends Error {
-  /** code: one of ERROR_CODES (any other is a mistake in the code: TypeError); message: the sentence for the AI program */
-  constructor(code, message) {
+  /** code: one of ERROR_CODES (any other is a mistake in the code: TypeError); message: the sentence for the AI program;
+   *  fields: an object of values the answer carries beside the message (Task 10 round 4: tyreConfirmedValue), or none */
+  constructor(code, message, fields) {
     if (!ERROR_CODES.includes(code)) throw new TypeError(`Not an analysis error code: ${code}`);
     super(message);
     this.name = 'AnalysisError';
     this.code = code;
+    if (fields) this.fields = fields;
   }
 }
