@@ -2755,6 +2755,34 @@ test('task 2: wheelSlipAround reads the game\'s slipRatio: rolling 0, locked -1,
   assert.deepEqual(wheelSlipAround(slipCols(40, { ratio: (i, k) => own[k] }), 20), own, 'each wheel its own; a launch\'s large spin kept');
 });
 
+/** slipCols moving at `speed` m/s along where the wheels point (negative: backwards), the wheels turning at `turning` rad/s:
+ *  the contact points move along z, the headings point to -z (backwards along the tyre). */
+function movingSlipCols(n, speed, turning, opts) {
+  const c = slipCols(n, opts), P = new Float32Array(n * 12), H = new Float32Array(n * 12), W = new Float32Array(n * 4).fill(turning);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { P[i * 12 + k * 3 + 2] = speed * c.t[i]; H[i * 12 + k * 3 + 2] = -1; }
+  return { ...c, tyreContactPoint: P, tyreContactHeading: H, wheelAngularSpeed: W };
+}
+
+test('wheelSlipAround: positive is spin and negative lock in both directions; the direction is each wheel\'s own over the ground', async () => {
+  const { wheelSlipAround, wheelSlipRatio, wheelAlong } = await import('../js/setups/telemetry.js');
+  // forwards: as recorded
+  assert.deepEqual(wheelSlipAround(movingSlipCols(400, 5, 0, { ratio: () => -1 }), 200), [-1, -1, -1, -1], 'locked forwards');
+  // backwards, locked: the game records +1; a lock
+  const back = movingSlipCols(400, -5, 0, { ratio: () => 1 });
+  assert.ok(wheelAlong(back)[200 * 4] < -4.9, 'the wheel moves backwards');
+  assert.deepEqual(wheelSlipAround(back, 200), [-1, -1, -1, -1], 'locked backwards');
+  // backwards, spinning (turning backwards faster than the ground moves): the game records a negative value; a spin
+  assert.deepEqual(wheelSlipAround(movingSlipCols(400, -5, -40, { ratio: () => -1.4 }), 200).map(v => Math.round(v * 1000) / 1000), [1.4, 1.4, 1.4, 1.4], 'spinning backwards');
+  // slower than 0.5 m/s the direction is not certain: as recorded; a wheel that does not turn never spins
+  const slow = wheelSlipRatio(movingSlipCols(400, -0.3, 5, { ratio: () => 0.2 }));
+  assert.equal(slow[200 * 4], Math.fround(0.2), 'slow: as recorded');
+  assert.equal(wheelSlipRatio(movingSlipCols(400, -0.3, 0.5, { ratio: () => 0.2 }))[200 * 4], -Math.fround(0.2), 'not turning: no spin');
+  // turning forwards while sliding backwards: spin or lock cannot be told from the recorded value, no value
+  assert.ok(Number.isNaN(wheelSlipRatio(movingSlipCols(400, -3, 20, { ratio: () => 1.5 }))[200 * 4]), 'opposite ways: none');
+  // without the contact points: as recorded
+  assert.equal(wheelSlipRatio(slipCols(400, { ratio: () => 1 }))[200 * 4], 1);
+});
+
 test('task 2: wheelSlipAround: a run without slipRatio has no spin or lock: NaN for all four wheels, wherever the moment', async () => {
   const { wheelSlipAround } = await import('../js/setups/telemetry.js');
   const old = slipCols(300, { ratio: null });

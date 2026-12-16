@@ -21,9 +21,10 @@
 //     largest push (N); wheels [].
 //   - slide: the page's slides (telemetry.js slides). strength: the largest angle between where the car points and
 //     where it goes (°); wheels [].
-//   - lockUp, wheelspin (need the tyres' values): the game's slip ratio of a wheel with load (telemetry.js
-//     wheelHasLoad) at LOCK_SLIP (-90 %) or less, or WHEELSPIN_SLIP (+50 %) or more, while the car moves forward
-//     (localVelocity's forward part not below 0), not in reverse gear, at TRAVEL_KMH (5 km/h) or faster (neutral counts:
+//   - lockUp, wheelspin (need the tyres' values): the slip ratio of a wheel with load (telemetry.js wheelHasLoad), with
+//     its sign the same in both directions (telemetry.js wheelSlipRatio: a locked wheel sliding backwards is a lock-up,
+//     never wheelspin), at LOCK_SLIP (-90 %) or less, or WHEELSPIN_SLIP (+50 %) or more, while the car is not in reverse
+//     gear, at TRAVEL_KMH (5 km/h) or faster (neutral counts:
 //     the game records it in every gear change, and on the recorded runs wheels lock in a downshift while braking); a lock-up also needs
 //     the brake pedal at BRAKE_ON (5 %) or more. Wheelspin within LAUNCH_M (5 m) of the stage's start counts below
 //     TRAVEL_KMH too (the launch from standing). Pieces of one wheel at most SLIP_JOIN_S (0.1 s) apart are one, kept when
@@ -59,7 +60,7 @@
 import { AnalysisError } from './errors.js';
 import { distanceOf, timeOf } from './along.js';
 import { placeOf } from './place.js';
-import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, bodyPush, hitMarks, marks, runMarks, slidePoints, slides, wheelHasLoad } from '../setups/telemetry.js';
+import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, bodyPush, hitMarks, marks, runMarks, slidePoints, slides, wheelHasLoad, wheelSlipRatio } from '../setups/telemetry.js';
 import { bumpStopTravel } from '../setups/replay.js';
 
 export const EVENT_KINDS = Object.freeze(['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp', 'wheelspin', 'spin', 'stall', 'limiter',
@@ -300,12 +301,11 @@ function stopEvents(run, kind, mark, stop) {
 /** Each wheel's pieces [{ a, b }] of a lock-up or wheelspin (see the top of this file), over the whole run; brake: true for
  *  a lock-up, which needs the brake pedal, false for the same without it (the handbrake's), null for wheelspin. */
 function slipPieces(run, kind, on, brake) {
-  const { slipRatio: R, wheelLoad: L, speedKmh: V, gear: G, brake: B, localVelocity: LV } = run.cols, D = distanceOf(run);
+  const { wheelLoad: L, speedKmh: V, gear: G, brake: B } = run.cols, R = wheelSlipRatio(run.cols), D = distanceOf(run);
   const REVERSE = 0;
-  // the car moves forward, not in reverse gear (neutral counts: the game shows it in every gear change, and a downshift
-  // while braking is where wheels lock), and, for wheelspin near the start, from standing
-  const moving = i => G[i] !== REVERSE && !(LV && LV[i * 3 + 2] < 0)
-    && (V[i] >= TRAVEL_KMH || (kind === 'wheelspin' && D[i] <= LAUNCH_M));
+  // not in reverse gear (neutral counts: the game shows it in every gear change, and a downshift while braking is where
+  // wheels lock), moving, and, for wheelspin near the start, from standing; the direction is each wheel's own (R)
+  const moving = i => G[i] !== REVERSE && (V[i] >= TRAVEL_KMH || (kind === 'wheelspin' && D[i] <= LAUNCH_M));
   const pedal = brake === null ? () => true : brake ? i => B[i] >= BRAKE_ON : i => !(B[i] >= BRAKE_ON);
   return [0, 1, 2, 3].map(w => piecesOf(run, i => wheelHasLoad(L[i * 4 + w]) && on(R[i * 4 + w]) && moving(i) && pedal(i), SLIP_JOIN_S, SLIP_MIN_S));
 }
@@ -317,13 +317,19 @@ export function lockUpPieces(run) {
   return run.memo('events:lockUpPieces', () => slipPieces(run, 'lockUp', s => s <= LOCK_SLIP, true));
 }
 
+/** Each wheel's wheelspin pieces, over the whole run, as lockUpPieces. Needs the tyres' values. */
+export function wheelspinPieces(run) {
+  run.need('tyres');
+  return run.memo('events:wheelspinPieces', () => slipPieces(run, 'wheelspin', s => s >= WHEELSPIN_SLIP, null));
+}
+
 /** The wheels' lock-ups or wheelspin (see the top of this file); brake: true for a lock-up, which needs the brake pedal, or
  *  false for the same without it (the handbrake's). */
 function slipEvents(run, kind, on, brake = null) {
   const why = run.why('tyres');
   if (why) return { why };
-  const { slipRatio: R, wheelLoad: L, speedKmh: V } = run.cols, D = distanceOf(run);
-  const perWheel = kind === 'lockUp' && brake === true ? lockUpPieces(run) : slipPieces(run, kind, on, brake);
+  const { wheelLoad: L, speedKmh: V } = run.cols, R = wheelSlipRatio(run.cols), D = distanceOf(run);
+  const perWheel = kind === 'lockUp' && brake === true ? lockUpPieces(run) : kind === 'wheelspin' ? wheelspinPieces(run) : slipPieces(run, kind, on, brake);
   const out = [];
   for (const p of overlapping(perWheel)) {
     let a = p.a;

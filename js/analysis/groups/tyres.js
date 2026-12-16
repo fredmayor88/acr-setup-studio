@@ -13,7 +13,9 @@
 // - fy: positive to the car's left (game-assumptions.md).
 // - mz: its sign is opposite to fy's (mz / fy: median -0.019 to -0.044 m on every run, a few centimetres, as a tyre's
 //   trail): newton metres.
-// - slipRatio: share of the road's speed, positive spin (game-assumptions.md).
+// - slipRatio: share of the road's speed, positive spin (game-assumptions.md) while the wheel moves forwards; the game turns
+//   its sign round while the wheel moves backwards over the ground, so tyre.slipRatio is telemetry.js wheelSlipRatio's,
+//   with the sign turned back there.
 // - wheelLoad newtons with the hub's weight, 0 or less in the air; wheelsPressure psi, the setup's at the start;
 //   wheelAngularSpeed rad/s positive forwards (game-assumptions.md).
 // - In the air (wheelLoad 0 or less, 56,790 wheel-records of the 26 runs) fx, fy, mz, slipRatio and slipAngle are all
@@ -39,7 +41,7 @@
 //   spins of two the game's stays within 90 degrees and lags it (e.g. 9 against 25 degrees);
 // - the tyre's squash: the game's wheel speed and slip ratio go with the unloaded radius, so nothing in the data shows it.
 import { recorded } from './recorded.js';
-import { wheelHasLoad } from '../../setups/telemetry.js';
+import { wheelHasLoad, wheelSlipRatio } from '../../setups/telemetry.js';
 import { gripNote, gripValues } from '../grip.js';
 
 const game = { group: 'tyres', source: 'game', per: 'wheel', needs: [] };
@@ -77,8 +79,8 @@ export const MEASUREMENTS = [
     text: 'How fast the wheel turns in revolutions per minute, positive rolling forwards.',
     get: recorded({ column: 'wheelAngularSpeed', label: 'wheel speeds', scale: 60 / (2 * Math.PI) }) },
   { ...tyres, id: 'tyre.slipRatio', unit: '%', sign: 'positive spin, negative lock', decimals: 2,
-    text: 'How much faster (positive, wheelspin) or slower (negative, locking) the wheel turns than the road under it moves, in percent of the road\'s speed: 0 rolling freely and -100 locked. It has no value while the wheel is in the air (no load on it).',
-    get: recorded({ column: 'slipRatio', label: 'slip ratio', scale: 100, when: onTheGround }) },
+    text: 'How much faster (positive, wheelspin) or slower (negative, locking) the wheel turns than the road under it moves, in percent of the road\'s speed: 0 rolling freely and -100 locked, forwards and backwards alike. The game records it with the opposite sign while the wheel moves backwards over the road (0.5 m/s or faster); there its sign is turned round, except for a wheel that turns forwards while it slides backwards, which has no value (the recorded value cannot tell spin from lock there); a wheel that turns slower than 1 rad/s is never counted as spinning. It has no value while the wheel is in the air (no load on it).',
+    get: recorded({ column: 'slipRatio', label: 'slip ratio', scale: 100, when: onTheGround, source: wheelSlipRatio }) },
   { ...tyres, id: 'tyre.slipAngle', unit: '°', sign: 'positive when the tyre moves to the right of where it points',
     text: 'The angle between where the tyre points and where it moves over the road, in degrees, with no value while the wheel is in the air (no load on it). It is positive when the tyre moves to the right of where it points, which pushes the car to the left.',
     get: recorded({ column: 'slipAngle', label: 'slip angle', scale: 180 / Math.PI, when: onTheGround }) },

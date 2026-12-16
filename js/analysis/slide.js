@@ -24,7 +24,7 @@
 // The limit angle is the file's base value: the game moves it between limitAngle x limitAngleMin and x limitAngleMax by a
 // rule that is not known (task 1), which is why the spec gives these for dry roads only.
 import { AnalysisError } from './errors.js';
-import { TRAVEL_HOLE_S } from '../setups/telemetry.js';
+import { wheelAlong } from '../setups/telemetry.js';
 
 export const SLIDE_SMOOTH_S = 0.1; // the box an axle's share is smoothed over (s)
 const DEG = Math.PI / 180;
@@ -35,7 +35,6 @@ const STEADY_KMH = 30; // a steady wheel-record: the car at this speed or more,
 const STEADY_SLIP_RATIO = 0.02; // the slip ratio within this either way,
 const STEADY_SLIP_ANGLE = 2 * DEG; // the slip angle within this either way (rad),
 const STEADY_WHEEL_RAD_S = 5; // the wheel turning faster than this (rad/s),
-const STEADY_SPAN = 5; // its speed along itself from the contact point's move over this many records each way, no hole in them
 
 const AXLES = ['front', 'rear'];
 
@@ -62,25 +61,16 @@ function limitsOf(comp) {
  *  ratio) / wheel speed; NaN with fewer than RADIUS_LEAST of them. -> { front, rear: { radius (m), records } } */
 function rolledRadii(run) {
   return run.memo('slide:rolled', () => {
-    const { n, t: T, speedKmh: V, wheelLoad: W, slipRatio: SR, slipAngle: SA, wheelAngularSpeed: w, tyreContactPoint: P, tyreContactHeading: H } = run.cols;
+    const { n, speedKmh: V, wheelLoad: W, slipRatio: SR, slipAngle: SA, wheelAngularSpeed: w } = run.cols, along = wheelAlong(run.cols);
     const seen = [[], []];
-    for (let i = STEADY_SPAN; i < n - STEADY_SPAN; i++) {
+    for (let i = 0; i < n; i++) {
       if (!(V[i] >= STEADY_KMH)) continue;
-      const a = i - STEADY_SPAN, b = i + STEADY_SPAN, dt = T[b] - T[a];
-      let hole = false;
-      for (let j = a; j < b; j++) if (T[j + 1] - T[j] > TRAVEL_HOLE_S + 1e-9) { hole = true; break; }
-      if (hole || !(dt > 0)) continue;
       for (let k = 0; k < 4; k++) {
         const j = i * 4 + k;
         if (!(W[j] > 0) || !(Math.abs(SR[j]) <= STEADY_SLIP_RATIO) || !(Math.abs(SA[j]) <= STEADY_SLIP_ANGLE) || !(w[j] > STEADY_WHEEL_RAD_S)) continue;
-        // the heading points backwards along the tyre: its opposite, level, is where the wheel points. The contact point's
-        // movement in all three directions: its level part along the wheel, and its movement up or down with it (the
-        // heading's own slope is not used: on the Fulvia's rear wheels it points 7 % down where the wheels climb 6 %)
-        const hx = -H[j * 3], hz = -H[j * 3 + 2], hl = Math.hypot(hx, hz);
-        if (!(hl > 0)) continue;
-        const move = c => (P[b * 12 + k * 3 + c] - P[a * 12 + k * 3 + c]) / dt, level = (move(0) * hx + move(2) * hz) / hl;
-        const along = Math.sign(level) * Math.hypot(level, move(1));
-        seen[k >> 1].push(along * (1 + SR[j]) / w[j]);
+        // the wheel's speed along itself (telemetry.js wheelAlong: none near a hole or the run's ends)
+        if (!along || Number.isNaN(along[j])) continue;
+        seen[k >> 1].push(along[j] * (1 + SR[j]) / w[j]);
       }
     }
     const median = xs => { xs.sort((p, q) => p - q); const h = xs.length >> 1; return xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2; };

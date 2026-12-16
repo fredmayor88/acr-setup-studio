@@ -12,6 +12,7 @@ import { placeOf } from '../js/analysis/place.js';
 import { bodyPush, hitMarks, runMarks, slides } from '../js/setups/telemetry.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
+import { measurement } from '../js/analysis/measurements.js';
 
 const carData = allCarData();
 const open = made => openRun({ name: made.name, bytes: made.bytes, carData, setups: {} });
@@ -145,18 +146,48 @@ test('task 7 fix 1: no lock-up without the brake pedal (a handbrake is not in th
   assert.doesNotMatch(eventsAnswer(open(slow), {}).note ?? '', /handbrake/);
 });
 
-test('task 7 fix 1: no lock-up or wheelspin while moving backwards or in reverse gear; the launch is named by the speed its wheelspin begins at', () => {
+/** The rear right wheel turned round from 15.5 to 15.8 s: its heading reversed, so its contact point moves backwards along
+ *  where it points, with the game's slip ratio `ratio`, the wheel turning at `turning` rad/s, and `edit` for more. */
+const rearRightBackwards = (ratio, turning, edit = () => {}) => edited({}, cols => during(cols, 15.5, 15.8, i => {
+  cols.slipRatio[i * 4 + 3] = ratio;
+  cols.wheelAngularSpeed[i * 4 + 3] = turning;
+  for (let c = 0; c < 3; c++) cols.tyreContactHeading[i * 12 + 9 + c] *= -1;
+  edit(i, cols);
+}));
+
+test('no wheelspin in reverse gear; a locked wheel that slides backwards is a lock-up, not wheelspin; the launch is named by the speed its wheelspin begins at', () => {
   const reverse = edited({}, () => {});
   const rev = edited({}, cols => during(cols, 15.5, 15.8, i => { cols.slipRatio[i * 4 + 3] = 0.8; cols.gear[i] = 0; }));
   assert.equal(of(events(open(rev)).events, 'wheelspin').length, 0, 'reverse gear');
-  const back = edited({}, cols => during(cols, 15.5, 15.8, i => { cols.slipRatio[i * 4 + 3] = 0.8; cols.localVelocity[i * 3 + 2] *= -1; }));
-  assert.equal(of(events(open(back)).events, 'wheelspin').length, 0, 'moving backwards');
   assert.equal(of(events(open(reverse)).events, 'wheelspin').length, 0, 'none made');
+  // locked and sliding backwards with the brake pressed: the game records +100 % there; a lock-up of that wheel
+  const locked = open(rearRightBackwards(1, 0, (i, cols) => { cols.brake[i] = 0.6; }));
+  const list = events(locked).events;
+  assert.equal(of(list, 'wheelspin').length, 0, 'no wheelspin');
+  const lock = of(list, 'lockUp').filter(e => e.wheels.includes('rr'));
+  assert.equal(lock.length, 1, JSON.stringify(lock));
+  assert.deepEqual(lock[0].wheels, ['rr']);
   // wheelspin within 5 m of the start but beginning at 72 km/h (the start line driven through): no launch
   const rolling = edited({}, (cols, K) => during(cols, K.stage.start + 0.05, K.stage.start + 0.3, i => { cols.slipRatio[i * 4 + 2] = 1.5; cols.speedKmh[i] = 72; }));
   const w = of(events(open(rolling)).events, 'wheelspin');
   assert.equal(w.length, 1);
   assert.equal(w[0].launch, undefined);
+});
+
+test('tyre.slipRatio is positive for spin and negative for lock in both directions; brakes.wheelLocked follows the lock-up', () => {
+  const slip = run => measurement('tyre.slipRatio').get(run), locked = run => measurement('brakes.wheelLocked').get(run);
+  const inSpan = (run, fn) => { const T = run.cols.t, out = []; for (let i = 0; i < run.cols.n; i++) if (T[i] >= 15.55 && T[i] < 15.75) out.push(fn(i)); return out; };
+  // locked, sliding backwards, braking: the game's +100 % is a lock, -100 %
+  const a = open(rearRightBackwards(1, 0, (i, cols) => { cols.brake[i] = 0.6; }));
+  const sa = slip(a), la = locked(a);
+  assert.ok(inSpan(a, i => sa[i * 4 + 3]).every(v => v === -100), 'locked');
+  assert.ok(inSpan(a, i => la[i * 4 + 3]).every(v => v === 100), 'wheelLocked');
+  // reversing, the wheel turning backwards faster than the ground moves: the game's -140 % is wheelspin, +140 %
+  const b = open(rearRightBackwards(-1.4, -40, (i, cols) => { cols.gear[i] = 0; }));
+  const sb = slip(b);
+  assert.ok(inSpan(b, i => sb[i * 4 + 3]).every(v => Math.abs(v - 140) < 1e-3), 'spinning backwards');
+  // the other wheels, moving forwards, as recorded
+  assert.ok(inSpan(b, i => Math.abs(sb[i * 4 + 2] - 100 * b.cols.slipRatio[i * 4 + 2]) < 1e-3).every(Boolean));
 });
 
 test('task 7: a spin: the car\'s direction turned more than 90 degrees from its path while it moves, not in reverse gear', () => {

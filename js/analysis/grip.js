@@ -16,7 +16,9 @@
 //
 // The limit (limitReached): an axle reached its limit when its tyres spent at least LIMIT_S (2 s) at a slide share over
 // LIMIT_FROM (0.8) and under LIMIT_TO (1.5), each with over LIMIT_LOAD_N (1200 N) on it, above LIMIT_KMH (30 km/h): the two
-// tyres' time added and halved, inside the stage (run.from..run.to). The most the tyres give: the least-squares line of
+// tyres' time added and halved, inside the stage (run.from..run.to), leaving out a tyre while its wheel moves backwards
+// over the ground (telemetry.js wheelAlong, WHEEL_SURE_MS or more: the game's slip angle does not describe the tyre
+// there). The most the tyres give: the least-squares line of
 // force / load (the recorded fx and fy, hypot, over the recorded load) on load through those tyre-records (the moments at
 // the limit), each weighted by its seconds; one line per axle, braking and cornering together.
 // How much that most varied (Task 10 fix 1): the moments at the limit in the stage's first half (by time, up to the middle
@@ -99,7 +101,7 @@ import { SLIDE_SMOOTH_S, slideShares } from './slide.js';
 import { distanceOf, timeOf } from './along.js';
 import { placeOf } from './place.js';
 import { cornerKeys, straightThrough } from './corners.js';
-import { TRAVEL_HOLE_S } from '../setups/telemetry.js';
+import { TRAVEL_HOLE_S, WHEEL_SURE_MS, wheelAlong } from '../setups/telemetry.js';
 
 export const ROADS = Object.freeze(['dry', 'wet', 'snow', 'unknown']);
 export const PLACE_S = 0.5; // a place: at least this long (s)
@@ -257,6 +259,8 @@ function whyNone(ax, l) {
 function limitOf(run, tyre) {
   return run.memo(`grip:limit:${tyre}`, () => {
     const S = slideShares(run, tyre).wheel, { t: T, speedKmh: V, wheelLoad: W, fx, fy } = run.cols, w = stepWeights(run);
+    // a wheel that moves backwards over the ground: the game's slip angle does not describe the tyre there
+    const along = wheelAlong(run.cols), back = j => along !== null && along[j] <= -WHEEL_SURE_MS;
     const mid = (T[run.from] + T[run.to]) / 2;
     return AXLES.map((ax, a) => {
       const xs = [], ys = [], ws = [];
@@ -265,7 +269,7 @@ function limitOf(run, tyre) {
         if (!(V[i] > LIMIT_KMH)) continue;
         for (const k of [a * 2, a * 2 + 1]) {
           const j = i * 4 + k, s = S[j], load = W[j];
-          if (!(load > LIMIT_LOAD_N) || !(s > LIMIT_FROM && s < LIMIT_TO)) continue;
+          if (!(load > LIMIT_LOAD_N) || !(s > LIMIT_FROM && s < LIMIT_TO) || back(j)) continue;
           if (cut < 0 && T[i] >= mid) cut = xs.length;
           xs.push(load); ys.push(Math.hypot(fx[j], fy[j]) / load); ws.push(w[i]);
           seconds += w[i] / 2;

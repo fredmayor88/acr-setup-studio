@@ -20,7 +20,7 @@ import { openRun } from '../js/analysis/run.js';
 import { measurement, valuesOf } from '../js/analysis/measurements.js';
 import { distanceOf } from '../js/analysis/along.js';
 import { corners } from '../js/analysis/corners.js';
-import { events } from '../js/analysis/events.js';
+import { events, lockUpPieces, wheelspinPieces } from '../js/analysis/events.js';
 import { WHEELS, levelFrame, levers, wheelForces } from '../js/setups/replay.js';
 import { damperForce } from '../js/setups/dynamics.js';
 import { setupFor, tyreStiffness } from '../js/setups/given.js';
@@ -656,6 +656,23 @@ CHECKS.push({
     return { pass, text: `cut at ${(at - T[run.from]).toFixed(1)} s (${cutM.toFixed(0)} m): at the end ${c.atEnd.otherBehind_s} s at ${c.atEnd.m} m`
       + `${stages === null ? '' : ` (stage times ${stages.toFixed(3)} s apart)`}, before the cut at most ${worstBefore.toFixed(3)} s off; a gap in its place: `
       + `${g.atEnd.otherBehind_s} s at the end` };
+  },
+});
+
+// C27: lock-up and wheelspin never on the same wheel at one moment: the slip ratio's sign is each wheel's own, the same in
+// both directions (telemetry.js wheelSlipRatio), so no wheel's lock-up pieces overlap its wheelspin pieces.
+CHECKS.push({
+  id: 'C27', values: ['lockUp', 'wheelspin', 'brakes.wheelLocked'],
+  limit: 'no record lies in a lock-up piece and a wheelspin piece of the same wheel',
+  applies: run => run.why('tyres'),
+  run(run) {
+    const locks = lockUpPieces(run), spins = wheelspinPieces(run), both = [];
+    for (let w = 0; w < 4; w++) {
+      for (const l of locks[w]) for (const s of spins[w]) {
+        if (l.a < s.b && s.a < l.b) both.push(`${['fl', 'fr', 'rl', 'rr'][w]} at ${run.cols.t[Math.max(l.a, s.a)].toFixed(2)} s`);
+      }
+    }
+    return { pass: both.length === 0, text: `lock-up pieces ${locks.flat().length}, wheelspin pieces ${spins.flat().length}, on the same wheel at once: ${both.join(', ') || 'none'}` };
   },
 });
 

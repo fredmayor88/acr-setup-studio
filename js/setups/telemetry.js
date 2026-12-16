@@ -1948,21 +1948,85 @@ export function wheelHasLoad(load) {
 }
 
 export const SLIP_WINDOW_S = 0.5; // wheelSlipAround: the slip shown is the slip over this long around the moment (s), as the weight's window
+export const WHEEL_ALONG_SPAN = 5; // wheelAlong: the contact point's movement over this many records each way
+export const WHEEL_SURE_MS = 0.5; // wheelSlipRatio: slower than this along itself, a wheel's direction over the ground is not certain (m/s)
+export const WHEEL_TURNING_RAD_S = 1; // wheelSlipRatio: a wheel turning slower than this either way is not spinning (rad/s)
+const ALONG = new WeakMap(), SLIP_RATIOS = new WeakMap();
+
+/**
+ * Each wheel's own speed over the ground along where it points (m/s, positive forwards), per record and wheel (the
+ * field's order): its contact point's movement from WHEEL_ALONG_SPAN records before to as many after, over the time
+ * between them, in all three directions, with the sign of its level part along the wheel. The heading points backwards
+ * along the tyre: its opposite, level, is where the wheel points (the heading's own slope is not used: on the Fulvia's
+ * rear wheels it points 7 % down where the wheels climb 6 %). NaN where the span does not fit in the run, holds a step of
+ * more than TRAVEL_HOLE_S, or the heading has no level part. In a spin a wheel can slide backwards while the car's own
+ * forward speed is already positive again, so this is each wheel's, not the car's. null for a run without
+ * tyreContactPoint or tyreContactHeading. -> Float64Array(4 n), worked out once per cols.
+ */
+export function wheelAlong(cols) {
+  const P = cols.tyreContactPoint, H = cols.tyreContactHeading;
+  if (!P || !H) return null;
+  const kept = ALONG.get(cols);
+  if (kept) return kept;
+  const { n, t: T } = cols, out = new Float64Array(4 * n).fill(Number.NaN);
+  // holes[i]: how many steps up to record i are longer than TRAVEL_HOLE_S
+  const holes = new Int32Array(n);
+  for (let i = 1; i < n; i++) holes[i] = holes[i - 1] + (T[i] - T[i - 1] > TRAVEL_HOLE_S + 1e-9 ? 1 : 0);
+  for (let i = WHEEL_ALONG_SPAN; i < n - WHEEL_ALONG_SPAN; i++) {
+    const a = i - WHEEL_ALONG_SPAN, b = i + WHEEL_ALONG_SPAN, dt = T[b] - T[a];
+    if (holes[b] !== holes[a] || !(dt > 0)) continue;
+    for (let k = 0; k < 4; k++) {
+      const j = i * 4 + k, hx = -H[j * 3], hz = -H[j * 3 + 2], hl = Math.hypot(hx, hz);
+      if (!(hl > 0)) continue;
+      const move = c => (P[b * 12 + k * 3 + c] - P[a * 12 + k * 3 + c]) / dt, level = (move(0) * hx + move(2) * hz) / hl;
+      out[j] = Math.sign(level) * Math.hypot(level, move(1));
+    }
+  }
+  ALONG.set(cols, out);
+  return out;
+}
+
+/**
+ * Each wheel's spin (positive) or lock (negative) per record and wheel, as a share of the ground's speed: the game's
+ * slipRatio, whose sign the game turns round while the wheel moves backwards over the ground (a locked wheel sliding
+ * backwards reads +1, a wheel spinning backwards a negative value), so it is turned back where the wheel's own speed along
+ * itself (wheelAlong) is WHEEL_SURE_MS or more backwards. There a wheel that turns forwards (WHEEL_TURNING_RAD_S or more)
+ * has no value (NaN): the wheel and the ground go opposite ways, and the recorded value does not tell whether the wheel
+ * outruns the ground (spin) or not (lock; on the recorded runs both happen there). Slower than that either way the direction is not certain, and
+ * where it is not known (a run without the contact points, a hole, the run's first and last records) the sign stays as
+ * recorded. A wheel that turns slower than WHEEL_TURNING_RAD_S either way is never spinning: a positive value there is
+ * turned round. The one rule of the page's slip (wheelSlipAround) and the run analysis' (tyre.slipRatio, wheelspin,
+ * lock-ups). null for a run without slipRatio. -> Float32Array(4 n), worked out once per cols.
+ */
+export function wheelSlipRatio(cols) {
+  const S = cols.slipRatio;
+  if (!S) return null;
+  const kept = SLIP_RATIOS.get(cols);
+  if (kept) return kept;
+  const along = wheelAlong(cols), W = cols.wheelAngularSpeed, out = Float32Array.from(S);
+  for (let j = 0; j < out.length; j++) {
+    if (along && along[j] <= -WHEEL_SURE_MS) out[j] = W && W[j] >= WHEEL_TURNING_RAD_S ? Number.NaN : -out[j];
+    if (W && Math.abs(W[j]) < WHEEL_TURNING_RAD_S && out[j] > 0) out[j] = -out[j];
+  }
+  SLIP_RATIOS.set(cols, out);
+  return out;
+}
 
 /**
  * Drive round 164 (fix round 3): the slip of the four wheels at record i, smoothed: per wheel the mean of the slip over the
  * records within window / 2 s of record i's time, before and after, both ends included (1e-9 s slack for the rounding of
- * t; at the run's ends what exists of it). Task 2: the slip is the game's own, the column slipRatio (the field's order:
- * front left, front right, rear left, rear right): how much faster (spin, positive) or slower (lock, negative) the wheel
- * turns than the ground under it moves, as a share of the ground's speed: 0 rolling, -1 a wheel standing still on moving
- * ground, 1 a wheel turning twice as fast as the ground moves. A record whose wheelLoad is not above 0 (the wheel in the
+ * t; at the run's ends what exists of it). Task 2: the slip is the game's own, the column slipRatio with its sign made
+ * the same in both directions (wheelSlipRatio; the field's order: front left, front right, rear left, rear right): how
+ * much faster (spin, positive) or slower (lock, negative) the wheel turns than the ground under it moves, as a share of
+ * the ground's speed: 0 rolling, -1 a wheel standing still on moving ground, 1 a wheel turning twice as fast as the
+ * ground moves, forwards or backwards. A record whose wheelLoad is not above 0 (the wheel in the
  * air) or whose ratio is not finite has no value. NaN when fewer than half of the records have a value (the wheel was in
  * the air for most of the span); exactly half is enough. A run without slipRatio (saved before the site kept it): NaN for
  * all four. A window of 0 gives record i's own value. Nothing is kept between calls.
  * -> [front left, front right, rear left, rear right]
  */
 export function wheelSlipAround(cols, i, window = SLIP_WINDOW_S) {
-  const S = cols.slipRatio, L = cols.wheelLoad, T = cols.t, n = cols.n, half = window / 2;
+  const S = wheelSlipRatio(cols), L = cols.wheelLoad, T = cols.t, n = cols.n, half = window / 2;
   if (!S) return [Number.NaN, Number.NaN, Number.NaN, Number.NaN];
   let a = i, b = i;
   while (a > 0 && T[a - 1] >= T[i] - half - 1e-9) a--;
