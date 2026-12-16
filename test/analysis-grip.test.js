@@ -9,7 +9,7 @@ import { AnalysisError } from '../js/analysis/errors.js';
 import { listMeasurements, measurement, valuesOf } from '../js/analysis/measurements.js';
 import { measure, series } from '../js/analysis/query.js';
 import { slideShares } from '../js/analysis/slide.js';
-import { HALF_LEAST_S, LIMIT_S, PLACE_S, ROADS, gripUsed, limitReached, unusedGrip } from '../js/analysis/grip.js';
+import { HALF_LEAST_S, LIMIT_S, NOTE_MOST, PLACE_S, ROADS, SPREAD_MOST_PCT, gripUsed, limitReached, unusedGrip } from '../js/analysis/grip.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
 
@@ -65,17 +65,17 @@ const flatOut = fn => (cols, known) => { cols.gas.fill(1); fn(cols, known); };
 // most these tyres give is that line, and they use all of it. From 6.9 s up to the corner's changed part (8.6 s) every tyre
 // carries 2000 N and half of what it could: 0.5 x mu(2000) x 2000 = 1100 N, no slip; from 7.0 s at 30 % throttle, the
 // steering straight. Options: second, the line from 10.45 s on; from, where the corner's changed part starts; rear, the
-// rear tyres' slide share in it (1 when not given).
+// rear tyres' slide share in it (1 when not given); scatter(t), a factor on the force across.
 const mu = load => 1.3 - 0.0001 * load;
 const swing = t => 2500 + 1000 * Math.sin(2 * Math.PI * (t - 8.6) / 0.7);
-function limitRun({ second = mu, step, from = 8.6, rear = 1 } = {}) {
+function limitRun({ second = mu, step, from = 8.6, rear = 1, scatter = () => 1 } = {}) {
   return edited(step ? { step } : {}, cols => {
     each(cols, from, 12.3, (i, t) => {
       for (let k = 0; k < 4; k++) {
         const j = i * 4 + k, lim = (k < 2 ? LIM.front : LIM.rear).tyre.grip.limitAngle / DEG, load = swing(t);
         cols.wheelLoad[j] = load; cols.slipAngle[j] = -Math.atan((k < 2 ? 1 : rear) * Math.tan(lim)); cols.slipRatio[j] = 0; cols.fx[j] = 0;
         // the second half of the corner may hold another line (second): the most the tyres give then varies
-        cols.fy[j] = -(t < 10.45 ? mu(load) : second(load)) * load;
+        cols.fy[j] = -(t < 10.45 ? mu(load) : second(load)) * load * scatter(t);
       }
     });
     each(cols, 6.9, 8.6, (i, t) => {
@@ -181,8 +181,9 @@ test('task 10 fix 1: how much the most varied: the stage\'s two halves and the s
   const close = limitRun({ second: load => 0.96 * mu(load) }), c = unusedGrip(close, DRY);
   assert.ok(c.limit.front.halvesApartPct >= 1 && c.limit.front.halvesApartPct <= 6, `${c.limit.front.halvesApartPct} % apart`);
   assert.ok(c.limit.front.spreadPct > 0 && c.limit.front.spreadPct <= 10, `spread ${c.limit.front.spreadPct} %`);
-  assert.match(c.note, /two halves/);
-  assert.match(c.note, /middle 80 %/);
+  assert.match(c.units.halvesApartPct, /first and second half/);
+  assert.match(c.units.spreadPct, /middle 80 %/);
+  assert.ok(!('noGripUsed' in c.limit.front));
   const graded = allPlaces(c).filter(p => p.gripUsed);
   assert.ok(graded.length > 0);
   for (const p of graded) for (const v of Object.values(p.gripUsed)) assert.ok(v === 'at the limit' || v % 5 === 0, `${v} in steps of 5`);
@@ -191,14 +192,23 @@ test('task 10 fix 1: how much the most varied: the stage\'s two halves and the s
   assert.ok(f.limit.front.halvesApartPct > 10, `${f.limit.front.halvesApartPct} % apart`);
   assert.ok(allPlaces(f).every(p => !p.gripUsed), 'no grip used');
   assert.ok(allPlaces(f).every(p => p.forceOverLoad && 'front' in p.forceOverLoad), 'the force over the load in its place');
-  assert.match(f.note, /two halves/);
-  assert.match(f.note, /more than 10 %/);
+  plain(f.limit.front.noGripUsed, 'no grip used');
+  assert.match(f.limit.front.noGripUsed, /two halves, more than 10 %/);
   throwsCode(() => valuesOf(far, measurement('axle.gripUsed'), DRY), 'not-known', 'halves apart', ['two halves']);
+  // round 2: the force over load at the limit scattered 25 % either way of the line, as much in both halves (every 0.05 s
+  // up and down): the halves agree, but the spread is 50 %, 30 % or more, so no grip used, with the number
+  assert.equal(SPREAD_MOST_PCT, 30);
+  const wide = limitRun({ scatter: t => (Math.floor(t / 0.05) % 2 ? 1.25 : 0.75) }), w = unusedGrip(wide, DRY);
+  assert.ok(w.limit.front.halvesApartPct <= 2, `${w.limit.front.halvesApartPct} % apart`);
+  near(w.limit.front.spreadPct, 50, 2, 'spread');
+  assert.match(w.limit.front.noGripUsed, /spreads over 5\d % around the most they gave .*30 % or more/);
+  assert.ok(allPlaces(w).every(p => !p.gripUsed));
+  throwsCode(() => valuesOf(wide, measurement('axle.gripUsed'), DRY), 'not-known', 'spread', ['30 % or more']);
   // the limit only from 0.3 s before the stage's middle: under 0.5 s in the first half, so no percentage
   const late = limitRun({ from: middle(open(madeRun())) - 0.3 }), l = unusedGrip(late, DRY);
   assert.equal(l.limit.front.reached, true);
   assert.ok(!('halvesApartPct' in l.limit.front));
-  assert.match(l.note, /first half of the stage/);
+  assert.match(l.limit.front.noGripUsed, /first half of the stage/);
   assert.ok(allPlaces(l).every(p => !p.gripUsed));
 });
 
@@ -211,7 +221,7 @@ test('task 10: a place is 0.5 s or more above 30 km/h, throttle under 95 %, both
   assert.equal(allPlaces(half).length, 1, '0.5 s');
   near(allPlaces(half)[0].seconds, 0.5, 1e-9, 'its seconds');
   // under 2 s of places: the forces are not checked against the run's own highest, and the note says so
-  assert.match(half.note, /under 2 s of places/);
+  assert.match(half.note, /under 2 s of places in this run, the TarmacMedium tyres could not be checked by its forces/);
   // the throttle at 95 % is none; just under it, one place
   assert.equal(allPlaces(unusedGrip(window(7.0, 8.0, 0.95), DRY)).length, 0, 'throttle at 95 %');
   assert.equal(allPlaces(unusedGrip(window(7.0, 8.0, 0.9499), DRY)).length, 1, 'throttle at 94.99 %');
@@ -250,10 +260,11 @@ test('task 10: only up to the stage\'s finish; a run without a finish up to its 
   })));
   const finished = unusedGrip(after({}), DRY);
   assert.equal(allPlaces(finished).length, 0, 'after the finish');
-  assert.doesNotMatch(finished.note, /does not hold the stage's finish/);
+  assert.ok(!('stage' in finished), 'the whole stage');
   const open_ = unusedGrip(after({ finish: false }), DRY);
   assert.equal(allPlaces(open_).length, 1, 'no finish: the stage goes on to the clock\'s last time');
-  assert.match(open_.note, /does not hold the stage's finish/);
+  assert.match(open_.stage, /does not hold the stage's finish/);
+  assert.doesNotMatch(open_.note, /stage's finish \(/, 'not in the note');
 });
 
 test('task 10: a hole of more than 0.05 s ends a place', () => {
@@ -308,17 +319,27 @@ test('task 10: each place says where, how long, how near the limit, the speed, t
   assert.equal(a.limit.front.reached, true);
   assert.equal(a.limit.rear.halvesApartPct, 0);
   plain(a.note, 'note');
-  for (const words of [/unused grip/, /crest/, /a jump or rough ground/, /narrow road/, /next corner/, /waiting for the car to turn/, /TarmacMedium/,
-    /does not record which tyres/, /dry road/, /throttle, not grip/, /tested on \d+ dry tarmac and \d+ gravel recordings/, /99th percentile/]) {
+  // round 2: the note keeps the road and the tyres as named, what a place is, the other reasons, the straights, the wrong
+  // tyres the check does not notice and what the rule was tested on, in at most 1200 characters
+  assert.equal(NOTE_MOST, 1200);
+  assert.ok(a.note.length <= NOTE_MOST, `${a.note.length} characters`);
+  for (const words of [/dry road and the TarmacMedium tyres, as the player named them: the game records neither/, /A place is 0\.5 s or more/, /on a straight\./,
+    /crest/, /a jump or rough ground/, /narrow road/, /next corner/, /waiting for the car to turn/, /throttle, not grip/,
+    /does not notice a tarmac tyre named for a gravel run/, /tested on \d+ dry tarmac and \d+ gravel recordings/]) {
     assert.match(a.note, words);
   }
+  assert.doesNotMatch(a.note, /halves|spread|99th percentile|least-squares/, 'how the fields are worked out is in units');
+  assert.ok(a.forcesUnderPct >= 95);
+  for (const k of ['gripUsed', 'forceOverLoad', 'pedals', 'halvesApartPct', 'spreadPct', 'noGripUsed', 'forcesUnderPct']) plain(`The ${k}: ${a.units[k]}.`, k);
+  assert.match(a.units.forcesUnderPct, /99th percentile/);
+  assert.match(a.units.gripUsed, /"at the limit"/);
   assert.doesNotMatch(JSON.stringify(a), /time lost|lost time|NaN|undefined/);
   // most: the first n of each list only, and the note says how many there are
   const one = unusedGrip(run, { ...DRY, most: 1 });
   assert.equal(one.onStraights.length, 1);
   assert.deepEqual(one.onStraights[0], a.onStraights[0]);
   assert.equal(one.total.onStraights.places, a.onStraights.length);
-  assert.match(one.note, new RegExp(`${a.onStraights.length} on straights`));
+  assert.equal(one.note, a.note);
 });
 
 test('task 10 fix 1: the pedals of a place: the one at 5 % or more for most of it, both, or none', () => {
@@ -340,7 +361,7 @@ test('task 10 fix 1: the pedals of a place: the one at 5 % or more for most of i
     cols.gas[i] = 0; cols.brake[i] = 0.2;
     for (let k = 0; k < 4; k++) { cols.slipRatio[i * 4 + k] = 0; cols.fx[i * 4 + k] = 0; }
   }))), DRY);
-  assert.match(a.note, /unused braking grip/);
+  assert.match(a.units.pedals, /unused braking grip/);
 });
 
 test('task 10 fix 1: an axle that never reached its limit: its force over its load at each place, naming tyre.forceOverLoad; the other keeps grip used', () => {
@@ -352,8 +373,9 @@ test('task 10 fix 1: an axle that never reached its limit: its force over its lo
   // by hand: 1100 N over 2000 N on each rear tyre: 0.55
   assert.deepEqual(first.gripUsed, { front: 50 });
   assert.deepEqual(first.forceOverLoad, { rear: 0.55 });
-  assert.match(a.note, /rear axle never reached its limit/);
-  assert.match(a.note, /tyre\.forceOverLoad/);
+  assert.match(a.limit.rear.noGripUsed, /^The rear axle never reached its limit/);
+  assert.ok(!('noGripUsed' in a.limit.front));
+  assert.match(a.units.forceOverLoad, /tyre\.forceOverLoad/);
   // the measurement: the front has values, the rear none, and a question says why
   const V = valuesOf(run, measurement('axle.gripUsed'), DRY);
   near(V[at(run, 7.7) * 2], 50, 1e-3, 'front');
@@ -386,6 +408,22 @@ test('task 10 fix 1: the forces at the places checked against the run\'s own hig
   plain(a.why, 'why');
   assert.match(a.why, /do not fit the TarmacMedium tyres/);
   assert.match(a.why, /99th percentile/);
+  // round 2: the table's grip values say the same, and a question has them missing with that reason
+  for (const id of ['tyre.slideShare', 'axle.slideShare', 'axle.gripUsed']) {
+    throwsCode(() => valuesOf(run, measurement(id), DRY), 'not-known', id, ['do not fit the TarmacMedium tyres']);
+  }
+  const asked = measure(run, { values: ['axle.slideShare', 'motion.speed'], ...DRY });
+  assert.match(asked.missing[0].why, /do not fit/);
+  assert.doesNotMatch(asked.note ?? '', /as given/);
+  // under 2 s of places (one place of 0.5 s): the check cannot judge, the values are given, and the note says the tyres
+  // could not be checked by the forces
+  const short = edited({ step: 0.01 }, flatOut(cols => each(cols, 7.0, 7.5, i => { cols.gas[i] = 0.3; })));
+  assert.ok(valuesOf(short, measurement('axle.slideShare'), DRY).length > 0);
+  assert.match(measure(short, { values: ['axle.slideShare'], ...DRY }).note, /could not be checked by its forces/);
+  const s = unusedGrip(short, DRY);
+  assert.match(s.note, /could not be checked by its forces/);
+  assert.ok(!('forcesUnderPct' in s));
+  assert.ok(s.note.length <= NOTE_MOST);
 });
 
 test('task 10: the measurement table: tyre.slideShare, axle.slideShare and axle.gripUsed need "road" and "tyre", and say so without them', () => {
