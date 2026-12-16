@@ -5,7 +5,7 @@
 //
 // How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (Task 6 report; game-assumptions.md):
 // - slipAngle: in radians, minus the angle from where the tyre points (tyreContactHeading, backwards) to where its contact
-//   point moves: r -0.99 to -0.999, slope -0.99 to -1.03 on 24 runs (on the other two, b-5 and c-6, the same within
+//   point moves: r -0.99 to -0.999, slope -0.99 to -1.03 on 24 runs (on the other two, a Fulvia's and a Delta S4's, the same within
 //   20 degrees). So it is positive when the tyre moves to the right of where it points. fy has its sign: r 0.47 to 0.92.
 // - fx: positive on the driven wheels under full throttle (rear on the rear-driven cars, front on the front-driven, all four on
 //   the four-wheel-driven) and negative on all four braking, on every run; newtons (the summed forces give the car's mass
@@ -21,7 +21,7 @@
 // - In the air (wheelLoad 0 or less, 56,790 wheel-records of the 26 runs) fx, fy, mz, slipRatio and slipAngle are all
 //   exactly 0. A force of 0 is true there; a slip of 0 is not (the wheel slips over nothing), so the slips have no value
 //   where the wheel has no load, by the page's own rule (telemetry.js wheelHasLoad, as the slip a moment shows).
-// - slipAngle stays within 87 degrees on every run (b-5 and c-6 come closest), so it never goes round.
+// - slipAngle stays within 87 degrees on every run (a Fulvia's and a Delta S4's come closest), so it never goes round.
 // - tyreCoreTemperature kelvin. tyreTemp holds the same numbers (in 23 runs in every record, in three others all but 2 to 4
 //   records, at most 0.0004 K apart), so it is not given twice.
 //

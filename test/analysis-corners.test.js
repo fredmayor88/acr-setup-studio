@@ -183,7 +183,7 @@ test('task 7 minor B: the search for where the slowing began ends where the spee
   assert.match(c.whyNot.braking, /stood still between its last braking and the bend/);
 });
 
-test('task 9 fix 1: c-7\'s corner 1: braking, the brake let go, a standstill, then off into the bend: no braking phase', () => {
+test('task 9 fix 1: braking, the brake let go, a standstill, then off into the bend: no braking phase', () => {
   // before the corner (at 8.5 s): braking from 72 km/h to 20 km/h from 6.6 to 7 s, rolling without the brake to a stop at
   // 7.3 s, standing to 7.6 s, then off without the brake to 30 km/h at 8.5 s: the last press lies before the standstill
   const made = edited({}, cols => {

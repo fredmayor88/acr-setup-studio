@@ -9,8 +9,7 @@
 //
 // Prints one line per check and run (the run file's name only, never its folder): the numbers and PASS, FAIL or
 // "does not apply" with why, then a line per check with how many runs passed. A value is given by the analysis only
-// when its check passes on every run it applies to; the reports of Tasks 8 to 10 hold the numbers. Tasks 9 and 10 add
-// their checks to CHECKS.
+// when its check passes on every run it applies to.
 //
 // The car data is the repository's own (setups-data/), handed over as the companion app does.
 
@@ -191,7 +190,7 @@ CHECKS.push({
 
 // C7: tyre.inAir: off the road the game's tyre forces are 0, and a car with all four wheels off the road falls. After the
 // first run (2026-12-16) (b) lets a stretch through that lies in a hit of the body (events.js, the page's hits): of the four
-// stretches of 0.1 s or more on the 26 runs, all in crashes, three fall at about 1 g and one of b-1's does not (a hit of
+// stretches of 0.1 s or more on the 26 runs, all in crashes, three fall at about 1 g and one of an Alpine's does not (a hit of
 // 54,600 N at 48 km/h, mean vertical g -0.12); the measurement's text now says a wheel is off the road also in a crash.
 CHECKS.push({
   id: 'C7', values: ['tyre.inAir'],
@@ -221,7 +220,7 @@ CHECKS.push({
 // C8 (tyre.forceOverLoad: the summed tyre forces and loads against the car's mass times its acceleration, slope 1 +- 0.08,
 // r >= 0.9 along, across and for the loads) failed on all 26 runs: across slope 0.83 to 0.96, loads 0.43 to 0.91 (Task 8
 // report). C9 (tyre.slipAngleFromMovement against the game's slip angle, slope 1 +- 0.05, r >= 0.95, median difference
-// <= 0.3 deg) failed on b-5 and c-6 (slope 1.71 and 1.54, r 0.67 and 0.73: spins); it is absent from the table.
+// <= 0.3 deg) failed on a Fulvia's and a Delta S4's run (slope 1.71 and 1.54, r 0.67 and 0.73: spins); it is absent from the table.
 // tyre.forceOverLoad is given since Task 8's second part (arithmetic on the game's values, checked by a hand-worked test),
 // C8 kept as a finding: across the car the shortfall is gravity's pull across the road. With m g x road.slopeAcross (as a
 // sine) taken off the mass times the sideways g, 0.1 s means above 30 km/h, all four loaded, the slope is 0.95 to 1.01 on
@@ -229,7 +228,7 @@ CHECKS.push({
 // explained.
 
 // C10 (balance.frontMinusRearSlipAngle, the game's slip angles, against the front wheels' angle less wheelbase x yaw rate /
-// speed: slope 1 +- 0.1, r >= 0.9) failed on b-5, c-6 and stratos-1; C11 (balance.steeringExcess against it: slope
+// speed: slope 1 +- 0.1, r >= 0.9) failed on a Fulvia's, a Delta S4's and a Stratos's run; C11 (balance.steeringExcess against it: slope
 // 1 +- 0.15, r >= 0.85) on 9 runs, as the two turned their values toward different sides (the push, the turn). Both are
 // absent from the table (Task 8 report, with how they did without the spins). Since Task 8's second part
 // balance.frontMinusRearSlipAngle is given (arithmetic on the game's slip angles, hand-worked tests), C10 kept as a
@@ -249,7 +248,7 @@ CHECKS.push({
 
 // C16: driver.throttleSpeed, brakeSpeed, steeringSpeed (the change over 0.025 s each way) against a second way: the
 // least-squares slope of the input over 0.05 s each way. Changed after the first run (2026-12-16): a value with fewer than
-// C16_LEAST records at 50 %/s or more in a run is not judged there (b-2's steering had 15: slope 0.74, r 0.42).
+// C16_LEAST records at 50 %/s or more in a run is not judged there (an Alpine's steering had 15: slope 0.74, r 0.42).
 const C16_LEAST = 100;
 const INPUT_SPEEDS = [['driver.throttleSpeed', 'gas'], ['driver.brakeSpeed', 'brake'], ['driver.steeringSpeed', 'steerAngle']];
 CHECKS.push({
@@ -397,7 +396,7 @@ CHECKS.push({
 // the speed still passes on one), not an error of a few tens of percent. So it confirms the rule of which dampers move with
 // their spring (the geometry) coarsely, and does not measure the damper's speed or force.
 // Kept as findings (Task 9 report), the same balance with every axle: standing (median error within 300 N on all 25 runs
-// with a model), straight on a smooth road (fails on one, b-6, slope 1.117), in corners without fast dampers (fails on 9 of
+// with a model), straight on a smooth road (fails on one, a Mini's, slope 1.117), in corners without fast dampers (fails on 9 of
 // 24: slope to 1.211 and r to 0.830, so the links' push, which the model does not hold, matters there), on the stops (fails
 // on 5). The damper force's own scale (a least-squares fit of the load on the rest of the balance and the damper force,
 // limit 1 +- 0.15 on every run) is 1.079 to 1.181, outside on 7 of 25, and each force's own scale per axle (spring, stops,
@@ -510,17 +509,17 @@ const WHEELS_NAMES = ['fl', 'fr', 'rl', 'rr'];
 // D1 (the power the tyres put on the road): under full throttle (as C24, the revs changing by less than 1000 rpm/s and
 // inside the engine curve), the driven tyres' fx x their rim speed (wheel speed x the radius rolled on, slide.js
 // tyreRadiusCheck) over the engine curve's power at the recorded revs: median 0.70 to 1.00 and r >= 0.8 on every run with
-// 300 such records. It was 0.61 to 0.88 (under 0.70 on c-6) and r 0.03 to 0.76 (under 0.8 on every run): neither the power on
+// 300 such records. It was 0.61 to 0.88 (under 0.70 on a Delta S4's) and r 0.03 to 0.76 (under 0.8 on every run): neither the power on
 // the road, the power in wheelspin nor the drivetrain's loss is given.
 // D2 (the gear's ratio from the run): per forward gear, clutch engaged, 30 km/h or more, every driven wheel within 3 % slip:
 // the revs over the driven wheels' mean speed spread (p90 over p10) by 1.02 or less in every gear with 300 such records,
 // and the gearing file's ratio fits within 1 %. The spread was over 1.02 in most gears (to 1.25); the median fits the
-// file's ratio within 1 % in 92 of 94 gears (c-4's and stratos-2's second gear: -1.38 and -1.04 %). The ratio from the run
+// file's ratio within 1 % in 92 of 94 gears (a 037's and a Stratos's second gear: -1.38 and -1.04 %). The ratio from the run
 // is not given; drivetrain.engineOverWheels says so.
 // D3 (the brake split): braking at 0.3 or more, 30 km/h or more, every wheel loaded with a slip ratio from -0.05 to 0: the
 // front tyres' share of the braking torque (-fx x the radius rolled on) within 0.04 of the recorded bias (median, every run
-// with 300 such records). On the 17 runs with 300 such records (skoda-1 has no model, so no radius) it was 0.02 to 0.31
-// over (Task 9 fix 1: the first report said 0.05 under to 0.37 over; no judged run is under, and 0.37 is b-6 with 199
+// with 300 such records). On the 17 runs with 300 such records (a Fabia's has no model, so no radius) it was 0.02 to 0.31
+// over (Task 9 fix 1: the first report said 0.05 under to 0.37 over; no judged run is under, and 0.37 is a Mini's with 199
 // records). The share of the force alone, as brakes.frontShare takes it, is 0.02 to 0.31 over on 18 such runs:
 // brakes.frontShare says it is not the bias.
 

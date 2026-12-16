@@ -9,7 +9,7 @@
 //   the records within 0.25 s each way, over all four tyres' loads summed over the same records, and each axle's left
 //   tyre's load less its right one's, the mean over them; a load of 0 or less counts 0; no value where the loads add up
 //   to less than 50 N a record, or one is not a number.
-// The texts say only that, and what task-8-round2 names as known not to follow: from moment to moment the recorded loads
+// The texts say only that, and what is known not to follow: from moment to moment the recorded loads
 // do not follow the car's acceleration (check C13, kept as a finding in tools/check_analysis.mjs). weight.loadTransfer
 // stays absent (measurements.js).
 import { WEIGHT_WINDOW_S, weightShares } from '../../setups/derived.js';
