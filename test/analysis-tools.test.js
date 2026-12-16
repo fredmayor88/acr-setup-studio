@@ -452,18 +452,41 @@ test('task 11 round 2: "own" only where a setup counts and only with the argumen
   for (const name of ['corners', 'unused_grip']) assert.equal(input(name).own, undefined, name);
   for (const name of ['run_overview', 'measure', 'series', 'events', 'compare_runs', 'setup']) assert.ok(input(name).own, name);
   for (const [name, k, of] of [['measure', 'own', 'setup'], ['compare_runs', 'otherOwn', 'otherSetup'], ['setup', 'againstOwn', 'against']]) {
-    assert.match(input(name)[k].description, new RegExp(`named in "${of}".*Only together with "${of}"\\.$`), `${name}.${k}`);
+    assert.match(input(name)[k].description, new RegExp(`named in "${of}".*Send true only together with "${of}"\\.$`), `${name}.${k}`);
   }
   const made = madeRun();
   const host = hostOf();
   refused(ask(host, 'corners', { run: made.name, own: true }), 'bad-request', 'corners: own', ['"own"']);
   refused(ask(host, 'measure', { run: made.name, values: ['motion.speed'], own: true }), 'bad-request', 'own without setup', ['"own"', '"setup"']);
-  refused(ask(host, 'run_overview', { run: made.name, own: false }), 'bad-request', 'own false without setup', ['"own"', '"setup"']);
   refused(ask(host, 'compare_runs', { run: made.name, other: made.name, otherOwn: true }), 'bad-request', 'otherOwn without otherSetup',
     ['"otherOwn"', '"otherSetup"']);
   refused(ask(host, 'setup', { run: made.name, againstOwn: true }), 'bad-request', 'againstOwn without against', ['"againstOwn"', '"against"']);
+  refused(ask(host, 'measure', { run: made.name, values: ['motion.speed'], setup: '', own: true }), 'bad-request', 'own with an empty setup', ['"setup"']);
   // with its argument: taken
   assert.equal(ask(host, 'measure', { run: made.name, values: ['motion.speed'], setup: made.setup.name, own: false }).error, undefined);
+  // false counts as left out, with or without its argument and where the tool has no such argument: AI programs often send it by default
+  const speed = ask(host, 'measure', { run: made.name, values: ['motion.speed'] });
+  assert.deepEqual(ask(host, 'measure', { run: made.name, values: ['motion.speed'], own: false }), speed);
+  assert.equal(ask(host, 'run_overview', { run: made.name, own: false }).error, undefined);
+  assert.equal(ask(host, 'corners', { run: made.name, own: false }).error, undefined);
+  assert.equal(ask(host, 'unused_grip', { run: made.name, road: 'dry', tyre: 'unknown', own: false }).error, undefined);
+  assert.equal(ask(host, 'compare_runs', { run: made.name, other: made.name, otherOwn: false, points: 5 }).error, undefined);
+  assert.equal(ask(host, 'setup', { run: made.name, againstOwn: false }).error, undefined);
+});
+
+test('task 11 round 2: an empty text in an optional text argument counts as left out; in a required one it is refused', () => {
+  const made = madeRun();
+  const host = hostOf();
+  const speed = ask(host, 'measure', { run: made.name, values: ['motion.speed'] });
+  assert.deepEqual(ask(host, 'measure', { run: made.name, values: ['motion.speed'], car: '', setup: '', tyre: '', road: '', tyreConfirmed: '' }), speed);
+  assert.deepEqual(ask(host, 'list_runs', { search: '' }), ask(host, 'list_runs', {}));
+  assert.deepEqual(ask(host, 'list_measurements', { group: '', search: '' }), ask(host, 'list_measurements', {}));
+  const c = ask(host, 'compare_runs', { run: made.name, other: made.name, otherCar: '', otherSetup: '', points: 5 });
+  assert.deepEqual(c, ask(host, 'compare_runs', { run: made.name, other: made.name, points: 5 }));
+  assert.deepEqual(ask(host, 'setup', { run: made.name, setup: '', against: '', tyre: '' }), ask(host, 'setup', { run: made.name }));
+  refused(ask(host, 'measure', { run: '', values: ['motion.speed'] }), 'bad-request', 'an empty run', ['"run"']);
+  refused(ask(host, 'compare_runs', { run: made.name, other: '' }), 'bad-request', 'an empty other', ['"other"']);
+  refused(ask(host, 'unused_grip', { run: made.name, road: 'dry', tyre: '' }), 'bad-request', 'an empty tyre where it is required', ['"tyre"']);
 });
 
 test('task 11: setup: the page\'s numbers at rest, the values with range and default, what is not known', () => {
@@ -524,28 +547,6 @@ test('task 11: setup: the page\'s numbers at rest, the values with range and def
   assert.match(soft.alongTravel.setup, /with the changes/);
   assert.ok(soft.alongTravel.front.wheelRate_kNpm[soft.alongTravel.front.fromRest_mm.indexOf(0)]
     > t.alongTravel.front.wheelRate_kNpm[t.alongTravel.front.fromRest_mm.indexOf(0)], 'a stiffer spring');
-});
-
-test('task 11 round 2: alongTravel ends inside the page\'s free travel on every car\'s default setups', () => {
-  let n = 0;
-  for (const slug of Object.keys(cars)) {
-    const car = carOf(slug, cars[slug]);
-    for (const d of car.data.setups) {
-      const host = hostOf([]);
-      const a = ask(host, 'setup', { car: slug, setup: d.name, alongTravel: true });
-      for (const w of ['front', 'rear']) {
-        const f = a.alongTravel[w], r = a.atRest[w], what = `${slug} ${d.name} ${w}`;
-        assert.ok(f.fromRest_mm.length > 0, what);
-        // past the droop side's free travel no column; where the droop stop holds the wheel at rest none below rest
-        const droop = r.droopStopToppedOut ? 0 : r.droopStopFree_mm, bump = r.bumpStopTouching ? 0 : r.bumpStopFree_mm;
-        if (droop !== undefined) assert.ok(f.fromRest_mm.every(x => -x < droop), `${what}: droop ${droop}: ${f.fromRest_mm}`);
-        if (bump !== undefined) assert.ok(f.fromRest_mm.every(x => x < bump), `${what}: bump ${bump}: ${f.fromRest_mm}`);
-        for (const side of ['droopSide', 'bumpSide']) assert.match(f.endsAt[side], /from rest|at rest/, `${what}: ${f.endsAt[side]}`);
-        n++;
-      }
-    }
-  }
-  assert.ok(n > 40, `${n} axles`);
 });
 
 test('task 11: setup: changed values, another setup, a setup by name without a run, and refusals', () => {

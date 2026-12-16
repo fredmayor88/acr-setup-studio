@@ -58,7 +58,7 @@ const TYRE = { type: 'string', description: 'The id of the tyres that were fitte
 // "own" and its kin belong to the argument that names the setup (OWN_OF): without it they are a bad request (round 2)
 const OWN_OF = { own: 'setup', otherOwn: 'otherSetup', againstOwn: 'against' };
 const OWN = key => ({ type: 'boolean', description: `true to take the player's own setup named in "${OWN_OF[key]}" when the car also has a default `
-  + `setup of that name (the answer says when both exist); without it, false: the default setup. Only together with "${OWN_OF[key]}".` });
+  + `setup of that name (the answer says when both exist); without it, false: the default setup. Send true only together with "${OWN_OF[key]}".` });
 const TYRE_CONFIRMED = { type: 'string', description: 'Only after a refusal that names a value here: ask the player again which tyres were '
   + 'fitted, and when the player is sure, send that value. Never without asking the player.' };
 const VALUES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MOST_VALUES, description: `1 to ${MOST_VALUES} measurement ids from `
@@ -257,16 +257,14 @@ function argsOf(tool, argsJson) {
   }
   if (!TYPES.object(args)) throw bad(`The arguments of ${tool.name} are one object, such as {}.`);
   const props = tool.input.properties, names = Object.keys(props);
+  // false for "own" and its kin, and "" for an optional text, count as left out: AI programs often send them by default (round 2)
+  args = Object.fromEntries(Object.entries(args).filter(([k, v]) => !((Object.hasOwn(OWN_OF, k) && v === false)
+    || (v === '' && props[k]?.type === 'string' && !tool.input.required.includes(k)))));
   const extra = Object.keys(args).filter(k => !Object.hasOwn(props, k));
   if (extra.length) {
     throw bad(`The tool ${tool.name} takes ${names.length ? list(names.map(quote)) : 'no arguments'}${names.length ? ' only' : ''}, not ${list(extra.map(quote))}.`);
   }
   for (const k of tool.input.required) if (!given(args[k])) throw bad(`The tool ${tool.name} needs "${k}": ${props[k].description}`);
-  for (const [k, of] of Object.entries(OWN_OF)) {
-    if (Object.hasOwn(props, k) && given(args[k]) && !given(args[of])) {
-      throw bad(`"${k}" belongs to "${of}": it says which setup of that name to take, so without "${of}" it says nothing. Send "${of}" with it, or leave "${k}" out.`);
-    }
-  }
   for (const [k, v] of Object.entries(args)) {
     if (!given(v)) continue;
     const p = props[k];
@@ -282,6 +280,12 @@ function argsOf(tool, argsJson) {
     if (p.type === 'array' && p.items?.enum) {
       const wrong = v.filter(x => !p.items.enum.includes(x));
       if (wrong.length) throw bad(`"${k}" takes ${list(p.items.enum.map(quote), 'or')}, not ${list(wrong.map(x => quote(String(x))))}.`);
+    }
+  }
+  // true for "own" and its kin needs the argument it belongs to
+  for (const [k, of] of Object.entries(OWN_OF)) {
+    if (args[k] === true && !given(args[of])) {
+      throw bad(`"${k}" belongs to "${of}": it says which setup of that name to take, so without "${of}" it says nothing. Send "${of}" with it, or leave "${k}" out.`);
     }
   }
   return args;
