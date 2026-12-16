@@ -41,6 +41,8 @@
 // its other statistics as that mean plus each record's difference from it, or `notKnown` with the reason when its records
 // lie half a turn or more apart (statisticsOf).
 //
+// Task 11: compare.js asks for its values the same way, through keysFit, valuesAsked, argsAsked, argNotes, read and partsOf.
+//
 // series(run, { values, range, points = 200, by = 'time', road, tyre }) -> { run, range, by, step_s | step_m, points, columns, rows,
 //   missing?, note? }: the range cut in equal steps of time or distance, `points` of them (at most MOST_POINTS, and fewer
 //   when that many would not fit in MOST_CHARACTERS: then the note says how many were asked for and given); each row a
@@ -93,14 +95,14 @@ const given = v => v !== undefined && v !== null;
 // ------------------------------------------------------------------ the parts of a request, checked before the run is read
 
 /** A level of a request takes only its own keys: `what` takes `allowed`, and a key it does not know is named. */
-function keysFit(obj, allowed, what) {
+export function keysFit(obj, allowed, what) {
   const extra = Object.keys(obj).filter(k => !allowed.includes(k));
   if (extra.length) throw bad(`${what} takes ${list(allowed.map(quote))} only, not ${list(extra.map(quote))}.`);
 }
 
 /** The arguments some measurements take beside the run (measurement.args: Task 10's grip values): { road, tyre }, each
  *  null when not given. road is one of ROADS and tyre a text; whether the car has that tyre is the value's own answer. */
-function argsAsked(request) {
+export function argsAsked(request) {
   const { road, tyre } = request;
   if (given(road) && !ROADS.includes(road)) {
     throw bad(`"road" is ${list(ROADS.map(quote), 'or')}: whether the road was dry, which the game does not send.`);
@@ -111,7 +113,7 @@ function argsAsked(request) {
 
 /** The sentences the values that take arguments add to the note (measurement.note: Task 10 fix 1, the road and the tyres
  *  given, which the game records neither), each once, for the measurements `ms` a question used. */
-function argNotes(run, ms, args) {
+export function argNotes(run, ms, args) {
   const out = [];
   for (const m of ms) {
     if (!m?.args || !m.note) continue;
@@ -122,7 +124,7 @@ function argNotes(run, ms, args) {
 }
 
 /** The measurements asked for: 1 to MOST_VALUES ids, each once. */
-function valuesAsked(values) {
+export function valuesAsked(values) {
   if (!given(values) || (Array.isArray(values) && !values.length)) {
     throw bad(`A question names its values: "values", a list of 1 to ${MOST_VALUES} measurement ids such as ["motion.speed"].`);
   }
@@ -488,7 +490,7 @@ function correlate(va, pa, ka, vb, pb, kb, idx, w) {
 }
 
 /** The parts of a measurement: [name, index] pairs, one [null, 0] for a car's value. */
-const partsOf = m => (m.per === 'wheel' ? WHEELS.map((w, k) => [w, k]) : m.per === 'axle' ? AXLES.map((a, k) => [a, k]) : [[null, 0]]);
+export const partsOf = m => (m.per === 'wheel' ? WHEELS.map((w, k) => [w, k]) : m.per === 'axle' ? AXLES.map((a, k) => [a, k]) : [[null, 0]]);
 
 /** The link of two available values over a row's records. */
 function link(A, B, idx, w) {
@@ -511,7 +513,7 @@ function link(A, B, idx, w) {
 // ------------------------------------------------------------------ measure
 
 /** The measurements asked for, read: { got: [{ m, v }], missing: [{ value, why }] }. */
-function read(run, ms, args) {
+export function read(run, ms, args) {
   const got = [], missing = [];
   for (const m of ms) {
     try {

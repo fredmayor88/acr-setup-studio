@@ -280,3 +280,30 @@ function make(opts) {
   const name = runFileName({ carModel, track, started, setupName: file?.name, stageMs: stage && finish ? resultMs : null });
   return { name, bytes, cols, carModel, track, started, setup: file, known };
 }
+
+/**
+ * Task 11: a run's columns with the records from `fromS` (s of t) to `fromS + seconds` taken out. shift true: the time after
+ * them (t, clock and the stage clock above 0) moves back by `seconds`, as if the car had covered that stretch in no time (a
+ * run faster by exactly `seconds` from there on); false: a gap in the recording, every time kept. -> columns, as decodeRun's
+ */
+export function cutCols(cols, fromS, seconds, shift = true) {
+  const n = cols.n, at = s => { const i = cols.t.findIndex(t => t >= s); return i < 0 ? n : i; };
+  const a = at(fromS), b = at(fromS + seconds);
+  const keep = n - (b - a), out = { n: keep, step: cols.step };
+  const ms = Math.round(seconds * 1000);
+  for (const [name, v] of Object.entries(cols)) {
+    if (!ArrayBuffer.isView(v)) continue;
+    const per = v.length / n, part = new v.constructor(keep * per);
+    part.set(v.subarray(0, a * per), 0);
+    part.set(v.subarray(b * per), a * per);
+    out[name] = part;
+  }
+  if (shift) {
+    for (let i = a; i < keep; i++) {
+      out.t[i] -= seconds;
+      out.clock[i] -= seconds;
+      if (out.stageMs && out.stageMs[i] > 0) out.stageMs[i] = Math.max(0, out.stageMs[i] - ms);
+    }
+  }
+  return out;
+}

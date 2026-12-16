@@ -84,7 +84,9 @@ const quoted = names => names.map(n => `"${n}"`);
 
 // the car as the page prepares it, once per car data object: { game, axles }
 const prepared = new WeakMap();
-function carOf(slug, entry) {
+/** Task 11: the car of carData's entry `entry` (one of carData's values) as the page prepares it: { slug, data, game,
+ *  axles, stages, gearing }; prepared once per entry.game object, as openRun does (the setup tool of a car without a run). */
+export function carOf(slug, entry) {
   if (!prepared.has(entry.game)) {
     // a copy of the car: the caller's data is not changed (prepareCar adds the floor, the lanes and ride height to it)
     const { car, axles } = prepareCar({ ...entry.game.car }, entry.data.body);
@@ -142,8 +144,10 @@ function nameHint(car, own) {
   return `the setup argument: one of the car's default setups, ${list(quoted(car.data.setups.map(d => d.name)))}${mine}`;
 }
 
-/** A setup named by the caller: { setup } of the car; throws unknown-setup when the car has none of that name. */
-function namedSetup(car, own, name) {
+/** A setup named by the caller: { name, surface, values, compound } of the car (carOf's): one of its default setups, else
+ *  the newest of the player's own (`own`: savefile.js carSetups' entries of the car) of that name; throws unknown-setup
+ *  when the car has none of that name. Task 11: the setup tool names setups the same way. */
+export function namedSetup(car, own, name) {
   const d = car.data.setups.find(x => x.name === name);
   if (d) return { name: d.name, surface: d.surface, values: { ...d.values }, compound: startCompound(car.data, d.surface) };
   // the newest of the player's own setups of that name
