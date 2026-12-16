@@ -177,7 +177,7 @@ test('task 7: kinds asked for only; an unknown kind names the kinds; a run witho
   throwsCode(() => events(run, { kinds: 'jump' }), 'bad-request', 'not a list');
   const old = events(open(madeRun({ tyres: false })));
   for (const k of ['lockUp', 'wheelspin']) assert.ok(old.missing.some(m => m.kind === k), k);
-  assert.deepEqual(EVENT_KINDS, ['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp', 'wheelspin', 'spin', 'stall', 'limiter']);
+  assert.deepEqual(EVENT_KINDS, ['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp', 'wheelspin', 'spin', 'stall', 'limiter', 'steeringReversal', 'gearChange']);
 });
 
 test('task 7: the events answer: in time order, counts by kind, a list that is too long thinned by strength with a note', () => {

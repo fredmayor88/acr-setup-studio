@@ -33,8 +33,20 @@
 //     apart are one. strength: null.
 //   - limiter: never known. The car data's red line (the game's currentMaxRpm) is not where the revs stop: on 7 of
 //     the 26 recorded runs they pass it by up to a third, and no run shows the revs piling up at one value.
+//   - steeringReversal (Task 8): the steering, after moving one way, turns back by REVERSAL_MIN (10 % of the game's
+//     steering scale) or more, and from where that stops turns again the other way by REVERSAL_MIN or more. The points
+//     where it turns are found with REVERSAL_MIN of slack (a turn counts once the steering has come back that far from the
+//     farthest point); from: where it turned back, to: where it turned again; strength: how far it turned back (% of the
+//     scale). Only the stage's records count, and the first turn needs a move into it, so a run's first move is none.
+//   - gearChange (Task 8): the recorded gear leaves a gear (reverse or a forward gear, not neutral) and, after no more
+//     than GEAR_NEUTRAL_MAX_S in neutral, is in another one. from: the first record out of the old gear, to: the first
+//     one in the new; seconds: the time between them (0 when the game records no neutral between); strength: null;
+//     fromGear, toGear: as the dashboard shows them (-1 reverse, 1 first); rpmLeft: the revs at the last record in the
+//     old gear, rpmIn: at the first record in the new. Neutral and back into the same gear is no change.
 // eventsAnswer(run, { kinds?, most? }) -> the events tool's answer: the counts by kind, and at most `most` (MOST_EVENTS)
-//   events; a longer list is thinned by strength, kind by kind in turn, and the note says how many there are.
+//   events; a longer list is thinned by strength, kind by kind in turn, and the note says how many there are. The kinds
+//   of which a run has many (MANY_KINDS: steering reversals, gear changes) are counted always but listed only when their
+//   kind is asked for.
 
 import { AnalysisError } from './errors.js';
 import { distanceOf, timeOf } from './along.js';
@@ -42,7 +54,9 @@ import { placeOf } from './place.js';
 import { AIR_S, TRAVEL_KMH, bodyPush, hitMarks, marks, runMarks, slidePoints, slides, wheelHasLoad } from '../setups/telemetry.js';
 import { bumpStopTravel } from '../setups/replay.js';
 
-export const EVENT_KINDS = Object.freeze(['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp', 'wheelspin', 'spin', 'stall', 'limiter']);
+export const EVENT_KINDS = Object.freeze(['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp', 'wheelspin', 'spin', 'stall', 'limiter',
+  'steeringReversal', 'gearChange']);
+export const MANY_KINDS = Object.freeze(['steeringReversal', 'gearChange']); // listed only when asked for (eventsAnswer)
 export const LANDING_S = 0.3; // a landing's load: the largest within this long after touching down (s); on the recorded runs the peak comes 0.02 to 0.35 s after it, later only in a crash
 export const LOCK_SLIP = -0.9; // a locked wheel: slip ratio at this or less (a locked wheel sits at -1 on the recorded runs)
 export const WHEELSPIN_SLIP = 0.5; // a spinning wheel: slip ratio at this or more (4 to 5 times the slip at which the tyres grip most, 0.10 to 0.13)
@@ -51,6 +65,8 @@ export const SLIP_MIN_S = 0.05; // a lock or a spin of a wheel this long or long
 export const LAUNCH_M = 5; // a wheelspin starting within this of the stage's start is the launch (m); on the recorded runs it starts within 1 m
 export const SPIN_MIN_S = 0.1; // a spin: backwards along where the car points for this long or longer (s); a reset of the car shows 0.05 s
 export const STALL_JOIN_S = 0.1; // a stall: the engine's stops at most this far apart are one (s); the flag flickers 0.01 to 0.02 s apart when it stalls
+export const REVERSAL_MIN = 0.1; // a steering reversal: the least turn back and again (the game's steering scale, 1 = full)
+export const GEAR_NEUTRAL_MAX_S = 1; // a gear change: at most this long in neutral between the two gears (s)
 export const MOST_EVENTS = 100; // eventsAnswer: at most this many events unless asked otherwise
 export const WHEELS = Object.freeze(['fl', 'fr', 'rl', 'rr']);
 
@@ -58,9 +74,11 @@ const LIMITER_WHY = 'Where the limiter is is not known: the car data gives the r
   + 'by up to a third and do not pile up at any one value, so no limiter can be told from them.';
 const STALL_WHY = 'This run file does not keep whether the engine runs (an older run file), so stalls are not known.';
 const PLURAL = { jump: 'jumps', landing: 'landings', stopContact: 'stop contacts', bottomingOut: 'times bottoming out', hit: 'hits', slide: 'slides',
-  lockUp: 'lock-ups', wheelspin: 'wheelspins', spin: 'spins', stall: 'stalls', limiter: 'limiter hits' };
+  lockUp: 'lock-ups', wheelspin: 'wheelspins', spin: 'spins', stall: 'stalls', limiter: 'limiter hits', steeringReversal: 'steering reversals',
+  gearChange: 'gear changes' };
 const SINGULAR = { jump: 'jump', landing: 'landing', stopContact: 'stop contact', bottomingOut: 'time bottoming out', hit: 'hit', slide: 'slide',
-  lockUp: 'lock-up', wheelspin: 'wheelspin', spin: 'spin', stall: 'stall', limiter: 'limiter hit' };
+  lockUp: 'lock-up', wheelspin: 'wheelspin', spin: 'spin', stall: 'stall', limiter: 'limiter hit', steeringReversal: 'steering reversal',
+  gearChange: 'gear change' };
 const G = 9.81;
 const DEG = 180 / Math.PI;
 const bad = text => new AnalysisError('bad-request', text);
@@ -198,6 +216,39 @@ const KINDS = {
     return piecesOf(run, i => E[i] === 0, STALL_JOIN_S, 0).filter(p => inStage(run, p.a)).map(p => eventOf(run, 'stall', p.a, p.b, null, null, []));
   },
   limiter: () => ({ why: LIMITER_WHY }),
+  steeringReversal(run) {
+    const S = run.cols.steerAngle, turns = [];
+    // the points where the steering turns, with REVERSAL_MIN of slack: dir 0 until it has moved that far either way
+    let dir = 0, hi = run.from, lo = run.from, far = run.from;
+    for (let i = run.from; i <= run.to; i++) {
+      const v = S[i];
+      if (dir === 0) {
+        if (v > S[hi]) hi = i;
+        if (v < S[lo]) lo = i;
+        if (S[hi] - S[lo] >= REVERSAL_MIN) { turns.push(Math.min(hi, lo)); dir = hi > lo ? 1 : -1; far = Math.max(hi, lo); }
+      } else if (dir * (v - S[far]) > 0) far = i;
+      else if (dir * (S[far] - v) >= REVERSAL_MIN) { turns.push(far); dir = -dir; far = i; }
+    }
+    // the first point is where the first move began, not a turn: from the second on, each to the next
+    const out = [];
+    for (let k = 1; k + 1 < turns.length; k++) {
+      out.push(eventOf(run, 'steeringReversal', turns[k], turns[k + 1], Math.abs(S[turns[k + 1]] - S[turns[k]]) * 100, '%', []));
+    }
+    return out;
+  },
+  gearChange(run) {
+    const { n, t: T, gear: g, rpms } = run.cols, NEUTRAL = 1, out = [];
+    for (let i = 1; i < n; i++) {
+      if (g[i] === g[i - 1] || g[i - 1] === NEUTRAL) continue;
+      let j = i;
+      while (j < n && g[j] === NEUTRAL) j++;
+      if (j < n && g[j] !== g[i - 1] && T[j] - T[i] <= GEAR_NEUTRAL_MAX_S + 1e-9 && inStage(run, i)) {
+        out.push(eventOf(run, 'gearChange', i, j, null, null, [], { fromGear: g[i - 1] - 1, toGear: g[j] - 1, rpmLeft: rpms[i - 1], rpmIn: rpms[j] }));
+      }
+      i = Math.max(i, j - 1);
+    }
+    return out;
+  },
 };
 
 /** The page's stop marks of one kind as events: strength the most travel past the stop of its wheels (mm). */
@@ -268,10 +319,12 @@ export function eventsAnswer(run, request = {}) {
   if (extra.length) throw bad(`A question about events takes "kinds" and "most" only, not ${quoted(extra)}.`);
   const most = request.most ?? MOST_EVENTS;
   if (!Number.isInteger(most) || most < 1) throw bad('"most" is how many events to list at most, a whole number from 1.');
-  const { events: all, missing } = events(run, { kinds: request.kinds });
+  const { events: found, missing } = events(run, { kinds: request.kinds });
   const counts = {};
   for (const k of kindsOf(request.kinds)) if (!missing.some(m => m.kind === k)) counts[k] = 0;
-  for (const e of all) counts[e.kind]++;
+  for (const e of found) counts[e.kind]++;
+  // the kinds a run has many of: counted, listed only when asked for
+  const all = request.kinds ? found : found.filter(e => !MANY_KINDS.includes(e.kind));
   // thinned: the strongest of each kind in turn (a stall by its length), until `most`
   let shown = all;
   if (all.length > most) {
@@ -281,8 +334,13 @@ export function eventsAnswer(run, request = {}) {
     shown = all.filter(e => keep.has(e));
   }
   const notes = [];
+  const unlisted = request.kinds ? [] : MANY_KINDS.filter(k => counts[k]);
+  if (unlisted.length) {
+    notes.push(`${unlisted.map(k => counted(counts[k], k)).join(' and ')} ${unlisted.length === 1 && counts[unlisted[0]] === 1 ? 'is' : 'are'} counted `
+      + 'but not listed; ask for their kind to list them.');
+  }
   if (shown.length < all.length) {
-    notes.push(`This run has ${all.length} events (${EVENT_KINDS.filter(k => counts[k]).map(k => counted(counts[k], k)).join(', ')}); the ${shown.length} `
+    notes.push(`This run has ${all.length} events to list (${EVENT_KINDS.filter(k => counts[k] && !unlisted.includes(k)).map(k => counted(counts[k], k)).join(', ')}); the ${shown.length} `
       + 'strongest are listed, kind by kind in turn.');
   }
   if (run.why('stage')) notes.push(run.why('stage'));
@@ -292,6 +350,7 @@ export function eventsAnswer(run, request = {}) {
     events: shown.map(e => ({
       kind: e.kind, x: fixed(e.x, 1), y: fixed(e.y, 1), time: fixed(e.time, 3), distance: fixed(e.distance, 1), seconds: fixed(e.seconds, 3),
       strength: e.strength === null ? null : fixed(e.strength, STRENGTH_DIGITS[e.unit] ?? 2), unit: e.unit, wheels: e.wheels, ...(e.launch ? { launch: true } : {}),
+      ...(e.kind === 'gearChange' ? { fromGear: e.fromGear, toGear: e.toGear, rpmLeft: fixed(e.rpmLeft, 0), rpmIn: fixed(e.rpmIn, 0) } : {}),
     })),
     missing,
     units: { x: 'm', y: 'm', time: 's from the stage\'s start', distance: 'm from the stage\'s start', seconds: 's' },
