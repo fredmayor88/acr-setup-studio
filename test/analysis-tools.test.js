@@ -447,6 +447,25 @@ test('task 11 round 2: compare_runs: a run without the stage\'s start is said wi
   assert.match(first.note, /The first run's car is not known/);
 });
 
+test('task 11 round 2: "own" only where a setup counts and only with the argument it belongs to', () => {
+  const input = name => TOOLS.find(t => t.name === name).input.properties;
+  for (const name of ['corners', 'unused_grip']) assert.equal(input(name).own, undefined, name);
+  for (const name of ['run_overview', 'measure', 'series', 'events', 'compare_runs', 'setup']) assert.ok(input(name).own, name);
+  for (const [name, k, of] of [['measure', 'own', 'setup'], ['compare_runs', 'otherOwn', 'otherSetup'], ['setup', 'againstOwn', 'against']]) {
+    assert.match(input(name)[k].description, new RegExp(`named in "${of}".*Only together with "${of}"\\.$`), `${name}.${k}`);
+  }
+  const made = madeRun();
+  const host = hostOf();
+  refused(ask(host, 'corners', { run: made.name, own: true }), 'bad-request', 'corners: own', ['"own"']);
+  refused(ask(host, 'measure', { run: made.name, values: ['motion.speed'], own: true }), 'bad-request', 'own without setup', ['"own"', '"setup"']);
+  refused(ask(host, 'run_overview', { run: made.name, own: false }), 'bad-request', 'own false without setup', ['"own"', '"setup"']);
+  refused(ask(host, 'compare_runs', { run: made.name, other: made.name, otherOwn: true }), 'bad-request', 'otherOwn without otherSetup',
+    ['"otherOwn"', '"otherSetup"']);
+  refused(ask(host, 'setup', { run: made.name, againstOwn: true }), 'bad-request', 'againstOwn without against', ['"againstOwn"', '"against"']);
+  // with its argument: taken
+  assert.equal(ask(host, 'measure', { run: made.name, values: ['motion.speed'], setup: made.setup.name, own: false }).error, undefined);
+});
+
 test('task 11: setup: the page\'s numbers at rest, the values with range and default, what is not known', () => {
   const made = madeRun();
   const host = hostOf();

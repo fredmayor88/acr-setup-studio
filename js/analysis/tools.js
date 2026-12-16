@@ -55,8 +55,10 @@ const ROAD = { type: 'string', enum: [...ROADS], description: 'Whether the road 
   + '"unknown" when the player does not know. The game does not record it: ask the player, never guess.' };
 const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids), or '
   + '"unknown". The game does not record it: ask the player, never guess.' };
-const OWN = { type: 'boolean', description: 'true to take the player\'s own setup named in "setup" when the car also has a default setup of that '
-  + 'name (the answer says when both exist); without it, false: the default setup.' };
+// "own" and its kin belong to the argument that names the setup (OWN_OF): without it they are a bad request (round 2)
+const OWN_OF = { own: 'setup', otherOwn: 'otherSetup', againstOwn: 'against' };
+const OWN = key => ({ type: 'boolean', description: `true to take the player's own setup named in "${OWN_OF[key]}" when the car also has a default `
+  + `setup of that name (the answer says when both exist); without it, false: the default setup. Only together with "${OWN_OF[key]}".` });
 const TYRE_CONFIRMED = { type: 'string', description: 'Only after a refusal that names a value here: ask the player again which tyres were '
   + 'fitted, and when the player is sure, send that value. Never without asking the player.' };
 const VALUES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MOST_VALUES, description: `1 to ${MOST_VALUES} measurement ids from `
@@ -68,7 +70,9 @@ const POINTS = n => ({ type: 'integer', minimum: 1, maximum: MOST_POINTS, descri
   + `Fewer are given when the answer would pass ${MOST_CHARACTERS} characters, and the note says so.` });
 
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
-const RUN_ARGS = { run: RUN, car: CAR, setup: SETUP, own: OWN };
+const RUN_ARGS = { run: RUN, car: CAR, setup: SETUP, own: OWN('own') };
+// corners and unused_grip: no setup of the player's own counts for them
+const PLAIN_RUN_ARGS = { run: RUN, car: CAR, setup: SETUP };
 
 export const TOOLS = [
   {
@@ -140,7 +144,7 @@ export const TOOLS = [
     description: 'The corners of a run, found on its own path: where each starts (time, distance, place), its side, radius, angle, length, '
       + 'entry, lowest and exit speed. With a corner number: that corner with its phases (braking, entry, middle, exit). Numbers belong to '
       + 'this run alone: compare two runs by place with compare_runs.',
-    input: object({ ...RUN_ARGS, corner: { type: 'integer', minimum: 1, description: 'One corner, by its number in this run, from 1.' } }, ['run']),
+    input: object({ ...PLAIN_RUN_ARGS, corner: { type: 'integer', minimum: 1, description: 'One corner, by its number in this run, from 1.' } }, ['run']),
   },
   {
     name: 'events',
@@ -159,7 +163,7 @@ export const TOOLS = [
       + 'longest first, with speed, pedals and steering. The game records neither the road nor the tyres: ask the player for both first. '
       + 'Unused grip has other reasons too (a crest, a narrow road, the next corner): the answer says what it cannot tell.',
     input: object({
-      ...RUN_ARGS,
+      ...PLAIN_RUN_ARGS,
       road: ROAD,
       tyre: TYRE,
       tyreConfirmed: TYRE_CONFIRMED,
@@ -177,7 +181,7 @@ export const TOOLS = [
       other: { ...RUN, description: `The second run, the one set against the first. ${RUN.description}` },
       otherCar: { ...CAR, description: `For the second run: ${CAR.description}` },
       otherSetup: { ...SETUP, description: `For the second run: ${SETUP.description}` },
-      otherOwn: { ...OWN, description: `For the second run: ${OWN.description.replace('"setup"', '"otherSetup"')}` },
+      otherOwn: { ...OWN('otherOwn'), description: `For the second run: ${OWN('otherOwn').description}` },
       values: { ...VALUES, description: `${VALUES.description} Left out: no values, only the times.` },
       points: POINTS(DEFAULT_POINTS),
       range: { type: 'object', description: 'Only part of the stage: { "distance": [from, to] } in metres along the first run from its stage\'s start.' },
@@ -198,16 +202,17 @@ export const TOOLS = [
       car: { ...CAR, description: 'The car\'s id, such as "lancia-stratos", when no run is given (with setup); with a run only when its answer asks for it.' },
       setup: { ...SETUP, description: 'A setup\'s name: one of the car\'s default setups, such as "Tarmac · Balanced", or one of the player\'s own from the '
         + 'game\'s save file. With a run: in place of the run\'s setup. Without a run: required, with car.' },
-      own: OWN,
+      own: OWN('own'),
       tyre: { type: 'string', description: 'The tyres to work out with, by id, such as "TarmacSoft" (default: the setup\'s, as the Setups page '
         + 'picks them for its surface). Their stiffness changes the ride height. The game does not record which tyres were fitted; the player knows.' },
       changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }: a number for a '
         + 'setting of a range (one outside the range or between two steps is taken as it is and marked legal: false), one of its options for a '
         + 'setting of options (the answer\'s values list them).' },
       against: { type: 'string', description: 'The name of a second setup of the same car to set against this one: a default setup or one of the player\'s own.' },
-      againstOwn: { ...OWN, description: OWN.description.replace('"setup"', '"against"') },
+      againstOwn: OWN('againstOwn'),
       alongTravel: { type: 'boolean', description: 'true to add how the spring\'s rate at the wheel and the motion ratio change along each wheel\'s '
-        + 'travel where no stop touches, every 10 mm, with where that travel ends (default false; it takes a few seconds more).' },
+        + 'travel where no stop touches, every 10 mm, up to the free travel to each stop the answer gives at rest (default false; it takes a '
+        + 'few seconds more).' },
     }),
   },
 ];
@@ -257,6 +262,11 @@ function argsOf(tool, argsJson) {
     throw bad(`The tool ${tool.name} takes ${names.length ? list(names.map(quote)) : 'no arguments'}${names.length ? ' only' : ''}, not ${list(extra.map(quote))}.`);
   }
   for (const k of tool.input.required) if (!given(args[k])) throw bad(`The tool ${tool.name} needs "${k}": ${props[k].description}`);
+  for (const [k, of] of Object.entries(OWN_OF)) {
+    if (Object.hasOwn(props, k) && given(args[k]) && !given(args[of])) {
+      throw bad(`"${k}" belongs to "${of}": it says which setup of that name to take, so without "${of}" it says nothing. Send "${of}" with it, or leave "${k}" out.`);
+    }
+  }
   for (const [k, v] of Object.entries(args)) {
     if (!given(v)) continue;
     const p = props[k];
