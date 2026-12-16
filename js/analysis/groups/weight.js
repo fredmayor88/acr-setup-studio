@@ -15,7 +15,7 @@
 // split into springs, bars, stops, dampers and links waits for Task 9 (the replay gives no damper forces).
 import { WEIGHT_WINDOW_S } from '../../setups/derived.js';
 
-const LEAST_N = 50; // derived.js frontShareAround: less load than this per record on average is no share
+const LEAST_N = 50; // derived.js frontShareAround: less load than this per record (the mean) is no share
 
 /** The three over the window, every record: { front, left (shares 0..1 or NaN), diff: Float32Array(n * 2) (N or NaN) }. */
 function windowed(run) {
