@@ -67,7 +67,7 @@ import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
 import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S, runDistances } from '../setups/telemetry.js';
 import { placeAt } from './place.js';
-import { list } from './format.js';
+import { list, quoted } from './format.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
 
@@ -84,8 +84,6 @@ const CLOCK_BLANK_S = RECORD_GAP_S;
 // a time that stands inside a run is a finish only when the car drives on through it: this far (m), from above this speed
 // (km/h) at its first record
 const FINISH_ROLL_M = 5, FINISH_KMH = 20;
-
-const quoted = names => names.map(n => `"${n}"`);
 
 // the car as the page prepares it, once per car data object: { game, axles }
 const prepared = new WeakMap();

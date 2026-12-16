@@ -11,3 +11,6 @@ export const list = (names, last = 'and') => (names.length < 2 ? names.join('') 
 
 /** A name in double quotes. */
 export const quote = s => `"${s}"`;
+
+/** Each name in double quotes: a list for `list`. */
+export const quoted = names => names.map(quote);

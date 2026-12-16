@@ -94,6 +94,7 @@ const SINGULAR = { jump: 'jump', landing: 'landing', stopContact: 'stop contact'
 const G = 9.81;
 const DEG = 180 / Math.PI;
 const bad = text => new AnalysisError('bad-request', text);
+// joined with commas, not format.js' quoted (a list of names for `list`): its messages list every kind, with no "or"
 const quoted = list => list.map(k => `"${k}"`).join(', ');
 
 /** The first record at or after time s (n when none). */

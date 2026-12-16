@@ -102,7 +102,7 @@ import { GAP_S, distanceOf, holesWhy, timeOf } from './along.js';
 import { placeOf } from './place.js';
 import { cornerKeys, straightThrough } from './corners.js';
 import { WHEEL_SURE_MS, wheelAlong } from '../setups/telemetry.js';
-import { fixed, list } from './format.js';
+import { fixed, list, quoted } from './format.js';
 import { PEDAL_ON } from './groups/driver.js';
 
 export const ROADS = Object.freeze(['dry', 'wet', 'snow', 'unknown']);
@@ -162,7 +162,6 @@ const ROAD_UNKNOWN = 'Grip used and unused grip are worked out for a dry road on
 
 const bad = text => new AnalysisError('bad-request', text);
 const notKnown = text => new AnalysisError('not-known', text);
-const quoted = names => names.map(n => `"${n}"`);
 const capital = s => `${s[0].toUpperCase()}${s.slice(1)}`;
 
 // ------------------------------------------------------------------ the arguments
