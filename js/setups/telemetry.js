@@ -541,10 +541,12 @@ export function marks(cols, travel, bumpTravel, fullTravel = null) {
  * The timeline's marks of a run for a replay's wheel travel (the page's, and the analysis' events): the air, bump stop
  * (on a live axle where the axle reaches its stop, between its two wheels' travels: replay.js bumpStopTravel) and fully
  * pressed stop marks of `marks` for each axle's stops (Axle.stopTravels(): bump, bumpFull), and the body hits `hits`
- * (hitMarks), merged in time order. travel: a replay's travel (n * 4, m); axles: { front, rear } Axle. -> marks' marks.
+ * (hitMarks), merged in time order. travel: a replay's travel (n * 4, m); axles: { front, rear } Axle; rods: { front,
+ * rear } the setup's steering rods (its toe: given.js rodOf, as the replay's setup holds them), which move the stops'
+ * places; left out, the design length (0). -> marks' marks.
  */
-export function runMarks(cols, travel, axles, hits) {
-  const stops = { front: axles.front.stopTravels(), rear: axles.rear.stopTravels() };
+export function runMarks(cols, travel, axles, hits, rods = null) {
+  const stops = { front: axles.front.stopTravels(rods?.front ?? 0), rear: axles.rear.stopTravels(rods?.rear ?? 0) };
   return marks(cols, bumpStopTravel(travel, axles), { front: stops.front.bump, rear: stops.rear.bump },
     { front: stops.front.bumpFull, rear: stops.rear.bumpFull }).concat(hits).sort((a, b) => a.from - b.from);
 }

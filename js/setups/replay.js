@@ -100,7 +100,7 @@ function geometry(axle, rod) {
   let byRod = GEOMETRY.get(axle);
   if (!byRod) GEOMETRY.set(axle, (byRod = new Map()));
   if (byRod.has(rod)) return byRod.get(rod);
-  const ends = axle.stopTravels();
+  const ends = axle.stopTravels(rod);
   const lo = Math.min(0, ends.droopEnd ?? -REACH), hi = Math.max(0, ends.bumpEnd ?? REACH);
   const corner = new Corner(axle.susp);
   const rows = { 1: [], [-1]: [] };

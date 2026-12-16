@@ -74,7 +74,8 @@ test('stop contact, bottoming out and hits are the page\'s own marks (telemetry.
     for (let w = 0; w < 4; w++) { cols.wheelLoad[i * 4 + w] *= 4; cols.suspensionTravel[i * 4 + w] += 0.08; }
   }));
   const run = open(made), { events: list } = events(run);
-  const page = runMarks(run.cols, run.replay.travel, run.car.axles, hitMarks(run.cols, bodyPush(run.cols)));
+  const page = runMarks(run.cols, run.replay.travel, run.car.axles, hitMarks(run.cols, bodyPush(run.cols)),
+    { front: run.given.setup.front.rod, rear: run.given.setup.rear.rod });
   const T = run.cols.t, inStage = m => m.from >= T[run.from] && m.from <= T[run.to];
   for (const [kind, mark] of [['stopContact', 'bump'], ['bottomingOut', 'end'], ['hit', 'hit']]) {
     const marks = page.filter(m => m.kind === mark && inStage(m));

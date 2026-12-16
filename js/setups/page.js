@@ -3162,7 +3162,7 @@ function rebuildReplay() {
   const replay = buildReplay(R.cols, given);
   const hits = R.hits ?? hitMarks(R.cols, bodyPush(R.cols));
   // on a live axle a bump mark is where the axle reaches its stop, between its two wheels' travels (telemetry.js runMarks)
-  const mk = runMarks(R.cols, replay.travel, S.axles, hits);
+  const mk = runMarks(R.cols, replay.travel, S.axles, hits, { front: given.setup.front.rod, rear: given.setup.rear.rod });
   const check = checkSetup(R.cols, given);
   const states = wheelStates(R.cols, mk, shownMarkKinds());
   R.replay = replay;

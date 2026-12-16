@@ -63,7 +63,7 @@ function axlesOf(run) {
     const given = run.given, out = {};
     for (const w of ['front', 'rear']) {
       const axle = given.axles[w], s = given.setup[w];
-      out[w] = { axle, s, stops: axle.stopTravels(), rest: staticTravel(axle, s),
+      out[w] = { axle, s, stops: axle.stopTravels(s.rod), rest: staticTravel(axle, s),
       };
     }
     return out;
@@ -116,7 +116,7 @@ export function damperWithSpring(axle, s) {
   if (!m) WITH_SPRING.set(axle, (m = new Map()));
   const key = `${s.ring} ${s.k} ${s.rod}`;
   if (!m.has(key)) {
-    const ends = travelEnds(axle.stopTravels(), staticTravel(axle, s)), live = axle.corner.axle, d = axle.damper;
+    const ends = travelEnds(axle.stopTravels(s.rod), staticTravel(axle, s)), live = axle.corner.axle, d = axle.damper;
     let ok = true;
     if (live) {
       const along = d.hubBody === live.name ? Math.max(0, Math.min(1, d.hubPoint[0] / live.width)) : 0;

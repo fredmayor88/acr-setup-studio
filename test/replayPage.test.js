@@ -7764,14 +7764,14 @@ test('drive round 154 (B): the three keys, and shownMarkKinds: Stops, air only w
   assert.deepEqual(kinds({ 'acr-setup-studio-marks-bottom': 'x', 'acr-setup-studio-marks-hits': 'shown' }), ['end', 'hit']);
 });
 
-test('drive round 154 (B): rebuildReplay hands runMarks the replay\'s travel, the axles and the body hits (worked out once per run), and makes the states of the shown kinds', () => {
+test('drive round 154 (B): rebuildReplay hands runMarks the replay\'s travel, the axles, the body hits (worked out once per run) and the setup\'s rods, and makes the states of the shown kinds', () => {
   const axle = (bump, bumpFull) => ({ stopTravels: () => ({ bump, bumpFull, bumpEnd: 0.09, droop: -0.05, droopEnd: -0.07 }) });
   const S = { axles: { front: axle(0.05, 0.07), rear: axle(0.06, null) }, game: {}, current: { values: {} } };
   const hits = [{ kind: 'hit', wheel: -1, from: 0.5, to: 0.6, peak: 9000 }];
   const merged = [{ kind: 'bump', wheel: 0, from: 0.2, to: 0.3 }, hits[0], { kind: 'end', wheel: 1, from: 0.55, to: 0.7 }, { kind: 'air', wheel: 2, from: 0.9, to: 1 }];
   const calls = { marks: [], push: 0, hit: 0, states: [] };
   const fns = {
-    replayGiven: () => ({}), buildReplay: () => ({ travel: 'replay travel' }),
+    replayGiven: () => ({ setup: { front: { rod: 0.001 }, rear: { rod: -0.002 } } }), buildReplay: () => ({ travel: 'replay travel' }),
     // the merging moved to telemetry.js runMarks (tested in telemetry.test.js), so the analysis' events use it too
     runMarks: (...a) => { calls.marks.push(a); return merged; },
     bodyPush: cols => { calls.push++; return { cols }; },
@@ -7783,7 +7783,8 @@ test('drive round 154 (B): rebuildReplay hands runMarks the replay\'s travel, th
     S, {}, { getItem: k => kept[k] ?? null }, R, ...Object.values(fns));
   const R = { cols: { n: 2, t: [0, 1] }, hits: null };
   rebuild(R);
-  assert.deepEqual(calls.marks, [[R.cols, 'replay travel', S.axles, hits]]);
+  // the setup's steering rods (its toe) move the stops' places, as on the standing bar
+  assert.deepEqual(calls.marks, [[R.cols, 'replay travel', S.axles, hits, { front: 0.001, rear: -0.002 }]]);
   assert.equal(calls.marks[0][2], S.axles);
   assert.equal(R.hits, hits);
   assert.equal(R.marks, merged);

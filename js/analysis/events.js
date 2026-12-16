@@ -165,9 +165,12 @@ function jumpsOf(run) {
   });
 }
 
-/** The page's marks of the run (runMarks), with this run's replay. */
+/** The setup's steering rods (its toe), which move the stops' places, as the replay's setup holds them. */
+const rodsOf = run => ({ front: run.given.setup.front.rod, rear: run.given.setup.rear.rod });
+
+/** The page's marks of the run (runMarks), with this run's replay and the setup's rods. */
 function pageMarks(run) {
-  return run.memo('events:marks', () => runMarks(run.cols, run.replay.travel, run.car.axles, hitsOf(run)));
+  return run.memo('events:marks', () => runMarks(run.cols, run.replay.travel, run.car.axles, hitsOf(run), rodsOf(run)));
 }
 const hitsOf = run => run.memo('events:hits', () => hitMarks(run.cols, bodyPush(run.cols)));
 
@@ -287,7 +290,7 @@ const KINDS = {
 function stopEvents(run, kind, mark, stop) {
   if (!run.replay) return { why: run.why('model') ?? run.why('car') };
   const T = run.cols.t, n = run.cols.n, ax = run.car.axles;
-  const at = { front: ax.front.stopTravels()[stop], rear: ax.rear.stopTravels()[stop] };
+  const rods = rodsOf(run), at = { front: ax.front.stopTravels(rods.front)[stop], rear: ax.rear.stopTravels(rods.rear)[stop] };
   const travel = run.memo('events:stopTravel', () => bumpStopTravel(run.replay.travel, ax));
   const list = pageMarks(run).filter(m => m.kind === mark);
   const perWheel = [0, 1, 2, 3].map(w => list.filter(m => m.wheel === w).map(m => ({ a: recordAt(T, m.from), b: Math.min(n - 1, recordAt(T, m.to)) })));
