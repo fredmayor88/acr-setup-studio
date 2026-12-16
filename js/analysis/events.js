@@ -297,11 +297,9 @@ function stopEvents(run, kind, mark, stop) {
   });
 }
 
-/** The wheels' lock-ups or wheelspin (see the top of this file); brake: true for a lock-up, which needs the brake pedal, or
- *  false for the same without it (the handbrake's). */
-function slipEvents(run, kind, on, brake = null) {
-  const why = run.why('tyres');
-  if (why) return { why };
+/** Each wheel's pieces [{ a, b }] of a lock-up or wheelspin (see the top of this file), over the whole run; brake: true for
+ *  a lock-up, which needs the brake pedal, false for the same without it (the handbrake's), null for wheelspin. */
+function slipPieces(run, kind, on, brake) {
   const { slipRatio: R, wheelLoad: L, speedKmh: V, gear: G, brake: B, localVelocity: LV } = run.cols, D = distanceOf(run);
   const REVERSE = 0;
   // the car moves forward, not in reverse gear (neutral counts: the game shows it in every gear change, and a downshift
@@ -309,7 +307,23 @@ function slipEvents(run, kind, on, brake = null) {
   const moving = i => G[i] !== REVERSE && !(LV && LV[i * 3 + 2] < 0)
     && (V[i] >= TRAVEL_KMH || (kind === 'wheelspin' && D[i] <= LAUNCH_M));
   const pedal = brake === null ? () => true : brake ? i => B[i] >= BRAKE_ON : i => !(B[i] >= BRAKE_ON);
-  const perWheel = [0, 1, 2, 3].map(w => piecesOf(run, i => wheelHasLoad(L[i * 4 + w]) && on(R[i * 4 + w]) && moving(i) && pedal(i), SLIP_JOIN_S, SLIP_MIN_S));
+  return [0, 1, 2, 3].map(w => piecesOf(run, i => wheelHasLoad(L[i * 4 + w]) && on(R[i * 4 + w]) && moving(i) && pedal(i), SLIP_JOIN_S, SLIP_MIN_S));
+}
+
+/** Task 9: each wheel's lock-ups (the lockUp events' own pieces, before they are joined across wheels and kept by where
+ *  they start), over the whole run: [[{ a, b (the first record after) }] x 4]. Needs the tyres' values. */
+export function lockUpPieces(run) {
+  run.need('tyres');
+  return run.memo('events:lockUpPieces', () => slipPieces(run, 'lockUp', s => s <= LOCK_SLIP, true));
+}
+
+/** The wheels' lock-ups or wheelspin (see the top of this file); brake: true for a lock-up, which needs the brake pedal, or
+ *  false for the same without it (the handbrake's). */
+function slipEvents(run, kind, on, brake = null) {
+  const why = run.why('tyres');
+  if (why) return { why };
+  const { slipRatio: R, wheelLoad: L, speedKmh: V } = run.cols, D = distanceOf(run);
+  const perWheel = kind === 'lockUp' && brake === true ? lockUpPieces(run) : slipPieces(run, kind, on, brake);
   const out = [];
   for (const p of overlapping(perWheel)) {
     let a = p.a;

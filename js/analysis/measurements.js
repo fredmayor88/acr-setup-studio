@@ -28,6 +28,7 @@ import { MEASUREMENTS as BALANCE } from './groups/balance.js';
 import { MEASUREMENTS as WEIGHT } from './groups/weight.js';
 import { MEASUREMENTS as SUSPENSION } from './groups/suspension.js';
 import { MEASUREMENTS as DRIVETRAIN } from './groups/drivetrain.js';
+import { MEASUREMENTS as BRAKES } from './groups/brakes.js';
 import { MEASUREMENTS as ROAD } from './groups/road.js';
 import { MEASUREMENTS as STAGE } from './groups/stage.js';
 
@@ -92,7 +93,7 @@ const ABSENT = [
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
-export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...SUSPENSION, ...DRIVETRAIN, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
+export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...SUSPENSION, ...DRIVETRAIN, ...BRAKES, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
 const ALL = [...MEASUREMENTS, ...ABSENT];
 const BY_ID = new Map(ALL.map(m => [m.id, m]));
 /** The groups that hold something, in their order. */

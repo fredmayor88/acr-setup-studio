@@ -24,6 +24,7 @@ import { setupFor, tyreStiffness } from '../js/setups/given.js';
 import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
 import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
 import { tyreRadiusCheck } from '../js/analysis/slide.js';
+import { drivenWheels } from '../js/analysis/groups/drivetrain.js';
 import { allCarData } from '../testlib/analysisRun.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
@@ -433,6 +434,63 @@ CHECKS.push({
     return { pass: r.pass && e <= 300, text: `${r.text}, median error ${Math.round(e)} N` };
   },
 });
+
+// C23 (Task 9): brakes.discTemperature is in kelvin: at the run's first record every disc is within 40 K of the recorded
+// air temperature or above it (the car has not braked yet, or has warm discs from before), and over the stage the discs'
+// mean change per second is larger with the brake at 0.3 or more than with it under 0.05. Written before it first ran.
+CHECKS.push({
+  id: 'C23', values: ['brakes.discTemperature'],
+  limit: 'kelvin: at the first record every disc within 40 K of the air temperature or above it; the discs warm faster braking (0.3 or more) than not (under 0.05)',
+  applies: run => (run.cols.brakeTemp && run.cols.airTemp ? null : 'the run file does not hold the discs\' or the air\'s temperature'),
+  run(run) {
+    const c = run.cols, air = c.airTemp[0], first = [0, 1, 2, 3].map(k => c.brakeTemp[k]);
+    let on = 0, onS = 0, off = 0, offS = 0;
+    for (let i = Math.max(1, run.from); i <= run.to; i++) {
+      const dt = c.t[i] - c.t[i - 1];
+      if (!(dt > 0)) continue;
+      let d = 0;
+      for (let k = 0; k < 4; k++) d += (c.brakeTemp[i * 4 + k] - c.brakeTemp[(i - 1) * 4 + k]) / 4;
+      if (c.brake[i] >= 0.3) { on += d; onS += dt; } else if (c.brake[i] < 0.05) { off += d; offS += dt; }
+    }
+    const start = first.every(v => v >= air - 40), warm = on / onS > off / offS;
+    return { pass: start && warm, text: `air ${air.toFixed(1)} K, discs at the start ${first.map(v => v.toFixed(1)).join(' / ')} K; `
+      + `${(on / onS).toFixed(2)} K/s braking, ${(off / offS).toFixed(2)} K/s not` };
+  },
+});
+
+// C24 (Task 9): the driven wheels of drivetrain.engineOverWheels (drivetrain.js drivenWheels, the axles with a differential
+// setting): under full throttle (gas 0.99 or more, clutch 0.99 or more, a forward gear, 30 km/h or more) the median fx of
+// each driven wheel is above 0 and of each other wheel under 0. Planned before the drivetrain checks first ran.
+CHECKS.push({
+  id: 'C24', values: ['drivetrain.engineOverWheels'],
+  limit: 'under full throttle the median fx of each driven wheel above 0, of each other wheel under 0',
+  applies: run => run.why('car') ?? run.why('tyres'),
+  run(run) {
+    const c = run.cols, driven = drivenWheels(run.car.data), f = [[], [], [], []];
+    for (let i = 0; i < c.n; i++) {
+      if (!(c.gas[i] >= 0.99 && c.clutch[i] >= 0.99 && c.gear[i] >= 2 && c.speedKmh[i] >= MOVING_KMH)) continue;
+      for (let k = 0; k < 4; k++) f[k].push(c.fx[i * 4 + k]);
+    }
+    const med = f.map(median), pass = f[0].length > 0 && med.every((m, k) => (driven.includes(k) ? m > 0 : m < 0));
+    return { pass, text: `driven ${driven.map(k => WHEELS_NAMES[k]).join(' ')}; median fx ${med.map(m => Math.round(m)).join(' / ')} N (${f[0].length} records)` };
+  },
+});
+const WHEELS_NAMES = ['fl', 'fr', 'rl', 'rr'];
+
+// Kept as findings, Task 9 (the limits written before they first ran; the Task 9 report has every run's numbers):
+// D1 (the power the tyres put on the road): under full throttle (as C24, the revs changing by less than 1000 rpm/s and
+// inside the engine curve), the driven tyres' fx x their rim speed (wheel speed x the radius rolled on, slide.js
+// tyreRadiusCheck) over the engine curve's power at the recorded revs: median 0.70 to 1.00 and r >= 0.8 on every run with
+// 300 such records. It was 0.61 to 0.88 (under 0.70 on c-6) and r 0.03 to 0.76 (under 0.8 on every run): neither the power on
+// the road, the power in wheelspin nor the drivetrain's loss is given.
+// D2 (the gear's ratio from the run): per forward gear, clutch engaged, 30 km/h or more, every driven wheel within 3 % slip:
+// the revs over the driven wheels' mean speed spread (p90 over p10) by 1.02 or less in every gear with 300 such records,
+// and the gearing file's ratio fits within 1 %. The spread was over 1.02 in most gears (to 1.25); the median fits the
+// file's ratio within 1 % in 92 of 94 gears (c-4's and stratos-2's second gear: -1.38 and -1.04 %). The ratio from the run
+// is not given; drivetrain.engineOverWheels says so.
+// D3 (the brake split): braking at 0.3 or more, 30 km/h or more, every wheel loaded with a slip ratio from -0.05 to 0: the
+// front tyres' share of the braking torque (-fx x the radius rolled on) within 0.04 of the recorded bias (median, every run
+// with 300 such records). It was 0.05 under to 0.37 over: brakes.frontShare says it is not the bias.
 
 // ------------------------------------------------------------------ the command
 

@@ -5,9 +5,9 @@
 // How each was confirmed or checked on the 26 recorded runs (Task 9 report; research/game-assumptions.md):
 // - rpms: the engine's speed in revolutions a minute (game-assumptions.md: the dashboard's number).
 // - The driven wheels: the axles with a differential setting in the car's setups data (Differentials.Front, .Rear). On
-//   every run under full throttle (gas 0.99 or more, a forward gear, 30 km/h or more) the median fx of exactly those
-//   wheels is positive (840 to 2,720 N) and of the others negative (-32 to -83 N). The car data's own `axle` field is not
-//   used: it says 'Rear' for four-wheel-driven cars too.
+//   every run under full throttle (gas and clutch 0.99 or more, a forward gear, 30 km/h or more; check C24) the median fx
+//   of exactly those wheels is positive (840 to 2,720 N) and of the others negative (-32 to -83 N). The car data's own
+//   `axle` field is not used: it says 'Rear' for four-wheel-driven cars too.
 // - wheelAngularSpeed: rad/s, positive forwards (game-assumptions.md).
 // A value that is only arithmetic on values the game recorded, each with a confirmed sign and unit, is given when its text
 // says that arithmetic and claims nothing more (Task 8, second part). Its check is a hand-worked test.
