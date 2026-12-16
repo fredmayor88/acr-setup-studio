@@ -128,7 +128,22 @@ unless noted; four-valued fields in the order **front left, front right, rear le
 `roll` @216 · `localAngularVel`[3] @296 · `clutch` @364 · `tyreContactPoint`[4×3] @420 ·
 `tyreContactNormal`[4×3] @468 · `tyreContactHeading`[4×3] @516 · `localVelocity`[3] @568.
 
-Empty in 0.7 (zero while driving): `camberRAD`, `rideHeight`, `cgHeight`, and in the static page
+The rest of the 800 bytes is named in `MORE_FIELDS` in the same file, with the names and the layout of Assetto Corsa
+Competizione. A run and its file keep each of these values that is not 0 in every record. The page reads none of them yet.
+Filled in 0.7 (four recording sessions, several cars): `fuel` @12 · `wheelSlip`[4] @56 · `tyreCoreTemperature`[4] @152 ·
+`airTemp` @288 · `roadTemp` @292 · `finalFF` @308 · `brakeTemp`[4] @348 · `brakeBias` @564 · `currentMaxRpm` int32 @588 ·
+`mz`[4] @592 · `fx`[4] @608 · `fy`[4] @624 · `slipRatio`[4] @640 · `slipAngle`[4] @656 · `tyreTemp`[4] @696 · `waterTemp` @712 ·
+`padLife`[4] @740 · `discLife`[4] @756 · `ignitionOn`, `starterEngineOn`, `isEngineRunning` int32 @772, 776, 780 ·
+`slipVibrations` @788 · `gVibrations` @792.
+
+Measured on the tyres' values (Stratos and Skoda Fabia RS Rally2, tarmac and gravel, above 30 km/h): `fx` is the force along
+the wheel and `fy` the force across it, in newtons, `fy` positive to the car's left. Turned into the world with
+`tyreContactHeading` and summed, they follow the car's horizontal acceleration with a correlation of 0.96 to 0.99, and the
+mass they give is within 4 % of the mass the four `wheelLoad` give. `slipRatio` agrees with the slip worked out from the wheel's speed and its contact
+point's movement (correlation 0.97 to 1.00). `slipAngle` is in radians. The temperatures are in kelvin.
+
+Empty in 0.7 (zero while driving): tyre wear, dirt and inner, middle and outer temperatures, damage, brake pressure, ABS and TC activity,
+turbo boost, `camberRAD`, `rideHeight`, `cgHeight`, and in the static page
 `tyreRadius` and `suspensionMaxTravel`. If an update fills them, the body's height and the camber
 could be read instead of worked out.
 

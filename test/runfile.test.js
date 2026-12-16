@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { columns, FIELDS } from '../js/setups/telemetry.js';
+import { columns, FIELDS, MORE_FIELDS } from '../js/setups/telemetry.js';
 import { RUN_FILE_VERSION, RUN_FILE_EXT, RunFileError, encodeRun, decodeRun, runFileName, readRunSetup, appVersionText } from '../js/setups/runfile.js';
 
 const cols = () => columns(readFileSync(new URL('./fixtures/replay-run.bin', import.meta.url)));
 const started = new Date(Date.UTC(2026, 11, 7, 17, 5, 9, 123));
+// the columns a run of these holds, in file order: the fixed ones, then the game's other values that are in it
+const namesOf = c => ['clock', 't', ...Object.keys(FIELDS), ...Object.keys(MORE_FIELDS).filter(name => c[name])];
+const bytesOf = c => 16 + Object.entries({ ...FIELDS, ...MORE_FIELDS }).reduce((a, [name, { n }]) => a + (c[name] ? 4 * n : 0), 0);
 const item = c => ({ cols: c, carModel: 'peugeot_208_rally4', track: 'Greece Loutraki - Aghii Theodori', started });
 
 // a file made by hand: header object (or text) and the columns' bytes
@@ -40,13 +43,13 @@ test('the file starts with ACRDRIVE and the header length, then the header with 
   assert.equal(head.started, started.getTime());
   assert.equal(head.n, c.n);
   assert.equal(head.step, c.step);
-  assert.deepEqual(head.columns.map(x => x.name), ['clock', 't', ...Object.keys(FIELDS)]);
+  assert.deepEqual(head.columns.map(x => x.name), namesOf(c));
+  assert.ok(head.columns.some(x => x.name === 'fx') && !head.columns.some(x => x.name === 'tyreWear'), 'what the game sent, without the values that stay zero');
   assert.deepEqual(head.columns.slice(0, 2), [{ name: 'clock', type: 'f64', per: 1 }, { name: 't', type: 'f64', per: 1 }]);
   const gear = head.columns.find(x => x.name === 'gear');
   assert.deepEqual(gear, { name: 'gear', type: 'i32', per: 1 });
   assert.deepEqual(head.columns.find(x => x.name === 'tyreContactPoint'), { name: 'tyreContactPoint', type: 'f32', per: 12 });
-  const values = 16 + Object.values(FIELDS).reduce((a, { n }) => a + 4 * n, 0);
-  assert.equal(bytes.length, 12 + H + c.n * values, 'nothing after the last column');
+  assert.equal(bytes.length, 12 + H + c.n * bytesOf(c), 'nothing after the last column');
 });
 
 test('the round trip gives every array back bit for bit, and the start to the millisecond', () => {
@@ -57,12 +60,22 @@ test('the round trip gives every array back bit for bit, and the start to the mi
   assert.equal(back.started.getTime(), started.getTime());
   assert.equal(back.cols.n, c.n);
   assert.equal(back.cols.step, c.step);
-  for (const name of ['clock', 't', ...Object.keys(FIELDS)]) {
+  for (const name of namesOf(c)) {
     const a = c[name], b = back.cols[name];
     assert.equal(b.constructor, a.constructor, name);
     assert.deepEqual(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), new Uint8Array(a.buffer, a.byteOffset, a.byteLength), name);
   }
-  assert.deepEqual(Object.keys(back.cols).sort(), ['n', 'step', 'clock', 't', ...Object.keys(FIELDS)].sort());
+  assert.deepEqual(Object.keys(back.cols).sort(), ['n', 'step', ...namesOf(c)].sort());
+});
+
+test('a file without the game\'s other values opens, and one of another size is left out', () => {
+  const plain = decodeRun(header(goodHeader(), goodBody()));
+  for (const name of Object.keys(MORE_FIELDS)) assert.ok(!(name in plain.cols), name);
+  const h = goodHeader();
+  h.columns.push({ name: 'fx', type: 'f32', per: 3 }, { name: 'fy', type: 'f32', per: 4 });
+  const odd = decodeRun(header(h, new Uint8Array(goodBody().length + 28)));
+  assert.ok(!('fx' in odd.cols), 'fx with 3 values per record is not the game\'s');
+  assert.equal(odd.cols.fy.length, 4);
 });
 
 test('a NaN stays the same NaN, with its own bits', () => {
@@ -81,7 +94,7 @@ test('the arrays own their buffers, the file\'s bytes are not kept', () => {
   const before = Array.from(back.cols.gear.slice(0, 5));
   bytes.fill(0xff);
   assert.deepEqual(Array.from(back.cols.gear.slice(0, 5)), before);
-  for (const name of ['clock', 't', ...Object.keys(FIELDS)]) {
+  for (const name of namesOf(back.cols)) {
     const a = back.cols[name];
     assert.equal(a.byteOffset, 0, name);
     assert.equal(a.buffer.byteLength, a.byteLength, name);
@@ -292,6 +305,7 @@ test('round 61: a setup goes into the header with its four fields, and comes bac
 
 test('round 61: without a setup the header is the same as before, byte for byte, and setup is null', () => {
   const c = cols();
+  for (const name of Object.keys(MORE_FIELDS)) delete c[name]; // the game's other values came later
   // the header as the page wrote it before setups were saved
   const before = JSON.stringify({ version: 1, carModel: 'peugeot_208_rally4', track: 'Greece Loutraki - Aghii Theodori',
     started: started.getTime(), n: c.n, step: c.step, columns: [{ name: 'clock', type: 'f64', per: 1 }, { name: 't', type: 'f64', per: 1 },
@@ -428,8 +442,10 @@ test('drive round 137: an app version that is not well formed reads as none, and
 
 // ------------------------------------------------------------------ drive round 139: the stage clock column
 
-test('without stageMs the file is byte for byte what it was before the column', () => {
-  const bytes = encodeRun(item(cols()));
+test('without stageMs and the game\'s other values the file is byte for byte what it was before them', () => {
+  const c = cols();
+  for (const name of Object.keys(MORE_FIELDS)) delete c[name];
+  const bytes = encodeRun(item(c));
   assert.equal(createHash('sha256').update(bytes).digest('hex'), '21f4496f799cb0b53ddc714075cbfadbf1381ca4c4dfe543881d95708d840bbb');
   assert.equal(bytes.length, 317186);
 });
@@ -441,9 +457,9 @@ test('with stageMs the header lists the column last, and decodeRun gives it back
   const H = new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + H)));
   assert.deepEqual(head.columns.at(-1), { name: 'stageMs', type: 'i32', per: 1 });
-  assert.deepEqual(head.columns.slice(0, -1).map(x => x.name), ['clock', 't', ...Object.keys(FIELDS)]);
+  assert.deepEqual(head.columns.slice(0, -1).map(x => x.name), namesOf(c));
   assert.equal(head.version, 1);
-  assert.equal(bytes.length, 12 + H + c.n * (16 + Object.values(FIELDS).reduce((a, { n }) => a + 4 * n, 0) + 4), 'one more value of 4 bytes per record, nothing after it');
+  assert.equal(bytes.length, 12 + H + c.n * (bytesOf(c) + 4), 'one more value of 4 bytes per record, nothing after it');
   const back = decodeRun(bytes).cols;
   assert.ok(back.stageMs instanceof Int32Array);
   assert.deepEqual(Array.from(back.stageMs), Array.from(c.stageMs));

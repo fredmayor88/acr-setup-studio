@@ -238,6 +238,8 @@ checked in the game; what differs on the other cars is listed under "What differ
   file's name holds the setup's name after the stage; when the line under the run says it is most likely not the
   setup that was driven, the file holds no setup. A file saved from a run that came from the app, or from a file
   that had it, also holds the version of the companion app that recorded the run; nothing on the page shows it.
+  The file holds every value the game sent with the run, also the ones the page does not use yet (the tyres' forces, slip
+  and temperatures among them); a value that was zero for the whole run is left out.
   A run that has the stage clock also holds it as one more column (`stageMs`, whole milliseconds, -1 where it was not known; an older page skips it), and when the run holds the finish the file's name ends with the final stage time after the start, such as `2m40.127s`.
   Opening a file that holds a setup selects the setup in the list that is the same (name, surface and values), with
   the file's tyres; if there is none, the file's setup is one more entry,

@@ -6,6 +6,10 @@
 // columns: [{ name, type: f64 | f32 | i32, per }], setup?, app? }; then every column's values, little endian, in the
 // order of `columns`, n x per values each. Nothing after the last column. Not compressed.
 //
+// After the columns every file has (clock, t and telemetry.js `FIELDS`) come the game's other values (`MORE_FIELDS`: the
+// tyres' forces, slip and temperatures, the brakes' temperatures and so on), each only when the run has it: a value that
+// was 0 in every record has no column. One of another type or size than telemetry.js names is skipped.
+//
 // `stageMs` (optional, the last column, and only in runs that have it; drive round 139): the game's stage clock at each
 // record as whole milliseconds (i32, 1 per record), -1 where it was not known. A page that does not know the column skips
 // it, as it skips any column it does not know; a `stageMs` column of another type or size is skipped too.
@@ -21,7 +25,7 @@
 // text the app reports (such as 0.2.1), 1 to 40 characters. A page that does not know it opens the file all the same;
 // an `app` that is not well formed is read as none.
 
-import { FIELDS } from './telemetry.js';
+import { FIELDS, MORE_FIELDS } from './telemetry.js';
 
 export const RUN_FILE_VERSION = 1;
 export const RUN_FILE_EXT = '.acrdrive';
@@ -44,9 +48,11 @@ export class RunFileError extends Error {
 
 const bad = why => new RunFileError('not-a-run', why);
 
-// the columns of a run, in file order, as { name, type, per }
+// the columns every run has, in file order, as { name, type, per }
 const columnList = () => [{ name: 'clock', type: 'f64', per: 1 }, { name: 't', type: 'f64', per: 1 },
   ...Object.entries(FIELDS).map(([name, { type, n }]) => ({ name, type, per: n }))];
+// the game's other values that this run has, after them
+const moreList = cols => Object.entries(MORE_FIELDS).filter(([name]) => cols[name]).map(([name, { type, n }]) => ({ name, type, per: n }));
 
 /** The companion app's version as a run file holds it: `v` trimmed when it is a text of 1 to 40 characters once
  *  trimmed, else null. */
@@ -59,7 +65,7 @@ export function appVersionText(v) {
 /** { cols, carModel, track, started: Date, setup?: { name, surface, values, compound } | null, app?: text } -> Uint8Array.
  *  Without a setup, and without an app version, the header is as it was before either was saved. */
 export function encodeRun({ cols, carModel, track, started, setup, app }) {
-  const list = columnList();
+  const list = [...columnList(), ...moreList(cols)];
   if (cols.stageMs) list.push({ name: 'stageMs', type: 'i32', per: 1 }); // the stage clock, when the run has it
   const head = { version: RUN_FILE_VERSION, carModel, track, started: started.getTime(), n: cols.n, step: cols.step, columns: list };
   if (setup) head.setup = { name: setup.name, surface: setup.surface, values: setup.values, compound: setup.compound };
@@ -151,7 +157,8 @@ export function decodeRun(bytes) {
   for (const c of head.columns) {
     const T = TYPES[c.type], bytes = head.n * c.per * T.BYTES_PER_ELEMENT;
     const stage = c.name === 'stageMs' && c.type === 'i32' && c.per === 1;
-    if (seen.get(c.name) === c && (c.name === 'clock' || c.name === 't' || Object.hasOwn(FIELDS, c.name) || stage)) {
+    const more = Object.hasOwn(MORE_FIELDS, c.name) && MORE_FIELDS[c.name].type === c.type && MORE_FIELDS[c.name].n === c.per;
+    if (seen.get(c.name) === c && (c.name === 'clock' || c.name === 't' || Object.hasOwn(FIELDS, c.name) || more || stage)) {
       const a = new T(head.n * c.per); // its own buffer
       if (LITTLE) new Uint8Array(a.buffer).set(u8.subarray(at, at + bytes));
       else {

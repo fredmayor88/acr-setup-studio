@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { columns, slice, join, staticNames, runs, runLine, noRunText, marks, ground, gearText, playStep, playKey, travel, wheelStates, mapLine, mapAround, zoomSpan, followSpan, panSpan, gAt, ggPoints, ggSpan, ggScale, ggClamp, slideAt, slidePoints, slideScale, slideRing, isSlid, sidewaysScore, runLengthM, distanceText, slides, slideBlock, mapSlides, keyForReplay, typingIn, mapKinds, mapZoom, mapReach, mapPick, mapPan, dragSpan, wheelTurns, speedStep, MAP_MIN_RADIUS_M,
-  ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve, stageClockMs, stageTimes, stageResult } from '../js/setups/telemetry.js';
+  ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, MORE_FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve, stageClockMs, stageTimes, stageResult } from '../js/setups/telemetry.js';
 import { levelFrame } from '../js/setups/replay.js';
 import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP, MAP_SMALL_PX, MAP_BIG_PX } from '../js/setups/telemetry.js';
 import { pinRoom, keptRunsText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '../js/setups/telemetry.js';
@@ -97,6 +97,74 @@ test('FIELDS is the spec table', () => {
   at('tyreContactPoint', 420, 12); at('tyreContactNormal', 468, 12); at('tyreContactHeading', 516, 12);
   at('localVelocity', 568, 3);
   assert.equal(Object.keys(FIELDS).length, 22);
+});
+
+test('FIELDS and MORE_FIELDS together name every 4 bytes of the packet once', () => {
+  const used = new Map();
+  for (const [name, { at, n }] of [...Object.entries(FIELDS), ...Object.entries(MORE_FIELDS)]) {
+    for (let k = 0; k < n; k++) {
+      assert.equal(used.get(at + 4 * k), undefined, `${name} and ${used.get(at + 4 * k)} at byte ${at + 4 * k}`);
+      used.set(at + 4 * k, name);
+    }
+  }
+  assert.deepEqual([...used.keys()].sort((a, b) => a - b), Array.from({ length: PACKET_BYTES / 4 }, (_, k) => 4 * k));
+  for (const name of Object.keys(MORE_FIELDS)) assert.ok(!Object.hasOwn(FIELDS, name), name);
+  const at = (n, off, cnt = 1, type = 'f32') => assert.deepEqual(MORE_FIELDS[n], { at: off, type, n: cnt }, n);
+  at('fuel', 12); at('tyreCoreTemperature', 152, 4); at('brakeTemp', 348, 4); at('brakeBias', 564);
+  at('currentMaxRpm', 588, 1, 'i32'); at('mz', 592, 4); at('fx', 608, 4); at('fy', 624, 4); at('slipRatio', 640, 4); at('slipAngle', 656, 4);
+});
+
+// records of the fixture's bytes, changed by hand: value(record) at packet byte `at`
+const withValues = (bytes, at, value, type = 'f32') => {
+  const u8 = new Uint8Array(bytes), view = new DataView(u8.buffer);
+  for (let r = 0; r < u8.length / RECORD_BYTES; r++) {
+    view[type === 'i32' ? 'setInt32' : 'setFloat32'](r * RECORD_BYTES + 8 + at, value(r), true);
+  }
+  return u8;
+};
+
+test('columns keeps every other value of the game that is not zero for the whole run, and leaves the rest out', () => {
+  const c = fixture('replay-run.bin');
+  const kept = Object.keys(MORE_FIELDS).filter(name => c[name]);
+  assert.deepEqual(kept, ['fuel', 'wheelSlip', 'tyreCoreTemperature', 'airTemp', 'roadTemp', 'finalFF', 'brakeTemp', 'brakeBias',
+    'currentMaxRpm', 'mz', 'fx', 'fy', 'slipRatio', 'slipAngle', 'tyreTemp', 'waterTemp', 'padLife', 'discLife', 'ignitionOn',
+    'isEngineRunning', 'slipVibrations', 'gVibrations']);
+  assert.ok(!('tyreWear' in c), 'a value that stays zero has no key');
+  assert.ok(c.fx instanceof Float32Array && c.currentMaxRpm instanceof Int32Array);
+  assert.equal(c.fx.length, 4 * c.n);
+  assert.equal(c.currentMaxRpm[0], 8500);
+  near(c.brakeBias[0], 0.53, 1e-6, 'brakeBias');
+  // the forces along the tyres push the car forward on full throttle: the sum follows the lengthways g
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < c.n; i++) {
+    const f = c.fx[i * 4] + c.fx[i * 4 + 1] + c.fx[i * 4 + 2] + c.fx[i * 4 + 3], g = c.accG[i * 3 + 2];
+    sxy += f * g; sxx += f * f; syy += g * g;
+  }
+  assert.ok(sxy / Math.sqrt(sxx * syy) > 0.9, `the forces and the g agree: ${sxy / Math.sqrt(sxx * syy)}`);
+});
+
+test('one value late in the run is enough to keep a column, with zeros before it', () => {
+  const bytes = withValues(readFileSync(new URL('./fixtures/replay-run.bin', import.meta.url)), MORE_FIELDS.tyreWear.at + 8, r => (r === 900 ? 0.25 : 0));
+  const c = columns(bytes);
+  assert.equal(c.tyreWear.length, 4 * c.n);
+  assert.equal(c.tyreWear.filter(v => v !== 0).length, 1);
+  assert.ok(c.tyreWear.includes(0.25));
+});
+
+test('slice and join carry the other values; a part without one gets zeros', () => {
+  const c = fixture('replay-run.bin');
+  const a = slice(c, 0, 100), b = slice(c, 100, 250);
+  assert.deepEqual(a.fx, c.fx.slice(0, 400));
+  assert.ok(!('tyreWear' in a));
+  b.tyreWear = new Float32Array(600).fill(0.5);
+  delete b.waterTemp;
+  const j = join([a, b]);
+  assert.deepEqual(j.fx, c.fx.slice(0, 1000));
+  assert.deepEqual([...j.tyreWear.slice(396, 404)], [0, 0, 0, 0, 0.5, 0.5, 0.5, 0.5]);
+  assert.equal(j.waterTemp.length, 250);
+  assert.equal(j.waterTemp[99], a.waterTemp[99]);
+  assert.equal(j.waterTemp[100], 0);
+  assert.ok(!('carDamage' in j));
 });
 
 // ------------------------------------------------------------------ the stage names

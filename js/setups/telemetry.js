@@ -43,6 +43,76 @@ export const FIELDS = {
   localVelocity: f(568, 3),
 };
 
+// The rest of the packet, named as Assetto Corsa Competizione names it, so a run keeps everything the game sent. With
+// FIELDS it covers all 800 bytes. Many of these stay 0 (game-assumptions.md says which): columns() leaves out a value that
+// is 0 in every record, so each of them may be missing from a run. fx and fy: the tyre's force along and across the wheel
+// (N); slipAngle in rad; the temperatures in kelvin.
+export const MORE_FIELDS = {
+  fuel: f(12),
+  wheelSlip: f(56, 4),
+  tyreWear: f(120, 4),
+  tyreDirtyLevel: f(136, 4),
+  tyreCoreTemperature: f(152, 4),
+  camberRAD: f(168, 4),
+  drs: f(200),
+  tc: f(204),
+  cgHeight: f(220),
+  carDamage: f(224, 5),
+  numberOfTyresOut: f(244, 1, 'i32'),
+  pitLimiterOn: f(248, 1, 'i32'),
+  abs: f(252),
+  kersCharge: f(256),
+  kersInput: f(260),
+  autoShifterOn: f(264, 1, 'i32'),
+  rideHeight: f(268, 2),
+  turboBoost: f(276),
+  ballast: f(280),
+  airDensity: f(284),
+  airTemp: f(288),
+  roadTemp: f(292),
+  finalFF: f(308),
+  performanceMeter: f(312),
+  engineBrake: f(316, 1, 'i32'),
+  ersRecoveryLevel: f(320, 1, 'i32'),
+  ersPowerLevel: f(324, 1, 'i32'),
+  ersHeatCharging: f(328, 1, 'i32'),
+  ersIsCharging: f(332, 1, 'i32'),
+  kersCurrentKJ: f(336),
+  drsAvailable: f(340, 1, 'i32'),
+  drsEnabled: f(344, 1, 'i32'),
+  brakeTemp: f(348, 4),
+  tyreTempI: f(368, 4),
+  tyreTempM: f(384, 4),
+  tyreTempO: f(400, 4),
+  isAIControlled: f(416, 1, 'i32'),
+  brakeBias: f(564),
+  p2pActivations: f(580, 1, 'i32'),
+  p2pStatus: f(584, 1, 'i32'),
+  currentMaxRpm: f(588, 1, 'i32'),
+  mz: f(592, 4),
+  fx: f(608, 4),
+  fy: f(624, 4),
+  slipRatio: f(640, 4),
+  slipAngle: f(656, 4),
+  tcInAction: f(672, 1, 'i32'),
+  absInAction: f(676, 1, 'i32'),
+  suspensionDamage: f(680, 4),
+  tyreTemp: f(696, 4),
+  waterTemp: f(712),
+  brakePressure: f(716, 4),
+  frontBrakeCompound: f(732, 1, 'i32'),
+  rearBrakeCompound: f(736, 1, 'i32'),
+  padLife: f(740, 4),
+  discLife: f(756, 4),
+  ignitionOn: f(772, 1, 'i32'),
+  starterEngineOn: f(776, 1, 'i32'),
+  isEngineRunning: f(780, 1, 'i32'),
+  kerbVibration: f(784),
+  slipVibrations: f(788),
+  gVibrations: f(792),
+  absVibrations: f(796),
+};
+
 export const STAGE_HOLD_S = 0.25; // stageTimes: the next step of the game's clock this soon after a run began: the clock was running (s of t)
 export const STAGE_DONE_S = 1; // stageResult: the final time held at least this long at the run's end (s of t)
 const GRAPHICS_CLOCK_AT = 12, GRAPHICS_CLOCK_UNITS = 15, GRAPHICS_MIN_BYTES = GRAPHICS_CLOCK_AT + 2 * GRAPHICS_CLOCK_UNITS; // 42
@@ -70,7 +140,8 @@ const make = (type, length) => (type === 'i32' ? new Int32Array(length) : new Fl
  *  (the default 0) there is no `stageMs` key at all; the records are read at that size all the same.
  *  -> { n, clock: Float64Array (s, app clock), packetId: Int32Array, t: Float64Array (s from the
  *       first record, from packet numbers), step: number (s per packet, measured),
- *       <every FIELDS name>: Int32Array | Float32Array of length n * FIELDS[name].n }
+ *       <every FIELDS name>: Int32Array | Float32Array of length n * FIELDS[name].n,
+ *       <a MORE_FIELDS name>: the same, only when one of its values is not 0 }
  *  A record whose packet number equals the one before it is dropped. */
 export function columns(bytes, graphicsBytes = 0) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -102,6 +173,18 @@ export function columns(bytes, graphicsBytes = 0) {
       for (let k = 0; k < per; k++) col[i * per + k] = read(base + 4 * k);
     }
     out[name] = col;
+  }
+  for (const [name, { at, type, n: per }] of Object.entries(MORE_FIELDS)) {
+    const read = type === 'i32' ? (o => view.getInt32(o, true)) : (o => view.getFloat32(o, true));
+    let col = null; // made at the first value that is not 0
+    for (let i = 0; i < n; i++) {
+      const base = keep[i] * size + HEAD + at;
+      for (let k = 0; k < per; k++) {
+        const v = read(base + 4 * k);
+        if (v !== 0) (col ??= make(type, n * per))[i * per + k] = v;
+      }
+    }
+    if (col) out[name] = col;
   }
 
   if (graphicsBytes >= GRAPHICS_MIN_BYTES) {
@@ -142,6 +225,7 @@ export function slice(cols, from, to) {
   const t0 = cols.t[from];
   for (let i = 0; i < n; i++) out.t[i] = cols.t[from + i] - t0;
   for (const [name, { n: per }] of Object.entries(FIELDS)) out[name] = cols[name].slice(from * per, to * per);
+  for (const [name, { n: per }] of Object.entries(MORE_FIELDS)) if (cols[name]) out[name] = cols[name].slice(from * per, to * per);
   if (cols.stageMs) out.stageMs = cols.stageMs.slice(from, to);
   return out;
 }
@@ -169,7 +253,7 @@ export function staticNames(bytes200) {
 /** Columns of a run's parts, in order, as one columns object: every array joined; `t` goes on
  *  over each join by one step (the pause between two parts is skipped); `step` is the parts'
  *  mean weighted by record count; `clock` and `packetId` are kept as recorded; `stageMs` is there when at least one part
- *  has it (the records of a part without it get -1). One part: that
+ *  has it (the records of a part without it get -1), and so is each of MORE_FIELDS (there they get 0). One part: that
  *  part's columns unchanged. */
 export function join(parts) {
   if (parts.length === 1) return parts[0];
@@ -177,6 +261,7 @@ export function join(parts) {
   const step = n ? parts.reduce((s, p) => s + p.step * p.n, 0) / n : 0;
   const out = { n, step, clock: new Float64Array(n), t: new Float64Array(n) };
   for (const [name, { type, n: per }] of Object.entries(FIELDS)) out[name] = make(type, n * per);
+  for (const [name, { type, n: per }] of Object.entries(MORE_FIELDS)) if (parts.some(p => p[name])) out[name] = make(type, n * per);
   if (parts.some(p => p.stageMs)) out.stageMs = new Int32Array(n).fill(-1); // a part without it: -1 (no clock known)
   let at = 0, t0 = 0;
   for (const p of parts) {
@@ -184,6 +269,7 @@ export function join(parts) {
     out.clock.set(p.clock, at);
     for (let i = 0; i < p.n; i++) out.t[at + i] = t0 + p.t[i] - p.t[0];
     for (const [name, { n: per }] of Object.entries(FIELDS)) out[name].set(p[name], at * per);
+    for (const [name, { n: per }] of Object.entries(MORE_FIELDS)) if (p[name]) out[name].set(p[name], at * per);
     if (p.stageMs) out.stageMs.set(p.stageMs, at);
     at += p.n;
     t0 = out.t[at - 1] + step;
