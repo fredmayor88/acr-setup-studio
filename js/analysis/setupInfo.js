@@ -58,7 +58,8 @@ export const UNITS = Object.freeze({
   rideHeight_mm: 'how far the body can drop at the axle before its floor touches the ground, the tyres\' squash under the car included',
   rake_mm: 'the body\'s tilt between the axles: positive with the rear higher; rakePitch_deg the same as an angle',
   wheelRate_kNpm: 'the stiffness at the wheel at rest (the spring through its motion ratio, as the Setups page shows it); with the bump stop '
-    + 'touching at rest, the spring and the stop together, and springAloneWheelRate_kNpm the spring alone',
+    + 'touching at rest, the spring and the stop together (the stop\'s part is the model\'s rubber, not confirmed against the game), and '
+    + 'springAloneWheelRate_kNpm the spring alone',
   motionRatio: 'how far the spring moves per unit of wheel movement, at rest',
   rideFrequency_Hz: 'how many times a second the body would bounce on the axle\'s springs without the dampers, at rest (with the bump stop '
     + 'when it touches at rest; springAloneRideFrequency_Hz the spring alone)',
@@ -74,7 +75,11 @@ export const UNITS = Object.freeze({
   alongTravel: `per axle, columns of equal length, one entry every ${TRAVEL_STEP_MM} mm of wheel travel from rest (fromRest_mm, positive: `
     + 'compressed further) between the ends of the travel: the stiffness at the wheel with the stops (wheelRate_kNpm), the spring alone '
     + '(springAlone_kNpm), the motion ratio (null where the links do not reach), and which stop touches there (stop: "bump", "droop" or null); '
-    + 'the Setups page draws these as its suspension bars',
+    + 'the Setups page draws these as its suspension bars. The stiffness is the change of the force at the wheel per metre, which also holds '
+    + 'how the motion ratio changes, so at 0 it can differ by a few percent from atRest\'s wheelRate_kNpm (the spring times the motion ratio '
+    + 'squared, as the page\'s table gives it). Where a stop touches it holds the model\'s rubber, whose force was not confirmed against the '
+    + 'game (list_measurements: suspension.bumpStopForce); at the ends of the travel the rubber\'s force levels off or rises steeply, so a '
+    + 'number there can be negative or very large',
   gearing: 'the Gearing page\'s numbers: each gear\'s overall ratio from the engine to the wheels, and the speed at the rev limit in it, with '
     + 'the tyres\' free radius times the loaded radius factor; on the recorded runs the engine\'s speed over the driven wheels\' speed matched '
     + 'these ratios within 1 % in 92 of 94 gears',
