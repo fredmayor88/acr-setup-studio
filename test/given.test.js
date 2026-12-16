@@ -108,7 +108,7 @@ test('the module has no browser and no page state; page.js takes it from there a
   const mod = readFileSync(new URL('../js/setups/given.js', import.meta.url), 'utf8');
   assert.ok(!/\b(document|window|localStorage|S\.)/.test(mod.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')), 'no DOM, no page state');
   const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
-  assert.match(page, /\nimport \{ axleValues, cap, compoundOf, measuresOf, prepareCar, replayGiven, rodOf, setupFor \} from '\.\/given\.js';\n/);
+  assert.match(page, /\nimport \{ axleValues, cap, compoundOf, measuresOf, prepareCar, rakeOf, replayGiven, rodOf, setupFor \} from '\.\/given\.js';\n/);
   for (const f of ['axleValues', 'tyreStiffness', 'setupFor', 'rodOf', 'replayGiven', 'measuresOf']) {
     assert.ok(!new RegExp(`\\nfunction ${f}\\(`).test(page), `no ${f} of its own`);
   }
