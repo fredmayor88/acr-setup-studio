@@ -41,14 +41,33 @@ test('task 8: tyre.inAir is 100 while a wheel has no load and 0 on the road, so 
   assert.equal(values(open(madeRun({ tyres: false })), 'tyre.inAir').length, run.cols.n * 4, 'needs no tyre forces');
 });
 
-test('task 8: the force over the load and the slip angle from the movement are absent: their checks failed', () => {
-  for (const id of ['tyre.forceOverLoad', 'tyre.slipAngleFromMovement']) {
-    const m = measurement(id);
-    assert.equal(m.absent, 'could not be checked', id);
-    notKnown(() => values(open(madeRun()), id));
-  }
-  assert.match(measurement('tyre.forceOverLoad').text, /mass times its acceleration/);
-  assert.match(measurement('tyre.slipAngleFromMovement').text, /spins/);
+test('task 8, second part: tyre.forceOverLoad is the size of the tyre\'s recorded force over its recorded load, none under 1200 N', () => {
+  const run = open(madeRun()), F = values(run, 'tyre.forceOverLoad');
+  // by hand: the made-up corner holds 8 m/s² sideways and every tyre takes its share of m x 8 by its load, of loads that
+  // add up to m g, along the wheel nothing: 8 / 9.81 = 0.8155; the inner front tyre of the light-nosed Stratos carries
+  // under 1200 N there, so it has none
+  const W = run.cols.wheelLoad, c = at(run, MIDDLE);
+  assert.ok(W[c * 4 + 1] < 1200 && W[c * 4] >= 1200 && W[c * 4 + 2] >= 1200 && W[c * 4 + 3] >= 1200, 'the made-up loads in the corner');
+  for (const k of [0, 2, 3]) near(F[c * 4 + k], 8 / 9.81, 1e-4, `tyre ${k} in the corner`);
+  assert.ok(Number.isNaN(F[c * 4 + 1]), 'the inner front tyre, under 1200 N');
+  for (let k = 0; k < 4; k++) near(F[at(run, 7.5) * 4 + k], 0, 1e-6, `tyre ${k} at a steady speed`);
+  assert.ok(Number.isNaN(F[at(run, 14.6) * 4]), 'in the air');
+  // fx 600 N and fy 800 N on a load of 2000 N: 1000 / 2000 = 0.5; the same forces on 1100 N: under 1200 N, none
+  const set = load => open(edited({}, cols => { const i = Math.round(7.5 / 0.003); cols.fx[i * 4] = 600; cols.fy[i * 4] = 800; cols.wheelLoad[i * 4] = load; }));
+  const i = Math.round(7.5 / 0.003);
+  near(values(set(2000), 'tyre.forceOverLoad')[i * 4], 0.5, 1e-6, 'hypot(600, 800) / 2000');
+  assert.ok(Number.isNaN(values(set(1100), 'tyre.forceOverLoad')[i * 4]), 'under 1200 N');
+  const m = measurement('tyre.forceOverLoad');
+  assert.deepEqual([...m.needs], ['tyres']);
+  assert.match(m.text, /game's own/);
+  notKnown(() => values(open(madeRun({ tyres: false })), 'tyre.forceOverLoad'));
+});
+
+test('task 8: the slip angle from the movement is absent: it differs from the game\'s in spins', () => {
+  const m = measurement('tyre.slipAngleFromMovement');
+  assert.equal(m.absent, 'could not be checked');
+  assert.match(m.text, /spins/);
+  notKnown(() => values(open(madeRun()), 'tyre.slipAngleFromMovement'));
 });
 
 test('task 8: slideShares: each tyre\'s share of its limit slip, and each axle\'s by load, smoothed over 0.1 s (Task 10 uses them)', () => {

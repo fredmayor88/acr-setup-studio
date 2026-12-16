@@ -60,8 +60,6 @@ const ABSENT = [
     + 'the speed and turning rate in gentle bends on every recorded run, so it could not be checked. The list of corners gives each corner\'s radius.'],
   ['tyre.squash', 'tyres', NOT_CHECKED, 'How far each tyre is squashed is not given: the game\'s wheel speed and slip ratio go with the tyre\'s '
     + 'unloaded radius, so nothing in the data shows the squash and it could not be checked.'],
-  ['tyre.forceOverLoad', 'tyres', NOT_CHECKED, 'The tyre\'s force over its load is not given: the four tyres\' forces and loads do not add up to the car\'s '
-    + 'mass times its acceleration on any recorded run, so it could not be checked. tyre.forceAlong, tyre.forceSideways and tyre.load are the game\'s own.'],
   ['tyre.slipAngleFromMovement', 'tyres', NOT_CHECKED, 'The slip angle worked out from the tyres\' movement is not given: it differs from the game\'s '
     + 'slip angle in spins on two of the recorded runs, so it could not be checked. tyre.slipAngle is the game\'s own.'],
   ['balance.frontMinusRearSlipAngle', 'balance', NOT_CHECKED, 'The front tyres\' slip angle less the rear tyres\' is not given: on three of the recorded '

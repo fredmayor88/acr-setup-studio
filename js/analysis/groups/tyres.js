@@ -1,6 +1,6 @@
 // Each tyre as the game recorded it: load, pressure, wheel speed, slip, forces, aligning torque, temperature; and, worked
-// out (Task 8), whether the wheel is off the road. The share of the limit slip is js/analysis/slide.js (Task 10's grip
-// values use it); grip used comes with Task 10. Pure.
+// out (Task 8), whether the wheel is off the road and the size of its force over its load. The share of the limit slip is
+// js/analysis/slide.js (Task 10's grip values use it); grip used comes with Task 10. Pure.
 //
 // How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (Task 6 report; game-assumptions.md):
 // - slipAngle: in radians, minus the angle from where the tyre points (tyreContactHeading, backwards) to where its contact
@@ -27,9 +27,13 @@
 //   game's fx and fy are exactly 0 on all 56,790 wheel-records. The four stretches of 0.1 s or more with all four wheels
 //   off the road are all in crashes: three fall (mean vertical g -0.96 to -1.02), one is the body against something (-0.12),
 //   so the text says off the road, not in the air.
+// - tyre.forceOverLoad: hypot(fx, fy) / load, the game's own values and nothing more (Task 8, second part: a value that is
+//   only arithmetic on recorded values says that arithmetic and claims nothing more). None under FORCE_LOAD_MIN, where the
+//   ratio is only noise. Known not to follow from it (check C8, kept as a finding): record by record the four tyres' summed
+//   loads do not follow the car's vertical acceleration (slope 0.43 to 0.91), so it is not the grip the car moves by. Their
+//   summed forces do add up: along the car over 0.1 s, and across it once gravity's pull across the road is taken off
+//   (research/game-assumptions.md, accG).
 // Not given (measurements.js lists them as absent), as their checks failed:
-// - the force over the load (hypot(fx, fy) / load): the four tyres' summed forces and loads do not match the car's mass
-//   times its acceleration (the game's accG): across the car 4 to 17 % short, the loads' slope 0.43 to 0.91, on every run;
 // - the slip angle from the tyres' movement (for runs without the game's): it matches the game's on 24 runs, but in the
 //   spins of two the game's stays within 90 degrees and lags it (e.g. 9 against 25 degrees);
 // - the tyre's squash: the game's wheel speed and slip ratio go with the unloaded radius, so nothing in the data shows it.
@@ -39,6 +43,15 @@ import { wheelHasLoad } from '../../setups/telemetry.js';
 const game = { group: 'tyres', source: 'game', per: 'wheel', needs: [] };
 const tyres = { ...game, needs: ['tyres'] };
 const onTheGround = { column: 'wheelLoad', label: 'wheel loads', rule: wheelHasLoad };
+
+export const FORCE_LOAD_MIN = 1200; // tyre.forceOverLoad: no value on a smaller load (N), the spec's grip part's number
+
+/** The size of a tyre's recorded force (along and across the wheel) over its recorded load; none under FORCE_LOAD_MIN. */
+function forceOverLoad(run) {
+  const { fx, fy, wheelLoad: W } = run.cols, out = new Float32Array(W.length);
+  for (let j = 0; j < W.length; j++) out[j] = W[j] >= FORCE_LOAD_MIN ? Math.hypot(fx[j], fy[j]) / W[j] : NaN;
+  return out;
+}
 
 /** 100 where a wheel has no load (off the road), 0 where it has. */
 function inAir(run) {
@@ -78,4 +91,7 @@ export const MEASUREMENTS = [
   { ...game, source: 'calculated', id: 'tyre.inAir', unit: '%', sign: '', decimals: 0,
     text: 'Whether the wheel is off the road: 100 while its tyre has no load (in the air, or in a crash with the body against something) and 0 on the road. Its mean over a part of the run is the share of that time the wheel was off the road.',
     get: inAir },
+  { ...tyres, source: 'calculated', id: 'tyre.forceOverLoad', unit: '', sign: '', decimals: 3,
+    text: 'The size of the tyre\'s force along and across the wheel together (tyre.forceAlong, tyre.forceSideways) divided by its load (tyre.load), all three the game\'s own values; no value under a load of 1200 N, where it is only noise. Record by record the four tyres\' loads do not follow the car\'s vertical acceleration, so it is not the grip the car moves by.',
+    get: forceOverLoad },
 ];
