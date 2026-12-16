@@ -481,6 +481,37 @@ test('task 7: a short piece of -1 (up to 0.1 s) inside the stage, the clock goin
   assert.match(back.stageNote, /2 attempts/);
 });
 
+test('fix round 3: a clock that stands inside a run is a finish only when the car drives on through it: a pause before a restart is none', () => {
+  const K = madeRun().known.stage;
+  // an attempt from 17 s; its clock stands 1.2 s from 20.8 s, the car standing still since 20.677 s (a pause); then 0
+  // and a restart up to the run's end
+  const pause = open(withClock((i, t) => (t < 17 ? 0 : t < 20.8 ? ms10(t - 17) : t < 22 ? ms10(3.8) : t < 22.2 ? 0 : ms10(t - 22.2))));
+  const S = pause.cols.stageMs, start = S.findIndex(v => v > 0) - 1, stood = S.indexOf(ms10(3.8));
+  assert.equal(pause.cols.speedKmh[stood], 0, 'the car stands');
+  assert.deepEqual([pause.from, pause.to, pause.stageMs], [start, stood, null], 'not a finish: no stage time');
+  const why = pause.why('stage');
+  plain(why, 'pause');
+  assert.match(why, /finish/);
+  assert.match(why, /pause/);
+  assert.match(pause.stageNote, /2 attempts/);
+  assert.match(pause.stageNote, /attempt 1 counts, the one on which the clock got furthest/);
+  assert.doesNotMatch(pause.stageNote, /reaches the finish \(/);
+  // the finish driven through (36 km/h, the car rolls on 15 m while the clock stands 2.4 s), then a restart: finished
+  const after = open(withClock((i, t, was) => (t >= 20.6 && t < 21.6 ? ms10(t - 20.6) : t >= 21.6 ? 0 : was)));
+  assert.ok(after.cols.speedKmh[K.to] > 20);
+  assert.deepEqual([after.from, after.to, after.stageMs, after.why('stage')], [K.from, K.to, K.ms, null]);
+  assert.match(after.stageNote, /attempt 1 counts, the last one that reaches the finish \(the one after it does not\)/);
+  // two finished attempts: one stood 1.5 s at 43 km/h and up (5 to 6.5 s), then 0 and the second to the made-up finish
+  const two = open(withClock((i, t, was) => (t < 2 ? 0 : t < 5 ? ms10(t - 2) : t < 6.5 ? 3000 : t < 7 ? 0 : t < K.finish ? ms10(t - 7) : ms10(K.finish - 7))));
+  const T = two.cols.stageMs, second = T.findIndex((v, i) => i > 0 && v > 0 && T[i - 1] === 0 && two.cols.t[i] > 6.5) - 1;
+  assert.deepEqual([two.from, two.to, two.stageMs, two.why('stage')], [second, T.indexOf(ms10(K.finish - 7)), ms10(K.finish - 7), null]);
+  assert.match(two.stageNote, /2 attempts/);
+  assert.match(two.stageNote, /attempt 2 counts, the last one, which reaches the finish/);
+  // the first alone (the second cut off at its start): it is the stage, finished, though the run goes on after it
+  const first = open(withClock((i, t) => (t < 2 ? 0 : t < 5 ? ms10(t - 2) : t < 6.5 ? 3000 : t < 7 ? 0 : t < 7.5 ? ms10(t - 7) : 0)));
+  assert.deepEqual([first.from, first.stageMs, first.why('stage')], [K.from, 3000, null]);
+});
+
 test('fix round 2: a run that ends 0.5 s after the clock stopped: not sure the finish is in it, no stage time', () => {
   const K = madeRun().known.stage;
   const stop = END - 0.5;

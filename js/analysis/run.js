@@ -22,7 +22,10 @@
 //     (0.1 s) and the time after it is not smaller than the one before it); a record of -1 belongs to none, and an attempt
 //     whose clock does not rise is none (a time left standing from the run before). An attempt starts at its last record
 //     of 0, or, when it begins above 0, at its first record (its start is not in the run), and ends at the first record
-//     of its last time; it is finished when that time stands at least STAGE_DONE_S (1 s). The stage is the last finished
+//     of its last time; it is finished when that time stands at least STAGE_DONE_S (1 s), and, when the clock drops after
+//     it (a time that stands inside the run), the car drives on while it stands: at least FINISH_ROLL_M (5 m, telemetry.js
+//     runDistances) from above FINISH_KMH (20 km/h) at its first record. Nobody stops on a stage's finish line, and in a
+//     pause the car does not move: a pause before a restart is no finish. The stage is the last finished
 //     attempt, else the attempt whose clock rose most: from and to (both included) are its start and end, stageMs its
 //     final time in whole ms when it is finished, else null. For a run that ends with its finish stageMs is telemetry.js
 //     stageResult's. Without a stage clock, or one that never rises, from..to is the whole run (why('stage')),
@@ -53,7 +56,7 @@ import { RunFileError, decodeRun } from '../setups/runfile.js';
 import { acceptedValues, paramsForSurface, runSetupOwn, runSetupSurface, saveSetupValues, setupCar, startCompound } from '../setups/runsetup.js';
 import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
-import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S } from '../setups/telemetry.js';
+import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S, runDistances } from '../setups/telemetry.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
 
@@ -67,6 +70,9 @@ const ODD_NAMED_MAX = 5;
 const SAME = 1e-6;
 // the stage clock: -1 standing this long or shorter between a time and one not smaller is no drop (s): the record gap
 const CLOCK_BLANK_S = RECORD_GAP_S;
+// a time that stands inside a run is a finish only when the car drives on through it: this far (m), from above this speed
+// (km/h) at its first record
+const FINISH_ROLL_M = 5, FINISH_KMH = 20;
 
 const list = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const quoted = names => names.map(n => `"${n}"`);
@@ -195,9 +201,10 @@ function notTaken(data, file, made) {
 const sameValue = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= SAME : a === b);
 
 /** The stage clock's attempts (see the top of this file): [{ from, to, end (its last record), startSeen, rose, ms, held
- *  (s its last time stands, to its last record), finished }]. */
+ *  (s its last time stands, to its last record), finished, paused (stood long enough, but the car did not drive on) }]. */
 function attemptsOf(cols) {
   const S = cols.stageMs, T = cols.t, n = cols.n, out = [];
+  let D = null; // runDistances, worked out only for a time that stands inside the run
   for (let a = 0; a < n;) {
     if (S[a] < 0) { a++; continue; }
     let b = a;
@@ -216,8 +223,14 @@ function attemptsOf(cols) {
       // its last record of 0 (a short -1 between two of them does not end them), else its first
       let from = a;
       for (let k = a; k <= b && S[k] <= 0; k++) if (S[k] === 0) from = k;
-      const held = T[b] - T[to];
-      out.push({ from, to, end: b, startSeen: S[a] === 0, rose: S[b] - S[a], ms: S[b], held, finished: held >= STAGE_DONE_S - 1e-9 });
+      const held = T[b] - T[to], long = held >= STAGE_DONE_S - 1e-9;
+      // inside the run: the car drives on through the finish
+      let rolled = true;
+      if (long && b < n - 1) {
+        if (!D) D = runDistances(cols);
+        rolled = cols.speedKmh[to] > FINISH_KMH && D[b] - D[to] >= FINISH_ROLL_M;
+      }
+      out.push({ from, to, end: b, startSeen: S[a] === 0, rose: S[b] - S[a], ms: S[b], held, finished: long && rolled, paused: long && !rolled });
     }
     a = b + 1;
   }
@@ -248,7 +261,11 @@ function stageOf(cols) {
     sentences.push('This run does not show the stage\'s start (the game\'s stage clock does not show 0 right before it runs: it is already '
       + 'running at the first record, or comes from no time or a higher one), so the stage counts from the first record on which the clock ran.');
   }
-  if (!st.finished) {
+  if (st.paused) {
+    sentences.push(`The game's stage clock stands ${st.held.toFixed(1)} s in this run while the car stands or barely moves (a pause, not `
+      + 'the finish: a car goes on through a finish), and then starts again, so the stage\'s finish is not in this run and the stage time is not '
+      + 'known: the stage counts up to the record where the clock stopped.');
+  } else if (!st.finished) {
     sentences.push(st.end === n - 1 && st.held > STAGE_HOLD_S
       ? `This run ends ${st.held.toFixed(1)} s after the game's stage clock stopped, too soon to be sure that it stopped at the finish (the `
         + `finish stands at least ${STAGE_DONE_S} s), so the stage time is not known: the stage counts up to the record where the clock stopped.`
