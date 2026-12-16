@@ -40,7 +40,7 @@
 // - the tyre's squash: the game's wheel speed and slip ratio go with the unloaded radius, so nothing in the data shows it.
 import { recorded } from './recorded.js';
 import { wheelHasLoad } from '../../setups/telemetry.js';
-import { gripValues } from '../grip.js';
+import { gripNote, gripValues } from '../grip.js';
 
 const game = { group: 'tyres', source: 'game', per: 'wheel', needs: [] };
 const tyres = { ...game, needs: ['tyres'] };
@@ -102,14 +102,14 @@ export const MEASUREMENTS = [
   { ...grip, per: 'wheel', id: 'tyre.slideShare', unit: '', sign: '', decimals: 3,
     text: 'How near the tyre is to its limit slip: hypot(tan(slip angle) / tan(limit angle), slip ratio / limit ratio) with the named tyres\' '
       + `limits from the game's files, 1 at the limit and 0 rolling freely, no value while the wheel is in the air. ${ARGS}`,
-    get: (run, args) => gripValues(run, args, 'wheel') },
+    get: (run, args) => gripValues(run, args, 'wheel'), note: (run, args) => gripNote(run, args, 'wheel') },
   { ...grip, per: 'axle', id: 'axle.slideShare', unit: '', sign: '', decimals: 3,
     text: 'How near the axle is to its limit slip: its two tyres\' slide shares (tyre.slideShare) weighted by their loads over 0.1 s, 1 at the '
       + `limit. ${ARGS}`,
-    get: (run, args) => gripValues(run, args, 'axle') },
+    get: (run, args) => gripValues(run, args, 'axle'), note: (run, args) => gripNote(run, args, 'axle') },
   { ...grip, per: 'axle', id: 'axle.gripUsed', unit: '%', sign: '', decimals: 0,
     text: 'The axle\'s tyre forces in percent of the most its tyres gave at that load in this run (a least-squares line of force over load through '
-      + 'the moments at its limit, 2 s or more), both over 0.1 s, at most 100 (at the limit) and in steps of 10 where that most varied in the run; '
-      + `none for a run in which an axle never reached its limit. ${ARGS}`,
-    get: (run, args) => gripValues(run, args, 'used') },
+      + 'the moments at its limit, 2 s or more), both over 0.1 s, at most 100 (at the limit) and in steps of 5; none for an axle that never reached '
+      + `its limit, or whose most differs by more than 10 % between the stage's two halves. ${ARGS}`,
+    get: (run, args) => gripValues(run, args, 'used'), note: (run, args) => gripNote(run, args, 'used') },
 ];

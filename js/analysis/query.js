@@ -109,6 +109,18 @@ function argsAsked(request) {
   return { road: road ?? null, tyre: tyre ?? null };
 }
 
+/** The sentences the values that take arguments add to the note (measurement.note: Task 10 fix 1, the road and the tyres
+ *  given, which the game records neither), each once, for the measurements `ms` a question used. */
+function argNotes(run, ms, args) {
+  const out = [];
+  for (const m of ms) {
+    if (!m?.args || !m.note) continue;
+    const text = m.note(run, args);
+    if (text && !out.includes(text)) out.push(text);
+  }
+  return out;
+}
+
 /** The measurements asked for: 1 to MOST_VALUES ids, each once. */
 function valuesAsked(values) {
   if (!given(values) || (Array.isArray(values) && !values.length)) {
@@ -606,7 +618,8 @@ export function measure(run, request) {
   if (missing.length) answer.missing = missing;
   if (stats.includes('link')) answer.linkNote = LINK_NOTE;
   const byCorner = asked.range?.kind === 'corner' || asked.groupBy?.by === 'corner' || asked.groupBy?.by === 'phase';
-  const stageNote = [byCorner && CORNERS_NOTE, run.why('stage'), run.stageNote].filter(Boolean).join(' ');
+  const used = [...got.map(g => g.m), ...asked.where.map(c => c.m), asked.groupBy?.m];
+  const stageNote = [...argNotes(run, used, args), byCorner && CORNERS_NOTE, run.why('stage'), run.stageNote].filter(Boolean).join(' ');
   if (stageNote) answer.note = stageNote;
   const size = JSON.stringify(answer).length;
   if (size > MOST_CHARACTERS) {
@@ -705,6 +718,7 @@ export function series(run, request) {
       gaps && `${gaps} of the steps hold no record (a gap in the recording) and are left out.`,
       empty && 'A null is a step in which that value has no number.',
       apart && 'A null lowest and highest is a step in which that value goes round half a turn or more.',
+      ...argNotes(run, got.map(g => g.m), args),
       rangeAsked?.kind === 'corner' && CORNERS_NOTE,
       run.why('stage'),
       run.stageNote,
