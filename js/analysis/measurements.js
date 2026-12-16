@@ -24,6 +24,7 @@ import { AnalysisError } from './errors.js';
 import { MEASUREMENTS as DRIVER } from './groups/driver.js';
 import { MEASUREMENTS as MOTION } from './groups/motion.js';
 import { MEASUREMENTS as TYRES } from './groups/tyres.js';
+import { MEASUREMENTS as BALANCE } from './groups/balance.js';
 import { MEASUREMENTS as ROAD } from './groups/road.js';
 import { MEASUREMENTS as STAGE } from './groups/stage.js';
 
@@ -62,10 +63,8 @@ const ABSENT = [
     + 'unloaded radius, so nothing in the data shows the squash and it could not be checked.'],
   ['tyre.slipAngleFromMovement', 'tyres', NOT_CHECKED, 'The slip angle worked out from the tyres\' movement is not given: it differs from the game\'s '
     + 'slip angle in spins on two of the recorded runs, so it could not be checked. tyre.slipAngle is the game\'s own.'],
-  ['balance.frontMinusRearSlipAngle', 'balance', NOT_CHECKED, 'The front tyres\' slip angle less the rear tyres\' is not given: on three of the recorded '
-    + 'runs the game\'s slip angles do not match the steering and the turning (in spins above all), so it could not be checked.'],
-  ['balance.steeringExcess', 'balance', NOT_CHECKED, 'How far the front wheels are turned beyond what the car\'s turning needs is not given: it does '
-    + 'not match the tyres\' slip angles on every recorded run, so it could not be checked.'],
+  ['balance.steeringExcess', 'balance', NOT_CHECKED, 'How far the front wheels are turned beyond what the car\'s turning needs is not given: it says what '
+    + 'balance.frontMinusRearSlipAngle says, less directly, and does not match it on every recorded run, so it could not be checked.'],
   ['balance.steeringDelay', 'balance', NOT_CHECKED, 'The delay from steering to turning is not given: worked out from how the car\'s turning follows '
     + 'the steering, the two halves of a recorded run give different delays on 19 of 26 runs, so it could not be checked.'],
   ['driver.pedalOverlap', 'driver', NOT_CHECKED, 'Whether both pedals are pressed at once is not given: a pedal at 5 % is not where the tyres '
@@ -83,7 +82,7 @@ const ABSENT = [
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
-export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
+export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
 const ALL = [...MEASUREMENTS, ...ABSENT];
 const BY_ID = new Map(ALL.map(m => [m.id, m]));
 /** The groups that hold something, in their order. */
