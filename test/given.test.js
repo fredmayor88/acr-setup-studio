@@ -108,7 +108,7 @@ test('the module has no browser and no page state; page.js takes it from there a
   const mod = readFileSync(new URL('../js/setups/given.js', import.meta.url), 'utf8');
   assert.ok(!/\b(document|window|localStorage|S\.)/.test(mod.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')), 'no DOM, no page state');
   const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
-  assert.match(page, /\nimport \{ axleValues, measuresOf, replayGiven, rodOf, setupFor \} from '\.\/given\.js';\n/);
+  assert.match(page, /\nimport \{ axleValues, measuresOf, prepareCar, replayGiven, rodOf, setupFor \} from '\.\/given\.js';\n/);
   for (const f of ['axleValues', 'tyreStiffness', 'setupFor', 'rodOf', 'replayGiven', 'measuresOf']) {
     assert.ok(!new RegExp(`\\nfunction ${f}\\(`).test(page), `no ${f} of its own`);
   }
@@ -116,4 +116,35 @@ test('the module has no browser and no page state; page.js takes it from there a
   for (const f of readdirSync(new URL('../js/setups/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'given.js')) {
     assert.ok(!readFileSync(new URL(`../js/setups/${f}`, import.meta.url), 'utf8').includes('stiffnessDeflated'), f);
   }
+});
+
+test('task 5: prepareCar gives the car what the page measures on its body (floor, lanes, ride height per lane and the least of them, boxes, crew) and its two axles; page.js useGame calls it and keeps no copy', async () => {
+  const { prepareCar } = await import('../js/setups/given.js');
+  const { Axle, bodyFloor, floorLanes, rideLanes, rideRefOfLanes } = await import('../js/setups/derived.js');
+  for (const slug of ['lancia-stratos', 'peugeot-306-ii-maxi-1997', 'lancia-delta-s4-1986']) {
+    const data = JSON.parse(readFileSync(`setups-data/${slug}.json`, 'utf8')), car = JSON.parse(readFileSync(`setups-data/${slug}.game.json`, 'utf8')).car;
+    const out = prepareCar(car, data.body);
+    assert.equal(out.car, car, `${slug}: the same car object, prepared in place`);
+    assert.deepEqual(car.floor, bodyFloor(data.body, car), slug);
+    assert.equal(car.floorSlope, car.floor.slope, slug);
+    assert.deepEqual(car.floorLanes, floorLanes(data.body), slug);
+    assert.deepEqual(car.rideLanes, rideLanes(data.body, car), slug);
+    assert.deepEqual(car.rideRef, rideRefOfLanes(car.rideLanes), slug);
+    assert.equal(car.boxes, data.body.boxes, slug);
+    const b = data.body;
+    assert.deepEqual(car.crew, { driverEye: b.driverEye, coDriverEye: b.coDriverEye, fuelTank: b.fuelTank, engine: b.engine, gearbox: b.gearbox, floorY: car.floor.y0 }, slug);
+    for (const w of ['front', 'rear']) {
+      assert.ok(out.axles[w] instanceof Axle, `${slug} ${w}`);
+      assert.equal(out.axles[w].which, w);
+      assert.equal(out.axles[w].rideRef, car.rideRef[w], `${slug} ${w}: the axle reads the ride height`);
+    }
+    // the tests' own loader measures the same car
+    assert.deepEqual(load(slug).game.rideRef, car.rideRef, slug);
+  }
+  const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
+  const at = page.indexOf('\nfunction useGame(');
+  const useGame = page.slice(at, page.indexOf('\n}\n', at) + 2);
+  assert.match(useGame, /\n {2}S\.axles = prepareCar\(game, S\.data\.body\)\.axles;\n/);
+  assert.ok(!/rideLanes|rideRefOfLanes|bodyFloor|floorLanes|new Axle/.test(useGame), 'useGame keeps no copy');
+  assert.match(page, /\nimport \{ [^}]*\bprepareCar\b[^}]*\} from '\.\/given\.js';\n/);
 });

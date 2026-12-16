@@ -3109,7 +3109,8 @@ test('drive round 123: the page has no Collision boxes checkbox (#boxes) and the
   assert.ok(!src.includes("id: 'boxes'") && !src.includes('#boxes') && !srcShown.includes('Collision boxes'), 'no checkbox, no label');
   assert.ok(!src.includes('showBoxes') && !v3.includes('showBoxes'), 'no flag');
   assert.ok(!v3.includes('boxSegs') && !/\bbox: col\(/.test(v3) && !v3.includes("kind === 'box'"), 'no drawing of the boxes');
-  assert.ok(src.includes('game.boxes = body.boxes;'), 'the boxes stay in the car, for the brake lights\' height');
+  // task 5: the car is prepared in given.js (prepareCar), which page.js useGame calls
+  assert.ok(readFileSync(new URL('../js/setups/given.js', import.meta.url), 'utf8').includes('car.boxes = body.boxes;'), 'the boxes stay in the car, for the brake lights\' height');
   for (const f of ['es', 'ja']) assert.ok(!('Collision boxes' in JSON.parse(readFileSync(new URL(`../lang/${f}.json`, import.meta.url), 'utf8'))), f);
 });
 

@@ -5,7 +5,37 @@
 // (derived.js) for that car; values: a setup's values by setting id; compound: a compound id of the car (one it does not
 // have: its first).
 
+import { Axle, bodyFloor, floorLanes, rideLanes, rideRefOfLanes } from './derived.js';
+
 const cap = w => w[0].toUpperCase() + w.slice(1);
+
+/**
+ * The car as the page and the analysis work with it: `car` (setups-data/<slug>.game.json's car) gets what is measured
+ * on its `body` (setups-data/<slug>.json's body), in place, and its two axles are built on it. -> { car, axles }
+ * - floor (bodyFloor), floorSlope: the floor's plane, fixed to the body (tilted on the cars whose body the game draws at
+ *   a pitch), touching the lowest point of the game's body mesh in the middle strip between the axles. It gives the rake
+ *   its level, the brake lights their place and the figures their floor; a body without a middle-strip value between the
+ *   axles stops here.
+ * - floorLanes (drive round 129): the floor as five lanes between the wheels, kept here alone: drawn, stopped on in press
+ *   and lift and turned red per lane, all from this one list.
+ * - rideLanes, rideRef (drive round 129 fix 1): ride height per lane and axle, the lane's lowest within one station of
+ *   the axle, from the wheel centre (the hubs sit at BaseY in the body's frame): each label reads its own side's and the
+ *   middle one, and the body stops on them too; the table's ride height is the lowest lane's, rideRef. An Axle reads
+ *   rideRef, so measuresOf gives another ride height on a car without it.
+ * - boxes: the collision boxes, not drawn; the replay's brake lights take their height from them. crew: where the
+ *   people, the tank, the engine and the gearbox sit, and the floor's height.
+ */
+export function prepareCar(car, body) {
+  car.floor = bodyFloor(body, car);
+  car.floorSlope = car.floor.slope;
+  car.floorLanes = floorLanes(body);
+  car.rideLanes = rideLanes(body, car);
+  car.rideRef = rideRefOfLanes(car.rideLanes);
+  car.boxes = body.boxes;
+  car.crew = { driverEye: body.driverEye, coDriverEye: body.coDriverEye, fuelTank: body.fuelTank, engine: body.engine, gearbox: body.gearbox,
+    floorY: car.floor.y0 };
+  return { car, axles: { front: new Axle(car, 'front'), rear: new Axle(car, 'rear') } };
+}
 
 /** The compound's tyres of the car: { front: { tyre }, rear: { tyre } }; a compound the car does not have: its first. */
 function compoundOf(car, compound) {

@@ -810,8 +810,9 @@ test('drive round 82: the engine (0.5 m) and the gearbox (0.3 m) are solid boxes
 });
 
 test('drive round 82: the page hands the engine and the gearbox of the car\'s data to the crew the view draws', () => {
-  const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
-  const crew = src.slice(src.indexOf('game.crew = {'), src.indexOf('};', src.indexOf('game.crew = {')));
+  // task 5: the car is prepared in given.js (prepareCar), which page.js useGame calls
+  const src = readFileSync(new URL('../js/setups/given.js', import.meta.url), 'utf8');
+  const crew = src.slice(src.indexOf('car.crew = {'), src.indexOf('};', src.indexOf('car.crew = {')));
   assert.match(crew, /engine: body\.engine, gearbox: body\.gearbox/);
 });
 

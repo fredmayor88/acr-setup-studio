@@ -13,7 +13,7 @@ import '../theme.js';
 import '../sitefooter.js';
 import { markSeen as markNewsSeen } from '../news.js';
 import { onThemeChange } from '../theme.js';
-import { Axle, WEIGHT_WINDOW_S, bodyFloor, floorHull, floorLanes, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, rideLanes, rideRefOfLanes, springForce as springPush, springStiffness, springWidth, stepZones, stiffnessAt,
+import { WEIGHT_WINDOW_S, floorHull, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, springForce as springPush, springStiffness, springWidth, stepZones, stiffnessAt,
   stiffnessProfile, stopOn, bumpFullOn, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
 import { charUnits } from '../svg.js';
 import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
@@ -34,7 +34,7 @@ import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, enc
 import { acceptedValues, runSetupChoice, runSetupOwn } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
 import { WHEELS, buildReplay, bumpStopTravel, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
-import { axleValues, measuresOf, replayGiven, rodOf, setupFor } from './given.js';
+import { axleValues, measuresOf, prepareCar, replayGiven, rodOf, setupFor } from './given.js';
 import { applyToSetups, compoundForSurface, isGearingParam, keptInSaveOnly, onChange as onSharedGearing,
   publish as publishGearing, read as readSharedGearing, readCurrent, recordFromSetups,
   sameGearing, writeCurrent } from '../gearSync.js';
@@ -257,26 +257,9 @@ const DEV = location.hostname === 'localhost' && new URLSearchParams(location.se
 
 function useGame(game) {
   S.game = game;
-  const body = S.data.body;
-  // The floor's plane (bodyFloor): fixed to the body (tilted on the cars whose body the game draws
-  // at a pitch), touching the lowest point of the game's body mesh in the middle strip between the
-  // axles. It gives the rake its level, the brake lights their place and the figures their floor; a body without a
-  // middle-strip value between the axles stops here. The collision boxes are not drawn; the replay's brake lights take
-  // their height from them.
-  game.floor = bodyFloor(body, game);
-  game.floorSlope = game.floor.slope;
-  // drive round 129: the floor is five lanes between the wheels (floorLanes), kept here alone: drawn, stopped on in press
-  // and lift and turned red per lane, all from this one list
-  game.floorLanes = floorLanes(body);
-  // ride height (drive round 129 fix 1): per lane and axle the lane's lowest within one station of the axle, from the
-  // wheel centre (the hubs sit at BaseY in the body's frame), rideLanes: each label reads its own side's and the middle
-  // one, and the body stops on them too (floorPoints); the table's ride height is the lowest lane's, rideRef
-  game.rideLanes = rideLanes(body, game);
-  game.rideRef = rideRefOfLanes(game.rideLanes);
-  game.boxes = body.boxes;
-  game.crew = { driverEye: body.driverEye, coDriverEye: body.coDriverEye, fuelTank: body.fuelTank, engine: body.engine, gearbox: body.gearbox,
-    floorY: game.floor.y0 };
-  S.axles = { front: new Axle(game, 'front'), rear: new Axle(game, 'rear') };
+  // what the page measures on the car's body (its floor, its lanes, ride height per lane, the boxes, the crew) and its
+  // axles: given.js prepareCar, which the analysis uses too
+  S.axles = prepareCar(game, S.data.body).axles;
 }
 
 const cap = w => w[0].toUpperCase() + w.slice(1);

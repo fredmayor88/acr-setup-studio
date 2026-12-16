@@ -18,6 +18,12 @@ import { charUnits } from '../js/svg.js';
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
 
 /** A top-level function's source, from `function name(` to its closing brace at column 0. */
+/** Task 5: given.js prepareCar's source, the car's preparation that page.js useGame calls. */
+function prepareCarSource() {
+  const g = readFileSync(new URL('../js/setups/given.js', import.meta.url), 'utf8'), at = g.indexOf('\nexport function prepareCar(');
+  assert.ok(at > 0, 'given.js has prepareCar');
+  return g.slice(at, g.indexOf('\n}\n', at) + 2);
+}
 function body(name) {
   const m = new RegExp(`\\n(?:async )?function ${name}\\(`).exec(src);
   assert.ok(m, `function ${name} exists`);
@@ -479,14 +485,16 @@ test('drive round 121 (round 129: per lane; fix 1: and the ride points): floorPo
   [-0.2, -0.25, -0.19].forEach((y, i) => assert.ok(Math.abs(ride[i].h0 - (L.bodyY(ride[i].z) + y)) < 1e-12, `ride ${i}: ${ride[i].h0}`));
   // no plane's four stops, no profile of its own: the lanes alone
   assert.ok(!src.includes('PROFILE_FLOOR') && !src.includes('floorStops') && !src.includes('floorProfileFor'));
-  assert.match(body('useGame'), /\n {2}game\.floorLanes = floorLanes\(body\);\n/);
+  assert.match(prepareCarSource(), /\n {2}car\.floorLanes = floorLanes\(body\);\n/);
 });
 
 test('drive round 122 (round 129 fix 1: per lane): useGame measures ride height once, per lane at the axles (rideLanes) and the least of them (rideRefOfLanes), after the lanes are set', () => {
-  const useGame = body('useGame');
-  const lanesAt = useGame.indexOf('\n  game.floorLanes = '), refAt = useGame.indexOf('\n  game.rideLanes = rideLanes(body, game);\n  game.rideRef = rideRefOfLanes(game.rideLanes);\n');
+  // task 5: useGame's preparation of the car is given.js prepareCar, which useGame calls
+  const useGame = prepareCarSource();
+  assert.match(body('useGame'), /\n {2}S\.axles = prepareCar\(game, S\.data\.body\)\.axles;\n/);
+  const lanesAt = useGame.indexOf('\n  car.floorLanes = '), refAt = useGame.indexOf('\n  car.rideLanes = rideLanes(body, car);\n  car.rideRef = rideRefOfLanes(car.rideLanes);\n');
   assert.ok(lanesAt > 0 && refAt > lanesAt, 'rideRef set from the lanes\' ride values after the lanes');
-  assert.equal(useGame.match(/game\.rideRef = /g).length, 1);
+  assert.equal(useGame.match(/car\.rideRef = /g).length, 1);
   assert.ok(!src.includes('rideRefFor') && !src.includes('rideRefOf('));
 });
 

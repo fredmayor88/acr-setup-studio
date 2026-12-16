@@ -1293,9 +1293,12 @@ test('drive round 124 (round 129 fix 1: the least of the lanes): on every car an
 
 // each car's lanes: car by car (testlib/setupsAllCars.js carTests)
 test('drive round 129 (fix 1): page.js useGame gives every car its lanes (floorLanes) in one place, game.floorLanes, its ride values per lane, game.rideLanes (rideLanes), and ride height the least of them (rideRefOfLanes); floorProfileFor, floorProfile and rideRefOfProfile are gone; the tests\' cars as the page\'s', async () => {
-  const useGame = pageSource.slice(pageSource.indexOf('\nfunction useGame('), pageSource.indexOf('\n}\n', pageSource.indexOf('\nfunction useGame(')));
-  assert.match(useGame, /\n {2}game\.floorLanes = floorLanes\(body\);\n/);
-  assert.match(useGame, /\n {2}game\.rideLanes = rideLanes\(body, game\);\n {2}game\.rideRef = rideRefOfLanes\(game\.rideLanes\);\n/);
+  // task 5: useGame's preparation of the car is given.js prepareCar, which useGame calls
+  const givenSource = readFileSync('js/setups/given.js', 'utf8');
+  const useGame = givenSource.slice(givenSource.indexOf('\nexport function prepareCar('), givenSource.indexOf('\n}\n', givenSource.indexOf('\nexport function prepareCar(')));
+  assert.match(pageSource, /\nfunction useGame\(game\) \{\n[^}]*\n {2}S\.axles = prepareCar\(game, S\.data\.body\)\.axles;\n\}\n/);
+  assert.match(useGame, /\n {2}car\.floorLanes = floorLanes\(body\);\n/);
+  assert.match(useGame, /\n {2}car\.rideLanes = rideLanes\(body, car\);\n {2}car\.rideRef = rideRefOfLanes\(car\.rideLanes\);\n/);
   assert.ok(!/\bfloorProfileFor\b/.test(pageSource), 'no floorProfileFor');
   assert.ok(!/\bfloorProfile\b|\brideRefOfProfile\b/.test(pageSource), 'no floorProfile, no rideRefOfProfile');
   const derived = await import('../js/setups/derived.js');
