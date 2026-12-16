@@ -175,9 +175,28 @@ test('task 7 minor B: the search for where the slowing began ends where the spee
       else if (t >= 8 && t < 8.5) cols.speedKmh[i] = 30 * (t - 8) / 0.5;
     }
   });
-  const run = open(made), [c] = corners(run), T = run.cols.t;
-  assert.ok(c.phases.braking, 'a press within 50 m before the bend');
-  assert.ok(T[c.phases.braking.from] > 7.5, `the braking begins at ${T[c.phases.braking.from]} s, not before the stop`);
+  // Task 9 fix 1: the search for the last press ends at the stop too (8 to 8.08 s, after the last press at 8 s): no braking
+  const run = open(made), [c] = corners(run);
+  assert.equal(c.phases.braking, null);
+  assert.match(c.whyNot.braking, /stood still between its last braking and the bend/);
+});
+
+test('task 9 fix 1: c-7\'s corner 1: braking, the brake let go, a standstill, then off into the bend: no braking phase', () => {
+  // before the corner (at 8.5 s): braking from 72 km/h to 20 km/h from 6.6 to 7 s, rolling without the brake to a stop at
+  // 7.3 s, standing to 7.6 s, then off without the brake to 30 km/h at 8.5 s: the last press lies before the standstill
+  const made = edited({}, cols => {
+    for (let i = 0; i < cols.n; i++) {
+      const t = cols.t[i];
+      if (t >= 6.6 && t < 7) { cols.speedKmh[i] = 72 - 52 * (t - 6.6) / 0.4; cols.brake[i] = 0.6; }
+      else if (t >= 7 && t < 7.3) { cols.speedKmh[i] = 20 * (7.3 - t) / 0.3; cols.brake[i] = 0; }
+      else if (t >= 7.3 && t < 7.6) { cols.speedKmh[i] = 0; cols.brake[i] = 0; }
+      else if (t >= 7.6 && t < 8.5) { cols.speedKmh[i] = 30 * (t - 7.6) / 0.9; cols.brake[i] = 0; }
+    }
+  });
+  const run = open(made), [c] = corners(run);
+  assert.equal(c.phases.braking, null);
+  assert.equal(c.whyNot.braking, 'the car stood still between its last braking and the bend');
+  assert.equal(cornersAnswer(run, { corner: 1 }).corners[0].emptyPhases.braking, 'The car stood still between its last braking and the bend.');
 });
 
 test('task 7 minor D: a corner cut by the stage\'s end or start says its lowest speed and where it is are only of the part seen', () => {
