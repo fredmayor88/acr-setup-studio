@@ -566,6 +566,26 @@ test('task 11: setup: the page\'s numbers at rest, the values with range and def
   assert.match(soft.alongTravel.rear.endsAt.bumpSide, /^the bump stop: bumpStopFree_mm in atRest \(\d+ mm\) is how far from rest$/);
 });
 
+test('setup: a change that cannot be a real value is refused with the setting and its range; a little outside stays, not legal', () => {
+  const made = madeRun();
+  const host = hostOf();
+  const p = cars[STRATOS].data.params.find(x => x.id === 'Suspensions.Front.SpringStiffness');
+  assert.ok(p.min > 0);
+  for (const v of [1, p.min / 2 - 1, p.max * 2 + 1]) {
+    refused(ask(host, 'setup', { run: made.name, changes: { [p.id]: v } }), 'bad-request', `${v}`,
+      [p.id, `${p.min} to ${p.max}`, 'under half of the lowest or over twice the highest']);
+  }
+  for (const v of [p.min / 2, p.max * 2, p.min * 0.9]) {
+    const a = ask(host, 'setup', { run: made.name, changes: { [p.id]: v } });
+    assert.equal(a.changed.values[0].to, v);
+    assert.equal(a.changed.values[0].legal, false, `${v}`);
+  }
+  // a range from 0 or below has no such bound: only the car's legal range, as before
+  const camber = cars[STRATOS].data.params.find(x => x.id.startsWith('Wheels.') && x.id.endsWith('Camber'));
+  assert.ok(camber.min <= 0);
+  assert.equal(ask(host, 'setup', { run: made.name, changes: { [camber.id]: camber.min * 3 } }).changed.values[0].legal, false);
+});
+
 test('task 11: setup: changed values, another setup, a setup by name without a run, and refusals', () => {
   const made = madeRun();
   const host = hostOf();

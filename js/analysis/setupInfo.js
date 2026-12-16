@@ -161,7 +161,8 @@ function valuesOf(params, values, def, only, wrong) {
 }
 
 /** The setup with `changes` applied: { values, changedIds, alsoChanged }. A number is taken as it is (legal: false when the
- *  car's data does not take it); an option must be one of the setting's. */
+ *  car's data does not take it), unless it cannot be a real value (under half of the lowest or over twice the highest of a
+ *  range that starts above 0: refused); an option must be one of the setting's. */
 function withChanges(params, setup, changes) {
   if (changes === undefined || changes === null) return null;
   if (typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
@@ -177,6 +178,10 @@ function withChanges(params, setup, changes) {
     }
     if (isNumeric(p)) {
       if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(`${id} takes a number${p.unit ? ` in ${p.unit}` : ''}, from ${p.min} to ${p.max} in steps of ${p.step}.`);
+      // a number no setting could have: under half of the lowest or over twice the highest, where the range starts above 0
+      if (p.min > 0 && (v < p.min / 2 || v > p.max * 2)) {
+        throw bad(`${id} = ${v} cannot be a real value: its range is ${p.min} to ${p.max}${p.unit ? ` ${p.unit}` : ''}, and a number under half of the lowest or over twice the highest is refused.`);
+      }
       values[id] = v;
     } else {
       const legal = options(p, values);
