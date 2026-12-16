@@ -31,7 +31,10 @@ import { drivenWheels } from '../js/analysis/groups/drivetrain.js';
 import { damperWithSpring } from '../js/analysis/groups/suspension.js';
 import { forceLoadReference, gripUsed, limitReached, unusedGripPlaces } from '../js/analysis/grip.js';
 import { TRAVEL_HOLE_S } from '../js/setups/telemetry.js';
-import { allCarData } from '../testlib/analysisRun.js';
+import { allCarData, cutCols } from '../testlib/analysisRun.js';
+import { CHECK_S, compareRuns } from '../js/analysis/compare.js';
+import { encodeRun } from '../js/setups/runfile.js';
+import { stageTimes } from '../js/setups/telemetry.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
 const MOVING_KMH = 30; // the checks look at records above this speed unless they say otherwise
@@ -620,6 +623,39 @@ CHECKS.push({
         + `acceleration ${pct(shares[2])} (highest ${accHigh.toFixed(2)} g)`
         + `${both ? `; by grip used ${count} places, ${byGrip.toFixed(1)} s, found ${pct(share(found, byGrip))}` : ''}`
         + `${off.length ? `; places over ${GRIP_UNDER} % of the highest force over load: ${off.join('; ')}` : ''}` };
+  },
+});
+
+// C26 (Task 11): two runs compared place by place (compare.js). The run against itself with CUT_S seconds of records taken out
+// at 40 % of its stage's time, and the time after them moved back by as much (a run faster by exactly CUT_S from there on):
+// at the end the second run is CUT_S ahead within CHECK_S, and before the cut level within CHECK_S; and where the run holds
+// its finish, the difference at the end is the difference of the two stage times within CHECK_S (the decisions of Task 11).
+// The same with the records taken out and every time kept (a gap in the recording): level at the end within CHECK_S.
+const CUT_S = 2;
+CHECKS.push({
+  id: 'C26', values: ['compare_runs'],
+  limit: `the run against itself with ${CUT_S} s cut out: ${CUT_S} s ahead at the end within ${CHECK_S} s, level before the cut, and with a finish `
+    + `the stage times' difference within ${CHECK_S} s; with a gap in the recording in place of the cut, level at the end within ${CHECK_S} s`,
+  applies(run) {
+    if (!stageTimes(run.cols)) return 'no stage clock';
+    const T = run.cols.t, seconds = T[run.to] - T[run.from];
+    return seconds < 10 * CUT_S ? `a stage of ${seconds.toFixed(1)} s, under ${10 * CUT_S} s` : null;
+  },
+  run(run) {
+    const T = run.cols.t, at = T[run.from] + 0.4 * (T[run.to] - T[run.from]);
+    const other = (cols, name) => openRun({ name, carData: allCarData(),
+      bytes: encodeRun({ cols, carModel: run.carModel, track: run.track, started: run.started, setup: null }) });
+    const cut = other(cutCols(run.cols, at, CUT_S, true), 'cut.acrdrive'), gap = other(cutCols(run.cols, at, CUT_S, false), 'gap.acrdrive');
+    const c = compareRuns(run, cut, { points: 50 }), g = compareRuns(run, gap, { points: 50 });
+    const cutM = distanceOf(run)[run.cols.t.findIndex(t => t >= at)];
+    const before = c.rows.filter(r => r[0] < cutM - 5).map(r => r[3]);
+    const worstBefore = before.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    const stages = c.stageTime_s !== null && c.otherStageTime_s !== null ? c.otherStageTime_s - c.stageTime_s : null;
+    const pass = Math.abs(c.atEnd.otherBehind_s + CUT_S) <= CHECK_S && worstBefore <= CHECK_S && Math.abs(g.atEnd.otherBehind_s) <= CHECK_S
+      && (stages === null || Math.abs(c.atEnd.otherBehind_s - stages) <= CHECK_S);
+    return { pass, text: `cut at ${(at - T[run.from]).toFixed(1)} s (${cutM.toFixed(0)} m): at the end ${c.atEnd.otherBehind_s} s at ${c.atEnd.m} m`
+      + `${stages === null ? '' : ` (stage times ${stages.toFixed(3)} s apart)`}, before the cut at most ${worstBefore.toFixed(3)} s off; a gap in its place: `
+      + `${g.atEnd.otherBehind_s} s at the end` };
   },
 });
 
