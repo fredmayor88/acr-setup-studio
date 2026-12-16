@@ -19,7 +19,7 @@ const LEAST_N = 50; // derived.js frontShareAround: less load than this per reco
 
 /** The three over the window, every record: { front, left (shares 0..1 or NaN), diff: Float32Array(n * 2) (N or NaN) }. */
 function windowed(run) {
-  return run.memo('weight:window', () => {
+  return run.memo('weight:shares', () => {
     const { n, t: T, wheelLoad: W } = run.cols, half = WEIGHT_WINDOW_S / 2 + 1e-9; // 1e-9: the rounding of t
     const front = new Float32Array(n), left = new Float32Array(n), diff = new Float32Array(n * 2);
     // running sums over the records a..b: all, front, left, front left less right, rear left less right; and the loads
