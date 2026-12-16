@@ -1,6 +1,6 @@
 // Each wheel's suspension: the spring's compression as the game recorded it, and, worked out from it with the
 // car's model for the setup driven (the replay's, replay.js), how far the wheel has moved, where its stops are, the
-// spring's own force and the spring's compression speed. Pure.
+// spring's own force, the spring's compression speed and, as an approximation, the floor's height over the ground. Pure.
 //
 // How each was confirmed or checked on the 26 recorded runs (research/game-assumptions.md):
 // - suspensionTravel: the spring's compression in metres (free length + adjuster ring - its length now), the same x as
@@ -33,13 +33,20 @@
 //   live axle the damper sits where the spring sits along the axle (within DAMPER_WITH_SPRING of its width). One rule on
 //   the geometry. On the 20 cars of game 0.7 every axle whose damper is on the spring's line passes; the Alpine A110
 //   (both: 0.965 to 1.034), the Alfa GTA's front (1.97 to 2.28), the Fulvia (both) and the Mini (both) do not.
+// - suspension.floorClearance: the replay's Ride height labels (view3d.js rideLabels), from ride.js posedRide, the same
+//   code the view draws with, on the scene the page's drawMoment builds for the record: the car's model at rest for this
+//   setup (given.js measuresOf), placed by the replay's pose, over a flat plane through the ground points under the
+//   wheels. Per wheel: the label of that axle's side. An approximation, not a value the game sends: on one recorded run
+//   it comes out 9 mm below the ground for about 0.1 s while the game records nothing touching (check C29 reports the
+//   lowest value on each run).
 // Not given (measurements.js lists them as absent; tools/check_analysis.mjs says how they were checked): the damper's speed through the
 // model's motion ratio, and its force (the balance in bumps would have closed as badly with a speed too low); the stops' and
 // the anti-roll bar's forces (their scales in the balance 0.47 to 1.62); camber and toe while driving, and the settling
 // time (not worked out).
 import { stopOn, bumpFullOn, springForce, stiffnessAt, stiffnessProfile, travelEnds } from '../../setups/derived.js';
 import { WHEELS, bumpStopTravel, levers, staticTravel } from '../../setups/replay.js';
-import { setupKnees } from '../../setups/given.js';
+import { measuresOf, setupKnees } from '../../setups/given.js';
+import { posedRide } from '../../setups/ride.js';
 import { TRAVEL_HOLE_S } from '../../setups/telemetry.js';
 import { AnalysisError, pastTheLinks } from '../errors.js';
 import { placeOf } from '../place.js';
@@ -176,6 +183,27 @@ function springForceOf(run) {
 
 const mm = v => (v == null ? Number.NaN : v * 1000);
 
+/** suspension.floorClearance: per record and wheel, the replay's Ride height label of that wheel's axle and side (mm). */
+function floorClearance(run) {
+  const car = run.car.game;
+  if (!car.rideRef) throw new AnalysisError('not-known', `The ${run.slug} has no floor points to measure from, so its floor's height is not known.`);
+  const M = measuresOf({ car, axles: run.car.axles, values: run.setup.values, compound: run.setup.compound });
+  // the scene the page's drawMoment builds, with what posedRide reads: the body at rest for this setup
+  const axles = {};
+  for (const w of ['front', 'rear']) {
+    const h = M[w].loadedRadius - M[w].m.travel;
+    axles[w] = { m: M[w].m, tyre: M[w].tyre, loadedRadius: M[w].loadedRadius, heights: { 1: h, [-1]: h } };
+  }
+  const slot = { front: { 1: 0, [-1]: 1 }, rear: { 1: 2, [-1]: 3 } };
+  const { n, t: T } = run.cols, replay = run.replay, out = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const mo = replay.at(T[i]), rideGround = { front: {}, rear: {} };
+    for (const wh of mo.wheels) rideGround[wh.w][wh.side] = wh.ground;
+    for (const r of posedRide({ car, axles, pose: mo.pose, rideGround })) out[i * 4 + slot[r.axle][r.side]] = r.height * 1000;
+  }
+  return out;
+}
+
 export const MEASUREMENTS = [
   { group: 'suspension', source: 'game', per: 'wheel', needs: [], id: 'suspension.springCompression', unit: 'mm', sign: 'positive compressed', decimals: 1,
     text: 'How far the spring is compressed from its free length, in millimetres, as the game sends it (the adjuster ring\'s setting included).',
@@ -204,6 +232,9 @@ export const MEASUREMENTS = [
   { ...calc, id: 'suspension.wheelRate', unit: 'kN/m', sign: '', decimals: 1,
     text: 'How stiff the suspension is at the wheel at its travel, in kilonewtons per metre: the replay\'s Wheel rate from the car\'s model for this setup (the spring and its levers), not a value the game sends. It has no value while a bump stop or a droop stop touches (suspension.onBumpStop or onDroopStop at 100), as the stops\' rubber was not confirmed against the game.',
     get: wheelRate },
+  { ...calc, id: 'suspension.floorClearance', unit: 'mm', sign: 'negative with the floor under the ground', decimals: 0,
+    text: 'An approximation of the floor\'s height over the ground on the wheel\'s side of its axle, in millimetres, as the replay\'s Ride height box shows it: worked out from the suspension\'s travel and the shape of the car\'s floor over a flat plane through the ground under the wheels, not recorded by the game, and it can be wrong by about 1 cm. The game records no contact of the floor with the ground, so a value at or a little below 0 does not prove that the floor touched it (events of kind hit are pushes on the body that do not come through the tyres).',
+    get: floorClearance },
   { group: 'suspension', source: 'calculated', per: 'wheel', needs: [], id: 'suspension.compressionSpeed', unit: 'mm/s', sign: 'positive compressing', decimals: 0,
     text: 'How fast the spring is compressed (positive) or extended (negative), in millimetres per second: the recorded compression\'s change over 2 records each way (0.012 s; a shorter movement does not show), with no value where those records hold a gap in the recording or a reset of the car.',
     get: run => Float32Array.from(compressionSpeed(run), v => v * 1000) },

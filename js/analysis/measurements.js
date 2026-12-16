@@ -91,8 +91,6 @@ const ABSENT = [
     + '0.58 to 1.06 on the recorded runs, so they could not be checked. suspension.onBumpStop, bumpStopFull and onDroopStop compare the travel with where the car\'s data puts the stops.'],
   ['suspension.antiRollBarForce', 'suspension', NOT_CHECKED, 'The anti-roll bar\'s force is not given: its scale in the forces at each wheel is '
     + '0.47 to 1.62 on the recorded runs, so it could not be checked.'],
-  ['suspension.floorClearance', 'suspension', NOT_CHECKED, 'The floor\'s height over the ground is not given: it is worked out from a flat plane '
-    + 'under the wheels, and on one recorded run it came out 9 mm below the ground while the game recorded no contact, so it could not be confirmed.'],
   ['suspension.wheelRateAtRest', 'suspension', NOT_WORKED, 'The wheel rate of a setup at rest is not worked out from a run: it belongs to the '
     + 'setup\'s own values (the setup tool). suspension.wheelRate gives the wheel rate at each moment of the run.'],
   ['suspension.camberToRoad', 'suspension', NOT_WORKED, 'The wheel\'s camber against the road while driving is not worked out: the replay draws '

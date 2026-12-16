@@ -742,7 +742,7 @@ test('setup: the free travel to each stop is said to be worked out along the geo
 
 test('measure with a value that is not given answers it as missing with its reason, never as an internal error', () => {
   const made = madeRun();
-  const a = ask(hostOf(), 'measure', { run: made.name, values: ['motion.speed', 'tyre.wear', 'suspension.floorClearance'] });
+  const a = ask(hostOf(), 'measure', { run: made.name, values: ['motion.speed', 'tyre.wear', 'suspension.antiRollBarForce'] });
   assert.equal(a.error, undefined, JSON.stringify(a));
-  assert.deepEqual(a.missing.map(m => m.value), ['tyre.wear', 'suspension.floorClearance']);
+  assert.deepEqual(a.missing.map(m => m.value), ['tyre.wear', 'suspension.antiRollBarForce']);
 });

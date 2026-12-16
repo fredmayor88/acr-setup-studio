@@ -34,6 +34,8 @@ import { allCarData, cutCols } from '../testlib/analysisRun.js';
 import { CHECK_S, compareRuns } from '../js/analysis/compare.js';
 import { encodeRun } from '../js/setups/runfile.js';
 import { stageTimes } from '../js/setups/telemetry.js';
+import { measuresOf } from '../js/setups/given.js';
+import { rideLabels } from '../js/setups/view3d.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
 const MOVING_KMH = 30; // the checks look at records above this speed unless they say otherwise
@@ -684,6 +686,45 @@ CHECKS.push({
     const over = locks.filter(e => e.strength > 100), most = locks.reduce((m, e) => Math.max(m, e.strength), 0);
     return { pass: under === 0 && over.length === 0, text: `least slip ratio ${Number.isFinite(least) ? least.toFixed(2) : 'none'} %, under -100 %: ${under}; `
       + `lock-ups ${locks.length}, strongest ${most.toFixed(1)} %, over 100 %: ${over.map(e => `${e.time.toFixed(2)} s`).join(', ') || 'none'}` };
+  },
+});
+
+// C29: the floor's height over the ground is the page's own approximation: suspension.floorClearance gives the replay's
+// Ride height labels (view3d.js rideLabels, the scene drawMoment builds) at every 25th record of the stage, rounded as the
+// labels are. It is not held against a recorded contact (the game records none): the lowest value and how long it is
+// under 0 are reported, as a value at or a little below 0 does not prove that the floor touched the ground.
+CHECKS.push({
+  id: 'C29', values: ['suspension.floorClearance'],
+  limit: 'the same whole millimetres as the replay\'s Ride height labels on 100 % of the records looked at',
+  applies: run => run.why('model') || (!run.car.game.rideRef && 'the car has no floor points'),
+  run(run) {
+    const F = values(run, 'suspension.floorClearance'), car = run.car.game;
+    const M = measuresOf({ car, axles: run.car.axles, values: run.setup.values, compound: run.setup.compound });
+    const axles = {};
+    for (const w of ['front', 'rear']) {
+      const h = M[w].loadedRadius - M[w].m.travel;
+      axles[w] = { axle: run.car.axles[w], m: M[w].m, tyre: M[w].tyre, disc: M[w].disc, loadedRadius: M[w].loadedRadius, heights: { 1: h, [-1]: h }, ring: M[w].ring };
+    }
+    const text = v => { const r = Math.round(v); return `${r < 0 ? '−' : ''}${Math.abs(r)} mm`; };
+    let looked = 0, same = 0, least = Infinity, leastAt = null, under = 0;
+    const T = run.cols.t;
+    for (let i = run.from; i <= run.to; i++) {
+      for (let k = 0; k < 4; k++) {
+        const v = F[i * 4 + k];
+        if (v < least) { least = v; leastAt = i; }
+        if (v < 0) under++;
+      }
+      if ((i - run.from) % 25) continue;
+      const mo = run.replay.at(T[i]), rideGround = { front: {}, rear: {} };
+      for (const wh of mo.wheels) rideGround[wh.w][wh.side] = wh.ground;
+      const labels = rideLabels({ car, axles, pose: mo.pose, rideGround });
+      const page = ['front', 'rear'].flatMap(w => [1, -1].map(side => labels.find(l => l.axle === w && l.side === side).text));
+      looked++;
+      if ([0, 1, 2, 3].every(k => text(F[i * 4 + k]) === page[k])) same++;
+    }
+    const step = (T[run.to] - T[run.from]) / Math.max(1, run.to - run.from);
+    return { pass: looked > 0 && same === looked, text: `${same} of ${looked} records the same as the page's labels; lowest ${least.toFixed(1)} mm at `
+      + `${(T[leastAt] - T[run.from]).toFixed(2)} s, wheel-records under 0: ${under} (${(under * step).toFixed(2)} s, the four wheels' times added)` };
   },
 });
 
