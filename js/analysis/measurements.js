@@ -27,6 +27,7 @@ import { MEASUREMENTS as TYRES } from './groups/tyres.js';
 import { MEASUREMENTS as BALANCE } from './groups/balance.js';
 import { MEASUREMENTS as WEIGHT } from './groups/weight.js';
 import { MEASUREMENTS as SUSPENSION } from './groups/suspension.js';
+import { MEASUREMENTS as DRIVETRAIN } from './groups/drivetrain.js';
 import { MEASUREMENTS as ROAD } from './groups/road.js';
 import { MEASUREMENTS as STAGE } from './groups/stage.js';
 
@@ -82,10 +83,16 @@ const ABSENT = [
     + '0.47 to 1.62 on the recorded runs, so it could not be checked.'],
   ['suspension.floorClearance', 'suspension', NOT_CHECKED, 'The floor\'s height over the road is not given: the replay works it out only '
     + 'to draw the car, so the same numbers could not be given here.'],
+  ['drivetrain.gearRatio', 'drivetrain', NOT_CHECKED, 'The gear\'s ratio worked out from the run is not given: within one gear the engine\'s speed over '
+    + 'the driven wheels\' speed spreads by more than 2 % on most recorded runs, so it could not be checked. drivetrain.engineOverWheels gives that ratio record by record.'],
+  ['drivetrain.powerToRoad', 'drivetrain', NOT_CHECKED, 'The power the tyres put on the road, and the power lost in wheelspin, are not given: under full '
+    + 'throttle the driven tyres\' force times their speed does not follow the engine\'s power curve on the recorded runs, so they could not be checked.'],
+  ['drivetrain.loss', 'drivetrain', NOT_IN_DATA, 'The power lost in the gearbox and the differentials is not in the data: the game does not send it, '
+    + 'and what is left over from the engine\'s power curve could not be checked.'],
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
-export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...SUSPENSION, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
+export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...SUSPENSION, ...DRIVETRAIN, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
 const ALL = [...MEASUREMENTS, ...ABSENT];
 const BY_ID = new Map(ALL.map(m => [m.id, m]));
 /** The groups that hold something, in their order. */

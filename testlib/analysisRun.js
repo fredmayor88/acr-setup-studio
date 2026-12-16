@@ -64,7 +64,7 @@ export const STEER_UNIT_DEG = 33;
 
 let cars = null;
 /** Every car's data as the caller of openRun hands it over: { <slug>: { data: setups-data/<slug>.json,
- *  game: setups-data/<slug>.game.json } }. Read once; a test must not change it (copy it first). */
+ *  game: setups-data/<slug>.game.json, gearing: data/<slug>.json } }. Read once; a test must not change it (copy it first). */
 export function allCarData() {
   if (cars) return cars;
   cars = {};
@@ -72,7 +72,8 @@ export function allCarData() {
     const m = /^([a-z0-9-]+)\.json$/.exec(f);
     if (!m || f === 'replay-cars.json') continue;
     const read = name => JSON.parse(readFileSync(new URL(`setups-data/${name}`, ROOT), 'utf8'));
-    cars[m[1]] = { data: read(f), game: read(`${m[1]}.game.json`) };
+    const gearing = JSON.parse(readFileSync(new URL(`data/${m[1]}.json`, ROOT), 'utf8'));
+    cars[m[1]] = { data: read(f), game: read(`${m[1]}.game.json`), gearing };
   }
   return cars;
 }

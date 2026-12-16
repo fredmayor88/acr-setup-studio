@@ -8,7 +8,8 @@
 // openRun({ name, bytes, carData, setups, setupName, carSlug }) -> Run
 //   name: the run file's name (said in sentences; never a path). bytes: the file's bytes (Uint8Array or ArrayBuffer;
 //   null or undefined: no run of that name). carData: { <slug>: { data: setups-data/<slug>.json, game:
-//   setups-data/<slug>.game.json } }, every car the caller knows; it is not changed. setups: { <slug>: [the player's own
+//   setups-data/<slug>.game.json, gearing: data/<slug>.json (Task 9; may be left out: null) } }, every car the caller
+//   knows; it is not changed. setups: { <slug>: [the player's own
 //   setups of that car, as savefile.js carSetups gives them] } (a car missing: none). setupName: a setup to use in place
 //   of the file's: one of the car's default setups or of the player's own, by name. carSlug: the car, for a run whose
 //   car name fits more than one car (both Delta S4s send "Lancia Delta S4").
@@ -16,7 +17,7 @@
 // Run = {
 //   name, cols (runfile.js decodeRun's columns), carModel, track, started (Date),
 //   slug: the car's slug | null (not known, or not decided: why('car')),
-//   car: { data, game (the car as the page prepares it: given.js prepareCar), axles, stages } | null,
+//   car: { data, game (the car as the page prepares it: given.js prepareCar), axles, stages, gearing (carData's, or null) } | null,
 //   from, to, stageMs: the stage, from the game's stage clock (stageMs). The clock's records are cut into attempts at
 //     each drop (a time smaller than the one before, or -1 after a time, unless that -1 stands at most CLOCK_BLANK_S
 //     (0.1 s) and the time after it is not smaller than the one before it); a record of -1 belongs to none, and an attempt
@@ -89,7 +90,7 @@ function carOf(slug, entry) {
     const { car, axles } = prepareCar({ ...entry.game.car }, entry.data.body);
     prepared.set(entry.game, { game: car, axles });
   }
-  return { slug, data: entry.data, ...prepared.get(entry.game), stages: entry.game.stages ?? [] };
+  return { slug, data: entry.data, ...prepared.get(entry.game), stages: entry.game.stages ?? [], gearing: entry.gearing ?? null };
 }
 
 /** Every value of the file's setup is one the car has and accepts as it is, on the setup's surface. */
@@ -333,7 +334,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
   const run = {
     name, cols, carModel, track, started,
     slug: car?.slug ?? null,
-    car: car ? { data: car.data, game: car.game, axles: car.axles, stages: car.stages } : null,
+    car: car ? { data: car.data, game: car.game, axles: car.axles, stages: car.stages, gearing: car.gearing } : null,
     stageMs: stage.ms, from: stage.from, to: stage.to, stageNote: stage.note,
     memo(key, fn) {
       if (cache.has(key)) return cache.get(key);
