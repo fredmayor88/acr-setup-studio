@@ -115,7 +115,7 @@ export const TOOLS = [
   {
     name: 'series',
     description: 'Values of a run over time or distance in equal steps: per step its start (s, m) and each value\'s time-weighted mean, '
-      + 'lowest and highest. "position.x" and "position.y" give the car\'s place on the ground seen from above, in metres.',
+      + 'lowest and highest. "motion.positionX" and "motion.positionY" give the car\'s place on the ground seen from above, in metres.',
     input: object({
       ...RUN_ARGS,
       values: VALUES,

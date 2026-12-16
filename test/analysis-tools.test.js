@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TOOLS, answer, MOST_RUNS } from '../js/analysis/tools.js';
 import { MOST_CHARACTERS } from '../js/analysis/query.js';
-import { GROUPS } from '../js/analysis/measurements.js';
+import { GROUPS, listMeasurements } from '../js/analysis/measurements.js';
 import { ROADS } from '../js/analysis/grip.js';
 import { OFF_LINE_M } from '../js/analysis/compare.js';
 import { allCarData, cutCols, madeRun } from '../testlib/analysisRun.js';
@@ -82,6 +82,12 @@ test('task 11: the tools, their descriptions and inputs', () => {
   for (const k of ['road', 'tyre']) assert.match(shared[k].description, /ask the player/i, k);
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
+  // every value id a description quotes is one the tools know
+  const ids = new Set(listMeasurements().map(x => x.id));
+  const texts = TOOLS.flatMap(t => [t.description, ...Object.values(t.input.properties).map(p => JSON.stringify(p))]).join(' ');
+  const quoted = [...texts.matchAll(/\\?"([a-z]+\.[A-Za-z]+)\\?"/g)].map(m => m[1]);
+  assert.ok(quoted.length > 0);
+  for (const id of quoted) assert.ok(ids.has(id), `${id} is a value id`);
 });
 
 test('task 11: answer never throws: a wrong call is a bad-request that says what to do', () => {
