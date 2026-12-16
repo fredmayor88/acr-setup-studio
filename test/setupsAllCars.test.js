@@ -11,6 +11,7 @@ import { Axle, CREW_KG, STIFFNESS_STEP, WEIGHT_WINDOW_S, frontShare, frontShareA
 import { AxleSim, BodySim, FLOOR_C, FLOOR_K, FLOOR_POINTS, HAND_FORCE_DOWN, HAND_REACH_DOWN, floorRates, floorShareCount } from '../js/setups/dynamics.js';
 import { buildScene, layout, rideLabels } from '../js/setups/view3d.js';
 import { check } from '../js/setups/model.js';
+import { setupFor } from '../js/setups/given.js';
 // the helpers these tests share with the checks that run car by car (testlib/setupsAllCars.js: outside test/, so that
 // node --test does not run it as a test file of its own)
 import { LIFT_ENDS, OUTSIDE_OLD_WINDOW, P306, PRESS_AND_LIFT_CARS, PRESS_DEEP, PRESS_DEEPEST_CAR, PRESS_NOT_DOWN, PRESS_TOP_RED_CAR, RIDE_DIFFER,
@@ -252,6 +253,44 @@ test('the loaded weight: on 18 cars it is within 90 kg of what their own springs
     if (kg > 90) lower.push(slug); else assert.ok(Math.abs(kg) < 90, `${slug}: ${kg} kg`);
   }
   assert.deepEqual(lower, ['lancia-fulvia-coupe-hf-1970', 'mini-cooper-s-1964']);
+});
+
+test('press and lift takes the damper\'s knee speeds from the setup\'s Bump Transition and Rebound Transition where the car has them, else from the car\'s data', () => {
+  const KNEE_CARS = ['fiat-131-abarth-1976', 'lancia-delta-integrale-evoluzione-1992', 'subaru-impreza-555-s3-1993'];
+  for (const slug of cars) {
+    const { data, game, axles } = load(slug), v = data.setups[0].values;
+    for (const w of ['front', 'rear']) {
+      const A = cap(w), hub = axles[w].hub.Damper, label = `${slug} ${w}`, rest = axles[w].measure(given(v, w), 0.3).travel;
+      const sim = values => new AxleSim(axles[w], setupFor(game, w, values), rest);
+      const has = data.params.some(p => p.id === `Dampers.${A}.BumpTransition`);
+      assert.equal(has, KNEE_CARS.includes(slug), label);
+      if (!has) {
+        // the car's data, as before: the setup gives no knee
+        const d = sim(v).damper;
+        assert.equal(setupFor(game, w, v).kneeBump, undefined, label);
+        assert.equal(d.kneeBump, hub.FastThresholdBump, label);
+        assert.equal(d.kneeRebound, hub.FastThresholdRebound, label);
+        continue;
+      }
+      for (const id of [`Dampers.${A}.BumpTransition`, `Dampers.${A}.ReboundTransition`]) {
+        const p = data.params.find(q => q.id === id);
+        assert.equal(p.unit, 'm/s', id);
+      }
+      // fast rates other than the slow ones, so that the knee shows in the force
+      const rates = { [`Dampers.${A}.FastBump`]: v[`Dampers.${A}.SlowBump`] / 2, [`Dampers.${A}.FastRebound`]: v[`Dampers.${A}.SlowRebound`] / 2 };
+      const lo = sim({ ...v, ...rates, [`Dampers.${A}.BumpTransition`]: 0.05, [`Dampers.${A}.ReboundTransition`]: 0.05 });
+      const hi = sim({ ...v, ...rates, [`Dampers.${A}.BumpTransition`]: 0.25, [`Dampers.${A}.ReboundTransition`]: 0.25 });
+      assert.deepEqual([lo.damper.kneeBump, lo.damper.kneeRebound, hi.damper.kneeBump, hi.damper.kneeRebound], [0.05, 0.05, 0.25, 0.25], label);
+      // the wheel speed that moves the damper at speed s at rest
+      const mrD = lo.mr.damper(rest), at = s => s / mrD;
+      for (const sign of [1, -1]) {
+        // below the lower knee: the same force
+        assert.equal(lo.force(rest, sign * at(0.04)), hi.force(rest, sign * at(0.04)), `${label} ${sign}: below both knees`);
+        // between the two knees: another force
+        assert.notEqual(lo.force(rest, sign * at(0.15)), hi.force(rest, sign * at(0.15)), `${label} ${sign}: between the knees`);
+      }
+    }
+  }
 });
 
 test('the stops, as the game mounts them: on the damper, on points of their own, or a strap', () => {

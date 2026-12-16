@@ -63,14 +63,23 @@ export function rodOf(axle, which, values) {
   return axle.hasToe ? axle.rodSign * (axle.values(axleValues(which, values)).toe || 0) : 0;
 }
 
-/** What the simulation (AxleSim) takes of a setup for axle `which`: ring, spring, toe, the four dampers and the
- *  anti-roll bar's rate, the setup's, else the car's own, else 0. */
+/** The damper's knee speeds (m/s, at the damper) the setup sets for axle `which`: its Bump Transition and Rebound
+ *  Transition, each undefined where the car has no such setting (the car's data's knee then: FastThresholdBump,
+ *  FastThresholdRebound). -> { bump, rebound } */
+export function setupKnees(values, which) {
+  const A = cap(which), own = id => (Number.isFinite(values?.[id]) ? values[id] : undefined);
+  return { bump: own(`Dampers.${A}.BumpTransition`), rebound: own(`Dampers.${A}.ReboundTransition`) };
+}
+
+/** What the simulation (AxleSim) takes of a setup for axle `which`: ring, spring, toe, the four dampers, their knee
+ *  speeds (setupKnees) and the anti-roll bar's rate, the setup's, else the car's own, else 0. */
 export function setupFor(car, which, values) {
-  const A = cap(which), v = values;
+  const A = cap(which), v = values, knees = setupKnees(v, which);
   return {
     ring: v[`Suspensions.${A}.AdjusterRing`], k: v[`Suspensions.${A}.SpringStiffness`], toe: v[`Wheels.${A}.Toe`] ?? 0,
     slowBump: v[`Dampers.${A}.SlowBump`], slowRebound: v[`Dampers.${A}.SlowRebound`],
     fastBump: v[`Dampers.${A}.FastBump`], fastRebound: v[`Dampers.${A}.FastRebound`],
+    kneeBump: knees.bump, kneeRebound: knees.rebound,
     arb: v[`Axles.${A}.ARBStiffness`] ?? car.arb?.[which] ?? 0,
   };
 }

@@ -39,6 +39,7 @@
 // time (not worked out).
 import { stopOn, bumpFullOn, springForce, stiffnessAt, stiffnessProfile, travelEnds } from '../../setups/derived.js';
 import { WHEELS, bumpStopTravel, levers, staticTravel } from '../../setups/replay.js';
+import { setupKnees } from '../../setups/given.js';
 import { TRAVEL_HOLE_S } from '../../setups/telemetry.js';
 import { AnalysisError, pastTheLinks } from '../errors.js';
 import { placeOf } from '../place.js';
@@ -130,12 +131,12 @@ function fastDamping(run) {
     throw new AnalysisError('not-known', `The ${run.slug}'s dampers do not move with its springs, so the damper's speed is not the springs' `
       + 'compression speed and whether a damper is in its fast range is not known.');
   }
-  // the knee: the setup's own setting where the car has one (Bump Transition, Rebound Transition), else the car's data's
+  // the knee: the setup's own setting where the car has one (Bump Transition, Rebound Transition), else the car's data's,
+  // as press and lift takes it (given.js setupKnees)
   const values = run.setup?.values ?? {}, knee = {};
   for (const w of ['front', 'rear']) {
-    const d = A[w].axle.hub.Damper, side = w === 'front' ? 'Front' : 'Rear';
-    const own = k => (Number.isFinite(values[`Dampers.${side}.${k}`]) ? values[`Dampers.${side}.${k}`] : null);
-    knee[w] = { bump: own('BumpTransition') ?? d.FastThresholdBump, rebound: own('ReboundTransition') ?? d.FastThresholdRebound };
+    const d = A[w].axle.hub.Damper, own = setupKnees(values, w);
+    knee[w] = { bump: own.bump ?? d.FastThresholdBump, rebound: own.rebound ?? d.FastThresholdRebound };
   }
   const V = compressionSpeed(run), out = new Float32Array(V.length);
   for (let j = 0; j < V.length; j++) {

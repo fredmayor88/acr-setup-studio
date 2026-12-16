@@ -48,8 +48,9 @@ export function damperForce(v, d) {
 /** One axle: wheel force against travel (bump +) and travel speed, for this setup. */
 export class AxleSim {
   /**
-   * axle: derived.Axle; v: { ring, k, toe, slowBump, slowRebound, fastBump, fastRebound, arb }
-   * (a value the car has no setting for: its own, from its physics data)
+   * axle: derived.Axle; v: { ring, k, toe, slowBump, slowRebound, fastBump, fastRebound, kneeBump, kneeRebound, arb }
+   * (a value the car has no setting for: its own, from its physics data; the knees: FastThresholdBump and
+   * FastThresholdRebound)
    */
   constructor(axle, v, staticTravel) {
     this.axle = axle;
@@ -59,7 +60,7 @@ export class AxleSim {
     this.damper = {
       slowBump: v.slowBump ?? hub.Slow?.Bump ?? 0, slowRebound: v.slowRebound ?? hub.Slow?.Rebound ?? 0,
       fastBump: v.fastBump ?? hub.Fast?.Bump ?? 0, fastRebound: v.fastRebound ?? hub.Fast?.Rebound ?? 0,
-      kneeBump: hub.FastThresholdBump, kneeRebound: hub.FastThresholdRebound,
+      kneeBump: v.kneeBump ?? hub.FastThresholdBump, kneeRebound: v.kneeRebound ?? hub.FastThresholdRebound,
     };
     // geometry against travel: the spring's and the damper's length and each stop's compression,
     // and what each gains per metre of bump. Where the links cannot reach, the last slope goes on.
