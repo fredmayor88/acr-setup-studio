@@ -730,3 +730,10 @@ test('setup: the refusal of a too long answer names the arguments that make it l
   const one = ask(host, 'setup', { car: slug, setup: name, alongTravel: true, changes, against: '' });
   if (one.error) refused(one, 'bad-request', 'alongTravel alone', ['Ask for less: "alongTravel" makes it long, so leave it out or ask for it in a call of its own']);
 });
+
+test('setup: the free travel to each stop is said to be the page\'s estimate, up to about 13 mm from the exact geometry', () => {
+  const a = ask(hostOf(), 'setup', { run: madeRun().name });
+  for (const k of ['bumpStopFree_mm', 'droopStopFree_mm']) {
+    assert.match(a.units[k], /It is the Setups page's estimate, through the linkage's motion ratio at rest, and can differ from the exact geometry by up to about 13 mm\.$/, k);
+  }
+});

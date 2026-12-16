@@ -57,7 +57,10 @@ export const NOT_KNOWN = Object.freeze({
   camberAndToeAlongTravel: 'Camber and toe along the travel are not given: the Setups page gives them at rest only.',
 });
 
-export const UNITS = Object.freeze({
+export // the free travel to the stops as atRest gives it: the page's own estimate
+const FREE_ESTIMATE = 'It is the Setups page\'s estimate, through the linkage\'s motion ratio at rest, and can differ from the exact geometry '
+  + 'by up to about 13 mm.';
+const UNITS = Object.freeze({
   values: 'each setting: its value, its range (min, max) and step on this setup\'s surface, or its options, and the value of the default setup '
     + 'named in defaultsFrom; ids are Section.Axle.Name; legal: false, with its problem, for a value outside what the car\'s data takes '
     + '(the Setups page\'s own check); with changes or against, only the settings that differ',
@@ -73,9 +76,10 @@ export const UNITS = Object.freeze({
   camber_deg: 'the wheel\'s camber at rest: the setting plus the geometry\'s change at that height; negative: the top of the wheel leans towards the car',
   toeIn_deg: 'each wheel\'s toe at rest; positive: toe-in, negative: toe-out',
   bumpStopFree_mm: 'wheel travel left from rest before the bump stop touches, with its share of the travel between the two stops; '
-    + 'bumpStopTouching when it touches at rest: the share of the corner\'s weight it carries, its force and how far it is pressed',
+    + 'bumpStopTouching when it touches at rest: the share of the corner\'s weight it carries, its force and how far it is pressed. '
+    + `${FREE_ESTIMATE}`,
   droopStopFree_mm: 'wheel travel left from rest before the droop stop (or strap) holds the wheel; droopStopToppedOut when it holds it at '
-    + 'rest: the force with which it pulls the body down',
+    + `rest: the force with which it pulls the body down. ${FREE_ESTIMATE}`,
   tyreStiffness_kNpm: 'the tyre\'s vertical stiffness at this pressure (the game\'s carcass rate plus a gain per psi); tyreSquash_mm how far '
     + 'it is squashed at rest',
   wheelTravelAtRest_mm: 'where the wheel rests in its travel, from the design position of the game\'s geometry; positive: compressed',
