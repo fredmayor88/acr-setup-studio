@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { columns, slice, join, staticNames, runs, runLine, noRunText, marks, ground, gearText, playStep, playKey, travel, wheelStates, mapLine, mapAround, zoomSpan, followSpan, panSpan, gAt, ggPoints, ggSpan, ggScale, ggClamp, slideAt, slidePoints, slideScale, slideRing, isSlid, sidewaysScore, runLengthM, distanceText, slides, slideBlock, mapSlides, keyForReplay, typingIn, mapKinds, mapZoom, mapReach, mapPick, mapPan, dragSpan, wheelTurns, speedStep, MAP_MIN_RADIUS_M,
+import { columns, slice, join, staticNames, runs, runLine, noRunText, marks, ground, gearText, playStep, playKey, travel, wheelStates, mapLine, mapAround, zoomSpan, followSpan, panSpan, gAt, ggPoints, ggSpan, ggScale, ggClamp, slideAt, slidePoints, slideScale, slideRing, isSlid, sidewaysScore, runLengthM, runDistances, wheelHasLoad, RECORD_GAP_S, distanceText, slides, slideBlock, mapSlides, keyForReplay, typingIn, mapKinds, mapZoom, mapReach, mapPick, mapPan, dragSpan, wheelTurns, speedStep, MAP_MIN_RADIUS_M,
   ggPieceStarts, travelTimes, travelDotUnit, travelDots, pileOffsets, FIELDS, MORE_FIELDS, RECORD_BYTES, PACKET_BYTES, crossCurve, stageClockMs, stageTimes, stageResult } from '../js/setups/telemetry.js';
 import { levelFrame } from '../js/setups/replay.js';
 import { warningBox, chartSizes, mapBigSide, CHARTS_STAGE_MARGIN, CHARTS_BOTTOM, CHARTS_GAP, MAP_SMALL_PX, MAP_BIG_PX } from '../js/setups/telemetry.js';
@@ -2528,6 +2528,34 @@ test('runLengthM: no distance is counted across a hole, a backwards step or a va
 test('runLengthM: an empty run and a single record are 0', () => {
   assert.equal(runLengthM(lengthCols([], [])), 0);
   assert.equal(runLengthM(lengthCols([1], [50])), 0);
+});
+
+test('Task 6 fix round 1: runDistances is runLengthM record by record (the analysis\' distance), its last value runLengthM', () => {
+  const t = [0, 0.05, 0.10, 5.10, 5.15, 5.10, 5.175];
+  const v = [36, 36, NaN, 36, 36, 36, 36];
+  const d = runDistances(lengthCols(t, v));
+  assert.ok(d instanceof Float64Array && d.length === t.length);
+  // 0.5 m to the second record; the third has no speed; the hole and the step back add nothing; 0.05 s and 0.075 s at 10 m/s
+  assert.deepEqual([...d].map(x => +x.toFixed(9)), [0, 0.5, 0.5, 0.5, 1, 1, 1.75]);
+  assert.equal(d[d.length - 1], runLengthM(lengthCols(t, v)));
+  assert.deepEqual([...runDistances(lengthCols([], []))], []);
+  assert.deepEqual([...runDistances(lengthCols([1], [50]))], [0]);
+  // a step of exactly RECORD_GAP_S still counts, a longer one does not: the one gap of the page and the analysis
+  assert.equal(RECORD_GAP_S, 0.1);
+  assert.ok(runDistances(lengthCols([0, 0.1], [36, 36]))[1] > 0);
+  assert.equal(runDistances(lengthCols([0, 0.1001], [36, 36]))[1], 0);
+});
+
+test('Task 6 fix round 1: wheelHasLoad is the one rule for a wheel on the ground: a load above 0; the slip a moment shows uses it', () => {
+  assert.equal(wheelHasLoad(1), true);
+  assert.equal(wheelHasLoad(0), false);
+  assert.equal(wheelHasLoad(-5), false);
+  assert.equal(wheelHasLoad(Number.NaN), false);
+  const src = readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('export function wheelSlipAround'), src.indexOf('// ------', src.indexOf('export function wheelSlipAround')));
+  assert.match(body, /wheelHasLoad\(L\[j \* 4 \+ k\]\)/);
+  assert.match(src, /const TRAVEL_GAP_S = RECORD_GAP_S;/);
+  assert.match(src, /const SLIDE_HOLE_S = RECORD_GAP_S;/);
 });
 
 test('sidewaysScore reports the distance runLengthM gives', () => {

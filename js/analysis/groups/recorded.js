@@ -1,13 +1,15 @@
 // A value the game recorded, as a measurement's get(run): the run file's column, with a unit change only (a scale and an
-// offset, or one function of the recorded number). Shared by the groups; no calculation beyond the unit. Pure.
+// offset), and no value (NaN) where a rule given says the record has none. Shared by the groups; no calculation beyond
+// the unit. Pure.
 import { AnalysisError } from '../errors.js';
 
 /**
- * get(run) for the column `column` (per: values per record, 1 or 4) of a run, each value v becoming v * scale + add, or
- * map(v) when given. `label` names the value in the sentence for a run whose file does not hold the column (runs saved
- * before the run file kept it): that throws not-known. -> (run) => Float32Array(n * per)
+ * get(run) for the column `column` (per: values per record, 1 or 4) of a run, each value v becoming v * scale + add.
+ * `when`, if given, is { column, label, rule }: a column of the same size and a rule on its value: where the rule says no, the value is NaN (a
+ * tyre's slip where its wheel has no load). `label` names the value in the sentence for a run whose file does not hold
+ * the column (runs saved before the run file kept it): that throws not-known. -> (run) => Float32Array(n * per)
  */
-export function recorded({ column, label, scale = 1, add = 0, map = null }) {
+export function recorded({ column, label, scale = 1, add = 0, when = null }) {
   return run => {
     const src = run.cols[column];
     if (!src) {
@@ -15,8 +17,12 @@ export function recorded({ column, label, scale = 1, add = 0, map = null }) {
         + 'so it is not known for this run.');
     }
     const out = new Float32Array(src.length);
-    if (map) for (let i = 0; i < src.length; i++) out[i] = map(src[i]);
-    else for (let i = 0; i < src.length; i++) out[i] = src[i] * scale + add;
+    for (let i = 0; i < src.length; i++) out[i] = src[i] * scale + add;
+    if (when) {
+      const by = run.cols[when.column];
+      if (!by) throw new AnalysisError('not-known', `This run's file does not hold the ${when.label}, so the ${label} is not known for this run.`);
+      for (let i = 0; i < src.length; i++) if (!when.rule(by[i])) out[i] = Number.NaN;
+    }
     return out;
   };
 }

@@ -113,6 +113,7 @@ export const MORE_FIELDS = {
   absVibrations: f(796),
 };
 
+export const RECORD_GAP_S = 0.1; // a time from one record to the next longer than this is a gap in the recording: nothing is counted across it (s); the page's and the analysis' one gap
 export const STAGE_HOLD_S = 0.25; // stageTimes: the next step of the game's clock this soon after a run began: the clock was running (s of t)
 export const STAGE_DONE_S = 1; // stageResult: the final time held at least this long at the run's end (s of t)
 const GRAPHICS_CLOCK_AT = 12, GRAPHICS_CLOCK_UNITS = 15, GRAPHICS_MIN_BYTES = GRAPHICS_CLOCK_AT + 2 * GRAPHICS_CLOCK_UNITS; // 42
@@ -1367,7 +1368,7 @@ export function ggPlace(x, y, W, H, edge) {
 // ------------------------------------------------------------------ round 99: the suspension chart
 
 const GG_STARTS = new WeakMap(); // cols -> ggPieceStarts
-const TRAVEL_GAP_S = 0.1; // travelTimes: a record further than this from the next counts nothing (a gap in the recording)
+const TRAVEL_GAP_S = RECORD_GAP_S; // travelTimes: a record further than this from the next counts nothing (a gap in the recording)
 
 /** Round 99: the records of each of ggPoints' pieces (0.05 s of the run's time, by the same rule): piece p holds the
  *  records starts[p] … starts[p + 1] - 1 (none when the two are equal), and the last entry is the run's record count.
@@ -1458,7 +1459,7 @@ export function pileOffsets(c) {
 
 const SLIDE_PIECES = new WeakMap(); // cols -> slidePoints
 const SLIDE_SCORES = new WeakMap(); // cols -> sidewaysScore
-const SLIDE_HOLE_S = 0.1; // sidewaysScore's distance: a gap in the recording longer than this is left out
+const SLIDE_HOLE_S = RECORD_GAP_S; // sidewaysScore's distance: a gap in the recording longer than this is left out
 const SLIDE_COUNT_DEG = 5; // sidewaysScore and slides: only a slide angle over this counts (degrees)
 const SLIDE_COUNT_MARGIN_DEG = 0.001; // isSlid: float rounding of the recorded positions is about 0.0001 degrees
 
@@ -1544,18 +1545,25 @@ export function slidePlace(x, y, W, H, edge) {
   return { angle: Math.atan2(dx, dy) * 180 / Math.PI, speed };
 }
 
-/** The distance the car drove, in metres: over the records after the first, with dt from 0 to 0.1 s
- *  (a larger one is a hole in the recording, a negative one is out too) and a speed that is a number,
- *  the sum of speed / 3.6 * dt. Nothing is counted across a hole. The one distance of sidewaysScore
- *  and of the length the player shows. */
-export function runLengthM(cols) {
+/** The distance the car drove up to each record, in metres (Float64Array(n), 0 at the first record): over the records
+ *  after the first, with dt from 0 to 0.1 s (a larger one is a hole in the recording, a negative one is out too) and a
+ *  speed that is a number, the sum of speed / 3.6 * dt. Nothing is counted across a hole. The one distance of runLengthM
+ *  and of the analysis (js/analysis/along.js distanceOf). Nothing is kept between calls. */
+export function runDistances(cols) {
+  const out = new Float64Array(cols.n);
   let distance = 0;
   for (let i = 1; i < cols.n; i++) {
     const dt = cols.t[i] - cols.t[i - 1], speed = cols.speedKmh[i];
-    if (!(dt >= 0 && dt <= SLIDE_HOLE_S) || !Number.isFinite(speed)) continue;
-    distance += speed / 3.6 * dt;
+    if (dt >= 0 && dt <= SLIDE_HOLE_S && Number.isFinite(speed)) distance += speed / 3.6 * dt;
+    out[i] = distance;
   }
-  return distance;
+  return out;
+}
+
+/** The distance the car drove, in metres: runDistances' last value (0 for an empty run). The one distance of
+ *  sidewaysScore and of the length the player shows. */
+export function runLengthM(cols) {
+  return cols.n > 0 ? runDistances(cols)[cols.n - 1] : 0;
 }
 
 /** A length in metres as the player shows it: kilometres, one decimal, then km ('12.4 km').
@@ -1905,6 +1913,12 @@ export function wheelTurns(cols) {
 
 // ------------------------------------------------------------------ round 103: each wheel's spin and lock
 
+/** Is a wheel on the ground: its load (wheelLoad, N) is above 0. Not a number: no. The one rule of the slip a moment
+ *  shows (wheelSlipAround) and of the analysis' slip (js/analysis/groups/tyres.js). */
+export function wheelHasLoad(load) {
+  return load > 0;
+}
+
 export const SLIP_WINDOW_S = 0.5; // wheelSlipAround: the slip shown is the slip over this long around the moment (s), as the weight's window
 
 /**
@@ -1930,7 +1944,7 @@ export function wheelSlipAround(cols, i, window = SLIP_WINDOW_S) {
     let sum = 0, count = 0;
     for (let j = a; j <= b; j++) {
       const v = S[j * 4 + k];
-      if (L[j * 4 + k] > 0 && Number.isFinite(v)) { sum += v; count++; }
+      if (wheelHasLoad(L[j * 4 + k]) && Number.isFinite(v)) { sum += v; count++; }
     }
     out[k] = count > 0 && count * 2 >= b - a + 1 ? sum / count : Number.NaN;
   }

@@ -3,7 +3,7 @@
 // Pure: no browser and no Node.
 //
 // A measurement: { id, group, unit, per: 'car' | 'axle' | 'wheel', source: 'game' | 'calculated', sign, text, needs,
-//   get(run) -> Float32Array, decimals? }
+//   get(run) -> Float32Array, decimals?, wraps? }
 // - id: words with a dot ('tyre.load'); group: one of GROUP_ORDER; unit: as an answer writes it ('' for a count);
 // - per: one value per record for the car, two for the axles (front, rear), four for the wheels (fl, fr, rl, rr), in
 //   that order;
@@ -13,7 +13,10 @@
 //   column the file lacks;
 // - get(run): one value per record and part, NaN where there is none; through valuesOf it is worked out once per run;
 // - decimals: the most decimals an answer gives (by unit when absent); every number also keeps at most 4 significant
-//   digits.
+//   digits;
+// - wraps: for a value that goes round, a whole turn in its unit (360 for degrees): its statistics are taken by direction
+//   (query.js statisticsOf). Nothing in the table goes round today: the slip angle stays within 87 degrees on every
+//   recorded run, and the heading is not in it.
 // The values the game never sends, and those not in the data at all, are in the table too, with `absent` and the reason,
 // so a question about them gets that answer instead of a search.
 
@@ -103,7 +106,8 @@ export function listMeasurements({ group, search } = {}) {
   const word = typeof search === 'string' && search.trim() ? search.trim().toLowerCase() : null;
   return ALL.filter(m => (!group || m.group === group) && (!word || `${m.id} ${m.text}`.toLowerCase().includes(word)))
     .map(m => (m.absent ? { id: m.id, group: m.group, absent: m.absent, text: m.text }
-      : { id: m.id, group: m.group, unit: m.unit, per: m.per, source: m.source, sign: m.sign, text: m.text, needs: [...m.needs] }));
+      : { id: m.id, group: m.group, unit: m.unit, per: m.per, source: m.source, sign: m.sign, text: m.text, needs: [...m.needs],
+        ...(m.wraps ? { wraps: m.wraps } : {}) }));
 }
 
 /**
