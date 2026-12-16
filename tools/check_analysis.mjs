@@ -390,6 +390,9 @@ CHECKS.push({
 // is the same on these axles). Fewer than 200 wheel-records, or no such axle: does not apply. It does not show the scale
 // of a damper speed through the model's motion ratio where the damper does not move with the spring (the balance would
 // close as badly with a speed too low): that value is not given.
+// What it can resolve, and no more: it catches a wrong sign and a factor of about 2 in the damper's speed on most runs (half
+// the speed still passes on one), not an error of a few tens of percent. So it confirms the rule of which dampers move with
+// their spring (the geometry) coarsely, and does not measure the damper's speed or force.
 // Kept as findings (Task 9 report), the same balance with every axle: standing (median error within 300 N on all 25 runs
 // with a model), straight on a smooth road (fails on one, b-6, slope 1.117), in corners without fast dampers (fails on 9 of
 // 24: slope to 1.211 and r to 0.830, so the links' push, which the model does not hold, matters there), on the stops (fails
