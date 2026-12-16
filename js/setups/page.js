@@ -34,7 +34,7 @@ import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, enc
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
 import { WHEELS, buildReplay, bumpStopTravel, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
-import { axleValues, measuresOf, prepareCar, replayGiven, rodOf, setupFor } from './given.js';
+import { axleValues, cap, compoundOf, measuresOf, prepareCar, replayGiven, rodOf, setupFor } from './given.js';
 import { applyToSetups, compoundForSurface, isGearingParam, keptInSaveOnly, onChange as onSharedGearing,
   publish as publishGearing, read as readSharedGearing, readCurrent, recordFromSetups,
   sameGearing, writeCurrent } from '../gearSync.js';
@@ -262,7 +262,6 @@ function useGame(game) {
   S.axles = prepareCar(game, S.data.body).axles;
 }
 
-const cap = w => w[0].toUpperCase() + w.slice(1);
 
 /**
  * The car's settings with the legal range each has on `surface`: a few cars give a setting its
@@ -1346,7 +1345,7 @@ function buildSim() {
   const key = simKey(), axles = {};
   for (const w of ['front', 'rear']) axles[w] = new AxleSim(S.axles[w], setupFor(S.game, w, S.current.values), S.measures[w].m.travel);
   const L = viewLayout({ car: S.game, axles: S.measures });
-  const comp = S.game.compounds[S.compound] ?? Object.values(S.game.compounds)[0];
+  const comp = compoundOf(S.game, S.compound);
   const tyres = Object.fromEntries(['front', 'rear'].map(w =>
     [w, { stiffness: S.measures[w].stiffness, damping: comp[w].tyre.damping || 450 }]));
   // drive round 129 fix 1: the floor only while the Floor checkbox is ticked (the key, simKey); unticked the body goes down as

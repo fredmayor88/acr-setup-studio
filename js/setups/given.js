@@ -7,7 +7,8 @@
 
 import { Axle, bodyFloor, floorLanes, rideLanes, rideRefOfLanes } from './derived.js';
 
-const cap = w => w[0].toUpperCase() + w.slice(1);
+/** 'front' -> 'Front': an axle's name as the setting ids spell it. */
+export const cap = w => w[0].toUpperCase() + w.slice(1);
 
 /**
  * The car as the page and the analysis work with it: `car` (setups-data/<slug>.game.json's car) gets what is measured
@@ -38,7 +39,7 @@ export function prepareCar(car, body) {
 }
 
 /** The compound's tyres of the car: { front: { tyre }, rear: { tyre } }; a compound the car does not have: its first. */
-function compoundOf(car, compound) {
+export function compoundOf(car, compound) {
   return car.compounds[compound] ?? Object.values(car.compounds)[0];
 }
 

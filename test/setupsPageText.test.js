@@ -59,7 +59,8 @@ const find = (n, ok) => (typeof n !== 'object' || n === null ? [] : [...(ok(n) ?
 
 const signed = run([], [], `${constant('signed')}return signed;`);
 const mm = run([], [], `${constant('mm')}return mm;`);
-const cap = run([], [], `${constant('cap')}return cap;`);
+// the page takes it from given.js
+const { cap } = givenJs;
 
 // ------------------------------------------------------------------ the save file and the save dialog
 
@@ -1592,7 +1593,7 @@ async function panelPage(given = stratosS(), stored = {}) {
     ...['travelBar', 'travelEnds', 'frontShare', 'leftShare', 'stepZones', 'heldWidths', 'springWidth', 'stopWidth', 'stiffnessAt', 'stopOn', 'bumpFullOn', 'springStiffness'].map(n => derived[n]), derived.springForce,
     RP, { devicePixelRatio: 1 }, style, weightPoints, tele.ggSpan, derived.WEIGHT_WINDOW_S, 1.5, (...a) => (now.forces ?? replayJs.wheelForces)(...a), () => { helpHides.push(1); }, givenJs.axleValues, givenJs.rodOf];
   const api = run(names, values,
-    `let lastReadout = [];\nlet S, readoutOpen = true;\n${constant('cap')}`
+    `let lastReadout = [];\nlet S, readoutOpen = true;\nconst cap = ${givenJs.cap.toString()};\n`
     + `${constant('SPRING')}${body('springState')}\n${body('springForce')}\n${body('springTravels')}\n${body('springShown')}\n${body('springStiffShown')}\n${body('springOwnShown')}\n`
     + `${body('travelText')}\n${body('shareTexts')}\n`
     + `${body('readoutHelpLines')}\n${body('readoutTexts')}\n${body('helpNode')}\nlet readoutHelpMode = null;\n${body('syncReadoutHelp')}\n${section}\n`

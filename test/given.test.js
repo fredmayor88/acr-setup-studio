@@ -108,10 +108,13 @@ test('the module has no browser and no page state; page.js takes it from there a
   const mod = readFileSync(new URL('../js/setups/given.js', import.meta.url), 'utf8');
   assert.ok(!/\b(document|window|localStorage|S\.)/.test(mod.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')), 'no DOM, no page state');
   const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
-  assert.match(page, /\nimport \{ axleValues, measuresOf, prepareCar, replayGiven, rodOf, setupFor \} from '\.\/given\.js';\n/);
+  assert.match(page, /\nimport \{ axleValues, cap, compoundOf, measuresOf, prepareCar, replayGiven, rodOf, setupFor \} from '\.\/given\.js';\n/);
   for (const f of ['axleValues', 'tyreStiffness', 'setupFor', 'rodOf', 'replayGiven', 'measuresOf']) {
     assert.ok(!new RegExp(`\\nfunction ${f}\\(`).test(page), `no ${f} of its own`);
   }
+  // nor its own axle name or compound lookup
+  assert.ok(!/\nconst cap = /.test(page), 'no cap of its own');
+  assert.ok(!/compounds\[S\.compound\]/.test(page), 'no compound lookup of its own');
   // the tyre's stiffness is worked out in the module only: the page's measures and the replay's squash
   for (const f of readdirSync(new URL('../js/setups/', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'given.js')) {
     assert.ok(!readFileSync(new URL(`../js/setups/${f}`, import.meta.url), 'utf8').includes('stiffnessDeflated'), f);

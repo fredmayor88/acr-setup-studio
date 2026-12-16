@@ -11,6 +11,7 @@ import { Axle, axleZ, bodyFloor, floorAt, floorHull, floorLanes, rideLanes, ride
 import { AxleSim, BodySim, HAND_FORCE_DOWN, HAND_REACH_DOWN, floorRates } from '../js/setups/dynamics.js';
 import { buildScene, layout, rideLabels } from '../js/setups/view3d.js';
 import { check } from '../js/setups/model.js';
+import { axleValues, cap } from '../js/setups/given.js';
 
 export const json = p => JSON.parse(readFileSync(p, 'utf8'));
 export const pageSource = readFileSync('js/setups/page.js', 'utf8');
@@ -33,9 +34,9 @@ export const load = slug => {
   game.rideRef = rideRefOfLanes(game.rideLanes);
   return { data, game, axles: { front: new Axle(game, 'front'), rear: new Axle(game, 'rear') } };
 };
-export const cap = w => w[0].toUpperCase() + w.slice(1);
-export const given = (v, w) => ({ ring: v[`Suspensions.${cap(w)}.AdjusterRing`], k: v[`Suspensions.${cap(w)}.SpringStiffness`],
-  camber: v[`Wheels.${cap(w)}.Camber`], toe: v[`Wheels.${cap(w)}.Toe`] });
+export { cap };
+/** What Axle.measure and Axle.values take of setup values `v` for axle `w`: given.js axleValues (its arguments the other way round). */
+export const given = (v, w) => axleValues(w, v);
 
 /** A body simulation of a car on its first setup, as the page builds it (positions from the data's front weight); `opts`
  *  BodySim's (a floor, welded). */
