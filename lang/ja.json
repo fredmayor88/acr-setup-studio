@@ -295,7 +295,6 @@
   "Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed.": "スリップ：ホイールが下の路面より速く、または遅く回る度合いで、路面の速さに対する割合（%）です。",
   "+ in green is spin: the wheel turns faster.": "緑の + はスピン：ホイールが路面より速く回っています。",
   "− in red is lock: the wheel turns slower.": "赤の − はロック：ホイールが路面より遅く回っています。",
-  "Below 20 km/h, spin is in percent of 20 km/h.": "20 km/h 未満では、スピンは 20 km/h に対する割合です。",
   "With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.": "静止時：タイヤ荷重 = ホイール位置のスプリング + ストッパー + ホイール自体の重さ。",
   "In a replay the load is the one the game recorded.": "リプレイでは、荷重はゲームが記録した値です。",
   "While the car moves, the dampers and the anti-roll bars add to it, so the columns do not add up.": "車が動いている間は、ダンパーとアンチロールバーの力が加わるため、各列の合計とは一致しません。",

@@ -295,7 +295,6 @@
   "Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed.": "Deslizamiento: cuánto más rápido o más lento gira la rueda de lo que se mueve el suelo bajo ella, en porcentaje de la velocidad del suelo.",
   "+ in green is spin: the wheel turns faster.": "+ en verde es patinaje: la rueda gira más rápido.",
   "− in red is lock: the wheel turns slower.": "− en rojo es bloqueo: la rueda gira más lento.",
-  "Below 20 km/h, spin is in percent of 20 km/h.": "Por debajo de 20 km/h, el patinaje se da en porcentaje de 20 km/h.",
   "With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.": "Con el coche en reposo: carga del neumático = muelle en la rueda + topes + el peso de la propia rueda.",
   "In a replay the load is the one the game recorded.": "En una repetición, la carga es la que registró el juego.",
   "While the car moves, the dampers and the anti-roll bars add to it, so the columns do not add up.": "Mientras el coche se mueve, los amortiguadores y las barras estabilizadoras se suman a ella, así que las columnas no cuadran.",

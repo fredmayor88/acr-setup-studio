@@ -295,7 +295,6 @@
   "Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed.": "Schlupf: wie viel schneller oder langsamer sich das Rad dreht, als sich der Boden unter ihm bewegt, in Prozent der Geschwindigkeit des Bodens.",
   "+ in green is spin: the wheel turns faster.": "+ in Grün ist Durchdrehen: Das Rad dreht sich schneller.",
   "− in red is lock: the wheel turns slower.": "− in Rot ist Blockieren: Das Rad dreht sich langsamer.",
-  "Below 20 km/h, spin is in percent of 20 km/h.": "Unter 20 km/h wird das Durchdrehen in Prozent von 20 km/h angegeben.",
   "With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.": "Bei stehendem Auto: Reifenlast = Federkraft am Rad + Anschläge + das Gewicht des Rads selbst.",
   "In a replay the load is the one the game recorded.": "In einer Wiederholung ist die Last die, die das Spiel aufgezeichnet hat.",
   "While the car moves, the dampers and the anti-roll bars add to it, so the columns do not add up.": "Während das Auto fährt, kommen die Dämpfer und die Stabilisatoren dazu, deshalb ergeben die Spalten keine genaue Summe.",

@@ -2612,7 +2612,7 @@ test('drive round 103: the help: the wheels\' paragraph after the Trail one, the
     + 'A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves. '
     + 'The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.');
   assert.equal(lines[stiff + 1], "Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed. "
-    + '+ in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. Below 20 km/h, spin is in percent of 20 km/h. '
+    + '+ in green is spin: the wheel turns faster. − in red is lock: the wheel turns slower. '
     + 'The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump.');
   assert.ok(!/average|two thin marks|largest spin/i.test(lines.join(' ')), 'no average; no marks of the whole run (A4)');
   const ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
@@ -2621,8 +2621,8 @@ test('drive round 103: the help: the wheels\' paragraph after the Trail one, the
     ['A wheel filled to its end is 100%: a locked wheel stands still, and a spinning wheel turns twice as fast as the ground under it moves.',
       '端まで塗られると100%です。ロックしたホイールは止まっていて、空転するホイールは下の路面の2倍の速さで回っています。'],
     ["Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed.",
-      'スリップ：ホイールが下の路面より速く、または遅く回る度合いで、路面の速さに対する割合（%）です。'],
-    ['Below 20 km/h, spin is in percent of 20 km/h.', '20 km/h 未満では、スピンは 20 km/h に対する割合です。']]) assert.equal(ja[k], v, k);
+      'スリップ：ホイールが下の路面より速く、または遅く回る度合いで、路面の速さに対する割合（%）です。']]) assert.equal(ja[k], v, k);
+  assert.equal(ja['Below 20 km/h, spin is in percent of 20 km/h.'], undefined, 'task 2: the floor of 20 km/h is gone with the game\'s own slip');
   assert.equal(ja['Below 20 km/h it is in percent of 20 km/h.'], undefined, 'the earlier sentence not used (A6)');
 });
 

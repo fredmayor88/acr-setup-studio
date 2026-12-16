@@ -1602,7 +1602,7 @@ function readoutTexts() {
   // round 103: the Spin / lock column
   // drive round 164 (amendment 5): the column is Slip, signed and in colours
   const slip = sentences(tr("Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed."),
-    tr('+ in green is spin: the wheel turns faster.'), tr('− in red is lock: the wheel turns slower.'), tr('Below 20 km/h, spin is in percent of 20 km/h.'), slipWindow);
+    tr('+ in green is spin: the wheel turns faster.'), tr('− in red is lock: the wheel turns slower.'), slipWindow);
   // amendment 3 of round 164: the help box's own texts over the two heads while Spring only is ticked (the ? panel lists the lines above)
   const tyreRest = tr('With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.');
   const tyreReplay = tr('In a replay the load is the one the game recorded.');

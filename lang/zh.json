@@ -295,7 +295,6 @@
   "Slip: how much faster or slower the wheel turns than the ground under it moves, in percent of the ground's speed.": "滑移：车轮转动比其下方地面移动快或慢多少，以地面速度的百分比表示。",
   "+ in green is spin: the wheel turns faster.": "绿色的 + 表示空转：车轮转得更快。",
   "− in red is lock: the wheel turns slower.": "红色的 − 表示抱死：车轮转得更慢。",
-  "Below 20 km/h, spin is in percent of 20 km/h.": "低于 20 km/h 时，空转以 20 km/h 的百分比表示。",
   "With the car at rest: tyre load = spring at wheel + stops + the weight of the wheel itself.": "车辆静止时：轮胎载荷 = 车轮处弹簧力 + 限位 + 车轮自身的重量。",
   "In a replay the load is the one the game recorded.": "在回放中，载荷是游戏记录的数值。",
   "While the car moves, the dampers and the anti-roll bars add to it, so the columns do not add up.": "车辆行驶时，阻尼器和防倾杆也会起作用，因此各列相加并不等于载荷。",
