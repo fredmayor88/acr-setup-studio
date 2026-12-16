@@ -16,7 +16,9 @@
 //   record, nothing across a gap. It falls only where the speed is below 0, which no recording holds.
 // weightsOf(run) -> Float64Array(n): the seconds each record stands for, the time up to the next record by timeOf, so
 //   the seconds of a stretch are its stage time; a gap of more than GAP_S of recorded time stands for nothing (the
-//   recording missed that time, so nothing is known of it), and so does the last record.
+//   recording missed that time, so nothing is known of it), and so does the last record. Where the stage clock jumps
+//   ahead, the one record before the jump stands for the clock's whole step (up to 0.1 s on the recorded runs): left as
+//   it is, as the clock is the stage time the player sees.
 // holesWhy(run) -> the sentence that says most of the stage's time lies in holes in the recording (steps of more than
 //   GAP_S from one record to the next), so what weighs records by their time is not known; null when it does not.
 // rises(run, kind) -> whether timeOf ('time') or distanceOf ('distance') never falls, so that a range of it can be found
