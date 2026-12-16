@@ -4,15 +4,21 @@
 // clock), and every tool answers the same, byte for byte. What must look outside the stage is kept as it was and named
 // here: the standstill the setup check reads (replay.js standstill: the longest stretch the car stands, here before the
 // start), and the records after the finish that decide it is one (run.js: the car drives on at least 5 m from over
-// 20 km/h while the clock stands), which wild values that keep the car moving fast do not change.
+// 20 km/h while the clock stands), which wild values that keep the car moving fast do not change. The first run's clock
+// starts with the car already moving, so the records between the standstill and the start are wild too, and it holds an
+// event of every kind the data can show, unused grip and corners: no tool is proved with an empty answer. And nothing
+// writes into a run's columns, which are views of the file's (run.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { answer } from '../js/analysis/tools.js';
 import { listMeasurements } from '../js/analysis/measurements.js';
 import { MOST_VALUES } from '../js/analysis/query.js';
 import { openRun } from '../js/analysis/run.js';
-import { corners } from '../js/analysis/corners.js';
-import { events } from '../js/analysis/events.js';
+import { corners, cornersAnswer } from '../js/analysis/corners.js';
+import { EVENT_KINDS, events, eventsAnswer } from '../js/analysis/events.js';
+import { measure, series } from '../js/analysis/query.js';
+import { unusedGrip } from '../js/analysis/grip.js';
+import { compareRuns } from '../js/analysis/compare.js';
 import { timeOf } from '../js/analysis/along.js';
 import { standstill } from '../js/setups/replay.js';
 import { encodeRun } from '../js/setups/runfile.js';
@@ -20,6 +26,7 @@ import { allCarData, madeRun } from '../testlib/analysisRun.js';
 
 const cars = allCarData();
 const open = made => openRun({ name: made.name, bytes: made.bytes, carData: cars });
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (within ${tol})`);
 
 /** The run as a new run file of the same name, from changed columns. */
 const remade = (made, cols) => ({ ...made, cols, bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
@@ -101,10 +108,63 @@ function sameAnswers(made) {
   return a;
 }
 
+/** The made-up run with an event of every kind the game's data can show inside the stage, and the stage clock starting
+ *  at tS, with the car already moving: the records between the standstill and the start are wild too. */
+function eventfulRun(tS) {
+  const base = madeRun({ engineOff: [[13.9, 14.1]] }), K = base.known, cols = { ...base.cols }, T = cols.t;
+  for (const k of ['stageMs', 'slipRatio', 'steerAngle', 'heading', 'wheelLoad', 'suspensionTravel', 'accG']) cols[k] = cols[k].slice();
+  const during = (a, b, fn) => { for (let i = 0; i < cols.n; i++) if (T[i] >= a - 1e-9 && T[i] < b - 1e-9) fn(i, T[i]); };
+  during(0, 99, i => { if (cols.stageMs[i] !== K.stage.ms) cols.stageMs[i] = T[i] < tS ? 0 : Math.floor((T[i] - tS) * 100 + 1e-9) * 10; });
+  during(K.stage.finish, 99, i => { cols.stageMs[i] = Math.round((K.stage.finish - tS) * 1000); });
+  during(7.2, 7.5, i => { cols.slipRatio[i * 4 + 2] = 0.8; cols.slipRatio[i * 4 + 3] = 0.8; }); // wheelspin
+  during(7.6, 8.4, (i, t) => { cols.steerAngle[i] = 0.3 * Math.sin(2 * Math.PI * (t - 7.6) / 0.4); }); // steering reversals
+  during(K.corner.to + 0.3, K.corner.to + 1.3, i => { cols.heading[i] -= 25 * Math.PI / 180; }); // a slide
+  during(K.landing.from, K.landing.to, i => { for (let w = 0; w < 4; w++) { cols.wheelLoad[i * 4 + w] *= 4; cols.suspensionTravel[i * 4 + w] += 0.08; } });
+  during(12.6, 12.65, i => { cols.accG[i * 3 + 1] += 1; }); // a hit: the body pushed up, the tyres' loads unchanged
+  during(15.2, 15.6, i => { cols.heading[i] += Math.PI; }); // a spin
+  during(K.braking.from + 0.2, K.braking.from + 0.5, i => { cols.slipRatio[i * 4] = -1; cols.slipRatio[i * 4 + 1] = -1; }); // a lock-up
+  return remade(base, cols);
+}
+
 test('only the stage counts: wild values before the start and after the finish change no answer of any tool', () => {
-  const made = madeRun(), run = sameAnswers(made), K = made.known.stage;
-  assert.equal(run.fileFrom, K.from);
+  const tS = 3, made = eventfulRun(tS), run = sameAnswers(made), K = made.known.stage;
+  near(made.cols.t[run.fileFrom], tS, 0.011, 'the start, with the car moving');
+  assert.ok(made.cols.speedKmh[run.fileFrom] > 10, 'moving at the start: the wild records before it move too');
   assert.equal(run.fileTo, K.to);
+  // no tool is proved with an empty answer: an event of every kind the data can show, unused grip, corners
+  const { events: list, missing } = events(run);
+  assert.deepEqual(missing.map(m => m.kind), ['limiter']);
+  for (const kind of EVENT_KINDS.filter(k => k !== 'limiter')) assert.ok(list.some(e => e.kind === kind), `an event of kind ${kind}`);
+  const grip = unusedGrip(run, { road: 'dry', tyre: 'TarmacMedium' });
+  assert.ok(grip.inCorners.length + grip.onStraights.length > 0, 'unused grip reached');
+  assert.ok(corners(run).length > 0, 'corners');
+});
+
+test('nothing writes into a run\'s columns: the file\'s columns are the same after every question as before', () => {
+  const made = eventfulRun(3), run = open(made), DRY = { road: 'dry', tyre: 'TarmacMedium' };
+  // the stage's columns are views of the file's: their buffers hold the whole file's columns
+  const before = Object.fromEntries(Object.entries(run.cols).filter(([, v]) => ArrayBuffer.isView(v)).map(([k, v]) => [k, new Uint8Array(v.buffer).slice()]));
+  assert.ok(run.cols.t.buffer.byteLength > run.cols.t.byteLength, 'a view of the file\'s column');
+  const ids = listMeasurements().filter(m => !m.absent).map(m => m.id);
+  for (let k = 0; k < ids.length; k += MOST_VALUES) {
+    const values = ids.slice(k, k + MOST_VALUES);
+    measure(run, { values, ...DRY });
+    series(run, { values, points: 40, ...DRY });
+  }
+  cornersAnswer(run, {});
+  eventsAnswer(run, { kinds: [...EVENT_KINDS], most: 400 });
+  unusedGrip(run, DRY);
+  compareRuns(run, open(made), { values: ['motion.speed', 'driver.throttle'] });
+  assert.ok(run.check && run.replay, 'the check and the replay worked out');
+  for (const [k, v] of Object.entries(run.cols)) {
+    if (!ArrayBuffer.isView(v)) continue;
+    assert.ok(Buffer.compare(Buffer.from(new Uint8Array(v.buffer)), Buffer.from(before[k])) === 0, `the column ${k} is unchanged`);
+  }
+  // and through the tools: the same answers when asked again of the run kept open
+  const host = hostOf(made);
+  const first = questions(made.name).map(([tool, args]) => answer(tool, JSON.stringify(args), host));
+  const again = questions(made.name).map(([tool, args]) => answer(tool, JSON.stringify(args), host));
+  assert.deepEqual(again, first);
 });
 
 test('only the stage counts: a start and a finish inside corners, a wheelspin that began before the start, a lock-up that goes on past the finish', () => {

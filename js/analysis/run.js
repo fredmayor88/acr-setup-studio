@@ -17,7 +17,8 @@
 //
 // Run = {
 //   name, cols (runfile.js decodeRun's columns, cut to the stage's records: only the stage counts, so nothing the car did
-//     before the start or after the finish reaches an answer), carModel, track, started (Date),
+//     before the start or after the finish reaches an answer; views of the file's columns, which nothing may write into),
+//   carModel, track, started (Date),
 //   slug: the car's slug | null (not known, or not decided: why('car')),
 //   carDecided: the sentence saying the car was told from the setup's values in the file, when its car name fits more
 //     than one car (both Delta S4s); null otherwise,
@@ -310,14 +311,15 @@ function stageOf(cols) {
 }
 
 /** The records from..to (both included) of a run's columns: every column with one or more values per record cut to them,
- *  the recorded time as it is. */
+ *  the recorded time as it is. Views of the file's columns (subarray), not copies: the file's columns stay held for the
+ *  setup check, and nothing writes into a run's columns (test/analysis-stage-only.test.js holds that). */
 function stagePart(cols, from, to) {
   const n = Math.max(0, to - from + 1), out = { ...cols, n };
   if (!cols.n) return out;
   for (const [k, v] of Object.entries(cols)) {
     if (!ArrayBuffer.isView(v) || v.length % cols.n) continue;
     const w = v.length / cols.n;
-    out[k] = v.slice(from * w, (from + n) * w);
+    out[k] = v.subarray(from * w, (from + n) * w);
   }
   return out;
 }
