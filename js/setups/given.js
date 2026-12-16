@@ -114,3 +114,16 @@ export function replayGiven({ car, axles, values, compound }) {
   }
   return { car, axles, setup, tyres, pressure, frontBias: values['Brakes.BrakesMain.FrontBias'] };
 }
+
+/**
+ * The body's tilt between the axles at rest (the Setups page's Rake, and the run analysis' setup tool): the floor's plane
+ * (bodyFloor, through the middle strip between the axles) at the rear axle less at the front, 0 = level. Since drive
+ * round 124 ride height is not measured on that plane (round 129 fix 1: the least of the lanes' ride values at each
+ * axle, rideLanes), so rake is not the rear ride height less the front's. car: as prepareCar leaves it; M: measuresOf's.
+ * -> { rake (m, + the rear higher), pitchDeg (degrees, the same sign) }
+ */
+export function rakeOf(car, M) {
+  const bodyAt = w => M[w].loadedRadius - M[w].m.travel - car.baseY[w];
+  const rake = bodyAt('rear') - bodyAt('front') - car.floorSlope * car.wheelbase;
+  return { rake, pitchDeg: Math.atan2(rake, car.wheelbase) * 180 / Math.PI };
+}

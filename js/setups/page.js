@@ -14,7 +14,7 @@ import '../sitefooter.js';
 import { markSeen as markNewsSeen } from '../news.js';
 import { onThemeChange } from '../theme.js';
 import { WEIGHT_WINDOW_S, floorHull, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, springForce as springPush, springStiffness, springWidth, stepZones, stiffnessAt,
-  stiffnessProfile, stopOn, bumpFullOn, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
+  rideFrequency, stiffnessProfile, stopOn, bumpFullOn, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
 import { charUnits } from '../svg.js';
 import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
 import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
@@ -34,7 +34,7 @@ import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, enc
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
 import { WHEELS, buildReplay, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
-import { axleValues, cap, compoundOf, measuresOf, prepareCar, replayGiven, rodOf, setupFor } from './given.js';
+import { axleValues, cap, compoundOf, measuresOf, prepareCar, rakeOf, replayGiven, rodOf, setupFor } from './given.js';
 import { applyToSetups, compoundForSurface, isGearingParam, keptInSaveOnly, onChange as onSharedGearing,
   publish as publishGearing, read as readSharedGearing, readCurrent, recordFromSetups,
   sameGearing, writeCurrent } from '../gearSync.js';
@@ -6606,13 +6606,8 @@ function measureRows() {
   const M = S.measures;
   const both = (label, fn, note, help) => h('tr', {},
     h('th', {}, label, help && tip(...help), note && h('span', { class: 'mnote' }, note)), h('td', {}, fn('front')), h('td', {}, fn('rear')));
-  // rake: the body's tilt between the axles, 0 = level: the floor's plane (bodyFloor, through the middle
-  // strip between the axles) at the rear axle less at the front. Since drive round 124 ride height is not
-  // measured on that plane (round 129 fix 1: the least of the lanes' ride values at each axle, rideLanes),
-  // so rake is not the rear ride height less the front's
-  const bodyAt = w => M[w].loadedRadius - M[w].m.travel - S.game.baseY[w];
-  const rake = bodyAt('rear') - bodyAt('front') - S.game.floorSlope * S.game.wheelbase;
-  const pitchDeg = Math.atan2(rake, S.game.wheelbase) * 180 / Math.PI;
+  // rake: the body's tilt between the axles, 0 = level (given.js rakeOf, which the run analysis' setup tool uses too)
+  const { rake, pitchDeg } = rakeOf(S.game, M);
   const toe = w => {
     const t = M[w].m.toeOut;
     if (Math.abs(t) < 0.005) return '0.00°';
@@ -6669,7 +6664,7 @@ function measureRows() {
       : kn(M[w].m.springRate), tr('spring × motion ratio²'), TIPS.wheelRate),
     both(tr('Motion ratio'), w => M[w].m.motionRatio.toFixed(2), null, TIPS.motionRatio),
     both(tr('Ride frequency'), w => {
-      const spring = Math.sqrt(M[w].m.springRate / S.axles[w].sprungMass) / (2 * Math.PI);
+      const spring = rideFrequency(M[w].m.springRate, S.axles[w].sprungMass);
       return touching(w) ? h('span', {}, ...withNodes(tr('{0} Hz with the bump stop {1}'), M[w].m.frequency.toFixed(2),
         h('span', { class: 'dim' }, tr('spring alone {0} Hz', spring.toFixed(2)))))
         : `${spring.toFixed(2)} Hz`;

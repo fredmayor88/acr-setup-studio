@@ -11,7 +11,7 @@ import { Axle, axleZ, bodyFloor, floorAt, floorHull, floorLanes, rideLanes, ride
 import { AxleSim, BodySim, HAND_FORCE_DOWN, HAND_REACH_DOWN, floorRates } from '../js/setups/dynamics.js';
 import { buildScene, layout, rideLabels } from '../js/setups/view3d.js';
 import { check } from '../js/setups/model.js';
-import { axleValues, cap } from '../js/setups/given.js';
+import { axleValues, cap, rakeOf } from '../js/setups/given.js';
 
 export const json = p => JSON.parse(readFileSync(p, 'utf8'));
 export const pageSource = readFileSync('js/setups/page.js', 'utf8');
@@ -114,9 +114,9 @@ export function floorSegs(scene) {
 
 /** page.js measureRows' own rake (the Measurements table), run from its source on a scene at rest. */
 export function pageRake(scene) {
-  const m = readFileSync('js/setups/page.js', 'utf8').match(/\n {2}const bodyAt = w => [^\n]*;\n {2}const rake = [^\n]*;\n/);
-  assert.ok(m, 'page.js measureRows has its rake');
-  return new Function('M', 'S', `${m[0]}\nreturn rake;`)(scene.axles, { game: scene.car });
+  // Task 11: the page's rake is given.js rakeOf, shared with the run analysis' setup tool
+  assert.match(readFileSync('js/setups/page.js', 'utf8'), /\n {2}const \{ rake, pitchDeg \} = rakeOf\(S\.game, M\);\n/, 'page.js measureRows has its rake');
+  return rakeOf(scene.car, scene.axles).rake;
 }
 
 // Drive round 112: in press and lift the body stops on the drawn floor, so neither the floor nor the ride heights go

@@ -113,6 +113,10 @@ export function springForce(hub, k, x) {
 }
 /** Its rate (N/m) there. */
 export const springRate = (hub, k, x) => k + (hub.ProgressiveK || 0) * Math.max(0, x);
+/** Task 11: the ride frequency (Hz) of a sprung mass (kg) on a rate at the wheel (N/m): how many times a second it would
+ *  bounce on it without the dampers. Axle.measure's frequency, the Setups page's spring-alone frequency and the run
+ *  analysis' setup tool all use this one. */
+export const rideFrequency = (rate, sprungMass) => Math.sqrt(rate / sprungMass) / (2 * Math.PI);
 /** Drive round 164: the stiffness of the spring itself (N/m) at compression x (m): the slope of springForce there. The
  *  setup's k, plus the progressive part, plus the packer's 500000 N/m past its range; nothing when the spring is slack. */
 export function springStiffness(hub, k, x) {
@@ -415,7 +419,7 @@ export class Axle {
       rideHeight: this.rideRef === null ? null : tyreRadius + this.rideRef - travel,
       motionRatio: F.mrS,
       wheelRate, springRate: rate,
-      frequency: Math.sqrt(wheelRate / this.sprungMass) / (2 * Math.PI),
+      frequency: rideFrequency(wheelRate, this.sprungMass),
       camber: values.camber + camberKin,
       camberGain: camberKin,
       toeOut: -toeIn, // per wheel, degrees, at this ride height; positive = toe-out

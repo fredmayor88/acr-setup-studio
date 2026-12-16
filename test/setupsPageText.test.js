@@ -9,7 +9,7 @@ import * as i18n from '../js/i18n.js';
 import { rangeTip, check, decimals, isNumeric, format, options, step, parse } from '../js/setups/model.js';
 import { CompanionError, refusalText, saveThrough } from '../js/setups/companion.js';
 import * as sfile from '../js/setups/savefile.js';
-import { bumpFullOn, rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
+import { bumpFullOn, rideFrequency, rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
 import { warningBox, keptRunsText, noRunText } from '../js/setups/telemetry.js';
 import * as givenJs from '../js/setups/given.js';
 import * as T from '../js/setups/telemetry.js';
@@ -331,8 +331,8 @@ const measuresS = (front, rear, game = {}) => ({
 
 /** measureRows's rows, each as [the head as a string, then each cell as a string]; tips as the paragraphs they get. */
 function rowsRun(S, tips = []) {
-  const rows = run(['S', 'h', 'tip', 'TIPS', 'signed', 'mm'],
-    [S, h, (...lines) => { tips.push(lines); return h('tip'); }, tipsRun().TIPS, signed, mm],
+  const rows = run(['S', 'h', 'tip', 'TIPS', 'signed', 'mm', 'rakeOf', 'rideFrequency'],
+    [S, h, (...lines) => { tips.push(lines); return h('tip'); }, tipsRun().TIPS, signed, mm, givenJs.rakeOf, rideFrequency],
     `${body('measureRows')}\nreturn measureRows;`)();
   return rows.map(r => r.kids.map(ser));
 }
