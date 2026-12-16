@@ -39,7 +39,7 @@
 import { stopOn, bumpFullOn, springForce, stiffnessAt, stiffnessProfile, travelEnds } from '../../setups/derived.js';
 import { WHEELS, bumpStopTravel, levers, staticTravel } from '../../setups/replay.js';
 import { RECORD_GAP_S } from '../../setups/telemetry.js';
-import { AnalysisError } from '../errors.js';
+import { AnalysisError, pastTheLinks } from '../errors.js';
 import { placeOf } from '../place.js';
 
 export const DAMPER_SPAN = 2; // suspension.compressionSpeed: the change over this many records each way
@@ -115,7 +115,7 @@ export function damperWithSpring(axle, s) {
     }
     for (let t = ends.lo; ok && t <= ends.hi + 1e-9; t += 0.001) {
       let q;
-      try { q = axle.ratio(t, s.rod, axle.damper) / axle.ratio(t, s.rod, axle.spring); } catch { continue; /* past what the links reach */ }
+      try { q = axle.ratio(t, s.rod, axle.damper) / axle.ratio(t, s.rod, axle.spring); } catch (e) { if (!pastTheLinks(e)) throw e; continue; /* past what the links reach */ }
       if (!(Math.abs(q - 1) <= DAMPER_WITH_SPRING)) ok = false;
     }
     m.set(key, ok);

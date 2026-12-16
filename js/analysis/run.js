@@ -318,7 +318,9 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
   try {
     decoded = decodeRun(bytes);
   } catch (e) {
-    if (e instanceof RunFileError && e.code === 'newer') {
+    // only the run file's own error means a damaged file; any other (out of memory) goes on, so the app gives the real reason
+    if (!(e instanceof RunFileError)) throw e;
+    if (e.code === 'newer') {
       throw new AnalysisError('not-a-run', `"${name}" was saved by a newer version of ACR Setup Studio than this one. `
         + 'A newer version of the companion app can open it.');
     }

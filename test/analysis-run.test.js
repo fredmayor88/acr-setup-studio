@@ -4,8 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { openRun } from '../js/analysis/run.js';
-import { AnalysisError, ERROR_CODES } from '../js/analysis/errors.js';
+import { carOf, openRun } from '../js/analysis/run.js';
+import { rodOf } from '../js/setups/given.js';
+import { answer } from '../js/analysis/tools.js';
+import { AnalysisError, ERROR_CODES, pastTheLinks } from '../js/analysis/errors.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
 import { columns, FIELDS, stageResult } from '../js/setups/telemetry.js';
@@ -316,6 +318,22 @@ test('task 5: both Delta S4s send the same car name: the setup\'s values tell th
     assert.equal(named.check.state, 'fits');
     assert.equal(open(made, { carSlug: EVO2 }).slug, EVO2);
   }
+});
+
+test('only a run file\'s own error means a damaged file: another error while reading it (out of memory) goes on unchanged', () => {
+  const good = madeRun().bytes;
+  class Starved extends Uint8Array { subarray() { throw new RangeError('Array buffer allocation failed'); } }
+  const bytes = new Starved(good.length);
+  bytes.set(good);
+  assert.throws(() => openRun({ name: 'big.acrdrive', bytes, carData, setups: {} }),
+    e => e instanceof RangeError && !(e instanceof AnalysisError) && e.message === 'Array buffer allocation failed');
+  // through the tools: the app's internal error, with the real reason in its log, never "damaged"
+  const logs = [];
+  const host = { runs: () => [{ name: 'big.acrdrive', size: bytes.length, modified: 0 }], runBytes: () => bytes, cars: () => Object.keys(carData),
+    carData: slug => carData[slug] ?? null, setups: () => null, saveBytes: () => null, log: text => logs.push(text) };
+  const a = JSON.parse(answer('run_overview', JSON.stringify({ run: 'big.acrdrive' }), host));
+  assert.equal(a.error, 'internal', JSON.stringify(a));
+  assert.ok(logs.some(l => l.includes('Array buffer allocation failed')), logs.join('\n'));
 });
 
 test('task 5: a damaged file, a file of a newer version, no bytes: a plain sentence and its code, never a crash', () => {
@@ -671,4 +689,14 @@ test('task 5: js/analysis has no browser and no Node API, and the site modules i
   };
   for (const f of readdirSync(new URL('../js/analysis/', import.meta.url))) if (f.endsWith('.js')) visit(new URL(`../js/analysis/${f}`, import.meta.url));
   assert.ok(seen.size > 5);
+});
+
+test('pastTheLinks is true for the linkage solver\'s error past what the links reach, and for no other error', () => {
+  const car = carOf('lancia-stratos', carData['lancia-stratos']), axle = car.axles.front;
+  const rod = rodOf(axle, 'front', carData['lancia-stratos'].data.setups[0].values);
+  let solver = null;
+  try { axle.motionRatio(0.5, rod); } catch (e) { solver = e; }
+  assert.ok(solver && pastTheLinks(solver), `500 mm of bump is past what the links reach: ${solver?.message}`);
+  assert.equal(pastTheLinks(new RangeError('Array buffer allocation failed')), false);
+  assert.equal(pastTheLinks(new TypeError('x is undefined')), false);
 });

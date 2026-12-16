@@ -24,7 +24,7 @@
 // with the reason (notKnown): the roll centre, the front and rear roll stiffness, the damping ratio, and camber and toe
 // along the travel (the page gives them at rest only).
 
-import { AnalysisError } from './errors.js';
+import { AnalysisError, pastTheLinks } from './errors.js';
 import { round } from './measurements.js';
 import { axleValues, compoundOf, measuresOf, rakeOf, rodOf } from '../setups/given.js';
 import { rideFrequency, stiffnessAt, stiffnessProfile, stopOn, travelEnds } from '../setups/derived.js';
@@ -287,7 +287,7 @@ function alongTravel(car, values, { numbers, M }, changed = null) {
       const t = rest + k * step;
       if (stopOn(stops, t)) continue;
       let ratio = null;
-      try { ratio = axle.motionRatio(t, rod); } catch { /* past what the links reach: not known there */ }
+      try { ratio = axle.motionRatio(t, rod); } catch (e) { if (!pastTheLinks(e)) throw e; /* past what the links reach: not known there */ }
       col.fromRest_mm.push(k * TRAVEL_STEP_MM);
       col.wheelRate_kNpm.push(fixed(stiffnessAt(spring, t) / 1000, 1));
       col.motionRatio.push(ratio === null ? null : fixed(ratio, 2));

@@ -13,6 +13,12 @@
 export const ERROR_CODES = Object.freeze(['not-a-run', 'unknown-run', 'unknown-car', 'ambiguous-car', 'unknown-setup', 'bad-request',
   'not-known']);
 
+/** True for the linkage solver's error at a travel past what the suspension's links reach (kinematics.js: "<joint>: no
+ *  solution (residual …)"); any other error is no such travel and goes on. */
+export function pastTheLinks(e) {
+  return e instanceof Error && / no solution \(residual /.test(e.message);
+}
+
 export class AnalysisError extends Error {
   /** code: one of ERROR_CODES (any other is a mistake in the code: TypeError); message: the sentence for the AI program;
    *  fields: an object of values the answer carries beside the message (Task 10 round 4: tyreConfirmedValue), or none */
