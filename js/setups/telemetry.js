@@ -1011,12 +1011,18 @@ export function wheelStates(cols, marks, kinds = ['air', 'bump', 'end', 'hit']) 
  *  the run. -> { dir: [x, 0, z] (unit, level frame: x to the car's left, z forward), angle } | null.
  *  angle: the slide angle in degrees, 0 to 90, between the direction of travel and the car's long
  *  axis (moving backwards, against the tail). null under 5 km/h or a displacement under 1 cm. `wheels`: whose contact
- *  points' middle (0 to 3, fl fr rl rr), all four unless given (the run analysis' countersteer takes the rear two). */
+ *  points' middle (0 to 3, fl fr rl rr), all four unless given (the run analysis' countersteer takes the rear two).
+ *  `holeS` (Task 8 fix 1): null too when two of the records it looks over are more than this apart; the run analysis
+ *  gives TRAVEL_HOLE_S, the page none, as a run recorded at a low rate (one record every 0.06 s, test/fixtures'
+ *  replay-run.bin) would otherwise show no direction at all. */
 const ALL_WHEELS = [0, 1, 2, 3];
-export function travel(cols, i, frame, wheels = ALL_WHEELS) {
-  const n = cols.n, P = cols.tyreContactPoint;
+export const TRAVEL_HOLE_S = 0.05; // the run analysis' hole: a step from one record to the next longer than this (s)
+export function travel(cols, i, frame, wheels = ALL_WHEELS, holeS = Infinity) {
+  const n = cols.n, P = cols.tyreContactPoint, T = cols.t;
   if (!(cols.speedKmh[i] >= TRAVEL_KMH)) return null;
-  const a = Math.max(0, i - TRAVEL_SPAN) * 12, b = Math.min(n - 1, i + TRAVEL_SPAN) * 12;
+  const ia = Math.max(0, i - TRAVEL_SPAN), ib = Math.min(n - 1, i + TRAVEL_SPAN);
+  if (holeS < Infinity) for (let j = ia; j < ib; j++) if (T[j + 1] - T[j] > holeS + 1e-9) return null;
+  const a = ia * 12, b = ib * 12;
   let dx = 0, dz = 0;
   for (const w of wheels) { dx += (P[b + w * 3] - P[a + w * 3]) / wheels.length; dz += (P[b + w * 3 + 2] - P[a + w * 3 + 2]) / wheels.length; }
   if (Math.hypot(dx, dz) < TRAVEL_M) return null;

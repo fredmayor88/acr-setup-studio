@@ -21,12 +21,12 @@
 // - driver.countersteer: the rear axle slides by COUNTER_SLIDE_DEG or more (the angle between where the car points and
 //   where the middle of its two rear contact points moves, telemetry.js travel for those two; up to 90 degrees: not moving
 //   backwards) and the steering, COUNTER_MIN or more, points to the side the rear moves towards (both angles positive to
-//   the right), which is away from the side the car turns to. By the two signs alone. The rear axle, not the four contact
+//   the right). By the two signs alone. None within TRAVEL_SPAN records of a hole of more than TRAVEL_HOLE_S (Task 8 fix 1). The rear axle, not the four contact
 //   points' middle (motion.slideAngle): in a hairpin at walking pace the middle of a car that does not slide at all moves
 //   10 to 15 degrees off its axis, and on the recorded runs that showed up as countersteer at full lock into the turn (Task
 //   8 report: places looked at on the runs). Rear wheels that do not steer move along the car's axis unless it slides.
 import { recorded } from './recorded.js';
-import { TRAVEL_KMH, travel } from '../../setups/telemetry.js';
+import { TRAVEL_HOLE_S, TRAVEL_KMH, travel } from '../../setups/telemetry.js';
 import { levelFrame } from '../../setups/replay.js';
 
 const game = { group: 'driver', source: 'game', per: 'car', needs: [] };
@@ -67,7 +67,7 @@ function coasting(run) {
 function countersteer(run) {
   const c = run.cols, S = c.steerAngle, out = new Float32Array(c.n);
   for (let i = 0; i < c.n; i++) {
-    const move = travel(c, i, levelFrame(c, i), REAR);
+    const move = travel(c, i, levelFrame(c, i), REAR, TRAVEL_HOLE_S);
     if (!move) { out[i] = NaN; continue; }
     const a = Math.atan2(-move.dir[0], move.dir[2]) * 180 / Math.PI; // positive moving to the right of where the car points
     out[i] = Math.abs(a) >= COUNTER_SLIDE_DEG && Math.abs(a) <= 90 && Math.abs(S[i]) >= COUNTER_MIN && Math.sign(S[i]) === Math.sign(a) ? 100 : 0;
@@ -107,6 +107,6 @@ export const MEASUREMENTS = [
     text: 'Whether neither pedal is pressed while the car moves: 100 while the throttle and the brake are both under 5 % and the car moves at 5 km/h or more, else 0; no value slower. Its mean over a part of the run is the share of that time with both under 5 %.',
     get: coasting },
   { ...calc, id: 'driver.countersteer', unit: '%', sign: '', decimals: 0,
-    text: 'Whether the driver countersteers: 100 while the rear axle slides by 5 to 90 degrees (the angle between where the car points and where the middle of its rear tyres moves) and the steering, at 2 % or more, points to the side the rear moves towards; else 0, and no value below 5 km/h. Its mean over a part of the run is the share of that time.',
+    text: 'Whether the driver countersteers: 100 while the rear axle slides by 5 to 90 degrees (the angle between where the car points and where the middle of its rear tyres moves) and the steering, at 2 % or more, points to the side the rear moves towards; else 0, and no value below 5 km/h or within 5 records of a hole of more than 0.05 s in the recording. Its mean over a part of the run is the share of that time.',
     get: countersteer },
 ];

@@ -3866,3 +3866,23 @@ test('drive round 157: recordTime: the run\'s time at a record, blended between 
   assert.equal(recordTime(cols, 3.5), 10.01, 'above n - 1: the last time');
   assert.equal(recordTime(cols, 99), 10.01);
 });
+
+test('task 8 fix 1: travel() gives no direction across a hole of more than 0.05 s in the records it looks over, when asked', async () => {
+  const { TRAVEL_HOLE_S, travel } = await import('../js/setups/telemetry.js');
+  // 20 records 0.01 s apart, the car going straight ahead (+z) at 10 m/s, one hole between records 10 and 11 of `gap` s
+  const make = gap => {
+    const n = 20, t = Float64Array.from({ length: n }, (_, i) => i * 0.01 + (i > 10 ? gap - 0.01 : 0));
+    const P = new Float32Array(n * 12);
+    for (let i = 0; i < n; i++) for (let w = 0; w < 4; w++) { P[i * 12 + w * 3] = w % 2 ? -0.75 : 0.75; P[i * 12 + w * 3 + 2] = 10 * t[i] + (w < 2 ? 1.2 : -1.2); }
+    return { n, t, speedKmh: new Float32Array(n).fill(36), tyreContactPoint: P };
+  };
+  const frame = { forward: [0, 0, 1], left: [1, 0, 0] }, ALL = [0, 1, 2, 3];
+  const holed = make(0.06);
+  assert.equal(travel(holed, 8, frame, ALL, TRAVEL_HOLE_S), null, 'records 3 to 13 hold the hole');
+  assert.equal(travel(holed, 15, frame, ALL, TRAVEL_HOLE_S), null, 'records 10 to 19 hold it too');
+  assert.deepEqual(travel(holed, 4, frame, ALL, TRAVEL_HOLE_S).dir, [0, 0, 1], 'records 0 to 9: no hole');
+  assert.deepEqual(travel(make(0.05), 8, frame, ALL, TRAVEL_HOLE_S).dir, [0, 0, 1], 'a step of 0.05 s is no hole');
+  assert.equal(TRAVEL_HOLE_S, 0.05);
+  // the page gives no hole: its direction stays as it was
+  assert.deepEqual(travel(holed, 8, frame).dir, [0, 0, 1], 'the page\'s call');
+});

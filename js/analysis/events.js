@@ -44,6 +44,8 @@
 //     where it turns are found with REVERSAL_MIN of slack (a turn counts once the steering has come back that far from the
 //     farthest point); from: where it turned back, to: where it turned again; strength: how far it turned back (% of the
 //     scale). Only the stage's records count, and the first turn needs a move into it, so a run's first move is none.
+//     A hole of more than TRAVEL_HOLE_S (telemetry.js) in the recording ends the stretch looked at: the steering starts
+//     afresh after it, so no reversal spans a hole (Task 8 fix 1).
 //   - gearChange (Task 8): the recorded gear leaves a gear (reverse or a forward gear, not neutral) and, after no more
 //     than GEAR_NEUTRAL_MAX_S in neutral, is in another one. from: the first record out of the old gear, to: the first
 //     one in the new; seconds: the time between them (0 when the game records no neutral between); strength: null;
@@ -57,7 +59,7 @@
 import { AnalysisError } from './errors.js';
 import { distanceOf, timeOf } from './along.js';
 import { placeOf } from './place.js';
-import { AIR_S, TRAVEL_KMH, bodyPush, hitMarks, marks, runMarks, slidePoints, slides, wheelHasLoad } from '../setups/telemetry.js';
+import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, bodyPush, hitMarks, marks, runMarks, slidePoints, slides, wheelHasLoad } from '../setups/telemetry.js';
 import { bumpStopTravel } from '../setups/replay.js';
 
 export const EVENT_KINDS = Object.freeze(['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp', 'wheelspin', 'spin', 'stall', 'limiter',
@@ -236,22 +238,29 @@ const KINDS = {
   },
   limiter: () => ({ why: LIMITER_WHY }),
   steeringReversal(run) {
-    const S = run.cols.steerAngle, turns = [];
-    // the points where the steering turns, with REVERSAL_MIN of slack: dir 0 until it has moved that far either way
-    let dir = 0, hi = run.from, lo = run.from, far = run.from;
-    for (let i = run.from; i <= run.to; i++) {
-      const v = S[i];
-      if (dir === 0) {
-        if (v > S[hi]) hi = i;
-        if (v < S[lo]) lo = i;
-        if (S[hi] - S[lo] >= REVERSAL_MIN) { turns.push(Math.min(hi, lo)); dir = hi > lo ? 1 : -1; far = Math.max(hi, lo); }
-      } else if (dir * (v - S[far]) > 0) far = i;
-      else if (dir * (S[far] - v) >= REVERSAL_MIN) { turns.push(far); dir = -dir; far = i; }
-    }
-    // the first point is where the first move began, not a turn: from the second on, each to the next
-    const out = [];
-    for (let k = 1; k + 1 < turns.length; k++) {
-      out.push(eventOf(run, 'steeringReversal', turns[k], turns[k + 1], Math.abs(S[turns[k + 1]] - S[turns[k]]) * 100, '%', []));
+    const S = run.cols.steerAngle, T = run.cols.t, out = [];
+    // each stretch without a hole of more than TRAVEL_HOLE_S on its own (Task 8 fix 1): after a hole the steering starts
+    // afresh, so no reversal joins the moves on the two sides of one
+    for (let start = run.from; start <= run.to;) {
+      let end = start;
+      while (end < run.to && !(T[end + 1] - T[end] > TRAVEL_HOLE_S + 1e-9)) end++;
+      // the points where the steering turns, with REVERSAL_MIN of slack: dir 0 until it has moved that far either way
+      const turns = [];
+      let dir = 0, hi = start, lo = start, far = start;
+      for (let i = start; i <= end; i++) {
+        const v = S[i];
+        if (dir === 0) {
+          if (v > S[hi]) hi = i;
+          if (v < S[lo]) lo = i;
+          if (S[hi] - S[lo] >= REVERSAL_MIN) { turns.push(Math.min(hi, lo)); dir = hi > lo ? 1 : -1; far = Math.max(hi, lo); }
+        } else if (dir * (v - S[far]) > 0) far = i;
+        else if (dir * (S[far] - v) >= REVERSAL_MIN) { turns.push(far); dir = -dir; far = i; }
+      }
+      // the first point is where the first move began, not a turn: from the second on, each to the next
+      for (let k = 1; k + 1 < turns.length; k++) {
+        out.push(eventOf(run, 'steeringReversal', turns[k], turns[k + 1], Math.abs(S[turns[k + 1]] - S[turns[k]]) * 100, '%', []));
+      }
+      start = end + 1;
     }
     return out;
   },

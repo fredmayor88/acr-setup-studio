@@ -104,3 +104,31 @@ test('task 8 fix 1: the countersteer text says it is measured at the rear axle a
   assert.match(text, /rear axle/);
   assert.doesNotMatch(text, /side the car turns to/);
 });
+
+test('task 8 fix 1: countersteer has no value where the records it looks over hold a hole of more than 0.05 s', () => {
+  // the slide of the test above (nose 10 degrees right, steering 5 % left), with the records after 7.70 s and before
+  // 7.76 s taken out: within 5 records of the hole there is no value, further away it is 100 as before
+  const made = madeRun({ tyres: false });
+  const cols = { ...made.cols };
+  for (const k of Object.keys(cols)) if (ArrayBuffer.isView(cols[k])) cols[k] = cols[k].slice();
+  each(cols, 7.1, 8.4, i => {
+    const deg = 10, c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), V = cols.localVelocity, l = V[i * 3], f = V[i * 3 + 2];
+    cols.heading[i] += deg * Math.PI / 180;
+    V[i * 3] = l * c + f * s; V[i * 3 + 2] = f * c - l * s;
+    cols.steerAngle[i] = -0.05;
+  });
+  const keep = [];
+  for (let i = 0; i < cols.n; i++) if (!(cols.t[i] > 7.70 + 1e-9 && cols.t[i] < 7.76 - 1e-9)) keep.push(i);
+  const out = { ...cols, n: keep.length };
+  for (const k of Object.keys(cols)) {
+    if (!ArrayBuffer.isView(cols[k]) || cols[k].length % cols.n) continue;
+    const per = cols[k].length / cols.n, v = new cols[k].constructor(keep.length * per);
+    keep.forEach((i, j) => { for (let q = 0; q < per; q++) v[j * per + q] = cols[k][i * per + q]; });
+    out[k] = v;
+  }
+  const run = open({ name: 'edited.acrdrive', bytes: encodeRun({ cols: out, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
+  const K = values(run, 'driver.countersteer'), after = at(run, 7.75);
+  assert.ok(run.cols.t[after] - run.cols.t[after - 1] > 0.05, 'the hole');
+  assert.ok(Number.isNaN(K[after]) && Number.isNaN(K[after - 1]) && Number.isNaN(K[after + 4]), 'next to the hole: none');
+  assert.equal(K[at(run, 7.9)], 100, 'away from it');
+});
