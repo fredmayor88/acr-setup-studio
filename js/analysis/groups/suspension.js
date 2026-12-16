@@ -26,8 +26,9 @@
 //   the time between them. Plain arithmetic. No value where those records hold a step longer than RECORD_GAP_S or a reset
 //   of the car (place.js: two pieces of path). The game records 333 times a second and its physics runs faster, so a
 //   movement shorter than that is smoothed away.
-// - suspension.fastDamping: the compression speed at or past the car data's knee speed (FastThresholdBump while
-//   compressing, FastThresholdRebound while extending), only on an axle whose model's damper moves with its spring: the
+// - suspension.fastDamping: the compression speed at or past the knee speed (while compressing the setup's Bump
+//   Transition where the car has that setting, else the car data's FastThresholdBump; while extending Rebound Transition,
+//   else FastThresholdRebound), only on an axle whose model's damper moves with its spring: the
 //   damper's motion ratio over the spring's is 1 within DAMPER_WITH_SPRING over the whole travel (travelEnds), and on a
 //   live axle the damper sits where the spring sits along the axle (within DAMPER_WITH_SPRING of its width). One rule on
 //   the geometry. On the 20 cars of game 0.7 every axle whose damper is on the spring's line passes; the Alpine A110
@@ -129,10 +130,17 @@ function fastDamping(run) {
     throw new AnalysisError('not-known', `The ${run.slug}'s dampers do not move with its springs, so the damper's speed is not the springs' `
       + 'compression speed and whether a damper is in its fast range is not known.');
   }
+  // the knee: the setup's own setting where the car has one (Bump Transition, Rebound Transition), else the car's data's
+  const values = run.setup?.values ?? {}, knee = {};
+  for (const w of ['front', 'rear']) {
+    const d = A[w].axle.hub.Damper, side = w === 'front' ? 'Front' : 'Rear';
+    const own = k => (Number.isFinite(values[`Dampers.${side}.${k}`]) ? values[`Dampers.${side}.${k}`] : null);
+    knee[w] = { bump: own('BumpTransition') ?? d.FastThresholdBump, rebound: own('ReboundTransition') ?? d.FastThresholdRebound };
+  }
   const V = compressionSpeed(run), out = new Float32Array(V.length);
   for (let j = 0; j < V.length; j++) {
-    const w = AXLE[j & 3], d = A[w].axle.hub.Damper, v = V[j];
-    out[j] = !ok[w] || Number.isNaN(v) ? Number.NaN : (v >= 0 ? v >= d.FastThresholdBump : -v >= d.FastThresholdRebound) ? 100 : 0;
+    const w = AXLE[j & 3], v = V[j];
+    out[j] = !ok[w] || Number.isNaN(v) ? Number.NaN : (v >= 0 ? v >= knee[w].bump : -v >= knee[w].rebound) ? 100 : 0;
   }
   return out;
 }
@@ -199,6 +207,6 @@ export const MEASUREMENTS = [
     text: 'How fast the spring is compressed (positive) or extended (negative), in millimetres per second: the recorded compression\'s change over 2 records each way (0.012 s; a shorter movement does not show), with no value where those records hold a gap in the recording or a reset of the car.',
     get: run => Float32Array.from(compressionSpeed(run), v => v * 1000) },
   { ...calc, id: 'suspension.fastDamping', unit: '%', sign: '', decimals: 0,
-    text: 'Whether the damper is in its fast range: 100 while suspension.compressionSpeed is at or past the knee speed in the car\'s data, where the game\'s damper changes from its slow to its fast rate (compressing or extending), else 0; its mean over a part of the run is the share of that time. Only on an axle whose damper moves with its spring in the car\'s model (no value on the other axle; not known where neither does).',
+    text: 'Whether the damper is in its fast range: 100 while suspension.compressionSpeed is at or past the knee speed, where the game\'s damper changes from its slow to its fast rate (compressing or extending), else 0, so its mean over a part of the run is the share of that time; the knee is the setup\'s Bump Transition or Rebound Transition where the car has that setting, else the car\'s data\'s. Only on an axle whose damper moves with its spring in the car\'s model (no value on the other axle; not known where neither does).',
     get: fastDamping },
 ];

@@ -124,6 +124,31 @@ test('task 9 fix 1: suspension.fastDamping is the compression speed against the 
   assert.equal(A[i * 4 + 2], 0, 'rear');
 });
 
+test('suspension.fastDamping: on a car with Bump Transition and Rebound Transition the knee is the setup\'s setting, not the car data\'s', () => {
+  const slug = 'lancia-delta-integrale-evoluzione-1992', base = carData[slug].data.setups[0];
+  /** The Delta on a setup whose four knees are `knee` (m/s), its front left compressing at 0.15 m/s, then extending at 0.15 m/s. */
+  const on = knee => {
+    const values = { ...base.values };
+    for (const a of ['Front', 'Rear']) for (const k of ['BumpTransition', 'ReboundTransition']) values[`Dampers.${a}.${k}`] = knee;
+    const m = madeRun({ slug, setup: { name: `knee ${knee}`, surface: base.surface, values } }), cols = { ...m.cols };
+    for (const k of Object.keys(cols)) if (ArrayBuffer.isView(cols[k])) cols[k] = cols[k].slice();
+    const x0 = cols.suspensionTravel[Math.round(9 / 0.003) * 4];
+    for (let i = 0; i < cols.n; i++) {
+      const t = cols.t[i];
+      if (t >= 9 && t < 9.2) cols.suspensionTravel[i * 4] = x0 + 0.15 * (t - 9);
+      else if (t >= 9.2 && t < 9.4) cols.suspensionTravel[i * 4] = x0 + 0.03 - 0.15 * (t - 9.2);
+    }
+    return open({ name: 'knee.acrdrive', bytes: encodeRun({ cols, carModel: m.carModel, track: m.track, started: m.started, setup: m.setup }) });
+  };
+  const soft = on(0.05), hard = on(0.25);
+  for (const [run, want, what] of [[soft, 100, 'a knee of 0.05 m/s: fast'], [hard, 0, 'a knee of 0.25 m/s: slow']]) {
+    const F = values(run, 'suspension.fastDamping');
+    assert.equal(F[at(run, 9.1) * 4], want, `compressing, ${what}`);
+    assert.equal(F[at(run, 9.3) * 4], want, `extending, ${what}`);
+  }
+  assert.match(measurement('suspension.fastDamping').text, /Bump Transition or Rebound Transition where the car has that setting, else the car's data's/);
+});
+
 test('task 9 fix 1: the dampers that move with their springs, by the one rule on the geometry', () => {
   const pass = [];
   for (const [slug, e] of Object.entries(carData)) {
