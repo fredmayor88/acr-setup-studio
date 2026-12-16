@@ -259,7 +259,8 @@ export function bumpStopTravel(travel, axles) {
 }
 
 /**
- * The wheel travel of every wheel of every record, for this setup: { geo, travel, held (records) }.
+ * The wheel travel of every wheel of every record, for this setup: { geo, travel, held (share of records),
+ * heldAt (1 per record with a wheel held at a table end, else 0) }.
  * On a live axle the two springs sit on the one rigid axle, inboard of the wheels: each spring
  * follows the axle's height where it sits, (1 - a) of its own wheel's travel and a of the other's
  * (a = springAlong). The table gives the travel with both wheels at one height; the two wheels'
@@ -270,7 +271,7 @@ export function bumpStopTravel(travel, axles) {
 function travels(cols, given) {
   const geo = {}, along = {}, n = cols.n;
   for (const w of ['front', 'rear']) { geo[w] = geometry(given.axles[w], given.setup[w].rod); along[w] = springAlong(given.axles[w]); }
-  const travel = new Float64Array(n * 4);
+  const travel = new Float64Array(n * 4), heldAt = new Uint8Array(n);
   let held = 0;
   for (let i = 0; i < n; i++) {
     let any = false;
@@ -287,9 +288,9 @@ function travels(cols, given) {
       travel[i * 4 + k] = ((1 - a) * l - a * r) / (1 - 2 * a);
       travel[i * 4 + k + 1] = ((1 - a) * r - a * l) / (1 - 2 * a);
     }
-    if (any) held++;
+    if (any) { held++; heldAt[i] = 1; }
   }
-  return { geo, travel, held: n ? held / n : 0 };
+  return { geo, travel, held: n ? held / n : 0, heldAt };
 }
 
 // ------------------------------------------------------------------ the replay
@@ -480,7 +481,8 @@ export function standstill(cols) {
  * two springs is held against its two wheels' mean load (the bar drops out). It sees the adjuster
  * ring, the spring rate and the bars' rates (the bars count when the car stands leaning), not
  * dampers, camber or toe. Independently, more than HELD_SHARE of the records held at an end of
- * the travel table does not fit either.
+ * the travel table does not fit either; with `range` ({ from, to }, record indexes) only the records
+ * from..to count for that share (the analysis passes the stage), else all of them (the page).
  * Task 4: apart from that, the brake bias: the run's recorded `brakeBias` (constant through a run) at its middle
  * record against the setup's (`given.frontBias`), more than BIAS_FIT apart is off. It does not change the replay, so
  * it is a result of its own and leaves `state` as it is; null for a run without the column (saved before the file kept
@@ -488,9 +490,9 @@ export function standstill(cols) {
  * -> { state: 'fits' | 'off' | 'unchecked', mm: largest difference (mm, one decimal) | null,
  *      held: share of records with a wheel held at a table end (0..1, as buildReplay's), bias: 'fits' | 'off' | null }
  */
-export function checkSetup(cols, given) {
+export function checkSetup(cols, given, range = null) {
   const bias = biasCheck(cols, given.frontBias);
-  return { ...springCheck(cols, given), bias };
+  return { ...springCheck(cols, given, range), bias };
 }
 
 /** Task 4: the recorded brake bias at the run's middle record against the setup's -> 'fits' | 'off' | null (checkSetup). */
@@ -501,8 +503,12 @@ function biasCheck(cols, frontBias) {
 }
 
 /** checkSetup's springs and held share: { state, mm, held }. */
-function springCheck(cols, given) {
-  const { geo, held } = travels(cols, given);
+function springCheck(cols, given, range) {
+  const { geo, heldAt } = travels(cols, given);
+  const lo = range ? range.from : 0, hi = range ? range.to : cols.n - 1;
+  let count = 0;
+  for (let i = lo; i <= hi; i++) count += heldAt[i];
+  const held = hi >= lo ? count / (hi - lo + 1) : 0;
   let still = standstill(cols);
   const settle = given.car?.running?.settleSeconds ?? 0;
   if (still && cols.t[still[1]] - cols.t[still[0]] < settle) still = null;
