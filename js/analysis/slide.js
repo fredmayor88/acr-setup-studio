@@ -1,7 +1,20 @@
 // The share of the limit slip (spec, "Grip used and unused"): how near each tyre is to its limit slip, from the game's own
-// slip angle and slip ratio and the limit angle and limit ratio of the run's tyres (the car's game data, the compound of
-// the setup the model works with). 1 is the limit. Task 10's grip values are built on it; Task 8 gives no measurement of
-// its own from it. Pure: no browser and no Node.
+// slip angle and slip ratio and the limit angle and limit ratio of the tyres the caller names (the car's game data). 1 is
+// the limit. Task 10's grip values are built on it; Task 8 gives no measurement of its own from it. Pure: no browser and
+// no Node.
+//
+// Which tyres were on the car is not recorded: the game's tyre name field is empty in the recordings, and the run file's
+// and the setup's compound is the page's own choice. The limit slip differs about three times between the tyre families
+// (in the cars' data: tarmac 9 to 11 degrees, gravel 31 to 35, snow 35 to 40), so nothing is assumed (Task 8 fix 1): the caller
+// names the tyre (a compound id of the car's data), there is no default, and an id the car does not have is a bad
+// request that names the ones it has.
+//
+// What the run can say about the tyre: tyreRadiusCheck. The game turns each wheel on its tyre's unloaded radius (Task 8:
+// the rolling radius from its wheel speed and slip ratio is the unloaded one, not the squashed one), so the radius the
+// wheels roll on is measured from the game's own wheel speed, slip ratio and the wheel's speed along itself, and set
+// against the named tyre's radius in the car's data. A tyre whose radius it contradicts gets no shares. Where tyre
+// families share a radius (many cars' tarmac and wet tyres, the Skoda's every tyre, the WRC cars' tarmac and gravel within
+// 1 mm) the check cannot tell them apart: it only rules out a tyre of another size.
 //
 // A tyre's share: hypot(tan(slip angle) / tan(limit angle), slip ratio / limit ratio), no value where the wheel has no load
 // (in the air the game's slips are 0, which is not true). An axle's: its two tyres' shares weighted by their loads, over the
@@ -11,31 +24,104 @@
 // The limit angle is the file's base value: the game moves it between limitAngle x limitAngleMin and x limitAngleMax by a
 // rule that is not known (task 1), which is why the spec gives these for dry roads only.
 import { AnalysisError } from './errors.js';
-import { compoundOf } from '../setups/given.js';
+import { TRAVEL_HOLE_S } from '../setups/telemetry.js';
 
 export const SLIDE_SMOOTH_S = 0.1; // the box an axle's share is smoothed over (s)
 const DEG = Math.PI / 180;
+// tyreRadiusCheck (limits written down before the check was run on the recorded runs, Task 8 report)
+export const RADIUS_FIT_M = 0.001; // the radius rolled on fits the tyre's when within this of it (m)
+export const RADIUS_LEAST = 200; // fewer steady wheel-records on an axle: not known
+const STEADY_KMH = 30; // a steady wheel-record: the car at this speed or more,
+const STEADY_SLIP_RATIO = 0.02; // the slip ratio within this either way,
+const STEADY_SLIP_ANGLE = 2 * DEG; // the slip angle within this either way (rad),
+const STEADY_WHEEL_RAD_S = 5; // the wheel turning faster than this (rad/s),
+const STEADY_SPAN = 5; // its speed along itself from the contact point's move over this many records each way, no hole in them
 
-/** The run's tyres' limits: { angle: [front, rear] (rad), ratio: [front, rear] }; not-known when the data lacks them. */
-function limitsOf(run) {
-  const comp = compoundOf(run.car.game, run.setup.compound);
-  const grip = ['front', 'rear'].map(w => comp?.[w]?.tyre?.grip ?? {});
+const AXLES = ['front', 'rear'];
+
+/** The car's tyres of compound id `tyre`: { front: { tyre }, rear: { tyre } }; bad-request for an id it does not have. */
+function compoundFor(run, tyre) {
+  const all = run.car.game.compounds, ids = Object.keys(all);
+  if (typeof tyre !== 'string' || !Object.hasOwn(all, tyre)) {
+    throw new AnalysisError('bad-request', `${typeof tyre === 'string' ? `"${tyre}" is not a tyre of this car` : 'No tyre was named'}; `
+      + `its tyres are ${ids.join(', ')}.`);
+  }
+  return all[tyre];
+}
+
+/** The tyres' limits: { angle: [front, rear] (rad), ratio: [front, rear] }; not-known when the data lacks them. */
+function limitsOf(comp) {
+  const grip = AXLES.map(w => comp?.[w]?.tyre?.grip ?? {});
   if (!grip.every(g => g.limitAngle > 0 && g.limitRatio > 0)) {
-    throw new AnalysisError('not-known', 'The limit slip angle and slip ratio of this car\'s tyres are not in its data, so how near a tyre is to its limit slip is not known.');
+    throw new AnalysisError('not-known', 'The limit slip angle and slip ratio of these tyres are not in the car\'s data.');
   }
   return { angle: grip.map(g => g.limitAngle * DEG), ratio: grip.map(g => g.limitRatio) };
 }
 
+/** The radius the wheels roll on, per axle: the median over its steady wheel-records of speed along the wheel x (1 + slip
+ *  ratio) / wheel speed; NaN with fewer than RADIUS_LEAST of them. -> { front, rear: { radius (m), records } } */
+function rolledRadii(run) {
+  return run.memo('slide:rolled', () => {
+    const { n, t: T, speedKmh: V, wheelLoad: W, slipRatio: SR, slipAngle: SA, wheelAngularSpeed: w, tyreContactPoint: P, tyreContactHeading: H } = run.cols;
+    const seen = [[], []];
+    for (let i = STEADY_SPAN; i < n - STEADY_SPAN; i++) {
+      if (!(V[i] >= STEADY_KMH)) continue;
+      const a = i - STEADY_SPAN, b = i + STEADY_SPAN, dt = T[b] - T[a];
+      let hole = false;
+      for (let j = a; j < b; j++) if (T[j + 1] - T[j] > TRAVEL_HOLE_S + 1e-9) { hole = true; break; }
+      if (hole || !(dt > 0)) continue;
+      for (let k = 0; k < 4; k++) {
+        const j = i * 4 + k;
+        if (!(W[j] > 0) || !(Math.abs(SR[j]) <= STEADY_SLIP_RATIO) || !(Math.abs(SA[j]) <= STEADY_SLIP_ANGLE) || !(w[j] > STEADY_WHEEL_RAD_S)) continue;
+        // the heading points backwards along the tyre: its opposite, level, is where the wheel points
+        const hx = -H[j * 3], hz = -H[j * 3 + 2], hl = Math.hypot(hx, hz);
+        if (!(hl > 0)) continue;
+        const vx = (P[b * 12 + k * 3] - P[a * 12 + k * 3]) / dt, vz = (P[b * 12 + k * 3 + 2] - P[a * 12 + k * 3 + 2]) / dt;
+        const along = (vx * hx + vz * hz) / hl;
+        seen[k >> 1].push(along * (1 + SR[j]) / w[j]);
+      }
+    }
+    const median = xs => { xs.sort((p, q) => p - q); const h = xs.length >> 1; return xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2; };
+    return Object.fromEntries(AXLES.map((ax, a) => [ax, { radius: seen[a].length >= RADIUS_LEAST ? median(seen[a]) : NaN, records: seen[a].length }]));
+  });
+}
+
 /**
- * Each tyre's and each axle's share of the limit slip in a run: { wheel: Float32Array(n * 4), axle: Float32Array(n * 2) },
- * NaN where there is none. Needs the tyres' slip ('tyres') and the setup's tyres ('model'); worked out once per run.
+ * Whether the wheels' size in the run fits tyre `tyre` (a compound id of the car's data), per axle: { front, rear: {
+ * measured (m, NaN when not known), data (the tyre's radius, m), records (steady wheel-records), state: 'fits' (within
+ * RADIUS_FIT_M) | 'contradicts' | 'not-known' (fewer than RADIUS_LEAST) } }. Needs the car's data and the tyres' slip.
  */
-export function slideShares(run) {
-  run.need('model');
+export function tyreRadiusCheck(run, tyre) {
+  run.need('car');
   run.need('tyres');
-  return run.memo('slide:share', () => {
+  const comp = compoundFor(run, tyre), rolled = rolledRadii(run);
+  return Object.fromEntries(AXLES.map(ax => {
+    const measured = rolled[ax].radius, data = comp[ax].tyre.radius;
+    const state = Number.isNaN(measured) ? 'not-known' : Math.abs(measured - data) <= RADIUS_FIT_M ? 'fits' : 'contradicts';
+    return [ax, { measured, data, records: rolled[ax].records, state }];
+  }));
+}
+
+/**
+ * Each tyre's and each axle's share of the limit slip in a run, for tyre `tyre` (a compound id of the car's data, named by
+ * the caller): { wheel: Float32Array(n * 4), axle: Float32Array(n * 2) }, NaN where there is none. Needs the car's data
+ * and the tyres' slip; not-known when tyreRadiusCheck finds the wheels' size contradicts the tyre or the tyre's limits are
+ * not in the data. Worked out once per run and tyre.
+ */
+export function slideShares(run, tyre) {
+  run.need('car');
+  run.need('tyres');
+  const comp = compoundFor(run, tyre);
+  return run.memo(`slide:share:${tyre}`, () => {
+    const check = tyreRadiusCheck(run, tyre), off = AXLES.filter(ax => check[ax].state === 'contradicts');
+    if (off.length) {
+      const mm = x => (x * 1000).toFixed(1);
+      throw new AnalysisError('not-known', `The wheels' size in this run does not fit the ${tyre} tyres: the ${off.join(' and ')} wheels roll on `
+        + `${off.map(ax => `${mm(check[ax].measured)} mm`).join(' and ')} of radius, the car's data gives ${off.map(ax => `${mm(check[ax].data)} mm`).join(' and ')}, `
+        + 'so how near a tyre is to its limit slip is not known for these tyres.');
+    }
     const { n, t: T, slipAngle: SA, slipRatio: SR, wheelLoad: W } = run.cols;
-    const lim = limitsOf(run), tanLim = lim.angle.map(Math.tan);
+    const lim = limitsOf(comp), tanLim = lim.angle.map(Math.tan);
     const wheel = new Float32Array(n * 4), axle = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 4; k++) {

@@ -38,8 +38,9 @@
 // - suspensionTravel (the spring's compression): the compression the car's model gives at rest for the setup driven, plus
 //   its change per newton around rest times the load's change; at the droop stop (3 mm short of it) without load; never
 //   past where the bump stop is fully pressed. So the setup check of the setup driven fits.
-// - wheelAngularSpeed: the wheel's speed over the ground (outer wheels faster in a corner) / its loaded radius x (1 + slip
-//   ratio). tyreContactPoint: each wheel's ground point; the ground drops by the jump's height where the jump starts.
+// - wheelAngularSpeed: the wheel's speed over the ground (outer wheels faster in a corner) / its unloaded radius x (1 +
+//   slip ratio), as the game's (Task 8 fix 1; it was the loaded radius before). tyreContactPoint: each wheel's ground
+//   point; the ground drops by the jump's height where the jump starts.
 //   tyreContactHeading: backwards along the tyre, the front ones turned by the steering. tyreContactNormal: straight up.
 // - gear (the game's: 1 neutral, 2 first): 1 standing, then 2 under 8 m/s, 3 under 14 m/s, else 4; rpms from it.
 // - stageMs: 0 before the start, then the stage time in steps of 10 ms (the game rewrites its clock about 100 times a
@@ -226,8 +227,9 @@ function make(opts) {
       const slipRatio = load[k] ? fx[k] / (15 * load[k]) : 0, slipAngle = load[k] ? fy[k] / (12 * load[k]) : 0;
       cols.wheelLoad[i * 4 + k] = load[k];
       cols.wheelsPressure[i * 4 + k] = m.pressure;
-      const radius = m.radius - load[k] / m.stiffness;
-      cols.wheelAngularSpeed[i * 4 + k] = v * (1 + g.curv * side * m.track / 2) / radius * (1 + slipRatio);
+      // the game turns the wheel on the tyre's unloaded radius (Task 8: the rolling radius from its wheel speed and slip
+      // ratio is the unloaded one), so the made-up run does too
+      cols.wheelAngularSpeed[i * 4 + k] = v * (1 + g.curv * side * m.track / 2) / m.radius * (1 + slipRatio);
       cols.suspensionTravel[i * 4 + k] = load[k] ? Math.min(m.xHi, Math.max(m.xLo, m.x0 + (load[k] - m.load0) * m.dx)) : m.xLo;
       const px = x + left[0] * side * m.track / 2 + fwd[0] * zw, pz = z + left[1] * side * m.track / 2 + fwd[1] * zw;
       const ground = edge !== null && s + zw >= edge && t >= at('air').t0 ? -DROP : 0;

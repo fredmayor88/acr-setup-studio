@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { openRun } from '../js/analysis/run.js';
 import { AnalysisError } from '../js/analysis/errors.js';
 import { measurement, valuesOf } from '../js/analysis/measurements.js';
-import { SLIDE_SMOOTH_S, slideShares } from '../js/analysis/slide.js';
+import { RADIUS_FIT_M, RADIUS_LEAST, SLIDE_SMOOTH_S, slideShares, tyreRadiusCheck } from '../js/analysis/slide.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
 
@@ -71,7 +71,7 @@ test('task 8: the slip angle from the movement is absent: it differs from the ga
 });
 
 test('task 8: slideShares: each tyre\'s share of its limit slip, and each axle\'s by load, smoothed over 0.1 s (Task 10 uses them)', () => {
-  const made = madeRun(), run = open(made), S = slideShares(run), i = at(run, MIDDLE);
+  const made = madeRun(), run = open(made), S = slideShares(run, made.setup.compound), i = at(run, MIDDLE);
   // by hand from the car data: the run's tyres are the Tarmac setup's; the made-up slip angle is fy / (12 load) rad. The
   // made-up corner holds 8 m/s² sideways and every tyre takes its share of m x 8 by its load, of loads that add up to m g,
   // so fy / load = 8 / 9.81 = 0.8155 and the slip angle 0.8155 / 12 = 0.06796 rad; the slip ratio is 0. A tyre's share is hypot(tan(slip angle) / tan(limit angle),
@@ -85,7 +85,7 @@ test('task 8: slideShares: each tyre\'s share of its limit slip, and each axle\'
   // in the air: no share for a tyre; an axle with both tyres in the air has none
   assert.ok(Number.isNaN(S.wheel[at(run, 14.6) * 4]));
   assert.ok(Number.isNaN(S.axle[at(run, 14.7) * 2]));
-  assert.equal(slideShares(run), S, 'worked out once per run');
+  assert.equal(slideShares(run, made.setup.compound), S, 'worked out once per run and tyre');
 });
 
 test('task 8: slideShares smooths an axle over 0.1 s, its tyres weighted by load', () => {
@@ -95,7 +95,7 @@ test('task 8: slideShares smooths an axle over 0.1 s, its tyres weighted by load
     const i = Math.round(7.5 / 0.003), lim = carData['lancia-stratos'].game.car.compounds[madeRun().setup.compound].front.tyre.grip.limitAngle;
     cols.slipAngle[i * 4] = lim / DEG;
   });
-  const run = open(made), S = slideShares(run), i = Math.round(7.5 / 0.003);
+  const run = open(made), S = slideShares(run, madeRun().setup.compound), i = Math.round(7.5 / 0.003);
   near(S.wheel[i * 4], 1, 1e-6, 'at the limit angle the tyre\'s share is 1');
   // by hand: 0.1 s at one record every 0.003 s is the records within 0.05 s each way: 33 of them (16 or 17 each way, by
   // rounding); both front tyres carry the same load on the straight, so the axle's share is 1 / (2 x the records)
@@ -104,9 +104,59 @@ test('task 8: slideShares smooths an axle over 0.1 s, its tyres weighted by load
   near(S.axle[(i + 30) * 2], 0, 1e-9, '0.09 s later the record is out of the window');
 });
 
-test('task 8: slideShares needs the setup\'s tyres and the tyres\' slip', () => {
-  notKnown(() => slideShares(open(madeRun({ tyres: false }))));
-  assert.throws(() => slideShares(open(madeRun({ setup: null }))), e => e instanceof AnalysisError);
+test('task 8 fix 1: slideShares takes the tyre from its caller: no default, an id the car does not have names the ones it has', () => {
+  const made = madeRun(), tyre = made.setup.compound;
+  notKnown(() => slideShares(open(madeRun({ tyres: false })), tyre));
+  // without a setup the run still has its car: the tyre given is enough
+  const bare = madeRun({ setup: null });
+  assert.ok(slideShares(open(bare), tyre).wheel.length > 0);
+  const bad = fn => assert.throws(fn, e => e instanceof AnalysisError && e.code === 'bad-request' && /TarmacMedium/.test(e.message) && /GravelHard/.test(e.message));
+  bad(() => slideShares(open(made)));
+  bad(() => slideShares(open(made), 'Slicks'));
+  // the memo is per tyre
+  const run = open(made);
+  assert.notEqual(slideShares(run, 'TarmacSoft'), slideShares(run, 'TarmacHard'));
+  assert.equal(slideShares(run, 'TarmacSoft'), slideShares(run, 'TarmacSoft'));
+});
+
+test('task 8 fix 1: tyreRadiusCheck: the wheels\' unloaded radius from the game\'s wheel speed, slip ratio and speed, against the tyre\'s', () => {
+  // by hand: the made-up run turns each wheel on its tyre's unloaded radius (testlib/analysisRun.js), the Stratos's
+  // tarmac tyres' 0.296 m front and rear (setups-data); its gravel tyres are 0.2975 m front and 0.299 m rear, 1.5 and
+  // 3 mm more than the wheels roll on, both over the 1 mm limit
+  assert.equal(RADIUS_FIT_M, 0.001);
+  assert.equal(RADIUS_LEAST, 200);
+  const made = madeRun(), run = open(made), tarmac = tyreRadiusCheck(run, made.setup.compound);
+  assert.match(made.setup.compound, /^Tarmac/);
+  for (const a of ['front', 'rear']) {
+    near(tarmac[a].data, 0.296, 1e-6, `${a}: the data's radius`);
+    near(tarmac[a].measured, 0.296, 1e-4, `${a}: rolled on`);
+    assert.equal(tarmac[a].state, 'fits', a);
+  }
+  const gravel = tyreRadiusCheck(run, 'GravelMedium');
+  near(gravel.front.data, 0.2975, 1e-6, 'gravel front');
+  near(gravel.rear.data, 0.299, 1e-6, 'gravel rear');
+  assert.deepEqual([gravel.front.state, gravel.rear.state], ['contradicts', 'contradicts']);
+  // a contradicted tyre: no shares, and the reason in plain words
+  assert.throws(() => slideShares(run, 'GravelMedium'), e => e instanceof AnalysisError && e.code === 'not-known'
+    && /wheels' size in this run does not fit/.test(e.message) && /GravelMedium/.test(e.message));
+  // the tarmac tyres share their radius: the check cannot tell them apart, each fits
+  for (const t of ['TarmacSoft', 'TarmacHard']) assert.equal(tyreRadiusCheck(run, t).rear.state, 'fits', t);
+  // no wheel rolling steadily (every slip ratio 0.05, over the 0.02 a steady wheel has): not known, and the shares are given
+  const slipping = open(edited({}, cols => { for (let j = 0; j < cols.n * 4; j++) if (cols.wheelLoad[j] > 0) cols.slipRatio[j] = 0.05; }));
+  const none = tyreRadiusCheck(slipping, 'GravelMedium');
+  assert.deepEqual([none.front.state, none.rear.state], ['not-known', 'not-known']);
+  assert.ok(Number.isNaN(none.front.measured));
+  assert.ok(slideShares(slipping, 'GravelMedium').wheel.length > 0);
+  // an id the car does not have
+  assert.throws(() => tyreRadiusCheck(run, 'Slicks'), e => e instanceof AnalysisError && e.code === 'bad-request');
+});
+
+test('task 8 fix 1: the reason when the tyres\' limits are missing says only that', () => {
+  const tyre = madeRun().setup.compound, data = structuredClone(carData);
+  for (const w of ['front', 'rear']) delete data['lancia-stratos'].game.car.compounds[tyre][w].tyre.grip.limitAngle;
+  const made = madeRun(), run = openRun({ name: made.name, bytes: made.bytes, carData: data, setups: {} });
+  assert.throws(() => slideShares(run, tyre), e => e instanceof AnalysisError && e.code === 'not-known'
+    && e.message === 'The limit slip angle and slip ratio of these tyres are not in the car\'s data.');
 });
 
 test('task 8: the tyre\'s squash is absent: the game\'s wheel speed and slip ratio go with the unloaded radius, so it could not be checked', () => {
