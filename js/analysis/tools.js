@@ -28,6 +28,7 @@ import { GROUPS, MEASUREMENTS, listMeasurements, measurement, valuesOf } from '.
 import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, MOST_VALUES, STATS, measure, series } from './query.js';
 import { CORNER_PHASES, bendsLeftOut, corners, cornersAnswer } from './corners.js';
 import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, eventsAnswer } from './events.js';
+import { MOST_SHIFTS, shifts, shiftsAnswer } from './shifts.js';
 import { MOST_PLACES, ROADS, unusedGrip } from './grip.js';
 import { OFF_LINE_M, compareRuns } from './compare.js';
 import { notLegal, setupInfo } from './setupInfo.js';
@@ -157,6 +158,17 @@ export const TOOLS = [
       ...RUN_ARGS,
       kinds: { type: 'array', items: { type: 'string', enum: [...EVENT_KINDS] }, description: 'Only these kinds of event.' },
       most: { type: 'integer', minimum: 1, description: `How many events to list at most (default ${MOST_EVENTS}).` },
+    }, ['run']),
+  },
+  {
+    name: 'shifts',
+    description: 'The gear changes of a run, judged where the records allow it. Each upshift: the revs at the lift and the push just after '
+      + 'against just before (early, late, no clear difference or right at the limiter, else why it is not judged). Each downshift: the '
+      + 'highest revs after it against the limit. Naturally aspirated cars: stretches at full throttle in too high a gear. A summary per '
+      + `pair of gears first, then at most ${MOST_SHIFTS} items, the clearest first.`,
+    input: object({
+      ...RUN_ARGS,
+      most: { type: 'integer', minimum: 1, description: `How many shifts and stretches to list at most (default ${MOST_SHIFTS}).` },
     }, ['run']),
   },
   {
@@ -699,6 +711,18 @@ function ask(tool, args, host) {
       }
       const kinds = Array.isArray(request.kinds) && request.kinds.length ? request.kinds : EVENT_KINDS;
       return tagged(a, run, !!run.replay && kinds.some(k => MODEL_EVENTS.includes(k)));
+    }
+    case 'shifts': {
+      // the setup's gears are used for too high a gear and the shift at the limiter only
+      const run = runOf(host, args.run, runArgs(args));
+      const request = without(args, RUN_KEYS);
+      let most = request.most ?? MOST_SHIFTS, a = shiftsAnswer(run, { ...request, most });
+      while (size(a) > MOST_CHARACTERS && most > 1) {
+        most = Math.max(1, Math.floor(most * MOST_CHARACTERS / size(a) * 0.95));
+        a = shiftsAnswer(run, { ...request, most });
+        a.note = `${most} items are listed, the most that fit in one answer of at most ${MOST_CHARACTERS} characters. ${a.note}`;
+      }
+      return tagged(a, run, !!shifts(run).car.gears);
     }
     case 'unused_grip': {
       // the grip values come from the recorded forces and the tyres' data: the physics model is not used

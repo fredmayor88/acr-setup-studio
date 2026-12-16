@@ -1,0 +1,309 @@
+// The gear changes of a run, judged (js/analysis/shifts.js): each upshift's push after against before, with every
+// reason it is not judged; each downshift's revs against the limit; too high a gear at full throttle; the car's limit and
+// the gears to shift at the limiter. On made-up runs (testlib/analysisRun.js) with columns changed, never on the player's
+// runs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openRun } from '../js/analysis/run.js';
+import { AnalysisError } from '../js/analysis/errors.js';
+import { AFTER_S, AT_LIMITER_WEAKER, MOST_SHIFTS, REASONS, shifts, shiftsAnswer } from '../js/analysis/shifts.js';
+import { timeOf } from '../js/analysis/along.js';
+import { allCarData, cutCols, madeRun } from '../testlib/analysisRun.js';
+import { encodeRun } from '../js/setups/runfile.js';
+import { answer } from '../js/analysis/tools.js';
+import { applyToGearing, recordFromSetups } from '../js/gearSync.js';
+import { defaultState } from '../js/state.js';
+import { fdValue } from '../js/charts/ladder.js';
+
+const carData = allCarData();
+const RPM = 60 / (2 * Math.PI);
+const open = made => openRun({ name: made.name, bytes: made.bytes, carData, setups: {} });
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (within ${tol})`);
+/** Every record whose time lies in [a, b) s gets fn(i). */
+const during = (cols, a, b, fn) => { for (let i = 0; i < cols.n; i++) if (cols.t[i] >= a - 1e-9 && cols.t[i] < b - 1e-9) fn(i, cols.t[i]); };
+function edited(opts, edit, cut = null) {
+  const made = madeRun(opts);
+  let cols = { ...made.cols };
+  for (const k of Object.keys(cols)) if (ArrayBuffer.isView(cols[k])) cols[k] = cols[k].slice();
+  edit(cols, made.known);
+  if (cut) cols = cutCols(cols, cut[0], cut[1], false);
+  return { name: 'edited.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }), known: made.known };
+}
+/** The setup's overall ratio of each gear (gear 1 first), as the page works it out. */
+function gearsOf(slug, setupName) {
+  const { data, gearing: g } = carData[slug], s = data.setups.find(x => x.name === setupName) ?? data.setups[0];
+  const state = applyToGearing(g, defaultState(g), recordFromSetups(data.params, s.values, null));
+  return g.gear_sets[state.set].gears.map(x => x.value * fdValue(g, state));
+}
+/** The curve's torque at x rpm, straight between its points. */
+function torque(curve, x) {
+  for (let k = 1; k < curve.length; k++) if (x <= curve[k][0]) return curve[k - 1][1] + (curve[k][1] - curve[k - 1][1]) * (x - curve[k - 1][0]) / (curve[k][0] - curve[k - 1][0]);
+  return 0;
+}
+/** The revs every record in a gear turns at by the setup's gears and the rear wheels' speed, so they fit the setup. */
+function revsFromWheels(cols, gears) {
+  for (let i = 0; i < cols.n; i++) {
+    const k = cols.gear[i] - 2;
+    if (k < 0 || k >= gears.length) continue;
+    cols.rpms[i] = (cols.wheelAngularSpeed[i * 4 + 2] + cols.wheelAngularSpeed[i * 4 + 3]) / 2 * RPM * gears[k];
+  }
+}
+
+/** One upshift at `at` s: full throttle in `from` (dashboard) at `rpm` with the driven wheels pushing `push`, 0.1 s in
+ *  neutral, 0.1 s with the clutch closing, then full throttle in `to` pushing `after` until `until`; the new gear stays
+ *  to the end of the run. each(i, t) changes a record after. */
+function upshift(cols, { at, from = 3, to = 4, rpm = 7000, push = 4000, after = 4000, until = at + 2, each = () => {} }) {
+  during(cols, at - 1.2, until, (i, t) => {
+    const s = t < at ? 'before' : t < at + 0.1 ? 'neutral' : t < at + 0.2 ? 'closing' : 'after';
+    cols.gear[i] = { before: from, neutral: 0, closing: to, after: to }[s] + 1;
+    cols.gas[i] = { before: 1, neutral: 0, closing: 0.5, after: 1 }[s];
+    cols.clutch[i] = { before: 1, neutral: 0, closing: 0.5, after: 1 }[s];
+    cols.brake[i] = 0;
+    cols.rpms[i] = { before: rpm, neutral: rpm - 500, closing: rpm - 1500, after: rpm - 1500 }[s];
+    const f = { before: push, neutral: 0, closing: after / 2, after }[s];
+    for (const w of [2, 3]) { cols.fx[i * 4 + w] = f / 2; cols.slipRatio[i * 4 + w] = 0.02; }
+    each(i, t);
+  });
+  during(cols, until, 99, i => { if (cols.gear[i] !== 1) cols.gear[i] = to + 1; });
+}
+const upAt = (run, s) => shifts(run).upshifts.find(u => Math.abs(run.cols.t[u.at] - s) < 0.01);
+const downAt = (run, s) => shifts(run).downshifts.find(d => Math.abs(run.cols.t[d.at] - s) < 0.01);
+
+test('an upshift: the push after against before; early, late, no clear difference, right at the limiter', () => {
+  const cases = [[3200, 'early', 80], [4400, 'late', 110], [4000, 'no clear difference', 100], [3900, 'no clear difference', 97.5]];
+  for (const [after, judgement, pct] of cases) {
+    const run = open(edited({}, cols => upshift(cols, { at: 8, after })));
+    const u = upAt(run, 8);
+    assert.equal(u.from, 3); assert.equal(u.to, 4);
+    assert.equal(u.judgement, judgement, `after ${after}`);
+    assert.equal(u.notJudged, null);
+    near(u.pushAfter_pct, pct, 1e-6, 'push after in % of before');
+    assert.equal(u.liftRpm, 7000);
+    assert.equal(u.atLimit, false);
+    // the push falls under half at the lift and is back at 70 % of after when the drive is back
+    near(u.noDrive_s, 0.2, 0.01, 'time without drive');
+  }
+  // the revs touched 99 % of the limit (8500) within 0.3 s before the lift: right at the limiter, the push not known
+  const lim = open(edited({}, cols => upshift(cols, { at: 8, after: 3000, rpm: 8000, each: (i, t) => { if (t > 7.8 && t < 7.85) cols.rpms[i] = 8420; } })));
+  const u = upAt(lim, 8);
+  assert.equal(u.judgement, 'right at the limiter');
+  assert.equal(u.atLimit, true);
+  assert.equal(u.pushAfter_pct, null);
+  assert.equal(u.noDrive_s, null);
+  // just under 99 %: judged by the push
+  const under = open(edited({}, cols => upshift(cols, { at: 8, after: 3000, rpm: 8000, each: (i, t) => { if (t > 7.8 && t < 7.85) cols.rpms[i] = 8400; } })));
+  assert.equal(upAt(under, 8).judgement, 'early');
+});
+
+test('an upshift is not judged, with its reason, without full throttle, a closed clutch, grip, quiet after, the whole record, or the tyres', () => {
+  const reason = (edit, cut) => upAt(open(edited({}, cols => upshift(cols, { at: 8, after: 3200, each: (i, t) => edit(cols, i, t) }), cut)), 8);
+  const cases = {
+    throttle: (cols, i, t) => { if (t > 7.85 && t < 7.9) cols.gas[i] = 0.9; },
+    clutch: (cols, i, t) => { if (t > 8.5 && t < 8.55) cols.clutch[i] = 0.9; },
+    brake: (cols, i, t) => { if (t > 7.85 && t < 7.9) cols.brake[i] = 0.1; },
+    wheelspin: (cols, i, t) => { if (t > 8.5 && t < 8.55) cols.slipRatio[i * 4 + 3] = 0.15; },
+    soon: (cols, i, t) => { if (t > 9.0 && t < 9.1) cols.gas[i] = 0.5; },
+  };
+  for (const [why, edit] of Object.entries(cases)) {
+    const u = reason(edit);
+    assert.equal(u.notJudged, why, why);
+    assert.equal(u.judgement, null, why);
+    assert.equal(u.pushAfter_pct, null, why);
+  }
+  // the throttle not fully down again within 1.5 s: the throttle; the clutch never closing: the clutch
+  assert.equal(reason((cols, i, t) => { if (t >= 8.2) cols.gas[i] = 0.8; }).notJudged, 'throttle');
+  assert.equal(reason((cols, i, t) => { if (t >= 8.2) cols.clutch[i] = 0.8; }).notJudged, 'clutch');
+  // a lift just after the time measured, still within 1 s of the drive's return
+  assert.equal(reason((cols, i, t) => { if (t > 8.2 + AFTER_S[1] + 0.1 && t < 8.2 + AFTER_S[1] + 0.15) cols.brake[i] = 0.2; }).notJudged, 'soon');
+  // a hole of 0.15 s in the time measured after
+  assert.equal(reason(() => {}, [8.5, 0.15]).notJudged, 'hole');
+  // near the finish (18.177 s): the time after is not all in the stage
+  const end = open(edited({}, cols => upshift(cols, { at: 17.75, after: 3200 })));
+  assert.equal(upAt(end, 17.75).notJudged, 'end');
+  // a run saved before the file kept the tyres' forces
+  const old = open(edited({ tyres: false }, cols => { during(cols, 6.8, 10, i => { cols.gear[i] = 4; }); during(cols, 8, 8.1, i => { cols.gear[i] = 1; }); during(cols, 8.1, 99, i => { if (cols.gear[i] !== 1) cols.gear[i] = 5; }); }));
+  assert.equal(upAt(old, 8).notJudged, 'tyres');
+  for (const k of Object.keys(cases)) assert.match(REASONS[k], /^[A-Z].*\.$/s, k);
+});
+
+test('a turbo car: full throttle for 0.9 s before the lift, and the push after taken 0.65 to 1 s after the drive is back', () => {
+  const slug = 'lancia-037-evoluzione-2-1984';
+  // the push after is 3200 from 0.65 s on; before that the turbo is still coming back (2000)
+  const scene = (each = () => {}) => open(edited({ slug }, cols => upshift(cols, { at: 8, after: 3200, each: (i, t) => {
+    if (t >= 8.2 && t < 8.2 + 0.6) for (const w of [2, 3]) cols.fx[i * 4 + w] = 1000;
+    each(cols, i, t);
+  } })));
+  const u = upAt(scene(), 8);
+  assert.equal(shifts(scene()).car.turbo, true);
+  assert.equal(u.judgement, 'early');
+  near(u.pushAfter_pct, 80, 1e-6, 'from 0.65 s after the drive is back');
+  // full throttle only from 0.5 s before the lift: not judged
+  assert.equal(upAt(scene((cols, i, t) => { if (t < 7.5) cols.gas[i] = 0.6; }), 8).notJudged, 'throttle');
+  // the clutch slipping before the lift
+  assert.equal(upAt(scene((cols, i, t) => { if (t > 7.8 && t < 7.85) cols.clutch[i] = 0.9; }), 8).notJudged, 'clutch');
+});
+
+test('on loose ground and where the ground is not known the numbers stand without a judgement', () => {
+  // a gravel stage of the Stratos named in the track; no setup and no stage: not known
+  const loose = open(edited({ track: 'Wales Hafren South' }, cols => upshift(cols, { at: 8, after: 3200 })));
+  const u = upAt(loose, 8);
+  assert.equal(u.notJudged, 'loose');
+  assert.equal(u.judgement, null);
+  near(u.pushAfter_pct, 80, 1e-6, 'the number stands');
+  assert.deepEqual(shifts(loose).ground, { loose: true, from: 'stage', name: 'Hafren South' });
+  const unknown = open(edited({ setup: null }, cols => upshift(cols, { at: 8, after: 3200 })));
+  assert.equal(upAt(unknown, 8).notJudged, 'surface');
+  // the setup's surface where no stage is named
+  assert.deepEqual(shifts(open(madeRun())).ground, { loose: false, from: 'setup', name: 'Tarmac' });
+});
+
+test('a downshift: the most revs within 0.5 s after the clutch closes, over the limit when past 1 % over it', () => {
+  const down = (peak, clutchCloses = true) => open(edited({}, cols => during(cols, 7, 11, (i, t) => {
+    const s = t < 8 ? 0 : t < 8.1 ? 1 : 2;
+    cols.gear[i] = [5, 1, 4][s];
+    cols.clutch[i] = s === 0 ? 1 : s === 1 ? 0 : clutchCloses && t >= 8.3 ? 1 : 0.5;
+    cols.rpms[i] = s === 0 ? 5000 : t > 8.6 && t < 8.65 ? peak : 6500;
+  })));
+  const over = downAt(down(9000), 8);
+  assert.equal(over.from, 4); assert.equal(over.to, 3);
+  assert.equal(over.rpmBefore, 5000);
+  assert.equal(over.peakRpm, 9000);
+  near(over.overLimit_pct, 100 * (9000 / 8500 - 1), 1e-6, 'over the limit');
+  const within = downAt(down(8550), 8);
+  assert.equal(within.peakRpm, 8550);
+  assert.equal(within.overLimit_pct, null, 'within 1 % over the limit is drive');
+  // a peak past the 0.5 s after the clutch closes does not count
+  const late = open(edited({}, cols => during(cols, 7, 11, (i, t) => {
+    cols.gear[i] = t < 8 ? 5 : t < 8.1 ? 1 : 4; cols.clutch[i] = t < 8 ? 1 : t < 8.3 ? 0 : 1; cols.rpms[i] = t > 8.9 && t < 8.95 ? 9000 : 6000;
+  })));
+  assert.equal(downAt(late, 8).overLimit_pct, null);
+  const open_ = downAt(down(9000, false), 8);
+  assert.equal(open_.notJudged, 'clutch');
+  assert.equal(open_.peakRpm, null);
+});
+
+test('too high a gear: naturally aspirated with its own curve, the lower gear pushing 15 % harder by the curve and the setup\'s gears', () => {
+  const slug = 'lancia-stratos', gears = gearsOf(slug, 'Tarmac · Balanced'), curve = carData[slug].gearing.engine.curve;
+  // 4th gear at 72 km/h, full throttle, a light push (within the grip the run used), for 1.5 s
+  const made = edited({}, cols => {
+    during(cols, 8, 9.5, i => { cols.gear[i] = 5; cols.gas[i] = 1; cols.clutch[i] = 1; cols.brake[i] = 0; for (const w of [2, 3]) { cols.fx[i * 4 + w] = 750; cols.slipRatio[i * 4 + w] = 0.02; } });
+    revsFromWheels(cols, gears);
+  });
+  const run = open(made), s = shifts(run);
+  assert.deepEqual(s.car.gears.map(r => +r.toFixed(9)), gears.map(r => +r.toFixed(9)));
+  const list = s.tooHighGear.stretches;
+  assert.equal(list.length, 1, JSON.stringify(list));
+  const x = list[0], c = run.cols;
+  assert.equal(x.gear, 4);
+  near(c.t[x.from], 8, 0.01, 'from');
+  near(c.t[x.to], 9.5, 0.01, 'to');
+  const r = c.rpms[x.from], more = torque(curve, r * gears[2] / gears[3]) * gears[2] / (torque(curve, r) * gears[3]);
+  assert.ok(more >= 1.15, `the made-up stretch needs a lower gear 15 % harder: ${more}`);
+  near(x.harder_pct, 100 * (more - 1), 0.5, 'how much harder');
+  const a = shiftsAnswer(run);
+  assert.equal(a.tooHighGear[0].harder_pct % 5, 0, 'rounded to 5 %');
+  assert.equal(a.tooHighGear[0].harder_pct, Math.round(100 * (more - 1) / 5) * 5);
+  // the same push, too strong for the grip the run used at full throttle: none there (the run's own acceleration
+  // in 2nd and 3rd, lighter than that, now counts)
+  const strong = open(edited({}, cols => {
+    during(cols, 8, 9.5, i => { cols.gear[i] = 5; cols.gas[i] = 1; cols.clutch[i] = 1; cols.brake[i] = 0; for (const w of [2, 3]) { cols.fx[i * 4 + w] = 3000; cols.slipRatio[i * 4 + w] = 0.02; } });
+    revsFromWheels(cols, gears);
+  }));
+  const strongRun = y => strong.cols.t[y.to] >= 8 && strong.cols.t[y.from] < 9.5;
+  assert.deepEqual(shifts(strong).tooHighGear.stretches.filter(y => strongRun(y)), []);
+  // with wheelspin: none
+  const spin = open(edited({}, cols => {
+    during(cols, 8, 9.5, i => { cols.gear[i] = 5; cols.gas[i] = 1; cols.clutch[i] = 1; cols.brake[i] = 0; for (const w of [2, 3]) { cols.fx[i * 4 + w] = 750; cols.slipRatio[i * 4 + w] = 0.02; } });
+    during(cols, 8.4, 8.6, i => { cols.slipRatio[i * 4 + 2] = 0.2; });
+    revsFromWheels(cols, gears);
+  }));
+  // the spin cuts the stretch: 8 to 8.4 s is too short, 8.6 to 9.5 s stays
+  const pieces = shifts(spin).tooHighGear.stretches.map(y => [spin.cols.t[y.from], spin.cols.t[y.to]]);
+  assert.equal(pieces.length, 1, JSON.stringify(pieces));
+  near(pieces[0][0], 8.6, 0.01, 'after the spin');
+});
+
+test('too high a gear is not known for a turbo car, nor where the setup\'s gears do not fit the revs', () => {
+  const turbo = shiftsAnswer(open(madeRun({ slug: 'peugeot-208-rally4' })));
+  assert.match(turbo.tooHighGear.notKnown, /turbo/);
+  assert.equal(turbo.car.turbo, true);
+  assert.match(turbo.car.shiftPoint, /not known/);
+  assert.match(turbo.car.shiftPoint, /100 to 700 rpm/);
+  // the made-up run's revs come from no gearbox: the gears do not fit
+  const plain = shiftsAnswer(open(madeRun()));
+  assert.match(plain.tooHighGear.notKnown, /do not turn the engine/);
+  assert.match(plain.car.shiftPoint, /not known/);
+  // no setup: the model's reason
+  assert.match(shiftsAnswer(open(madeRun({ setup: null }))).tooHighGear.notKnown, /setup/);
+});
+
+test('the car: the limit, and the gears to shift at the limiter from the curve and the setup\'s gears, from 2nd gear up', () => {
+  for (const slug of ['alfa-romeo-gta-1300-junior-1972', 'lancia-stratos']) {
+    const data = carData[slug], setupName = data.data.setups.find(x => x.surface === 'Tarmac')?.name ?? data.data.setups[0].name;
+    const gears = gearsOf(slug, setupName), curve = data.gearing.engine.curve, L = data.gearing.engine.redline;
+    const run = open(edited({ slug, setup: setupName }, cols => revsFromWheels(cols, gears)));
+    const s = shifts(run);
+    assert.equal(s.car.limit_rpm, L);
+    const expected = [];
+    for (let k = 1; k + 1 < gears.length; k++) {
+      if (torque(curve, L * gears[k + 1] / gears[k]) * gears[k + 1] / (torque(curve, L) * gears[k]) <= AT_LIMITER_WEAKER) expected.push([k + 1, k + 2]);
+    }
+    assert.deepEqual(s.car.atLimiter, expected, slug);
+    const a = shiftsAnswer(run);
+    if (expected.length) {
+      assert.deepEqual(a.car.shiftAtLimiter, expected.map(([x, y]) => `${x}>${y}`));
+      assert.match(a.car.shiftPoint, /the lower gear pulls harder right up to the limiter, so shift at the limiter/);
+    } else {
+      assert.equal(a.car.shiftAtLimiter, undefined);
+      assert.match(a.car.shiftPoint, /An ideal shift point is not known/);
+    }
+  }
+  // the Alfa: every pair from 2nd gear up
+  const alfa = shifts(open(edited({ slug: 'alfa-romeo-gta-1300-junior-1972' }, cols => revsFromWheels(cols, gearsOf('alfa-romeo-gta-1300-junior-1972', carData['alfa-romeo-gta-1300-junior-1972'].data.setups[0].name)))));
+  assert.ok(alfa.car.atLimiter.length >= 2 && alfa.car.atLimiter.every(([x]) => x >= 2), JSON.stringify(alfa.car.atLimiter));
+});
+
+test('the answer: the summary per pair of gears, the reasons explained once, the clearest first, thinned kind by kind', () => {
+  const made = edited({}, cols => {
+    upshift(cols, { at: 8, after: 3200, until: 9.5 });
+    // a second upshift, not judged for wheelspin
+    upshift(cols, { at: 10.5, from: 4, to: 5, after: 4400, until: 12.4, each: (i, t) => { if (t > 11.0 && t < 11.05) cols.slipRatio[i * 4 + 2] = 0.3; } });
+  });
+  const run = open(made), a = shiftsAnswer(run), s = shifts(run);
+  const pairs = a.summary.upshifts.map(p => p.gears);
+  assert.deepEqual(pairs, [...new Set(s.upshifts.map(u => `${u.from}>${u.to}`))].sort());
+  const p34 = a.summary.upshifts.find(p => p.gears === '3>4'), p45 = a.summary.upshifts.find(p => p.gears === '4>5');
+  assert.equal(p34.early, 1);
+  assert.equal(p45.notJudged.wheelspin, 1);
+  assert.equal(p34.count, s.upshifts.filter(u => u.from === 3 && u.to === 4).length);
+  assert.deepEqual(Object.keys(a.reasons), [...new Set(s.upshifts.concat(s.downshifts).map(x => x.notJudged).filter(Boolean))]);
+  // the clearest first: the early one before the ones with no clear difference and the one not judged
+  assert.equal(a.upshifts[0].judgement, 'early');
+  assert.equal(a.upshifts[0].gears, '3>4');
+  assert.equal(a.upshifts[a.upshifts.length - 1].notJudged !== undefined || a.upshifts[a.upshifts.length - 1].judgement !== 'early', true);
+  near(a.upshifts[0].time, timeOf(run)[upAt(run, 8).at], 0.001, 'stage time');
+  for (const k of ['x', 'y', 'distance', 'corner']) assert.ok(k in a.upshifts[0], k);
+  assert.match(a.note, /a few hundredths of a second/);
+  assert.match(a.note, /a corner right ahead, one gear change less/);
+  assert.doesNotMatch(JSON.stringify(a), /\b(soften|stiffen|raise|increase|reduce|improve)\b/i);
+  // thinned: one item, the clearest upshift
+  const one = shiftsAnswer(run, { most: 1 });
+  assert.equal(one.upshifts.length + one.downshifts.length + (Array.isArray(one.tooHighGear) ? one.tooHighGear.length : 0), 1);
+  assert.equal(one.upshifts[0].judgement, 'early');
+  assert.match(one.note, /the 1 clearest are listed/);
+  assert.equal(MOST_SHIFTS, 60);
+  assert.throws(() => shiftsAnswer(run, { most: 0 }), e => e instanceof AnalysisError && e.code === 'bad-request');
+  assert.throws(() => shiftsAnswer(run, { kinds: [] }), e => e instanceof AnalysisError && e.code === 'bad-request' && /"kinds"/.test(e.message));
+});
+
+test('the shifts tool answers through tools.js, within the size of every answer', () => {
+  const made = edited({}, cols => upshift(cols, { at: 8, after: 3200 }));
+  const host = { runs: () => [{ name: made.name, size: made.bytes.length, modified: 0 }], runBytes: n => (n === made.name ? made.bytes : null),
+    cars: () => Object.keys(carData), carData: slug => carData[slug] ?? null, saveBytes: () => null, log: () => {} };
+  const a = JSON.parse(answer('shifts', JSON.stringify({ run: made.name }), host));
+  assert.equal(a.error, undefined, JSON.stringify(a));
+  assert.equal(a.run, made.name);
+  assert.ok(a.upshifts.some(u => u.judgement === 'early'));
+  const bad = JSON.parse(answer('shifts', JSON.stringify({ run: made.name, most: 'all' }), host));
+  assert.equal(bad.error, 'bad-request');
+});

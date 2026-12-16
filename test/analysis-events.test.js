@@ -252,7 +252,7 @@ test('stalls: the engine stops while the stage clock runs; standing before the s
   assert.ok(old.missing.some(m => m.kind === 'stall'));
 });
 
-test('the limiter is not known: the car data gives no limiter and the revs show none', () => {
+test('limiter hits are not listed, with the reason', () => {
   const r = events(open(madeRun()), { kinds: ['limiter'] });
   assert.deepEqual(r.events, []);
   assert.equal(r.missing.length, 1);

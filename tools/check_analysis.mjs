@@ -33,9 +33,10 @@ import { TRAVEL_HOLE_S } from '../js/setups/telemetry.js';
 import { allCarData, cutCols } from '../testlib/analysisRun.js';
 import { CHECK_S, compareRuns } from '../js/analysis/compare.js';
 import { encodeRun } from '../js/setups/runfile.js';
-import { stageTimes } from '../js/setups/telemetry.js';
+import { stageTimes, wheelSlipRatio } from '../js/setups/telemetry.js';
 import { measuresOf } from '../js/setups/given.js';
 import { rideLabels } from '../js/setups/view3d.js';
+import { CLUTCH_CLOSED, DRIVEN_SLIP, FULL_THROTTLE, OVER_LIMIT, carOf, shifts } from '../js/analysis/shifts.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
 const MOVING_KMH = 30; // the checks look at records above this speed unless they say otherwise
@@ -732,6 +733,105 @@ CHECKS.push({
   },
 });
 
+// C30: the upshifts shifts.js judges early or late, against a second way: the car's recorded forward acceleration
+// (accG lengthways, the median over the same records as the push) after over before. It must lie on the same side of 1
+// as the judgement (early under, late over), and is counted as clear beyond 3 % (under SHIFT_CONFIRM_LOW, over
+// SHIFT_CONFIRM_HIGH); on the other side by more than 3 % the judgement is contradicted. The acceleration is taken at a
+// higher speed after the shift, so the air's drag lowers it there: that helps an early judgement and works against a late
+// one, so a late one may stay within 3 % over 1 (first run: 1 of 9 late at 1.03). For naturally aspirated cars with their own curve
+// and gears that fit, a third way too: the push the curve and the gears give at the median revs of the same records, after
+// over before, on the same side of 100 %. The counts over all runs are printed at the end.
+const SHIFT_CONFIRM_LOW = 0.97, SHIFT_CONFIRM_HIGH = 1.03;
+const SHIFT_TALLY = { early: 0, late: 0, earlySide: 0, lateSide: 0, earlyConfirmed: 0, lateConfirmed: 0, earlyAgainst: 0, lateAgainst: 0, curve: 0, curveSame: 0,
+  limiter: 0, noClear: 0, notJudged: 0, upshifts: 0, downshifts: 0, overLimit: 0, stretches: 0, stretchesSeen: 0, stretchesConfirmed: 0 };
+const medianOf = (a, b, f) => { const v = []; for (let k = a; k <= b; k++) v.push(f(k)); v.sort((x, y) => x - y); return v.length ? v[v.length >> 1] : Number.NaN; };
+const torqueAt = (curve, x) => { for (let k = 1; k < curve.length; k++) if (x <= curve[k][0]) return curve[k - 1][1] + (curve[k][1] - curve[k - 1][1]) * (x - curve[k - 1][0]) / (curve[k][0] - curve[k - 1][0]); return 0; };
+CHECKS.push({
+  id: 'C30', values: ['shifts: early, late'],
+  limit: 'every early upshift with its acceleration after under that before and every late one over it, none on the other side of 1 by '
+    + 'more than 3 %; the curve\'s push on the same side of 100 % where it is known',
+  applies: run => run.why('tyres') || (!run.car?.gearing && 'the car has no gearing data'),
+  run(run) {
+    const s = shifts(run), A = run.cols.accG, rpm = run.cols.rpms, car = s.car, curve = run.car.gearing.engine.curve;
+    const out = [], bad = [];
+    SHIFT_TALLY.upshifts += s.upshifts.length;
+    SHIFT_TALLY.downshifts += s.downshifts.length;
+    SHIFT_TALLY.overLimit += s.downshifts.filter(d => d.overLimit_pct !== null).length;
+    for (const u of s.upshifts) {
+      if (u.judgement === 'right at the limiter') SHIFT_TALLY.limiter++;
+      else if (u.judgement === 'no clear difference') SHIFT_TALLY.noClear++;
+      else if (!u.judgement) SHIFT_TALLY.notJudged++;
+      if (u.judgement !== 'early' && u.judgement !== 'late') continue;
+      const acc = medianOf(...u.after, k => A[k * 3 + 2]) / medianOf(...u.before, k => A[k * 3 + 2]);
+      const early = u.judgement === 'early', key = early ? 'early' : 'late';
+      SHIFT_TALLY[key]++;
+      const confirmed = early ? acc < SHIFT_CONFIRM_LOW : acc > SHIFT_CONFIRM_HIGH, side = early ? acc < 1 : acc > 1;
+      const against = early ? acc > SHIFT_CONFIRM_HIGH : acc < SHIFT_CONFIRM_LOW;
+      if (confirmed) SHIFT_TALLY[`${key}Confirmed`]++;
+      if (against) { SHIFT_TALLY[`${key}Against`]++; bad.push(`${u.from}>${u.to} at ${run.cols.t[u.at].toFixed(2)} s`); }
+      let curveText = '';
+      if (car.gears) {
+        const b = torqueAt(curve, medianOf(...u.before, k => rpm[k])) * car.gears[u.from - 1], a = torqueAt(curve, medianOf(...u.after, k => rpm[k])) * car.gears[u.to - 1];
+        const pred = 100 * a / b, same = early ? pred < 100 : pred > 100;
+        SHIFT_TALLY.curve++;
+        if (same) SHIFT_TALLY.curveSame++; else bad.push(`${u.from}>${u.to} at ${run.cols.t[u.at].toFixed(2)} s against the curve (${pred.toFixed(0)} %)`);
+        curveText = `, curve ${pred.toFixed(0)} %`;
+      }
+      if (side) SHIFT_TALLY[`${key}Side`]++; else bad.push(`${u.from}>${u.to} at ${run.cols.t[u.at].toFixed(2)} s on the other side of 1`);
+      out.push(`${u.judgement} ${u.from}>${u.to} push ${u.pushAfter_pct.toFixed(0)} % acceleration ${(acc * 100).toFixed(0)} %${curveText}`);
+    }
+    return { pass: bad.length === 0, text: `${out.length} judged early or late${out.length ? `: ${out.join('; ')}` : ''}${bad.length ? `; not held: ${bad.join(', ')}` : ''}` };
+  },
+});
+
+// C31: the limit shifts.js gives, and too high a gear. (a) In drive (the clutch closed, full throttle, no gear change
+// within 1 s) the revs never pass OVER_LIMIT of the car data's red line. (b) Each stretch in too high a gear against the
+// run's own records: the driven wheels' recorded push in the next lower gear, at full throttle with the clutch closed and
+// no wheelspin, at the stretch's speeds (within 3 km/h), at least 10 % harder than in the stretch, where the run drove
+// that gear there for 0.2 s or more.
+CHECKS.push({
+  id: 'C31', values: ['shifts: limit_rpm, too high a gear'],
+  limit: `the revs in drive at most ${OVER_LIMIT} of the red line; every stretch whose lower gear the run drove at its speeds pushes at least 10 % harder there`,
+  applies: run => run.why('tyres') || (!run.car?.gearing && 'the car has no gearing data'),
+  run(run) {
+    const c = run.cols, T = c.t, n = c.n, L = carOf(run).limit_rpm;
+    let most = 0;
+    for (let i = 0; i < n; i++) {
+      if (!(c.clutch[i] >= CLUTCH_CLOSED) || !(c.gas[i] >= FULL_THROTTLE)) continue;
+      let same = true;
+      for (let k = i; k >= 0 && T[i] - T[k] <= 1 && same; k--) same = c.gear[k] === c.gear[i];
+      for (let k = i; k < n && T[k] - T[i] <= 1 && same; k++) same = c.gear[k] === c.gear[i];
+      if (same) most = Math.max(most, c.rpms[i]);
+    }
+    const high = shifts(run).tooHighGear.stretches ?? [], W = drivenWheels(run.car.data), slip = wheelSlipRatio(c);
+    const push = i => W.reduce((sum, w) => sum + c.fx[i * 4 + w], 0);
+    const steady = i => c.gas[i] >= FULL_THROTTLE && c.clutch[i] >= CLUTCH_CLOSED && c.brake[i] < 0.05 && W.every(w => Math.abs(slip[i * 4 + w]) < DRIVEN_SLIP);
+    const bad = [], seen = [];
+    for (const x of high) {
+      let v0 = Infinity, v1 = -Infinity;
+      for (let i = x.from; i <= x.to; i++) { v0 = Math.min(v0, c.speedKmh[i]); v1 = Math.max(v1, c.speedKmh[i]); }
+      const here = medianOf(x.from, x.to, push), low = [];
+      let secs = 0;
+      for (let i = 0; i + 1 < n; i++) {
+        if (c.gear[i] - 1 !== x.gear - 1 || !steady(i) || c.speedKmh[i] < v0 - 3 || c.speedKmh[i] > v1 + 3) continue;
+        low.push(push(i));
+        const dt = T[i + 1] - T[i];
+        if (dt <= TRAVEL_HOLE_S) secs += dt;
+      }
+      SHIFT_TALLY.stretches++;
+      if (secs < 0.2) continue;
+      SHIFT_TALLY.stretchesSeen++;
+      const ratio = medianOf(0, low.length - 1, k => low[k]) / here;
+      seen.push(`gear ${x.gear} ${ratio.toFixed(2)}`);
+      if (ratio >= 1.1) SHIFT_TALLY.stretchesConfirmed++; else bad.push(`at ${T[x.from].toFixed(2)} s: ${ratio.toFixed(2)}`);
+    }
+    const over = most > OVER_LIMIT * L;
+    return { pass: !over && bad.length === 0, text: `highest revs in drive ${(most / L).toFixed(4)} of the red line; stretches ${high.length}, `
+      + `the lower gear seen at their speeds in ${seen.length}${seen.length ? ` (lower gear's push over the stretch's: ${seen.join(', ')})` : ''}`
+      + `${bad.length ? `; under 1.10: ${bad.join(', ')}` : ''}` };
+  },
+});
+
 // ------------------------------------------------------------------ the command
 
 async function main(args) {
@@ -775,6 +875,16 @@ async function main(args) {
   for (const k of checks) {
     const t = tally.get(k.id);
     console.log(`${k.id} ${k.values.join(', ')}: ${t.pass} passed, ${t.fail} failed, ${t.skip} did not apply${t.cold ? ` (${t.cold} with cold discs at the start)` : ''}`);
+  }
+  const z = SHIFT_TALLY;
+  if (checks.some(k => k.id === 'C30')) {
+    console.log(`C30 over all runs: ${z.upshifts} upshifts: early ${z.early} (acceleration on the same side ${z.earlySide}, beyond 3 % ${z.earlyConfirmed}, `
+      + `against ${z.earlyAgainst}), late ${z.late} (same side ${z.lateSide}, beyond 3 % ${z.lateConfirmed}, against ${z.lateAgainst}), right at the limiter ${z.limiter}, no clear difference ${z.noClear}, `
+      + `not judged ${z.notJudged}; the curve on the same side in ${z.curveSame} of ${z.curve}; downshifts ${z.downshifts}, over the limit ${z.overLimit}`);
+  }
+  if (checks.some(k => k.id === 'C31')) {
+    console.log(`C31 over all runs: stretches in too high a gear ${z.stretches}, the lower gear seen at their speeds in ${z.stretchesSeen}, `
+      + `pushing at least 10 % harder in ${z.stretchesConfirmed}`);
   }
 }
 

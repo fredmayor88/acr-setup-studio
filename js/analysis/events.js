@@ -39,8 +39,9 @@
 //     gear. strength: the largest angle (°); wheels []. corners.js leaves a bend with a spin in it out.
 //   - stall: the engine stops (isEngineRunning 0) while the stage clock runs; pieces at most STALL_JOIN_S (0.1 s)
 //     apart are one. strength: null.
-//   - limiter: never known. The car data's red line (the game's currentMaxRpm) is not where the revs stop: on 7 of
-//     the 26 recorded runs they pass it by up to a third, and no run shows the revs piling up at one value.
+//   - limiter: not listed. The limiter is the car data's red line (the game's currentMaxRpm): in drive (clutch closed, no
+//     gear change within 1 s) the revs stop within 1 % over it on all 26 recorded runs; they pass it, by up to a third,
+//     only after a downshift while the clutch closes. shifts.js says which upshifts came right at the limiter.
 //   - steeringReversal: the steering, after moving one way, turns back by REVERSAL_MIN (10 % of the game's
 //     steering scale) or more, and from where that stops turns again the other way by REVERSAL_MIN or more. The points
 //     where it turns are found with REVERSAL_MIN of slack (a turn counts once the steering has come back that far from the
@@ -83,8 +84,8 @@ export const GEAR_NEUTRAL_MAX_S = 1; // a gear change: at most this long in neut
 export const MOST_EVENTS = 100; // eventsAnswer: at most this many events unless asked otherwise
 export const WHEELS = Object.freeze(['fl', 'fr', 'rl', 'rr']);
 
-const LIMITER_WHY = 'Where the limiter is is not known: the car data gives the red line, but the recorded revs pass it on some cars '
-  + 'by up to a third and do not pile up at any one value, so no limiter can be told from them.';
+const LIMITER_WHY = 'Limiter hits are not listed. The limiter is the car data\'s red line: in drive the recorded revs stop within 1 % over '
+  + 'it, and they pass it only after a downshift, while the clutch closes. The shifts tool says which upshifts came right at the limiter.';
 const STALL_WHY = 'This run file does not keep whether the engine runs (an older run file), so stalls are not known.';
 const PLURAL = { jump: 'jumps', landing: 'landings', stopContact: 'stop contacts', bottomingOut: 'times bottoming out', hit: 'hits', slide: 'slides',
   lockUp: 'lock-ups', wheelspin: 'wheelspins', spin: 'spins', stall: 'stalls', limiter: 'limiter hits', steeringReversal: 'steering reversals',

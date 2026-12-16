@@ -19,6 +19,7 @@ import { EVENT_KINDS, events, eventsAnswer } from '../js/analysis/events.js';
 import { measure, series } from '../js/analysis/query.js';
 import { unusedGrip } from '../js/analysis/grip.js';
 import { compareRuns } from '../js/analysis/compare.js';
+import { shifts, shiftsAnswer } from '../js/analysis/shifts.js';
 import { timeOf } from '../js/analysis/along.js';
 import { standstill } from '../js/setups/replay.js';
 import { encodeRun } from '../js/setups/runfile.js';
@@ -77,6 +78,7 @@ function questions(run) {
   out.push(['events', { run }], ['events', { run, most: 400, kinds: ['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp',
     'wheelspin', 'spin', 'stall', 'limiter', 'steeringReversal', 'gearChange'] }]);
   out.push(['unused_grip', { run, ...DRY }]);
+  out.push(['shifts', { run }]);
   out.push(['compare_runs', { run, other: run, values: ['motion.speed', 'driver.throttle'] }]);
   out.push(['setup', { run }]);
   return out;
@@ -138,6 +140,7 @@ test('only the stage counts: wild values before the start and after the finish c
   const grip = unusedGrip(run, { road: 'dry', tyre: 'TarmacMedium' });
   assert.ok(grip.inCorners.length + grip.onStraights.length > 0, 'unused grip reached');
   assert.ok(corners(run).length > 0, 'corners');
+  assert.ok(shifts(run).upshifts.length > 0, 'upshifts');
 });
 
 test('nothing writes into a run\'s columns: the file\'s columns are the same after every question as before', () => {
@@ -154,6 +157,7 @@ test('nothing writes into a run\'s columns: the file\'s columns are the same aft
   cornersAnswer(run, {});
   eventsAnswer(run, { kinds: [...EVENT_KINDS], most: 400 });
   unusedGrip(run, DRY);
+  shiftsAnswer(run);
   compareRuns(run, open(made), { values: ['motion.speed', 'driver.throttle'] });
   assert.ok(run.check && run.replay, 'the check and the replay worked out');
   for (const [k, v] of Object.entries(run.cols)) {

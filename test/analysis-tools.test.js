@@ -75,7 +75,7 @@ function remade(made, cols, { track = made.track, setup = made.setup, minutes = 
 
 test('the tools, their descriptions and inputs', () => {
   assert.deepEqual(TOOLS.map(t => t.name), ['list_runs', 'run_overview', 'list_measurements', 'measure', 'series', 'corners', 'events',
-    'unused_grip', 'compare_runs', 'setup']);
+    'shifts', 'unused_grip', 'compare_runs', 'setup']);
   const shared = {};
   for (const t of TOOLS) {
     assert.deepEqual(Object.keys(t), ['name', 'description', 'input'], t.name);
