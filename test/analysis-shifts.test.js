@@ -69,7 +69,7 @@ function upshift(cols, { at, from = 3, to = 4, rpm = 7000, push = 4000, after = 
 const upAt = (run, s) => shifts(run).upshifts.find(u => Math.abs(run.cols.t[u.at] - s) < 0.01);
 const downAt = (run, s) => shifts(run).downshifts.find(d => Math.abs(run.cols.t[d.at] - s) < 0.01);
 
-test('an upshift: the push after against before; early, late, no clear difference, right at the limiter', () => {
+test('an upshift: the push after against before; early, late, no clear difference', () => {
   const cases = [[3200, 'early', 80], [4400, 'late', 110], [4000, 'no clear difference', 100], [3900, 'no clear difference', 97.5]];
   for (const [after, judgement, pct] of cases) {
     const run = open(edited({}, cols => upshift(cols, { at: 8, after })));
@@ -79,20 +79,78 @@ test('an upshift: the push after against before; early, late, no clear differenc
     assert.equal(u.notJudged, null);
     near(u.pushAfter_pct, pct, 1e-6, 'push after in % of before');
     assert.equal(u.liftRpm, 7000);
-    assert.equal(u.atLimit, false);
+    assert.equal(u.limiterCut, false);
     // the push falls under half at the lift and is back at 70 % of after when the drive is back
     near(u.noDrive_s, 0.2, 0.01, 'time without drive');
   }
-  // the revs touched 99 % of the limit (8500) within 0.3 s before the lift: right at the limiter, the push not known
-  const lim = open(edited({}, cols => upshift(cols, { at: 8, after: 3000, rpm: 8000, each: (i, t) => { if (t > 7.8 && t < 7.85) cols.rpms[i] = 8420; } })));
-  const u = upAt(lim, 8);
-  assert.equal(u.judgement, 'right at the limiter');
-  assert.equal(u.atLimit, true);
+});
+
+test('the limiter: a cut only where the revs reach 99 % of the limit and then fall by more than 1 % before the lift', () => {
+  // the limit is 8500 rpm; the revs climb to it right at the lift without falling: no cut, judged by the push (late)
+  const climb = open(edited({}, cols => upshift(cols, { at: 8, after: 4400, rpm: 8000, each: (i, t) => { if (t < 8) cols.rpms[i] = Math.min(8500, 8000 + 2000 * (t - 7.75)); } })));
+  const c = upAt(climb, 8);
+  assert.equal(c.limiterCut, false);
+  assert.equal(c.judgement, 'late');
+  near(c.pushAfter_pct, 110, 1e-6, 'measured');
+  // the revs touch the limit and fall to 8300 (2.4 % under it) before the lift: the limiter cut the push. On a pair the
+  // car does not shift at the limiter: not known, with no share; this is checked before the throttle, even with no push
+  const cutAt = (each = () => {}) => open(edited({}, cols => upshift(cols, { at: 8, after: 4400, rpm: 8300, each: (i, t) => {
+    if (t > 7.8 && t < 7.82) cols.rpms[i] = 8500;
+    each(cols, i, t);
+  } })));
+  const u = upAt(cutAt(), 8);
+  assert.equal(u.limiterCut, true);
+  assert.equal(u.notJudged, 'limiter');
+  assert.equal(u.judgement, null);
   assert.equal(u.pushAfter_pct, null);
-  assert.equal(u.noDrive_s, null);
-  // just under 99 %: judged by the push
-  const under = open(edited({}, cols => upshift(cols, { at: 8, after: 3000, rpm: 8000, each: (i, t) => { if (t > 7.8 && t < 7.85) cols.rpms[i] = 8400; } })));
-  assert.equal(upAt(under, 8).judgement, 'early');
+  assert.equal(shifts(cutAt()).car.atLimiter.length, 0);
+  const noPush = upAt(cutAt((cols, i, t) => { if (t > 7.7 && t < 8) for (const w of [2, 3]) cols.fx[i * 4 + w] = 0; }), 8);
+  assert.equal(noPush.notJudged, 'limiter');
+  // a fall of 0.8 % from the peak is no cut
+  const small = upAt(open(edited({}, cols => upshift(cols, { at: 8, after: 4400, rpm: 8432, each: (i, t) => { if (t > 7.8 && t < 7.82) cols.rpms[i] = 8500; } }))), 8);
+  assert.equal(small.limiterCut, false);
+  assert.equal(small.judgement, 'late');
+  // on a pair the car shifts at the limiter (the Alfa's 2>3, its gears fitting the revs): right at the limiter
+  const slug = 'alfa-romeo-gta-1300-junior-1972', L = carData[slug].gearing.engine.redline, gears = gearsOf(slug, 'Tarmac · Balanced');
+  const alfa = open(edited({ slug, setup: 'Tarmac · Balanced' }, cols => {
+    upshift(cols, { at: 8, from: 2, to: 3, after: 3000, until: 9.5 });
+    revsFromWheels(cols, gears);
+    during(cols, 7.8, 7.82, i => { cols.rpms[i] = L; });
+  }));
+  assert.ok(shifts(alfa).car.atLimiter.some(([a, b]) => a === 2 && b === 3), JSON.stringify(shifts(alfa).car));
+  const r = upAt(alfa, 8);
+  assert.equal(r.limiterCut, true);
+  assert.equal(r.judgement, 'right at the limiter');
+  assert.equal(r.pushAfter_pct, null);
+  assert.equal(r.noDrive_s, null);
+});
+
+test('early needs room under the limit, and every judgement holds with the times measured moved by 0.05 s', () => {
+  // the revs rise 2000 rpm/s to the lift at 7.9 s, the throttle off 0.1 s before the new gear: at 8300 at the lift they
+  // would pass 99 % of the limit (8415) within the shift; at 7800 they would not
+  const rising = top => open(edited({}, cols => upshift(cols, { at: 8, after: 3200, rpm: top, each: (i, t) => {
+    if (t < 7.9) cols.rpms[i] = top - 2000 * (7.9 - t);
+    else if (t < 8) { cols.rpms[i] = top; cols.gas[i] = 0.5; }
+  } })));
+  const near_ = upAt(rising(8300), 8);
+  assert.equal(near_.notJudged, 'nearLimiter');
+  assert.equal(near_.judgement, null);
+  near(near_.pushAfter_pct, 80, 1e-6, 'the number stands');
+  assert.equal(upAt(rising(7800), 8).judgement, 'early');
+  // a late shift needs no room: the push decides
+  assert.equal(upAt(open(edited({}, cols => upshift(cols, { at: 8, after: 4400, rpm: 8400 }))), 8).judgement, 'late');
+  // the push before is 3600 from 0.3 to 0.17 s before the lift, 4000 after that: 92.5 % as measured, about 103 % with
+  // the time before moved 0.05 s back: not steady
+  const shaky = open(edited({}, cols => upshift(cols, { at: 8, after: 3700, each: (i, t) => {
+    if (t > 7.69 && t < 7.82) for (const w of [2, 3]) cols.fx[i * 4 + w] = 1800;
+  } })));
+  const s = upAt(shaky, 8);
+  assert.equal(s.notJudged, 'unsteady');
+  assert.equal(s.judgement, null);
+  assert.equal(s.pushAfter_pct, null);
+  // the same, steady: early
+  assert.equal(upAt(open(edited({}, cols => upshift(cols, { at: 8, after: 3700 }))), 8).judgement, 'early');
+  for (const k of ['limiter', 'nearLimiter', 'unsteady']) assert.match(REASONS[k], /^[A-Z].*\.$/s, k);
 });
 
 test('an upshift is not judged, with its reason, without full throttle, a closed clutch, grip, quiet after, the whole record, or the tyres', () => {
@@ -126,7 +184,7 @@ test('an upshift is not judged, with its reason, without full throttle, a closed
   for (const k of Object.keys(cases)) assert.match(REASONS[k], /^[A-Z].*\.$/s, k);
 });
 
-test('a turbo car: full throttle for 0.9 s before the lift, and the push after taken 0.65 to 1 s after the drive is back', () => {
+test('a turbo car: full throttle for 0.95 s before the lift, and the push after taken 0.65 to 1 s after the drive is back', () => {
   const slug = 'lancia-037-evoluzione-2-1984';
   // the push after is 3200 from 0.65 s on; before that the turbo is still coming back (2000)
   const scene = (each = () => {}) => open(edited({ slug }, cols => upshift(cols, { at: 8, after: 3200, each: (i, t) => {
@@ -153,6 +211,14 @@ test('on loose ground and where the ground is not known the numbers stand withou
   assert.deepEqual(shifts(loose).ground, { loose: true, from: 'stage', name: 'Hafren South' });
   const unknown = open(edited({ setup: null }, cols => upshift(cols, { at: 8, after: 3200 })));
   assert.equal(upAt(unknown, 8).notJudged, 'surface');
+  // too high a gear: not known on loose ground, nor where the ground is not known (never an empty list)
+  const slug = 'lancia-stratos', gears = gearsOf(slug, 'Tarmac · Balanced');
+  const fits = opts => open(edited({ slug, ...opts }, cols => revsFromWheels(cols, gears)));
+  assert.match(shiftsAnswer(fits({ track: 'Wales Hafren South' })).tooHighGear.notKnown, /^Loose ground: .* so too high a gear is not known\.$/);
+  assert.ok(Array.isArray(shiftsAnswer(fits({})).tooHighGear), 'tarmac: a list');
+  const run = fits({});
+  run.memo('shifts:surface', () => ({ loose: null, from: null, name: null }));
+  assert.match(shiftsAnswer(run).tooHighGear.notKnown, /surface is not known/);
   // the setup's surface where no stage is named
   assert.deepEqual(shifts(open(madeRun())).ground, { loose: false, from: 'setup', name: 'Tarmac' });
 });
@@ -275,6 +341,12 @@ test('the answer: the summary per pair of gears, the reasons explained once, the
   const p34 = a.summary.upshifts.find(p => p.gears === '3>4'), p45 = a.summary.upshifts.find(p => p.gears === '4>5');
   assert.equal(p34.early, 1);
   assert.equal(p45.notJudged.wheelspin, 1);
+  // how many of each pair's shifts are judged, and that one not judged may have been anything
+  assert.equal(p34.judged, `${s.upshifts.filter(u => u.from === 3 && u.to === 4 && u.judgement).length} of ${p34.count}`);
+  assert.equal(p45.judged, '0 of 1');
+  assert.deepEqual(Object.keys(p45).slice(0, 2), ['gears', 'judged']);
+  assert.match(a.note, new RegExp(`${s.upshifts.filter(u => u.judgement).length} of the ${s.upshifts.length} upshifts are judged\\. A shift that is not judged may `
+    + 'have been early, late or right: the records do not tell which\\.'));
   assert.equal(p34.count, s.upshifts.filter(u => u.from === 3 && u.to === 4).length);
   assert.deepEqual(Object.keys(a.reasons), [...new Set(s.upshifts.concat(s.downshifts).map(x => x.notJudged).filter(Boolean))]);
   // the clearest first: the early one before the ones with no clear difference and the one not judged

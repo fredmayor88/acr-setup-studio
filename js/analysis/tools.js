@@ -163,7 +163,8 @@ export const TOOLS = [
   {
     name: 'shifts',
     description: 'The gear changes of a run, judged where the records allow it. Each upshift: the revs at the lift and the push just after '
-      + 'against just before (early, late, no clear difference or right at the limiter, else why it is not judged). Each downshift: the '
+      + 'against just before (early, late, no clear difference or right at the limiter, else why it is not judged; a shift not judged may '
+      + 'have been any of them). Each downshift: the '
       + 'highest revs after it against the limit. Naturally aspirated cars: stretches at full throttle in too high a gear. A summary per '
       + `pair of gears first, then at most ${MOST_SHIFTS} items, the clearest first.`,
     input: object({

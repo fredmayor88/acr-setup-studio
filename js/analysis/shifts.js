@@ -8,8 +8,10 @@
 //   - In drive (clutch closed, no gear change within 1 s) the revs stop at the car data's red line: the highest value
 //     per run is 0.03 to 0.93 % over it. Only after a downshift, with the clutch closing, do they pass it, by up to a third.
 //   - At the limiter the revs bounce: between two touches of the red line they fall to 0.90 to 0.98 of it (median 0.96),
-//     so the revs at the lift alone do not say whether the car was at the limiter; the most revs in the AT_LIMIT_S
-//     before the lift do.
+//     so the revs at the lift alone do not say whether the limiter cut the push. In drive, a peak at AT_LIMIT of the
+//     limit or more is followed within 0.3 s by a fall of 0.75 % or less (153 peaks), or of 1 % or more (336); none fall
+//     in between, so a fall of more than LIMITER_FALL is the limiter's cut. Revs that climb to the limit without falling
+//     leave the push before clean.
 //   - A turbo car (induction other than Natural) gives 80 % of its push in the first 0.3 s of full throttle, 96 % from
 //     0.3 to 0.6 s and all of it after 0.6 s; after an upshift it is at 97 % for 0.25 to 0.45 s. A naturally aspirated
 //     car gives 99 % from the start.
@@ -20,22 +22,28 @@
 //   - every gear change of events.js between two forward gears.
 //   - an upshift: from, to (gears as the dashboard shows them), at (its first record out of the old gear), lift (the
 //     last record of full throttle in the LIFT_LOOK_S before it, else where the throttle starts to fall), liftRpm,
-//     atLimit (the revs reached AT_LIMIT of the limit in the AT_LIMIT_S before the lift), pushAfter_pct (the driven wheels'
-//     summed force along the wheel, fx, from AFTER_S (turbo: AFTER_TURBO_S) after the drive is back, in % of that from
-//     BEFORE_S before the lift; medians), noDrive_s (from the push under NO_DRIVE_DROP of before to back at NO_DRIVE_BACK
-//     of after), judgement ('early': EARLY_PCT or less, clearly under the limit; 'right at the limiter': at the limit;
-//     'late': LATE_PCT or more, clearly under the limit; 'no clear difference' otherwise) or notJudged (a REASONS key).
+//     limiterCut (in drive the revs reached AT_LIMIT of the limit within AT_LIMIT_S before the lift and then fell by more
+//     than LIMITER_FALL by the lift), pushAfter_pct (the driven wheels' summed force along the wheel, fx, from AFTER_S
+//     (turbo: AFTER_TURBO_S) after the drive is back, in % of that from BEFORE_S before the lift; medians), noDrive_s (from
+//     the push under NO_DRIVE_DROP of before to back at NO_DRIVE_BACK of after), judgement or notJudged (a REASONS key):
+//       - a cut: 'right at the limiter' on a pair of car.atLimiter, else notJudged 'limiter' (the push before is the
+//         limiter's, so no share); checked before the rest below.
+//       - else by the share: 'early' EARLY_PCT or less, 'late' LATE_PCT or more, 'no clear difference' in between. It
+//         must stay on the same side of the band's edges with the times measured moved by MOVE_S either way (the time
+//         before never closer to the lift), else 'unsteady' (no share). An early one also needs room: the revs at the
+//         lift, carried on at their rise over the RISE_S before it for the time from the lift to the new gear, stay
+//         under AT_LIMIT of the limit, else 'nearLimiter' (the share stands).
 //     before, after: the records [first, last] the push was measured over (with pushAfter_pct; the checks read them).
 //     The drive is back at the first record at or after the new gear with the clutch closed and full throttle, within
-//     BACK_MOST_S. On both sides: full throttle (a turbo car since AFTER_TURBO_S[0] before the time measured before),
-//     clutch closed, driven slip under DRIVEN_SLIP, no brake (events.js BRAKE_ON), no hole (along.js GAP_S), and no lift,
-//     brake or gear change within CALM_AFTER_S after the drive is back (or until the time measured ends). On loose
-//     ground (surfaceOf) the numbers stand without a judgement.
+//     BACK_MOST_S. On both sides, over the times measured widened by MOVE_S: full throttle (a turbo car since
+//     AFTER_TURBO_S[0] before the time looked at before), clutch closed, driven slip under DRIVEN_SLIP, no brake
+//     (events.js BRAKE_ON), no hole (along.js GAP_S), and no lift, brake or gear change within CALM_AFTER_S after the
+//     drive is back (or until the time looked at ends). On loose ground (surfaceOf) the numbers stand without a judgement.
 //   - a downshift: from, to, at, rpmBefore (the last record in the old gear), peakRpm (the most within PEAK_AFTER_S after
 //     the clutch closes in the new gear, closing within BACK_MOST_S), overLimit_pct (when the peak passes OVER_LIMIT of
 //     the limit), or notJudged.
 //   - tooHighGear (naturally aspirated cars with their own curve, no engine map, the setup's gears matching the run's
-//     revs and wheel speeds): stretches of STRETCH_S or more at full throttle, clutch closed, no brake, driven slip
+//     revs and wheel speeds, on ground known to be tarmac; else { why }): stretches of STRETCH_S or more at full throttle, clutch closed, no brake, driven slip
 //     under DRIVEN_SLIP, faster than STRETCH_KMH, in gear 2 or higher, where the next lower gear would push LOW_GEAR_MORE
 //     times as hard or more by the curve and the gears (the curve's torque at its revs times its ratio, over the same
 //     for the gear in), would turn at least LOW_GEAR_ROOM_RPM under the limit, and would need no more grip than the run
@@ -44,7 +52,8 @@
 //   - car: { limit_rpm (the red line), turbo, own (the curve is the car's own and no engine map), gears (the setup's
 //     ratios, gear 1 first, or null), gearsWhy, atLimiter: the pairs [from, to] whose next gear the curve puts
 //     AT_LIMITER_WEAKER or weaker at the limit }.
-// shiftsAnswer(run, { most? }) -> the shifts tool's answer: the summary per pair of gears, then the upshifts, the
+// shiftsAnswer(run, { most? }) -> the shifts tool's answer: the summary per pair of gears (first how many of its upshifts
+//   are judged, of how many), then the upshifts, the
 //   downshifts and the stretches in too high a gear, the clearest first, at most `most` (MOST_SHIFTS) in all: a longer
 //   list is thinned kind by kind in turn, as events.js does.
 
@@ -71,8 +80,11 @@ export const BACK_MOST_S = 1.5; // the drive is back, or the clutch closes after
 export const CALM_AFTER_S = 1; // no lift, brake or gear change within this after the drive is back (s)
 export const EARLY_PCT = 95; // early: the push after at this % of before or less
 export const LATE_PCT = 105; // late: at this % or more
-export const AT_LIMIT = 0.99; // at the limiter: the revs reached this share of the limit ...
-export const AT_LIMIT_S = 0.3; // ... within this before the lift (s)
+export const AT_LIMIT = 0.99; // the limiter cut the push: the revs reached this share of the limit ...
+export const LIMITER_FALL = 0.01; // ... and then fell by more than this share of their peak before the lift, in drive ...
+export const AT_LIMIT_S = 0.3; // ... from a peak within this before the lift (s)
+export const MOVE_S = 0.05; // a judgement holds with the times measured before and after moved by this either way (s)
+export const RISE_S = 0.1; // early needs room: the revs' rise over this before the lift, carried on for the time the shift took (s)
 export const OVER_LIMIT = 1.01; // a downshift's revs pass the limit: over this share of it (in drive they stop within 1 % over)
 export const PEAK_AFTER_S = 0.5; // a downshift's peak revs: within this after the clutch closes (s)
 export const NO_DRIVE_DROP = 0.5, NO_DRIVE_BACK = 0.7; // the time without drive: from the push under this share of before to back at this share of after
@@ -108,8 +120,13 @@ export const REASONS = Object.freeze({
   loose: 'Loose ground: the numbers are given without a judgement, as an earlier shift can be right where the tyres have little grip.',
   surface: 'The road\'s surface is not known (the game does not send it, the run\'s track matches no single stage of the car, and '
     + 'no setup is known), so the numbers are given without a judgement.',
+  limiter: `The revs were at the limiter (${AT_LIMIT * 100} % of it, then falling by more than ${LIMITER_FALL * 100} % before the lift), `
+    + 'which cuts the push before the lift, so whether the shift was late is not known.',
+  nearLimiter: `The revs were still rising at the lift and would have reached ${AT_LIMIT * 100} % of the limit within the time the shift `
+    + 'took, so whether the shift was early is not known.',
+  unsteady: `The push was not steady: with the times measured moved by ${MOVE_S} s, the push after falls on the other side of `
+    + `${EARLY_PCT} or ${LATE_PCT} % of before.`,
 });
-const UPSHIFT_REASONS = ['tyres', 'hole', 'end', 'throttle', 'clutch', 'brake', 'wheelspin', 'soon'];
 
 /** The first record at or after recorded time s from record `from` on (n when none). */
 function recordAt(T, s, from = 0) {
@@ -240,25 +257,33 @@ function upshiftOf(run, e, car, drive, ground) {
     while (lift > 0 && gas[lift - 1] > gas[lift] + 1e-6 && T[i] - T[lift - 1] <= LIFT_LOOK_S + 1e-9) lift--;
   }
   const L = car.limit_rpm;
-  let most = 0;
-  for (let k = lift; k >= 0 && T[lift] - T[k] <= AT_LIMIT_S + 1e-9; k--) most = Math.max(most, rpms[k]);
-  const out = { kind: 'upshift', from: e.fromGear, to: e.toGear, at: i, lift, liftRpm: rpms[lift], atLimit: L ? most >= AT_LIMIT * L : null,
+  const out = { kind: 'upshift', from: e.fromGear, to: e.toGear, at: i, lift, liftRpm: rpms[lift], limiterCut: L ? limiterCut(run, lift, L) : null,
     pushAfter_pct: null, noDrive_s: null, judgement: null, notJudged: null };
   const not = reason => ({ ...out, notJudged: reason });
   if (!drive.known) return not('tyres');
-  // the time before: BEFORE_S before the lift; a turbo car needs full throttle from AFTER_TURBO_S[0] before it
+  // the time before: BEFORE_S before the lift (looked at MOVE_S further back); a turbo car needs full throttle from
+  // AFTER_TURBO_S[0] before that
   const preFrom = recordAt(T, T[lift] - BEFORE_S[0]), preTo = recordAt(T, T[lift] - BEFORE_S[1] + 1e-9) - 1;
-  const fullFrom = car.turbo ? recordAt(T, T[lift] - BEFORE_S[0] - AFTER_TURBO_S[0]) : preFrom;
-  if (T[lift] - BEFORE_S[0] - (car.turbo ? AFTER_TURBO_S[0] : 0) < T[0] - 1e-9 || preTo < preFrom) return not('end');
+  const lookFrom = recordAt(T, T[lift] - BEFORE_S[0] - MOVE_S);
+  const fullFrom = car.turbo ? recordAt(T, T[lift] - BEFORE_S[0] - MOVE_S - AFTER_TURBO_S[0]) : lookFrom;
+  if (T[lift] - BEFORE_S[0] - MOVE_S - (car.turbo ? AFTER_TURBO_S[0] : 0) < T[0] - 1e-9 || preTo < preFrom) return not('end');
   // the drive back: clutch closed and full throttle, within BACK_MOST_S of the new gear
   let back = j;
   while (back < n && !(clutch[back] >= CLUTCH_CLOSED && gas[back] >= FULL_THROTTLE) && T[back] - T[j] <= BACK_MOST_S + 1e-9) back++;
   const backOk = back < n && T[back] - T[j] <= BACK_MOST_S + 1e-9;
   const win = car.turbo ? AFTER_TURBO_S : AFTER_S;
-  const calmTo = backOk ? T[back] + Math.max(CALM_AFTER_S, win[1]) : Number.NaN;
+  const calmTo = backOk ? T[back] + Math.max(CALM_AFTER_S, win[1] + MOVE_S) : Number.NaN;
   if (holeIn(T, fullFrom, backOk ? Math.min(n - 1, recordAt(T, calmTo)) : Math.min(n - 1, recordAt(T, T[j] + BACK_MOST_S)))) return not('hole');
   if (backOk && T[n - 1] < calmTo - 1e-9) return not('end');
   if (!backOk && T[n - 1] < T[j] + BACK_MOST_S - 1e-9) return not('end');
+  // the limiter cut the push before the lift: right on a pair to shift at the limiter, else not known; the push before is
+  // not the engine's, so neither the share nor the time without drive is given
+  if (out.limiterCut) {
+    const cut = { ...out, before: [preFrom, preTo] };
+    if (ground.loose === null) return { ...cut, notJudged: 'surface' };
+    if (ground.loose) return { ...cut, notJudged: 'loose' };
+    return car.atLimiter.some(([a, b]) => a === out.from && b === out.to) ? { ...cut, judgement: 'right at the limiter' } : { ...cut, notJudged: 'limiter' };
+  }
   for (let k = fullFrom; k <= preTo; k++) if (!(gas[k] >= FULL_THROTTLE)) return not('throttle');
   if (!backOk) {
     // the clutch closed but the throttle did not come fully down again: the throttle; else the clutch
@@ -268,11 +293,13 @@ function upshiftOf(run, e, car, drive, ground) {
   }
   const postFrom = recordAt(T, T[back] + win[0], back), postTo = recordAt(T, T[back] + win[1] + 1e-9, back) - 1;
   if (postTo < postFrom) return not('end');
-  for (let k = preFrom; k <= preTo; k++) if (!(clutch[k] >= CLUTCH_CLOSED)) return not('clutch');
-  for (let k = postFrom; k <= postTo; k++) if (!(clutch[k] >= CLUTCH_CLOSED)) return not('clutch');
-  for (let k = preFrom; k <= preTo; k++) if (brake[k] >= BRAKE_ON) return not('brake');
-  for (let k = preFrom; k <= preTo; k++) if (!(drive.slip[k] < DRIVEN_SLIP)) return not('wheelspin');
-  for (let k = postFrom; k <= postTo; k++) if (!(drive.slip[k] < DRIVEN_SLIP)) return not('wheelspin');
+  // the records looked at: the times measured, MOVE_S wider either way
+  const lookTo = recordAt(T, T[back] + win[1] + MOVE_S + 1e-9, back) - 1, postLook = recordAt(T, T[back] + win[0] - MOVE_S, back);
+  for (let k = lookFrom; k <= preTo; k++) if (!(clutch[k] >= CLUTCH_CLOSED)) return not('clutch');
+  for (let k = postLook; k <= lookTo; k++) if (!(clutch[k] >= CLUTCH_CLOSED)) return not('clutch');
+  for (let k = lookFrom; k <= preTo; k++) if (brake[k] >= BRAKE_ON) return not('brake');
+  for (let k = lookFrom; k <= preTo; k++) if (!(drive.slip[k] < DRIVEN_SLIP)) return not('wheelspin');
+  for (let k = postLook; k <= lookTo; k++) if (!(drive.slip[k] < DRIVEN_SLIP)) return not('wheelspin');
   const calmEnd = recordAt(T, calmTo + 1e-9, back) - 1;
   for (let k = back; k <= calmEnd; k++) if (!(gas[k] >= FULL_THROTTLE) || brake[k] >= BRAKE_ON || G[k] !== G[j]) return not('soon');
   const before = median(preFrom, preTo, k => drive.push[k]), after = median(postFrom, postTo, k => drive.push[k]);
@@ -286,11 +313,49 @@ function upshiftOf(run, e, car, drive, ground) {
   while (up < n - 1 && drive.push[up] < NO_DRIVE_BACK * after && T[up] - T[back] < NO_DRIVE_BACK_S) up++;
   const noDrive = drive.push[drop] < NO_DRIVE_DROP * before && drive.push[up] >= NO_DRIVE_BACK * after ? timeOf(run)[up] - timeOf(run)[drop] : null;
   const measured = { ...out, pushAfter_pct: pct, noDrive_s: noDrive, before: [preFrom, preTo], after: [postFrom, postTo] };
-  if (ground.loose === null) return { ...measured, ...(out.atLimit ? { pushAfter_pct: null, noDrive_s: null } : {}), notJudged: 'surface' };
-  if (ground.loose) return { ...measured, ...(out.atLimit ? { pushAfter_pct: null, noDrive_s: null } : {}), notJudged: 'loose' };
-  // at the limiter the limiter cuts the push before, so neither the share nor the time without drive is known
-  if (out.atLimit) return { ...measured, pushAfter_pct: null, noDrive_s: null, judgement: 'right at the limiter' };
-  return { ...measured, judgement: pct <= EARLY_PCT ? 'early' : pct >= LATE_PCT ? 'late' : 'no clear difference' };
+  if (ground.loose === null) return { ...measured, notJudged: 'surface' };
+  if (ground.loose) return { ...measured, notJudged: 'loose' };
+  const judgement = sideOf(pct);
+  // early needs room under the limit: the revs, carried on at their rise just before the lift for the time the shift
+  // took (the lift to the new gear), stay under AT_LIMIT of it
+  if (judgement === 'early' && L) {
+    const a = recordAt(T, T[lift] - RISE_S);
+    const rise = lift > a ? slope(T, rpms, a, lift) : 0;
+    if (rpms[lift] + Math.max(0, rise) * (T[i] - T[lift]) >= AT_LIMIT * L) return { ...measured, notJudged: 'nearLimiter' };
+  }
+  // the judgement holds with the times measured moved by MOVE_S either way (the time before never closer to the lift)
+  for (const dPre of [-MOVE_S, 0, MOVE_S]) {
+    const a = recordAt(T, T[lift] - BEFORE_S[0] + dPre), b = recordAt(T, T[lift] - BEFORE_S[1] + Math.min(dPre, 0) + 1e-9) - 1;
+    const pre = median(a, b, k => drive.push[k]);
+    for (const dPost of [-MOVE_S, 0, MOVE_S]) {
+      const c = recordAt(T, T[back] + win[0] + dPost, back), d = recordAt(T, T[back] + win[1] + dPost + 1e-9, back) - 1;
+      if (!(pre > 0) || sideOf(100 * median(c, d, k => drive.push[k]) / pre) !== judgement) return { ...measured, pushAfter_pct: null, noDrive_s: null, notJudged: 'unsteady' };
+    }
+  }
+  return { ...measured, judgement };
+}
+
+/** The judgement a push after in % of before gives. */
+const sideOf = pct => (pct <= EARLY_PCT ? 'early' : pct >= LATE_PCT ? 'late' : 'no clear difference');
+
+/** The straight line's slope through (T[k], Y[k]) for the records a..b. */
+function slope(T, Y, a, b) {
+  let m = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let k = a; k <= b; k++) { m++; sx += T[k]; sy += Y[k]; sxx += T[k] * T[k]; sxy += T[k] * Y[k]; }
+  const den = m * sxx - sx * sx;
+  return den > 0 ? (m * sxy - sx * sy) / den : 0;
+}
+
+/** Whether the limiter cut the push before the lift: in drive (full throttle, clutch closed, one gear) the revs reached
+ *  AT_LIMIT of the limit within AT_LIMIT_S before the lift and then fell by more than LIMITER_FALL of that peak by the
+ *  lift. On the recorded runs a peak at AT_LIMIT or more falls by 0.75 % or less, or by 1 % or more; none in between. */
+function limiterCut(run, lift, L) {
+  const { t: T, gas, clutch, gear: G, rpms } = run.cols, drive = k => gas[k] >= FULL_THROTTLE && clutch[k] >= CLUTCH_CLOSED;
+  for (let k = lift; k >= 0 && T[lift] - T[k] <= AT_LIMIT_S + 1e-9; k--) {
+    if (!drive(k) || !(rpms[k] >= AT_LIMIT * L)) continue;
+    for (let m = k + 1; m <= lift && drive(m) && G[m] === G[k]; m++) if (rpms[m] < (1 - LIMITER_FALL) * rpms[k]) return true;
+  }
+  return false;
 }
 
 /** One downshift (see the top of this file). */
@@ -311,13 +376,15 @@ function downshiftOf(run, e, car) {
 }
 
 /** The stretches in too high a gear (see the top of this file), or { why }. */
-function tooHighGearOf(run, car, drive) {
+function tooHighGearOf(run, car, drive, ground) {
   if (!car.limit_rpm) return { why: car.why };
   if (car.turbo) return { why: `The ${run.slug} has a turbo: its push after a downshift depends on the turbo's pressure, which the game does not send, so too high a gear is not known.` };
   if (car.borrowed) return { why: `The ${run.slug}'s torque curve is borrowed from the ${car.borrowed}, so too high a gear is not known.` };
   if (car.mapped) return { why: `The ${run.slug} has an engine map that its torque curve leaves out, so too high a gear is not known.` };
   if (!drive.known) return { why: run.why('tyres') ?? REASONS.tyres };
   if (!car.gears) return { why: car.gearsWhy };
+  if (ground.loose === null) return { why: 'The road\'s surface is not known, so too high a gear is not known.' };
+  if (ground.loose) return { why: 'Loose ground: a lower gear\'s extra push can turn into wheelspin where the tyres have little grip, so too high a gear is not known.' };
   const { n, t: T, gas, clutch, brake, gear: G, rpms, speedKmh: V } = run.cols, curve = run.car.gearing.engine.curve, L = car.limit_rpm;
   const steady = i => gas[i] >= FULL_THROTTLE && clutch[i] >= CLUTCH_CLOSED && !(brake[i] >= BRAKE_ON) && drive.slip[i] < DRIVEN_SLIP && V[i] > STRETCH_KMH
     && drive.load[i] > 0;
@@ -355,7 +422,7 @@ export function shifts(run) {
     const changes = events(run, { kinds: ['gearChange'] }).events.filter(e => e.fromGear >= 1 && e.toGear >= 1);
     const upshifts = changes.filter(e => e.toGear > e.fromGear).map(e => upshiftOf(run, e, car, drive, ground));
     const downshifts = changes.filter(e => e.toGear < e.fromGear).map(e => downshiftOf(run, e, car));
-    return { upshifts, downshifts, tooHighGear: tooHighGearOf(run, car, drive), car, ground };
+    return { upshifts, downshifts, tooHighGear: tooHighGearOf(run, car, drive, ground), car, ground };
   });
 }
 
@@ -400,7 +467,7 @@ export function shiftsAnswer(run, request = {}) {
     const notJudged = {};
     for (const u of list) if (u.notJudged) notJudged[u.notJudged] = (notJudged[u.notJudged] ?? 0) + 1;
     const r = list.map(u => u.liftRpm).sort((a, b) => a - b), m = r.length % 2 ? r[r.length >> 1] : (r[r.length / 2 - 1] + r[r.length / 2]) / 2;
-    return { gears, count: list.length, medianLiftRpm: fixed(m, 0), early: list.filter(u => u.judgement === 'early').length,
+    return { gears, judged: `${list.filter(u => u.judgement).length} of ${list.length}`, count: list.length, medianLiftRpm: fixed(m, 0), early: list.filter(u => u.judgement === 'early').length,
       late: list.filter(u => u.judgement === 'late').length, rightAtLimiter: list.filter(u => u.judgement === 'right at the limiter').length,
       noClearDifference: list.filter(u => u.judgement === 'no clear difference').length, notJudged };
   });
@@ -425,7 +492,9 @@ export function shiftsAnswer(run, request = {}) {
 
   const used = new Set([...s.upshifts, ...s.downshifts].map(x => x.notJudged).filter(Boolean));
   const notes = ['A single early or late shift costs a few hundredths of a second. The judgement looks only at the push just before and '
-    + 'just after the shift, and a driver can have reasons for a shift (a corner right ahead, one gear change less).'];
+    + 'just after the shift, and a driver can have reasons for a shift (a corner right ahead, one gear change less).',
+  `${s.upshifts.filter(u => u.judgement).length} of the ${s.upshifts.length} upshifts are judged. A shift that is not judged may have been early, `
+    + 'late or right: the records do not tell which.'];
   if (total > most) {
     notes.push(`This run has ${s.upshifts.length} upshifts, ${s.downshifts.length} downshifts and ${stretches.length} stretches in too high a gear; `
       + `the ${most} clearest are listed, kind by kind in turn.`);
@@ -466,9 +535,11 @@ export function shiftsAnswer(run, request = {}) {
     rules: {
       upshift: `pushAfter_pct: the driven wheels' push along the wheel from ${AFTER_S[0]} to ${AFTER_S[1]} s after the drive is back `
         + `(turbo cars ${AFTER_TURBO_S[0]} to ${AFTER_TURBO_S[1]} s), in % of the push from ${BEFORE_S[0]} to ${BEFORE_S[1]} s before the lift. `
-        + `early: ${EARLY_PCT} % or less; late: ${LATE_PCT} % or more; no clear difference: in between. right at the limiter: the revs `
-        + `reached ${AT_LIMIT * 100} % of the limit within ${AT_LIMIT_S} s before the lift; there a weaker next gear is no mistake, and the limiter cuts `
-        + 'the push before, so pushAfter_pct is null.',
+        + `early: ${EARLY_PCT} % or less, and the revs, carried on at their rise for the time the shift took, stay under ${AT_LIMIT * 100} % of the limit; `
+        + `late: ${LATE_PCT} % or more; no clear difference: in between. Each holds with the times measured moved by ${MOVE_S} s. `
+        + `right at the limiter: the revs reached ${AT_LIMIT * 100} % of the limit within ${AT_LIMIT_S} s before the lift and then fell by more than `
+        + `${LIMITER_FALL * 100} % (the limiter cut the push), on a pair in car.shiftAtLimiter; the limiter's cut spoils the push before, so `
+        + 'pushAfter_pct is null.',
       downshift: `overLimit_pct: the most revs within ${PEAK_AFTER_S} s after the clutch closes, over the limit, when they pass it by more than ${Math.round((OVER_LIMIT - 1) * 100)} %.`,
       tooHighGear: `At full throttle for ${STRETCH_S} s or more without wheelspin, where the next lower gear would push ${Math.round((LOW_GEAR_MORE - 1) * 100)} % `
         + `harder or more by the torque curve and the setup's gears, stay ${LOW_GEAR_ROOM_RPM} rpm or more under the limit, and need no more grip `

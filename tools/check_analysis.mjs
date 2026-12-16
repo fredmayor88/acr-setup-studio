@@ -36,7 +36,7 @@ import { encodeRun } from '../js/setups/runfile.js';
 import { stageTimes, wheelSlipRatio } from '../js/setups/telemetry.js';
 import { measuresOf } from '../js/setups/given.js';
 import { rideLabels } from '../js/setups/view3d.js';
-import { CLUTCH_CLOSED, DRIVEN_SLIP, FULL_THROTTLE, OVER_LIMIT, carOf, shifts } from '../js/analysis/shifts.js';
+import { AFTER_S, AFTER_TURBO_S, AT_LIMIT, BEFORE_S, CLUTCH_CLOSED, DRIVEN_SLIP, EARLY_PCT, FULL_THROTTLE, LATE_PCT, MOVE_S, OVER_LIMIT, carOf, shifts } from '../js/analysis/shifts.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
 const MOVING_KMH = 30; // the checks look at records above this speed unless they say otherwise
@@ -740,20 +740,64 @@ CHECKS.push({
 // higher speed after the shift, so the air's drag lowers it there: that helps an early judgement and works against a late
 // one, so a late one may stay within 3 % over 1 (first run: 1 of 9 late at 1.03). For naturally aspirated cars with their own curve
 // and gears that fit, a third way too: the push the curve and the gears give at the median revs of the same records, after
-// over before, on the same side of 100 %. The counts over all runs are printed at the end.
+// over before, on the same side of 100 %. The limiter, again from the records: every 'right at the limiter' is on a pair
+// of car.atLimiter, and every one of them and every shift not judged for the limiter has a cut before its lift (the most
+// revs in drive within 0.3 s before the lift at AT_LIMIT of the limit or more, the least after them until the lift more
+// than 1 % under that most); no judged shift has one. Every judgement holds with the times measured moved by MOVE_S, the
+// push taken as the sum of the driven wheels' fx; every early one's revs at the lift, carried on for the time the shift
+// took at their rise over the 0.1 s before, stay under AT_LIMIT of the limit. The counts over all runs are printed at
+// the end.
 const SHIFT_CONFIRM_LOW = 0.97, SHIFT_CONFIRM_HIGH = 1.03;
 const SHIFT_TALLY = { early: 0, late: 0, earlySide: 0, lateSide: 0, earlyConfirmed: 0, lateConfirmed: 0, earlyAgainst: 0, lateAgainst: 0, curve: 0, curveSame: 0,
-  limiter: 0, noClear: 0, notJudged: 0, upshifts: 0, downshifts: 0, overLimit: 0, stretches: 0, stretchesSeen: 0, stretchesConfirmed: 0 };
+  limiter: 0, limiterRight: 0, limiterNotJudged: 0, judged: 0, windowsHeld: 0, noClear: 0, notJudged: 0, upshifts: 0, downshifts: 0, overLimit: 0, stretches: 0, stretchesSeen: 0, stretchesConfirmed: 0 };
 const medianOf = (a, b, f) => { const v = []; for (let k = a; k <= b; k++) v.push(f(k)); v.sort((x, y) => x - y); return v.length ? v[v.length >> 1] : Number.NaN; };
 const torqueAt = (curve, x) => { for (let k = 1; k < curve.length; k++) if (x <= curve[k][0]) return curve[k - 1][1] + (curve[k][1] - curve[k - 1][1]) * (x - curve[k - 1][0]) / (curve[k][0] - curve[k - 1][0]); return 0; };
 CHECKS.push({
   id: 'C30', values: ['shifts: early, late'],
   limit: 'every early upshift with its acceleration after under that before and every late one over it, none on the other side of 1 by '
-    + 'more than 3 %; the curve\'s push on the same side of 100 % where it is known',
+    + 'more than 3 %; the curve\'s push on the same side of 100 % where it is known; right at the limiter only with a cut on a pair of '
+    + 'car.atLimiter, not judged for the limiter only with a cut, no judged shift with one; every judgement the same with the windows '
+    + 'moved by 0.05 s; every early one with room under the limit',
   applies: run => run.why('tyres') || (!run.car?.gearing && 'the car has no gearing data'),
   run(run) {
     const s = shifts(run), A = run.cols.accG, rpm = run.cols.rpms, car = s.car, curve = run.car.gearing.engine.curve;
     const out = [], bad = [];
+    const c = run.cols, T = c.t, L = car.limit_rpm, W = drivenWheels(run.car.data), push = k => W.reduce((sum, w) => sum + c.fx[k * 4 + w], 0);
+    const inDrive = k => c.gas[k] >= FULL_THROTTLE && c.clutch[k] >= CLUTCH_CLOSED;
+    const between = (a, b) => { const r = []; for (let k = 0; k < c.n; k++) if (T[k] >= a - 1e-9 && T[k] <= b + 1e-9) r.push(k); return r; };
+    const where = u => `${u.from}>${u.to} at ${T[u.at].toFixed(2)} s`;
+    const cutBefore = u => {
+      let top = -1;
+      for (const k of between(T[u.lift] - 0.3, T[u.lift])) if (inDrive(k) && (top < 0 || rpm[k] > rpm[top])) top = k;
+      if (top < 0 || rpm[top] < AT_LIMIT * L) return false;
+      let least = Infinity;
+      for (let k = top; k <= u.lift && inDrive(k) && c.gear[k] === c.gear[top]; k++) least = Math.min(least, rpm[k]);
+      return least < 0.99 * rpm[top];
+    };
+    for (const u of s.upshifts) {
+      const cut = cutBefore(u), onPair = car.atLimiter.some(([a, b]) => a === u.from && b === u.to);
+      if (u.judgement === 'right at the limiter') { SHIFT_TALLY.limiterRight++; if (!cut || !onPair) bad.push(`${where(u)} right at the limiter without ${cut ? 'its pair' : 'a cut'}`); }
+      else if (u.notJudged === 'limiter') { SHIFT_TALLY.limiterNotJudged++; if (!cut) bad.push(`${where(u)} not judged for the limiter without a cut`); }
+      else if (u.judgement && cut) bad.push(`${where(u)} judged ${u.judgement} with a cut before the lift`);
+      if (!u.judgement || u.judgement === 'right at the limiter') continue;
+      // the windows moved: the side of the band each lands on
+      let back = u.at;
+      while (back < c.n && !inDrive(back)) back++;
+      const win = car.turbo ? AFTER_TURBO_S : AFTER_S, sides = new Set();
+      for (const dPre of [-MOVE_S, 0, MOVE_S]) for (const dPost of [-MOVE_S, 0, MOVE_S]) {
+        const pre = between(T[u.lift] - BEFORE_S[0] + dPre, T[u.lift] - BEFORE_S[1] + Math.min(dPre, 0)), post = between(T[back] + win[0] + dPost, T[back] + win[1] + dPost);
+        const pct = 100 * medianOf(0, post.length - 1, k => push(post[k])) / medianOf(0, pre.length - 1, k => push(pre[k]));
+        sides.add(pct <= EARLY_PCT ? 'early' : pct >= LATE_PCT ? 'late' : 'no clear difference');
+      }
+      SHIFT_TALLY.windowsHeld += sides.size === 1 && sides.has(u.judgement) ? 1 : 0;
+      SHIFT_TALLY.judged++;
+      if (sides.size !== 1 || !sides.has(u.judgement)) bad.push(`${where(u)} ${u.judgement}, with the windows moved: ${[...sides].join(', ')}`);
+      if (u.judgement === 'early') {
+        const last = between(T[u.lift] - 0.1, T[u.lift]), first = last[0];
+        const rise = (rpm[u.lift] - rpm[first]) / Math.max(T[u.lift] - T[first], 1e-6);
+        if (rpm[u.lift] + Math.max(0, rise) * (T[u.at] - T[u.lift]) >= AT_LIMIT * L) bad.push(`${where(u)} early with no room under the limit`);
+      }
+    }
     SHIFT_TALLY.upshifts += s.upshifts.length;
     SHIFT_TALLY.downshifts += s.downshifts.length;
     SHIFT_TALLY.overLimit += s.downshifts.filter(d => d.overLimit_pct !== null).length;
@@ -880,7 +924,7 @@ async function main(args) {
   if (checks.some(k => k.id === 'C30')) {
     console.log(`C30 over all runs: ${z.upshifts} upshifts: early ${z.early} (acceleration on the same side ${z.earlySide}, beyond 3 % ${z.earlyConfirmed}, `
       + `against ${z.earlyAgainst}), late ${z.late} (same side ${z.lateSide}, beyond 3 % ${z.lateConfirmed}, against ${z.lateAgainst}), right at the limiter ${z.limiter}, no clear difference ${z.noClear}, `
-      + `not judged ${z.notJudged}; the curve on the same side in ${z.curveSame} of ${z.curve}; downshifts ${z.downshifts}, over the limit ${z.overLimit}`);
+      + `not judged ${z.notJudged} (for the limiter ${z.limiterNotJudged}, each with a cut); judgements holding with the windows moved ${z.windowsHeld} of ${z.judged}; the curve on the same side in ${z.curveSame} of ${z.curve}; downshifts ${z.downshifts}, over the limit ${z.overLimit}`);
   }
   if (checks.some(k => k.id === 'C31')) {
     console.log(`C31 over all runs: stretches in too high a gear ${z.stretches}, the lower gear seen at their speeds in ${z.stretchesSeen}, `
