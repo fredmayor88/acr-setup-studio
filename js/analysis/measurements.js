@@ -79,7 +79,7 @@ const ABSENT = [
     + 'tyre\'s recorded load in bumps, but its own scale there is 1.08 to 1.18 on the recorded runs, and the forces do not add up in corners on '
     + 'every run, so it could not be checked. suspension.damperSpeed and suspension.fastDamping are given.'],
   ['suspension.bumpStopForce', 'suspension', NOT_CHECKED, 'The stops\' forces are not given: their scale in the forces at each wheel is '
-    + '0.47 to 1.06 on the recorded runs, so they could not be checked. suspension.onBumpStop, bumpStopFull and onDroopStop give when a wheel is on a stop.'],
+    + '0.58 to 1.06 on the recorded runs, so they could not be checked. suspension.onBumpStop, bumpStopFull and onDroopStop give when a wheel is on a stop.'],
   ['suspension.antiRollBarForce', 'suspension', NOT_CHECKED, 'The anti-roll bar\'s force is not given: its scale in the forces at each wheel is '
     + '0.47 to 1.62 on the recorded runs, so it could not be checked.'],
   ['suspension.floorClearance', 'suspension', NOT_CHECKED, 'The floor\'s height over the road is not given: the replay works it out only '

@@ -384,7 +384,7 @@ CHECKS.push({
 // not hold, matters there), on the stops (fails on 5). The damper force's own scale (a least-squares fit of the load on the
 // rest of the balance and the damper force, limit 1 +- 0.15 on every run) is 1.079 to 1.181, outside on 7 of 25, and each
 // force's own scale per axle (spring, stops, bar, damper with the links' push as unknowns: spring 0.79 to 1.14, damper 1.03
-// to 1.36, bar 0.47 to 1.62, stops 0.47 to 1.06) fails too: so the damper's, the stops' and the bar's forces are not given.
+// to 1.36, bar 0.47 to 1.62, stops 0.58 to 1.06) fails too: so the damper's, the stops' and the bar's forces are not given.
 const DAMPER_FAST = 0.1; // C22: a damper at least this fast makes a record a bump (m/s)
 CHECKS.push({
   id: 'C22', values: ['suspension.damperSpeed'],
