@@ -70,10 +70,10 @@
 //   tyre, why }. The note is at most NOTE_MOST (1200) characters; units holds how each field is worked out, stage what
 //   the run holds of the stage when that is not all of it. Each list at most `most`
 //   places. A place: { n, kind, x, y, distance, time, seconds, slideShare, gripUsed?: { front?, rear? }, forceOverLoad?:
-//   { front?, rear? }, kmh, throttle, brake, pedals, steering, corner }: where it starts (x, y: place.js placeOf; distance
+//   { front?, rear? }, kmh, throttle, brake, pedals, steering, sidewaysG, corner }: where it starts (x, y: place.js placeOf; distance
 //   and time from the stage's start), its seconds, and over its records, each weighted by its seconds: the larger axle's
 //   slide share, each axle's grip used or force over load, the speed, the pedals (%), the steering (% of the game's scale,
-//   positive to the right); pedals: 'brake', 'throttle', 'both' or 'none', by which pedal is at PEDAL_ON (5 %) or more for
+//   positive to the right), the median size of the sideways acceleration (g, Task 11 fix 1); pedals: 'brake', 'throttle', 'both' or 'none', by which pedal is at PEDAL_ON (5 %) or more for
 //   more than half of the place's time; corner: the corner holding most of its time, null when most of it lies in none.
 // limitReached(run, { road, tyre }) -> { front, rear: { reached, seconds, halvesApartPct?, spreadPct? } }.
 // gripUsed(run, { road, tyre }) -> Float32Array(n * 2): grip used in percent per record and axle (front, rear) from the
@@ -504,7 +504,7 @@ export function unusedGrip(run, request = {}) {
     if (e instanceof AnalysisError && e.code === 'not-known') return { run: run.name, known: false, road, tyre, why: e.message };
     throw e;
   }
-  const { gas, brake, speedKmh: V, steerAngle } = run.cols, w = stepWeights(run);
+  const { gas, brake, speedKmh: V, steerAngle, accG } = run.cols, w = stepWeights(run);
   const usable = lim.map(l => !l.why), used = usable.some(Boolean) ? usedOf(run, tyre) : null, { forceOverLoad: F } = forceLoadReference(run);
   const larger = i => Math.max(shares[i * 2], shares[i * 2 + 1]);
   const found = placesOf(run, tyre);
@@ -525,12 +525,13 @@ export function unusedGrip(run, request = {}) {
     const perAxle = (sum, ws, fn) => { const o = {}; AXLES.forEach((ax, a) => { if (ws[a] > 0) o[ax] = fn(sum[a] / ws[a]); }); return Object.keys(o).length ? o : null; };
     const gripUsed_ = perAxle(g, gw, usedText), force = perAxle(f, fw, v => fixed(v, 2));
     const gasMost = onGas > sw / 2, brakeMost = onBrake > sw / 2;
+    const sideways = accG ? medianSize(accG, 3, 0, w, p.a, p.b) : null;
     return {
       n: k + 1, kind: p.kind, x: fixed(P.x[p.a], 1), y: fixed(P.y[p.a], 1), distance: fixed(D[p.a], 1), time: fixed(time[p.a], 3), seconds: fixed(p.seconds, 3),
       slideShare: fixed(share / sw, 2), ...(gripUsed_ ? { gripUsed: gripUsed_ } : {}), ...(force ? { forceOverLoad: force } : {}),
       kmh: fixed(kmh / sw, 1), throttle: fixed(100 * thr / sw, 0), brake: fixed(100 * brk / sw, 0),
       pedals: gasMost && brakeMost ? 'both' : brakeMost ? 'brake' : gasMost ? 'throttle' : 'none',
-      steering: fixed(100 * steer / sw, 1), corner: p.corner,
+      steering: fixed(100 * steer / sw, 1), ...(sideways === null ? {} : { sidewaysG: fixed(sideways, 2) }), corner: p.corner,
     };
   };
   const corners = found.filter(p => p.kind === 'corner'), straights = found.filter(p => p.kind === 'straight');
@@ -551,6 +552,21 @@ export function unusedGrip(run, request = {}) {
   };
 }
 
+/** The median of |col[j * per + k]| over records a..b, each weighted by w[j] (its seconds); null when none has a number. */
+function medianSize(col, per, k, w, a, b) {
+  const pairs = [];
+  let all = 0;
+  for (let j = a; j <= b; j++) {
+    const v = Math.abs(col[j * per + k]);
+    if (Number.isFinite(v) && w[j] > 0) { pairs.push([v, w[j]]); all += w[j]; }
+  }
+  if (!pairs.length) return null;
+  pairs.sort((x, y) => x[0] - y[0]);
+  let sum = 0;
+  for (const [v, wj] of pairs) { sum += wj; if (sum >= all / 2 - 1e-12) return v; }
+  return pairs[pairs.length - 1][0];
+}
+
 /** The texts of unusedGrip's fields (Task 10 round 2: how each is worked out, which the note no longer says). */
 const UNITS = Object.freeze({
   x: 'm', y: 'm', distance: 'm from the stage\'s start, where the place starts', time: 's from the stage\'s start, where the place starts',
@@ -561,6 +577,9 @@ const UNITS = Object.freeze({
   kmh: 'km/h', throttle: '%', brake: '%',
   pedals: `the pedal at ${PEDAL_ON * 100} % or more for most of the place: brake, throttle, both or none; with "brake" the grip left is unused braking grip`,
   steering: '% of the game\'s steering scale, positive to the right',
+  sidewaysG: 'the median size of the recorded sideways acceleration in g over the place (left and right alike), by time; most places in '
+    + 'inCorners without a corner\'s number lie in gentle bends: where it is small, the tyres do little sideways work, and what is left is '
+    + 'mostly throttle, as on a straight',
   kind: 'straight: outside every corner, the path straight (a radius over 1000 m) all through it; corner: every other place',
   corner: 'the corner holding most of the place\'s time, by its number in corners; null in inCorners for a bend that is not in the corner '
     + 'list (a radius over 400 m or under 30 degrees of turn)',

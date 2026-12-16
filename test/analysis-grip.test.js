@@ -299,7 +299,7 @@ test('task 10: each place says where, how long, how near the limit, the speed, t
   assert.ok(a.onStraights.every(p => p.kind === 'straight' && p.corner === null && p.time > 12.6 - run.cols.t[run.from]));
   for (const p of allPlaces(a)) {
     assert.deepEqual(Object.keys(p).filter(k => !['gripUsed', 'forceOverLoad'].includes(k)),
-      ['n', 'kind', 'x', 'y', 'distance', 'time', 'seconds', 'slideShare', 'kmh', 'throttle', 'brake', 'pedals', 'steering', 'corner']);
+      ['n', 'kind', 'x', 'y', 'distance', 'time', 'seconds', 'slideShare', 'kmh', 'throttle', 'brake', 'pedals', 'steering', 'sidewaysG', 'corner']);
     assert.ok(p.seconds >= 0.5);
   }
   for (const l of [a.inCorners, a.onStraights]) assert.deepEqual(l.map(p => p.n), l.map((_, k) => k + 1));
@@ -370,6 +370,28 @@ test('task 10 fix 1: the pedals of a place: the one at 5 % or more for most of i
     for (let k = 0; k < 4; k++) { cols.slipRatio[i * 4 + k] = 0; cols.fx[i * 4 + k] = 0; }
   }))), DRY);
   assert.match(a.units.pedals, /unused braking grip/);
+});
+
+test('task 11 fix 1: each place gives sidewaysG, the median size of the recorded sideways acceleration, and says what a small one means', () => {
+  // the first straight from 7.0 to 7.8 s: 0.5 s at -0.3 g (to the right), then 0.3 s at 0.05 g: the median size is 0.3 g
+  const a = unusedGrip(edited({}, flatOut(cols => each(cols, 7.0, 7.8, (i, t) => {
+    cols.gas[i] = 0.3;
+    for (let k = 0; k < 4; k++) { cols.slipRatio[i * 4 + k] = 0; cols.fx[i * 4 + k] = 0; }
+    cols.accG[i * 3] = t < 7.5 - 1e-9 ? -0.3 : 0.05;
+  }))), DRY);
+  const places = allPlaces(a);
+  assert.equal(places.length, 1);
+  near(places[0].sidewaysG, 0.3, 1e-9, 'the median size, by time');
+  // the other way round: 0.3 s at 0.3 g, 0.5 s at -0.05 g: 0.05 g
+  const b = allPlaces(unusedGrip(edited({}, flatOut(cols => each(cols, 7.0, 7.8, (i, t) => {
+    cols.gas[i] = 0.3;
+    for (let k = 0; k < 4; k++) { cols.slipRatio[i * 4 + k] = 0; cols.fx[i * 4 + k] = 0; }
+    cols.accG[i * 3] = t < 7.3 - 1e-9 ? 0.3 : -0.05;
+  }))), DRY));
+  near(b[0].sidewaysG, 0.05, 1e-9, 'the median size, by time');
+  plain(`The sidewaysG: ${a.units.sidewaysG}.`, 'sidewaysG');
+  assert.match(a.units.sidewaysG, /median size of the recorded sideways acceleration in g/);
+  assert.match(a.units.sidewaysG, /where it is small, the tyres do little sideways work, and what is left is mostly throttle, as on a straight/);
 });
 
 test('task 10 fix 1: an axle that never reached its limit: its force over its load at each place, naming tyre.forceOverLoad; the other keeps grip used', () => {
