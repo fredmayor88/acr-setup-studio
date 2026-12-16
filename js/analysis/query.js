@@ -55,6 +55,7 @@ import { AXLES, PER_VALUES, WHEELS, keyOf, measurement, round, rounded, valuesOf
 import { distanceOf, holesWhy, rises, timeOf, weightsOf } from './along.js';
 import { CORNER_PHASES, CORNERS_NOTE, bendsLeftOut, checkPhase, cornerKeys, cornerRange } from './corners.js';
 import { ROADS, TYRE_CONFIRMED_BAD, tyreConfirmedFits } from './grip.js';
+import { list, quote, roundTo } from './format.js';
 
 export const STATS = Object.freeze(['mean', 'median', 'spread', 'min', 'max', 'p10', 'p90', 'share', 'link']);
 const DEFAULT_STATS = ['mean', 'min', 'max'];
@@ -82,14 +83,11 @@ const NO_DIRECTION = 'the value points every way evenly in these records, so it 
 const ROUND_APART = 'the value\'s records lie half a turn or more apart, so only its mean direction is known';
 
 const bad = text => new AnalysisError('bad-request', text);
-const quote = s => `"${s}"`;
-const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
 // seconds to the millisecond and metres to the decimetre, whatever their size
-const fixed = (v, d) => { const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
-const secs = v => fixed(v, 3);
+const secs = v => roundTo(v, 3);
 /** A series' step, rounded by `round`, never 0 for a step above 0: then to two significant digits. */
 const stepOf = (width, round) => { const r = round(width); return r === 0 && width > 0 ? Number(width.toPrecision(2)) : r; };
-const metres = v => fixed(v, 1);
+const metres = v => roundTo(v, 1);
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const unitText = m => (m.absent ? 'in its unit' : m.unit ? `in ${m.unit}` : 'without a unit');
 const given = v => v !== undefined && v !== null;

@@ -34,16 +34,14 @@ import { applyToGearing, recordFromSetups } from '../gearSync.js';
 import { defaultState } from '../state.js';
 import { circumference, gearTops } from '../gearing.js';
 import { fdValue } from '../charts/ladder.js';
+import { fixed, list, quote } from './format.js';
 
 const AXLES = ['front', 'rear'];
 export const TRAVEL_STEP_MM = 10; // alongTravel: a point every this far from rest, both ways (mm)
 const OPTIONS_MOST = 12; // the options a value lists at most (the rest are counted)
 
 const bad = text => new AnalysisError('bad-request', text);
-const quote = s => `"${s}"`;
-const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
 /** A number to d decimals, as the Setups page rounds it (it shows fewer); null for none; never -0. */
-const fixed = (v, d) => { if (!Number.isFinite(v)) return null; const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 /** Every number in a plain object or list (the game's float32 values) to 4 significant digits, as measurements.js rounds. */
 const tidy = x => (typeof x === 'number' ? round(x, 6) : Array.isArray(x) ? x.map(tidy)
   : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tidy(v)])) : x);

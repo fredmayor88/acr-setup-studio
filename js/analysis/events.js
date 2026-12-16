@@ -62,6 +62,7 @@ import { distanceOf, holesWhy, timeOf } from './along.js';
 import { placeOf } from './place.js';
 import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, bodyPush, hitMarks, marks, runMarks, slidePoints, slides, wheelHasLoad, wheelSlipRatio } from '../setups/telemetry.js';
 import { bumpStopTravel } from '../setups/replay.js';
+import { fixed } from './format.js';
 
 export const EVENT_KINDS = Object.freeze(['jump', 'landing', 'stopContact', 'bottomingOut', 'hit', 'slide', 'lockUp', 'wheelspin', 'spin', 'stall', 'limiter',
   'steeringReversal', 'gearChange']);
@@ -373,7 +374,6 @@ export function events(run, { kinds } = {}) {
   return { events: list, missing };
 }
 
-const fixed = (v, d) => { if (!Number.isFinite(v)) return null; const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 const STRENGTH_DIGITS = { m: 1, '× at rest': 2, mm: 1, N: 0, '°': 1, '%': 1 };
 // what `strength` is for each kind, with its unit and sign, for the answer's units
 const STRENGTH_TEXT = {

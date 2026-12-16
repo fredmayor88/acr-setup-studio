@@ -102,6 +102,8 @@ import { GAP_S, distanceOf, holesWhy, timeOf } from './along.js';
 import { placeOf } from './place.js';
 import { cornerKeys, straightThrough } from './corners.js';
 import { WHEEL_SURE_MS, wheelAlong } from '../setups/telemetry.js';
+import { fixed, list } from './format.js';
+import { PEDAL_ON } from './groups/driver.js';
 
 export const ROADS = Object.freeze(['dry', 'wet', 'snow', 'unknown']);
 export const PLACE_S = 0.5; // a place: at least this long (s)
@@ -124,7 +126,6 @@ export const SELF_PERCENTILE = 0.99; // the run's highest force over load: this 
 export const MOST_PLACES = 10; // unusedGrip lists at most this many places of each kind unless asked otherwise
 // the recordings the rule was tested on (tools/check_analysis.mjs C25): those with 2 s of places or more
 export const TESTED_TARMAC = 19, TESTED_GRAVEL = 2;
-const PEDAL_ON = 0.05; // a pedal at this or more is pressed (as driver.js's)
 const AXLES = ['front', 'rear'];
 const KEYS = ['road', 'tyre', 'tyreConfirmed', 'most'];
 
@@ -162,8 +163,6 @@ const ROAD_UNKNOWN = 'Grip used and unused grip are worked out for a dry road on
 const bad = text => new AnalysisError('bad-request', text);
 const notKnown = text => new AnalysisError('not-known', text);
 const quoted = names => names.map(n => `"${n}"`);
-const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
-const fixed = (v, d) => { if (!Number.isFinite(v)) return null; const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 const capital = s => `${s[0].toUpperCase()}${s.slice(1)}`;
 
 // ------------------------------------------------------------------ the arguments

@@ -36,6 +36,7 @@ import { RUN_FILE_EXT } from '../setups/runfile.js';
 import { carSetups, parseSave } from '../setups/savefile.js';
 import { startCompound } from '../setups/runsetup.js';
 import { BIAS_FIT, FIT_MM } from '../setups/replay.js';
+import { fixed, list, quote } from './format.js';
 
 export const MOST_KEPT = 2; // runs kept open
 export const MOST_RUNS = 100; // list_runs lists at most this many at once
@@ -231,9 +232,6 @@ const HOST_TEXT = Object.freeze({
 const INTERNAL = 'The calculation failed inside the analysis: a fault of the companion app, not of the question. Other questions may still work.';
 
 const bad = text => new AnalysisError('bad-request', text);
-const quote = s => `"${s}"`;
-const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
-const fixed = (v, d) => { if (!Number.isFinite(v)) return null; const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 const given = v => v !== undefined && v !== null;
 const size = x => JSON.stringify(x).length;
 

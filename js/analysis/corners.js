@@ -58,6 +58,7 @@ import { distanceOf, timeOf } from './along.js';
 import { placeOf } from './place.js';
 import { BRAKE_ON, hitsAndLandings, spins } from './events.js';
 import { TRAVEL_KMH } from '../setups/telemetry.js';
+import { roundTo } from './format.js';
 
 export const CORNER_PHASES = Object.freeze(['braking', 'entry', 'middle', 'exit']);
 export const PATH_STEP_M = 1; // the path: one point per metre of its length
@@ -340,7 +341,6 @@ export function straightThrough(run, a, b) {
   return any;
 }
 
-const fixed = (v, d) => { const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 const sig = v => Number(v.toPrecision(3));
 
 /** The corners tool's answer: every corner, or one (request.corner) with its phases. */
@@ -350,15 +350,15 @@ export function cornersAnswer(run, request = {}) {
   if (extra.length) throw bad(`A question about corners takes "corner" only, not ${extra.map(k => `"${k}"`).join(', ')}.`);
   const T = timeOf(run), D = distanceOf(run), list = corners(run);
   const or = (v, f) => (v === null || v === undefined ? null : f(v));
-  const range = ({ from, to }) => ({ time: fixed(T[from], 3), distance: fixed(D[from], 1), seconds: fixed(T[to] - T[from], 3), length: fixed(D[to] - D[from], 1) });
+  const range = ({ from, to }) => ({ time: roundTo(T[from], 3), distance: roundTo(D[from], 1), seconds: roundTo(T[to] - T[from], 3), length: roundTo(D[to] - D[from], 1) });
   const one = (c, phases) => ({
-    n: c.n, side: c.side, x: fixed(c.x, 1), y: fixed(c.y, 1), time: fixed(c.time, 3), distance: fixed(c.distance, 1),
-    seconds: fixed(T[c.to] - T[c.bendFrom], 3), length: or(c.length, v => fixed(v, 1)),
-    brakingFrom: c.brakingFrom ? { time: fixed(c.brakingFrom.time, 3), distance: fixed(c.brakingFrom.distance, 1) } : null,
+    n: c.n, side: c.side, x: roundTo(c.x, 1), y: roundTo(c.y, 1), time: roundTo(c.time, 3), distance: roundTo(c.distance, 1),
+    seconds: roundTo(T[c.to] - T[c.bendFrom], 3), length: or(c.length, v => roundTo(v, 1)),
+    brakingFrom: c.brakingFrom ? { time: roundTo(c.brakingFrom.time, 3), distance: roundTo(c.brakingFrom.distance, 1) } : null,
     ...(c.brakingInCorner ? { brakingInCorner: c.brakingInCorner } : {}),
     radius: sig(c.radius), degrees: or(c.degrees, Math.round),
-    entryKmh: or(c.entryKmh, v => fixed(v, 1)), lowestKmh: fixed(c.lowestKmh, 1), lowestAt: { distance: fixed(c.lowestAt.distance, 1), phase: c.lowestAt.phase },
-    exitKmh: or(c.exitKmh, v => fixed(v, 1)), hits: c.hits,
+    entryKmh: or(c.entryKmh, v => roundTo(v, 1)), lowestKmh: roundTo(c.lowestKmh, 1), lowestAt: { distance: roundTo(c.lowestAt.distance, 1), phase: c.lowestAt.phase },
+    exitKmh: or(c.exitKmh, v => roundTo(v, 1)), hits: c.hits,
     ...(c.cut ? { cut: c.cut, notKnown: c.cut === 'end'
       ? 'The stage\'s records end inside this corner: its exit, exit speed, whole angle and length are not known; its radius is the tightest seen, and its lowest speed and where it is are those of the part seen.'
       : 'The stage\'s records begin inside this corner: its braking, entry, entry speed, whole angle and length are not known; its radius is the tightest seen, and its lowest speed and where it is are those of the part seen.' } : {}),

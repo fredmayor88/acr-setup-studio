@@ -33,6 +33,7 @@ import { MEASUREMENTS as DRIVETRAIN } from './groups/drivetrain.js';
 import { MEASUREMENTS as BRAKES } from './groups/brakes.js';
 import { MEASUREMENTS as ROAD } from './groups/road.js';
 import { MEASUREMENTS as STAGE } from './groups/stage.js';
+import { list, quote } from './format.js';
 
 export const WHEELS = Object.freeze(['fl', 'fr', 'rl', 'rr']);
 export const AXLES = Object.freeze(['front', 'rear']);
@@ -119,8 +120,6 @@ export const GROUPS = Object.freeze(GROUP_ORDER.filter(g => ALL.some(m => m.grou
 const UNIT_KEY = { '%': 'pct', '%/s': 'pctps', 'km/h': 'kmh', g: 'g', '°/s': 'degps', '°': 'deg', N: 'N', 'N·m': 'Nm', psi: 'psi', '°C': 'C', rpm: 'rpm', m: 'm', s: 's', mm: 'mm', 'm/s': 'mps', 'mm/s': 'mmps', 'kN/m': 'kNpm' };
 const UNIT_DECIMALS = { '%': 1, '%/s': 0, 'km/h': 1, g: 3, '°/s': 2, '°': 2, N: 0, 'N·m': 1, psi: 2, '°C': 1, rpm: 0, m: 2, s: 3, mm: 1, 'm/s': 3, 'mm/s': 0, 'kN/m': 1, '': 2 };
 
-const quote = s => `"${s}"`;
-const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
 
 /** How many single-letter edits apart two words are (Levenshtein). */
 function apart(a, b) {

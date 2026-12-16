@@ -40,6 +40,7 @@ import { distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
 import { bendsLeftOut, corners } from './corners.js';
 import { stageTimes } from '../setups/telemetry.js';
+import { list, roundTo } from './format.js';
 
 export const LINE_STEP_M = 0.5; // the first run's line: a point every this far (m)
 export const OFF_LINE_M = 15; // a record of the second run further than this from the line has no match (m)
@@ -51,11 +52,9 @@ const CELL_M = 16; // the grid that finds the line's points near a place: a cell
 const KEYS = ['values', 'points', 'range', 'road', 'tyre', 'tyreConfirmed'];
 
 const bad = text => new AnalysisError('bad-request', text);
-const fixed = (v, d) => { const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
-const secs = v => fixed(v, 3);
-const metres = v => fixed(v, 1);
+const secs = v => roundTo(v, 3);
+const metres = v => roundTo(v, 1);
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
-const list = (names, last = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`);
 
 export const UNITS = Object.freeze({
   m: 'metres along the first run from its stage\'s start, at the end of the row\'s step',
@@ -240,7 +239,7 @@ function startNote(a, b, head, fromStart) {
   const who = late.length === 2 ? 'Neither run holds' : `${late[0] === a ? 'The first' : 'The second'} run does not hold`;
   const { s, other_s: o, otherBehind_s: g } = head.atStart;
   return `${who} the stage's start, so in the rows other_s less s is not the time difference at a place (it is about `
-    + `${fixed(Math.abs(o - s - g), 1)} s off); otherBehind_s is.`;
+    + `${roundTo(Math.abs(o - s - g), 1)} s off); otherBehind_s is.`;
 }
 
 function checkRange(range) {
