@@ -358,6 +358,25 @@ test('task 6: a run without the stage clock counts the whole run and says so', (
   assert.match(series(r, { values: ['motion.speed'], range: { time: [0, 5] }, points: 5 }).note, /stage clock/);
 });
 
+test('task 5 fix round 2: a run with more than one attempt at the stage: the answers\' note says how many and which counts (run.stageNote)', () => {
+  // an aborted attempt (0.2 to 1.2 s) before the stage
+  const cols = { ...made.cols, stageMs: Int32Array.from(made.cols.stageMs, (was, i) => {
+    const t = made.cols.t[i];
+    return t >= 0.2 && t < 1.2 ? Math.floor((t - 0.2) * 100 + 1e-9) * 10 : was;
+  }) };
+  const r = open({ name: 'two.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
+  assert.equal(r.why('stage'), null);
+  plain(r.stageNote, 'stage note');
+  const a = measure(r, { values: ['motion.speed'] });
+  assert.equal(a.note, r.stageNote);
+  assert.equal(a.range.records, run.to + 1 - run.from, 'the stage as in the run with one attempt');
+  assert.ok(series(r, { values: ['motion.speed'], points: 5 }).note.includes(r.stageNote));
+  // both: the stage clock's reason and the note
+  const stale = { ...made.cols, stageMs: Int32Array.from(made.cols.stageMs, (was, i) => (made.cols.t[i] < K.stage.start + 0.01 ? 30000 + Math.floor(made.cols.t[i] * 100) * 10 : was)) };
+  const r2 = open({ name: 'drop.acrdrive', bytes: encodeRun({ cols: stale, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
+  assert.equal(measure(r2, { values: ['motion.speed'] }).note, `${r2.why('stage')} ${r2.stageNote}`);
+});
+
 test('task 6: NaN never reaches the answer: a value without a number in some records answers from the others, and says it', () => {
   const speed = made.cols.speedKmh.slice();
   const a0 = Math.round(10 / STEP), b0 = Math.round(11 / STEP);

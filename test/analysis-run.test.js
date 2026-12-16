@@ -8,7 +8,7 @@ import { openRun } from '../js/analysis/run.js';
 import { AnalysisError, ERROR_CODES } from '../js/analysis/errors.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
-import { columns, FIELDS } from '../js/setups/telemetry.js';
+import { columns, FIELDS, stageResult } from '../js/setups/telemetry.js';
 
 const carData = allCarData();
 const open = (made, more = {}) => openRun({ name: made.name, bytes: made.bytes, carData, setups: {}, ...more });
@@ -194,14 +194,19 @@ test('fix round 1: a file setup with values the car does not accept as they are 
   assert.ok(out.includes(`${S} 400000`) && out.includes(`${B} 9`), out);
   // a setting the car has that the file lacks (an older page), and one the car does not have
   const { [S]: _, ...lacking } = tarmac.values;
-  assert.match(refused({ ...tarmac, values: lacking }, 'missing'), new RegExp(`${S} \\(missing\\)`));
+  // fix round 2: a setting the file lacks is said apart from the values the car does not take
+  const older = refused({ ...tarmac, values: lacking }, 'missing');
+  assert.match(older, new RegExp(`^This run was saved without the setting ${S}, which the lancia-stratos has now, so`));
+  assert.doesNotMatch(older, /does not take|\(missing\)/);
+  const both = refused({ ...tarmac, values: { ...lacking, [B]: 9 } }, 'missing and out of range');
+  assert.ok(both.includes(`does not take as they are: ${B} 9.`) && both.includes(`saved without the setting ${S}, which`), both);
   assert.match(refused({ ...tarmac, values: { ...tarmac.values, 'Wings.Rear.Angle': 3 } }, 'unknown'), /Wings\.Rear\.Angle \(not a setting of this car\)/);
   // tyres the car does not have
   assert.match(refused({ ...tarmac, values: { ...tarmac.values }, compound: 'NoSuchTyre' }, 'tyres'), /tyres NoSuchTyre/);
   // at most five named, then how many more
   const many = Object.fromEntries(Object.entries(tarmac.values).slice(8));
   const n = Object.keys(tarmac.values).length - Object.keys(many).length;
-  assert.match(refused({ ...tarmac, values: many }, 'many'), new RegExp(`and ${n - 5} more`));
+  assert.match(refused({ ...tarmac, values: many }, 'many'), new RegExp(`saved without the settings .* and ${n - 5} more, which`));
   // a value between two steps is changed by the page's check: refused too
   const step = refused({ ...tarmac, values: { ...tarmac.values, [B]: 0.5312 } }, 'between steps');
   assert.ok(step.includes(`${B} 0.5312`), step);
@@ -354,14 +359,16 @@ test('task 5: without the stage clock, or without its finish, from..to is the wh
   const made = madeRun({ finish: false });
   const open1 = open(made);
   assert.equal(open1.from, made.known.stage.from, 'the start is known');
-  assert.equal(open1.to, open1.cols.n - 1);
+  // fix round 2: to the first record of the clock's last time (the run's last records may share it)
+  assert.equal(open1.to, lastTime(open1.cols));
+  assert.ok(open1.cols.n - 1 - open1.to < 0.01 / made.known.step + 1);
   assert.equal(open1.stageMs, null);
   plain(open1.why('stage'), 'no finish');
   assert.match(open1.why('stage'), /finish/);
   assert.doesNotMatch(open1.why('stage'), /start/);
 });
 
-// ------------------------------------------------------------------ fix round 1: the stage's start after a restart
+// ------------------------------------------------------------------ fix rounds 1 and 2: the stage's attempts
 
 /** The made-up run with another stage clock: clock(i, t, was) gives each record's stageMs (was: the made-up one). */
 function withClock(clock, opts = {}) {
@@ -369,46 +376,123 @@ function withClock(clock, opts = {}) {
   const cols = { ...made.cols, stageMs: Int32Array.from(made.cols.stageMs, (was, i) => clock(i, made.cols.t[i], was)) };
   return { name: 'clock.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }), known: made.known };
 }
+/** The first record of the clock's last time. */
+function lastTime(cols) {
+  const S = cols.stageMs;
+  let i = cols.n - 1;
+  while (i > 0 && S[i - 1] === S[cols.n - 1]) i--;
+  return i;
+}
+const ms10 = t => Math.floor(t * 100 + 1e-9) * 10;
+const END = madeRun().cols.t[madeRun().cols.n - 1];
 
-test('fix round 1: from is the last start before the finish: aborted attempts in front of the stage, a clock reset without a 0, a clock already running, a clock that starts at -1', () => {
+test('fix round 2: the clock cut into attempts at each drop; the stage is the last finished attempt, from its last 0 to the first record of its final time', () => {
   const K = madeRun().known.stage;
-  const ms = t => Math.floor(t * 100) * 10;
-  // one aborted attempt (0.2 to 1.2 s), then the wait at the start: the stage starts after the wait
-  const one = open(withClock((i, t, was) => (t >= 0.2 && t < 1.2 ? ms(t - 0.2) : was)));
-  assert.deepEqual([one.from, one.to, one.stageMs], [K.from, K.to, K.ms]);
-  assert.equal(one.why('stage'), null);
+  // one aborted attempt (0.2 to 1.2 s), then the wait at the start
+  const one = open(withClock((i, t, was) => (t >= 0.2 && t < 1.2 ? ms10(t - 0.2) : was)));
+  assert.deepEqual([one.from, one.to, one.stageMs, one.why('stage')], [K.from, K.to, K.ms, null]);
+  plain(one.stageNote, 'two attempts');
+  assert.match(one.stageNote, /2 attempts/);
+  assert.match(one.stageNote, /attempt 2 counts/);
   // two of them
-  const two = open(withClock((i, t, was) => (t >= 0.2 && t < 0.8 ? ms(t - 0.2) : t >= 1 && t < 1.6 ? ms(t - 1) : was)));
-  assert.deepEqual([two.from, two.to, two.stageMs], [K.from, K.to, K.ms]);
-  // an attempt that runs into the stage's start: the clock drops back to a small time without showing 0
-  const drop = open(withClock((i, t, was) => (t < K.start + 0.01 ? 30000 + ms(t) : was)));
+  const two = open(withClock((i, t, was) => (t >= 0.2 && t < 0.8 ? ms10(t - 0.2) : t >= 1 && t < 1.6 ? ms10(t - 1) : was)));
+  assert.deepEqual([two.from, two.to, two.stageMs, two.why('stage')], [K.from, K.to, K.ms, null]);
+  assert.match(two.stageNote, /3 attempts/);
+  assert.match(two.stageNote, /attempt 3 counts/);
+  // the stage driven to its finish, then an attempt and the clock at 0: the stage, its time, and a note
+  const after = open(withClock((i, t, was) => (t >= 20.6 && t < 21.6 ? ms10(t - 20.6) : t >= 21.6 ? 0 : was)));
+  assert.deepEqual([after.from, after.to, after.stageMs, after.why('stage')], [K.from, K.to, K.ms, null]);
+  assert.match(after.stageNote, /2 attempts/);
+  assert.match(after.stageNote, /attempt 1 counts/);
+  plain(after.stageNote, 'after');
+  // a pause of 5 s inside the stage: the clock stands, then goes on; one attempt
+  const pause = open(withClock((i, t, was) => (t >= 8 && t < 13 ? ms10(6) : t >= 13 ? was - 5000 : was)));
+  assert.deepEqual([pause.from, pause.to, pause.stageMs, pause.why('stage'), pause.stageNote], [K.from, K.to, K.ms - 5000, null, null]);
+  // the made-up run itself: one attempt, nothing said
+  assert.equal(open(madeRun()).stageNote, null);
+});
+
+test('fix round 2: a time that stands still is no attempt: a time left from the run before, alone or before an attempt; a clock that never rises', () => {
+  const K = madeRun().known.stage;
+  // 48367 ms from the run before, held 6 s, then 0, then an attempt of 3 s up to the run's end: that attempt
+  const stale = withClock((i, t) => (t < 6 ? 48367 : t < END - 3 ? 0 : ms10(t - (END - 3))));
+  const s = open(stale);
+  const S = s.cols.stageMs, start = S.findIndex(v => v > 0 && v < 48367) - 1;
+  assert.equal(S[start], 0);
+  assert.deepEqual([s.from, s.to, s.stageMs], [start, lastTime(s.cols), null]);
+  assert.match(s.why('stage'), /finish/);
+  assert.doesNotMatch(s.why('stage'), /start/);
+  assert.equal(s.stageNote, null, 'one attempt');
+  // the same left-over time on the first 17 records before the stage without a finish
+  const first = open(withClock((i, t, was) => (i < 17 ? 48367 : was), { finish: false }));
+  assert.deepEqual([first.from, first.to, first.stageMs, first.stageNote], [K.from, lastTime(first.cols), null, null]);
+  assert.doesNotMatch(first.why('stage'), /start/);
+  // a left-over time alone, and a clock at 0 throughout: the clock never runs, the whole run counts
+  for (const [what, clock] of [['left-over time alone', (i, t) => (t < 6 ? 48367 : 0)], ['0 throughout', () => 0], ['one time throughout', () => 5000]]) {
+    const r = open(withClock(clock));
+    assert.deepEqual([r.from, r.to, r.stageMs, r.stageNote], [0, r.cols.n - 1, null, null], what);
+    plain(r.why('stage'), what);
+    assert.match(r.why('stage'), /never r/, what);
+  }
+});
+
+test('fix round 2: an attempt starts at its last 0; one that begins above 0 (the clock already running, back from a higher time, after -1) has no start in the run', () => {
+  const K = madeRun().known.stage;
+  // a higher time running into the stage, back to 10 ms without a 0: two attempts, the stage's start not in the run
+  const drop = open(withClock((i, t, was) => (t < K.start + 0.01 ? 30000 + ms10(t) : was)));
   const first = drop.cols.stageMs.findIndex(v => v < 30000);
-  assert.ok(first > 0 && drop.cols.stageMs[first] < drop.cols.stageMs[first - 1]);
-  assert.deepEqual([drop.from, drop.to, drop.why('stage')], [first, K.to, null]);
-  // the clock already running at the first record: no start in this run
-  const running = open(withClock((i, t, was) => (t < K.start + 0.01 ? 5000 + ms(t) : was + 7010)));
-  assert.equal(running.from, 0);
-  assert.equal(running.to, K.to);
-  assert.equal(running.stageMs, K.ms + 7010);
+  assert.deepEqual([drop.from, drop.to, drop.stageMs], [first, K.to, K.ms]);
+  assert.match(drop.why('stage'), /start/);
+  assert.doesNotMatch(drop.why('stage'), /finish/);
+  assert.match(drop.stageNote, /2 attempts/);
+  // the clock already running at the first record
+  const running = open(withClock((i, t, was) => (t < K.start + 0.01 ? 5000 + ms10(t) : was + 7010)));
+  assert.deepEqual([running.from, running.to, running.stageMs, running.stageNote], [0, K.to, K.ms + 7010, null]);
   plain(running.why('stage'), 'no start');
   assert.match(running.why('stage'), /start/);
-  // the clock -1 (not shown) before it shows 0 at the start: as before
+  // -1 (no time shown) before the 0 at the start: as before
   const unknown = open(withClock((i, t, was) => (t < 1 ? -1 : was)));
-  assert.deepEqual([unknown.from, unknown.to, unknown.why('stage')], [K.from, K.to, null]);
-  // the clock -1 right up to its first step: the start is not seen; the stage counts from the clock's first record
+  assert.deepEqual([unknown.from, unknown.to, unknown.stageMs, unknown.why('stage')], [K.from, K.to, K.ms, null]);
+  // -1 right up to the clock's first step
   const late = open(withClock((i, t, was) => (was === 0 && t < K.start + 0.01 ? -1 : was)));
   assert.equal(late.from, K.from + 1);
   assert.match(late.why('stage'), /start/);
-  // an attempt after the finish (the player drives off again): the finish found is the one held, the start the one before it
-  const after = open(withClock((i, t, was) => (t >= 20.6 && t < 21.6 ? ms(t - 20.6) : t >= 21.6 ? 0 : was)));
-  assert.deepEqual([after.from, after.stageMs], [K.from, null], 'the final time is not held at the end');
-  assert.match(after.why('stage'), /finish/);
-  // without the finish, the time of the run before left standing on the first records (as in a recording of the game):
-  // the stage is the longest stretch the clock ran, from its start
-  const stale = open(withClock((i, t, was) => (i < 17 ? 48367 : was), { finish: false }));
-  assert.deepEqual([stale.from, stale.to, stale.stageMs], [K.from, stale.cols.n - 1, null]);
-  assert.match(stale.why('stage'), /finish/);
-  assert.doesNotMatch(stale.why('stage'), /start/);
+});
+
+test('fix round 2: a run that ends 0.5 s after the clock stopped: not sure the finish is in it, no stage time', () => {
+  const K = madeRun().known.stage;
+  const stop = END - 0.5;
+  const r = open(withClock((i, t) => (t < K.start ? 0 : ms10(Math.min(t, stop) - K.start))));
+  assert.deepEqual([r.from, r.to, r.stageMs, r.stageNote], [K.from, lastTime(r.cols), null, null]);
+  assert.ok(Math.abs(r.cols.t[r.to] - stop) < 0.011);
+  const why = r.why('stage');
+  plain(why, 'stopped');
+  assert.match(why, /ends 0\.5 s after the game's stage clock stopped/);
+  assert.match(why, /not known/);
+  // a clock that runs to the run's last records: the usual sentence
+  assert.doesNotMatch(open(madeRun({ finish: false })).why('stage'), /stopped/);
+});
+
+test('fix round 2: for a run that ends with its finish, stageMs is telemetry.js stageResult\'s: the made-up runs, its clocks and the recordings', () => {
+  const run = Array.from({ length: 500 }, (_, i) => Math.floor(i * 3 / 10) * 10 + 100), hold = k => new Array(k).fill(160127);
+  const n = madeRun().cols.n;
+  // telemetry.test.js's stageResult cases, at the end of the made-up run (-1 before them)
+  const shapes = [[...run, ...hold(3000)], [...run, ...hold(Math.round(0.5 / 0.003))], [...run, 160127], [...run, ...new Array(3000).fill(0)],
+    hold(3000), [-1, ...hold(3000)], [...run, 200000, ...hold(3000)], [0, ...hold(3000)]];
+  const clocks = shapes.map(sh => (i => (i < n - sh.length ? -1 : sh[i - (n - sh.length)])));
+  clocks.push((i, t, was) => was, (i, t, was) => (t >= 0.2 && t < 1.2 ? ms10(t - 0.2) : was), (i, t, was) => (t < 1 ? -1 : was));
+  let held = 0;
+  for (const clock of clocks) {
+    const r = open(withClock(clock)), want = stageResult(r.cols);
+    if (want !== null) held++;
+    assert.equal(r.stageMs, want, `${[...r.cols.stageMs.slice(-3)]}`);
+  }
+  assert.equal(held, 5);
+  for (const made of [madeRun({ finish: false }), madeRun({ stage: false }), madeRun({ tyres: false })]) assert.equal(open(made).stageMs, stageResult(made.cols));
+  for (const f of readdirSync(new URL('./fixtures/', import.meta.url)).filter(f => f.endsWith('.bin'))) {
+    const rec = recorded(f, 'Lancia Stratos HF', null);
+    assert.equal(open(rec).stageMs, stageResult(rec.cols), f);
+  }
 });
 
 // ------------------------------------------------------------------ recordings of the game, saved as run files

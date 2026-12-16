@@ -17,14 +17,16 @@
 //   name, cols (runfile.js decodeRun's columns), carModel, track, started (Date),
 //   slug: the car's slug | null (not known, or not decided: why('car')),
 //   car: { data, game (the car as the page prepares it: given.js prepareCar), axles, stages } | null,
-//   stageMs: the final stage time (whole ms) when the run holds the finish (telemetry.js stageResult), else null,
-//   from, to: the first and the last record of the stage (both included). to: the first record that shows the final
-//     time; without the finish, the last record of the longest stretch (in t) over which the clock ran without going
-//     back (an attempt; a time left standing from the run before is a short stretch). from: the
-//     last start before `to`, the record whose clock shows 0, or the first record of a stretch that begins below the time
-//     before it (a restart without a 0); aborted attempts before it do not count. Without a start in the run (the clock
-//     already running, or not shown before it starts), the first record of that stretch; without a stage clock, or one
-//     that never ran, the whole run (why('stage')),
+//   from, to, stageMs: the stage, from the game's stage clock (stageMs). The clock's records are cut into attempts at
+//     each drop (a time smaller than the one before, or -1 after a time); a record of -1 belongs to none, and an attempt
+//     whose clock does not rise is none (a time left standing from the run before). An attempt starts at its last record
+//     of 0, or, when it begins above 0, at its first record (its start is not in the run), and ends at the first record
+//     of its last time; it is finished when that time stands at least STAGE_DONE_S (1 s). The stage is the last finished
+//     attempt, else the attempt whose clock rose most: from and to (both included) are its start and end, stageMs its
+//     final time in whole ms when it is finished, else null. For a run that ends with its finish stageMs is telemetry.js
+//     stageResult's. Without a stage clock, or one that never rises, from..to is the whole run (why('stage')),
+//   stageNote: null, or a sentence when the run holds more than one attempt: how many, and which one counts (also for a
+//     finished stage, where why('stage') is null: it is no reason a value is not known),
 //   setup: { name, surface, values, compound } | null: the setup the model works with,
 //   setupSource: 'named' (setupName) | 'file' (the run file's, not refused) | null (none: why('model')). The file's setup
 //     is refused when the car does not take it as it is (a value out of range or between two steps, an option or tyres
@@ -50,7 +52,7 @@ import { RunFileError, decodeRun } from '../setups/runfile.js';
 import { acceptedValues, paramsForSurface, runSetupOwn, runSetupSurface, saveSetupValues, setupCar, startCompound } from '../setups/runsetup.js';
 import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
-import { stageResult } from '../setups/telemetry.js';
+import { STAGE_DONE_S, STAGE_HOLD_S } from '../setups/telemetry.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
 
@@ -155,75 +157,100 @@ function fileSetupOf(car, own, file, track) {
     return { problem: `The setup saved with this run ("${file.name}") is for a road surface the ${car.slug} has no setups for, so the values `
       + `from the physics model are not known. Name a setup (${hint}) to get them.` };
   }
-  const odd = notTaken(car.data, file, setup);
-  if (odd.length) {
-    const shown = odd.slice(0, ODD_NAMED_MAX), more = odd.length - shown.length;
-    return { problem: `The setup saved with this run ("${file.name}") holds values the ${car.slug} does not take as they are: `
-      + `${more ? `${shown.join(', ')} and ${more} more` : list(shown)}. So it is not used, and the values from the physics model are not `
-      + `known. Name the setup that was driven (${hint}) to get them.` };
+  const { odd, lacking } = notTaken(car.data, file, setup);
+  if (odd.length || lacking.length) {
+    const named = items => {
+      const shown = items.slice(0, ODD_NAMED_MAX), more = items.length - shown.length;
+      return more ? `${shown.join(', ')} and ${more} more` : list(shown);
+    };
+    const settings = `${lacking.length === 1 ? 'setting' : 'settings'} ${named(lacking)}, which the ${car.slug} has now`;
+    const end = `the values from the physics model are not known. Name the setup that was driven (${hint}) to get them.`;
+    if (!odd.length) {
+      return { problem: `This run was saved without the ${settings}, so the setup saved with it ("${file.name}") is not used and ${end}` };
+    }
+    return { problem: `The setup saved with this run ("${file.name}") holds values the ${car.slug} does not take as they are: ${named(odd)}.`
+      + `${lacking.length ? ` The run was also saved without the ${settings}.` : ''} So the setup is not used, and ${end}` };
   }
   return { setup: { name: setup.name, surface: setup.surface, values: setup.values, compound: setup.compound } };
 }
 
-/** What of the file's setup the page changed in making it a setup of the car (`made`: runSetupOwn's): one text each,
- *  "<setting id> <the file's value>", "<setting id> (missing)", "<id> (not a setting of this car)", "tyres <id>". */
+/** What of the file's setup the page changed in making it a setup of the car (`made`: runSetupOwn's): { odd: the values
+ *  the car does not take, one text each, "<setting id> <the file's value>", "<id> (not a setting of this car)", "tyres
+ *  <id>"; lacking: the ids of the car's settings the file does not have (a file of an older page) }. */
 function notTaken(data, file, made) {
   const ids = new Set(data.params.map(p => p.id));
   const shown = v => (v === '' ? '(empty)' : String(v));
-  const out = [];
+  const odd = [];
   for (const [id, v] of Object.entries(file.values)) {
-    if (!ids.has(id)) out.push(`${id} (not a setting of this car)`);
-    else if (!sameValue(made.values[id], v)) out.push(`${id} ${shown(v)}`);
+    if (!ids.has(id)) odd.push(`${id} (not a setting of this car)`);
+    else if (!sameValue(made.values[id], v)) odd.push(`${id} ${shown(v)}`);
   }
-  for (const id of Object.keys(made.values)) if (!Object.hasOwn(file.values, id)) out.push(`${id} (missing)`);
   // a file saved before the page knew the surface holds the tyres the page picked without one: the surface's own are used
-  if (file.surface !== '' && file.compound !== made.compound) out.push(`tyres ${shown(file.compound)}`);
-  return out;
+  if (file.surface !== '' && file.compound !== made.compound) odd.push(`tyres ${shown(file.compound)}`);
+  return { odd, lacking: Object.keys(made.values).filter(id => !Object.hasOwn(file.values, id)) };
 }
 const sameValue = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= SAME : a === b);
 
-/** The stage's records: { from, to, ms, problem }. */
+/** The stage clock's attempts (see the top of this file): [{ from, to, end (its last record), startSeen, rose, ms, held
+ *  (s its last time stands, to its last record), finished }]. */
+function attemptsOf(cols) {
+  const S = cols.stageMs, T = cols.t, n = cols.n, out = [];
+  for (let a = 0; a < n;) {
+    if (S[a] < 0) { a++; continue; }
+    let b = a;
+    while (b + 1 < n && S[b + 1] >= S[b]) b++;
+    if (S[b] > S[a]) {
+      let to = b;
+      while (S[to - 1] === S[b]) to--;
+      let from = a;
+      while (S[from] === 0 && S[from + 1] === 0) from++;
+      const held = T[b] - T[to];
+      out.push({ from, to, end: b, startSeen: S[a] === 0, rose: S[b] - S[a], ms: S[b], held, finished: held >= STAGE_DONE_S - 1e-9 });
+    }
+    a = b + 1;
+  }
+  return out;
+}
+
+const ATTEMPT = k => (k === 1 ? 'attempt' : 'attempts');
+
+/** The stage's records: { from, to, ms, problem, note }. */
 function stageOf(cols) {
-  const n = cols.n, S = cols.stageMs, whole = { from: 0, to: n - 1, ms: null };
+  const n = cols.n, S = cols.stageMs, whole = { from: 0, to: n - 1, ms: null, note: null };
   if (!S || !S.length || !S.some(v => v >= 0)) {
     return { ...whole, problem: 'This run was saved without the game\'s stage clock, so its start and finish are not known: the whole run counts, '
       + 'with any time standing before the start and after the finish.' };
   }
-  const ms = stageResult(cols);
-  // to: the first record of the final time; without the finish, the last record of the longest stretch (in t) over which
-  // the clock ran, never going back (an attempt; a time left standing from the run before is a short one)
-  let to = -1;
-  if (ms !== null) {
-    to = n - 1;
-    while (to > 0 && S[to - 1] === ms) to--;
-  } else {
-    let longest = -1;
-    for (let a = 0; a < n;) {
-      if (!(S[a] > 0)) { a++; continue; }
-      let b = a;
-      while (b + 1 < n && S[b + 1] > 0 && S[b + 1] >= S[b]) b++;
-      if (cols.t[b] - cols.t[a] >= longest) { longest = cols.t[b] - cols.t[a]; to = b; }
-      a = b + 1;
-    }
+  const tries = attemptsOf(cols);
+  if (!tries.length) {
+    return { ...whole, problem: 'The game\'s stage clock never runs in this run (it shows no time, or one time that stands still), so the '
+      + 'stage\'s start and finish are not known: the whole run counts.' };
   }
-  if (to < 0) {
-    return { ...whole, problem: 'The game\'s stage clock never ran in this run, so its start and finish are not known: the whole run counts.' };
+  // the last finished attempt, else the one whose clock rose most (the later of two that rose as much)
+  let k = -1;
+  for (let i = 0; i < tries.length; i++) if (tries[i].finished) k = i;
+  if (k < 0) for (let i = 0; i < tries.length; i++) if (k < 0 || tries[i].rose >= tries[k].rose) k = i;
+  const st = tries[k];
+  const sentences = [];
+  if (!st.startSeen) {
+    sentences.push('This run does not show the stage\'s start (the game\'s stage clock does not show 0 right before it runs: it is already '
+      + 'running at the first record, or comes from no time or a higher one), so the stage counts from the first record on which the clock ran.');
   }
-  // from: back along the stretch that ends at `to`, to its start (a 0, or a time above the stretch's: a restart)
-  let i = to;
-  while (i > 0 && S[i - 1] > 0 && S[i - 1] <= S[i]) i--;
-  const startSeen = i > 0 && S[i - 1] >= 0;
-  const from = startSeen && S[i - 1] === 0 ? i - 1 : i;
-  const missing = [!startSeen && 'start', ms === null && 'finish'].filter(Boolean);
-  const problem = !missing.length ? null
-    : missing.length === 2 ? 'This run holds neither the stage\'s start nor its finish (the game\'s stage clock is already running at its first '
-      + 'record, or shows no time before it runs, and does not stand on a final time at its end), so the stage counts from the first record the '
-      + 'clock ran to the last record of the longest stretch over which it ran.'
-      : missing[0] === 'start' ? 'This run does not show the stage\'s start (the game\'s stage clock is already running at its first record, or '
-        + 'shows no time before it runs), so the stage counts from the first record the clock ran.'
-        : 'This run does not hold the stage\'s finish (the game\'s stage clock does not stand on a final time at its end), so the stage counts up '
-          + 'to the last record of the longest stretch over which the clock ran.';
-  return { from, to, ms, problem };
+  if (!st.finished) {
+    sentences.push(st.end === n - 1 && st.held > STAGE_HOLD_S
+      ? `This run ends ${st.held.toFixed(1)} s after the game's stage clock stopped, too soon to be sure that it stopped at the finish (the `
+        + `finish stands at least ${STAGE_DONE_S} s), so the stage time is not known: the stage counts up to the record where the clock stopped.`
+      : 'This run does not hold the stage\'s finish (the game\'s stage clock does not stand on a final time for at least '
+        + `${STAGE_DONE_S} s), so the stage time is not known: the stage counts up to the clock's last time.`);
+  }
+  const m = tries.length;
+  const which = st.finished
+    ? (k === m - 1 ? 'the last one, which reaches the finish' : `the last one that reaches the finish (the ${m - 1 - k === 1 ? 'one' : `${m - 1 - k}`} `
+      + `after it ${m - 1 - k === 1 ? 'does' : 'do'} not)`)
+    : 'the one on which the clock got furthest, as none reaches the finish';
+  const note = m > 1 ? `This run holds ${m} ${ATTEMPT(m)} at the stage (the game's stage clock started again ${m - 1} `
+    + `${m - 1 === 1 ? 'time' : 'times'}); attempt ${k + 1} counts, ${which}.` : null;
+  return { from: st.from, to: st.to, ms: st.finished ? st.ms : null, problem: sentences.length ? sentences.join(' ') : null, note };
 }
 
 /** Open a saved run (see the top of this file). Throws AnalysisError. */
@@ -268,7 +295,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
     name, cols, carModel, track, started,
     slug: car?.slug ?? null,
     car: car ? { data: car.data, game: car.game, axles: car.axles, stages: car.stages } : null,
-    stageMs: stage.ms, from: stage.from, to: stage.to,
+    stageMs: stage.ms, from: stage.from, to: stage.to, stageNote: stage.note,
     memo(key, fn) {
       if (cache.has(key)) return cache.get(key);
       const value = fn(run);

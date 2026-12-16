@@ -23,7 +23,8 @@
 //   most MOST_GROUPS groups. Corners and their phases: not known until Task 7.
 // - range: one of { time: [a, b] } seconds or { distance: [a, b] } metres from the stage's start (both ends in), or
 //   { corner, phase? } (not known until Task 7). None: the stage, from run.from to run.to. Without a stage start (see
-//   run.why('stage')) the run's first record is 0, and the answer's note says so, with a range of its own too.
+//   run.why('stage')) the run's first record is 0, and the answer's note says so, with a range of its own too. A run with
+//   more than one attempt at the stage has run.stageNote in the note as well (series too).
 // - stats: of mean, median, spread (the standard deviation), min, max, p10, p90 (each value, each part), share and link
 //   (the correlation of the first two values, with its record count). Default: mean, min and max. share gives
 //   share_of_range_pct, the row's seconds in percent of the range's seconds before the filter, and with a grouping
@@ -578,7 +579,7 @@ export function measure(run, request) {
   if (noRecords) answer.noValue = { records: noRecords, seconds: secs(noSeconds) };
   if (missing.length) answer.missing = missing;
   if (stats.includes('link')) answer.linkNote = LINK_NOTE;
-  const stageNote = run.why('stage');
+  const stageNote = [run.why('stage'), run.stageNote].filter(Boolean).join(' ');
   if (stageNote) answer.note = stageNote;
   const size = JSON.stringify(answer).length;
   if (size > MOST_CHARACTERS) {
@@ -677,6 +678,7 @@ export function series(run, request) {
       empty && 'A null is a step in which that value has no number.',
       apart && 'A null lowest and highest is a step in which that value goes round half a turn or more.',
       run.why('stage'),
+      run.stageNote,
     ].filter(Boolean);
     if (notes.length) answer.note = notes.join(' ');
     return answer;
