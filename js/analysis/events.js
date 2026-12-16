@@ -22,10 +22,16 @@
 //   - slide: the page's slides (telemetry.js slides). strength: the largest angle between where the car points and
 //     where it goes (°); wheels [].
 //   - lockUp, wheelspin (need the tyres' values): the game's slip ratio of a wheel with load (telemetry.js
-//     wheelHasLoad) at LOCK_SLIP (-90 %) or less, or WHEELSPIN_SLIP (+50 %) or more; pieces of one wheel at most
-//     SLIP_JOIN_S (0.1 s) apart are one, kept when SLIP_MIN_S (0.05 s) long or longer; the wheels' pieces that
-//     overlap are one event. strength: the largest slip of its wheels (% of the wheel's speed). A wheelspin starting
-//     within LAUNCH_M (5 m) of the stage's start is the launch: launch: true.
+//     wheelHasLoad) at LOCK_SLIP (-90 %) or less, or WHEELSPIN_SLIP (+50 %) or more, while the car moves forward
+//     (localVelocity's forward part not below 0), not in reverse gear, at TRAVEL_KMH (5 km/h) or faster (neutral counts:
+//     the game records it in every gear change, and on the recorded runs wheels lock in a downshift while braking); a lock-up also needs
+//     the brake pedal at BRAKE_ON (5 %) or more. Wheelspin within LAUNCH_M (5 m) of the stage's start counts below
+//     TRAVEL_KMH too (the launch from standing). Pieces of one wheel at most SLIP_JOIN_S (0.1 s) apart are one, kept when
+//     SLIP_MIN_S (0.05 s) long or longer; the wheels' pieces that overlap are one event. strength: the largest slip of its
+//     wheels (%: the slip ratio is the wheel's speed at its tread less the ground's speed, as a share of the ground's
+//     speed). A wheelspin starting within LAUNCH_M of the stage's start at LAUNCH_KMH (12 km/h) or slower is the launch:
+//     launch: true. Wheels that nearly stop the same way without the brake pedal are no lock-up (the handbrake is not in
+//     the game's data): eventsAnswer's note counts them (lockedWithoutBrake).
 //   - spin: the car moves backwards along where it points (telemetry.js slidePoints: ahead below 0, so more than 90°
 //     from its path), at TRAVEL_KMH (5 km/h) or faster, for SPIN_MIN_S (0.1 s) or longer, in no record in reverse
 //     gear. strength: the largest angle (°); wheels []. corners.js leaves a bend with a spin in it out.
@@ -62,7 +68,9 @@ export const LOCK_SLIP = -0.9; // a locked wheel: slip ratio at this or less (a 
 export const WHEELSPIN_SLIP = 0.5; // a spinning wheel: slip ratio at this or more (4 to 5 times the slip at which the tyres grip most, 0.10 to 0.13)
 export const SLIP_JOIN_S = 0.1; // pieces of one wheel's lock or spin at most this far apart are one (s)
 export const SLIP_MIN_S = 0.05; // a lock or a spin of a wheel this long or longer counts (s); 0.03 s and less is a wheel touching down or a bump
-export const LAUNCH_M = 5; // a wheelspin starting within this of the stage's start is the launch (m); on the recorded runs it starts within 1 m
+export const LAUNCH_M = 5; // a wheelspin starting within this of the stage's start can be the launch (m); on the recorded runs it starts within 1 m
+export const LAUNCH_KMH = 12; // ... when it starts at this speed or slower (km/h); on the recorded runs the launch's wheelspin starts under 12 km/h
+export const BRAKE_ON = 0.05; // a lock-up needs the brake pedal at this or more (0 to 1); corners.js's braking too
 export const SPIN_MIN_S = 0.1; // a spin: backwards along where the car points for this long or longer (s); a reset of the car shows 0.05 s
 export const STALL_JOIN_S = 0.1; // a stall: the engine's stops at most this far apart are one (s); the flag flickers 0.01 to 0.02 s apart when it stalls
 export const REVERSAL_MIN = 0.1; // a steering reversal: the least turn back and again (the game's steering scale, 1 = full)
@@ -122,6 +130,17 @@ function overlapping(perWheel) {
     if (last && p.a <= last.b) { last.b = Math.max(last.b, p.b); last.ws.add(p.w); } else out.push({ a: p.a, b: p.b, ws: new Set([p.w]) });
   }
   return out.map(p => ({ a: p.a, b: p.b, wheels: [...p.ws].sort() }));
+}
+
+/** The records of the whole run where the body was hit or the car landed after a jump, one per knock: a hit and a
+ *  landing (or two of either) at most LANDING_S apart are one (a landing often hits the body as well). corners.js counts
+ *  them. */
+export function hitsAndLandings(run) {
+  return run.memo('events:knocks', () => {
+    const T = run.cols.t, all = [...hitsOf(run).map(m => recordAt(T, m.from)), ...jumpsOf(run).map(j => j.b)].sort((a, b) => a - b), out = [];
+    for (const i of all) if (!out.length || T[i] - T[out[out.length - 1]] > LANDING_S + 1e-9) out.push(i);
+    return out;
+  });
 }
 
 /** The jumps of the whole run: the four wheels' air marks at once, AIR_S or longer. -> [{ a, b }] records. */
@@ -205,7 +224,7 @@ const KINDS = {
     return slides(run.cols, Infinity).filter(s => inStage(run, s.from)).sort((a, b) => a.from - b.from)
       .map(s => eventOf(run, 'slide', s.from, s.to, s.peak, '°', []));
   },
-  lockUp: run => slipEvents(run, 'lockUp', s => s <= LOCK_SLIP),
+  lockUp: run => slipEvents(run, 'lockUp', s => s <= LOCK_SLIP, true),
   wheelspin: run => slipEvents(run, 'wheelspin', s => s >= WHEELSPIN_SLIP),
   spin(run) {
     return spins(run).filter(s => inStage(run, s.from)).map(s => eventOf(run, 'spin', s.from, s.to, s.peak, '°', []));
@@ -269,12 +288,19 @@ function stopEvents(run, kind, mark, stop) {
   });
 }
 
-/** The wheels' lock-ups or wheelspin (see the top of this file). */
-function slipEvents(run, kind, on) {
+/** The wheels' lock-ups or wheelspin (see the top of this file); brake: true for a lock-up, which needs the brake pedal, or
+ *  false for the same without it (the handbrake's). */
+function slipEvents(run, kind, on, brake = null) {
   const why = run.why('tyres');
   if (why) return { why };
-  const { slipRatio: R, wheelLoad: L } = run.cols, D = distanceOf(run);
-  const perWheel = [0, 1, 2, 3].map(w => piecesOf(run, i => wheelHasLoad(L[i * 4 + w]) && on(R[i * 4 + w]), SLIP_JOIN_S, SLIP_MIN_S));
+  const { slipRatio: R, wheelLoad: L, speedKmh: V, gear: G, brake: B, localVelocity: LV } = run.cols, D = distanceOf(run);
+  const REVERSE = 0;
+  // the car moves forward, not in reverse gear (neutral counts: the game shows it in every gear change, and a downshift
+  // while braking is where wheels lock), and, for wheelspin near the start, from standing
+  const moving = i => G[i] !== REVERSE && !(LV && LV[i * 3 + 2] < 0)
+    && (V[i] >= TRAVEL_KMH || (kind === 'wheelspin' && D[i] <= LAUNCH_M));
+  const pedal = brake === null ? () => true : brake ? i => B[i] >= BRAKE_ON : i => !(B[i] >= BRAKE_ON);
+  const perWheel = [0, 1, 2, 3].map(w => piecesOf(run, i => wheelHasLoad(L[i * 4 + w]) && on(R[i * 4 + w]) && moving(i) && pedal(i), SLIP_JOIN_S, SLIP_MIN_S));
   const out = [];
   for (const p of overlapping(perWheel)) {
     let a = p.a;
@@ -282,10 +308,19 @@ function slipEvents(run, kind, on) {
     if (!inStage(run, a)) continue;
     let most = 0;
     for (const w of p.wheels) for (let i = p.a; i < p.b; i++) if (wheelHasLoad(L[i * 4 + w]) && on(R[i * 4 + w])) most = Math.max(most, Math.abs(R[i * 4 + w]) * 100);
-    const launch = kind === 'wheelspin' && D[a] <= LAUNCH_M ? { launch: true } : {};
+    const launch = kind === 'wheelspin' && D[a] <= LAUNCH_M && V[p.a] <= LAUNCH_KMH ? { launch: true } : {};
     out.push(eventOf(run, kind, a, p.b, most, '%', p.wheels.map(w => WHEELS[w]), launch));
   }
   return out;
+}
+
+/** How many times wheels nearly stopped as in a lock-up, but without the brake pedal (the handbrake, which the game does
+ *  not send): null when the run lacks the tyres' values. */
+export function lockedWithoutBrake(run) {
+  return run.memo('events:lockedWithoutBrake', () => {
+    const r = slipEvents(run, 'lockUp', s => s <= LOCK_SLIP, false);
+    return Array.isArray(r) ? r.length : null;
+  });
 }
 
 /** The kinds asked for: a list of EVENT_KINDS, else bad-request. */
@@ -342,6 +377,11 @@ export function eventsAnswer(run, request = {}) {
   if (shown.length < all.length) {
     notes.push(`This run has ${all.length} events to list (${EVENT_KINDS.filter(k => counts[k] && !unlisted.includes(k)).map(k => counted(counts[k], k)).join(', ')}); the ${shown.length} `
       + 'strongest are listed, kind by kind in turn.');
+  }
+  const handbrake = kindsOf(request.kinds).includes('lockUp') ? lockedWithoutBrake(run) : null;
+  if (handbrake) {
+    notes.push(`Wheels nearly stopped ${handbrake === 1 ? '1 time' : `${handbrake} times`} without the brake pedal; these are not listed as lock-ups: `
+      + 'the handbrake is not in the game\'s data, so whether it was pulled is not known.');
   }
   if (run.why('stage')) notes.push(run.why('stage'));
   if (run.stageNote) notes.push(run.stageNote);

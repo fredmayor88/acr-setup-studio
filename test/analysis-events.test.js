@@ -131,6 +131,34 @@ test('task 7: wheelspin: 50 % slip or more for at least 0.05 s; the launch at th
   near(list[1].strength, 80, 1e-4, 'spin');
 });
 
+test('task 7 fix 1: no lock-up without the brake pedal (a handbrake is not in the data: counted in the note), none at walking speed', () => {
+  // the rear wheels stopped for 0.4 s at 72 km/h with no brake pedal: a handbrake pull
+  const hand = edited({}, (cols, K) => during(cols, K.corner.to + 0.5, K.corner.to + 0.9, i => { cols.slipRatio[i * 4 + 2] = -1; cols.slipRatio[i * 4 + 3] = -1; cols.brake[i] = 0; }));
+  const run = open(hand);
+  assert.equal(of(events(run).events, 'lockUp').length, 0);
+  const a = eventsAnswer(run, {});
+  assert.match(a.note, /1 time .*without the brake pedal/);
+  assert.match(a.note, /handbrake/);
+  // a lock-up with the brake, at 3 km/h: none (and no handbrake note either)
+  const slow = edited({}, (cols, K) => during(cols, K.braking.from + 0.2, K.braking.from + 0.5, i => { cols.slipRatio[i * 4] = -1; cols.speedKmh[i] = 3; }));
+  assert.equal(of(events(open(slow)).events, 'lockUp').length, 0);
+  assert.doesNotMatch(eventsAnswer(open(slow), {}).note, /handbrake/);
+});
+
+test('task 7 fix 1: no lock-up or wheelspin while moving backwards or in reverse gear; the launch is named by the speed its wheelspin begins at', () => {
+  const reverse = edited({}, () => {});
+  const rev = edited({}, cols => during(cols, 15.5, 15.8, i => { cols.slipRatio[i * 4 + 3] = 0.8; cols.gear[i] = 0; }));
+  assert.equal(of(events(open(rev)).events, 'wheelspin').length, 0, 'reverse gear');
+  const back = edited({}, cols => during(cols, 15.5, 15.8, i => { cols.slipRatio[i * 4 + 3] = 0.8; cols.localVelocity[i * 3 + 2] *= -1; }));
+  assert.equal(of(events(open(back)).events, 'wheelspin').length, 0, 'moving backwards');
+  assert.equal(of(events(open(reverse)).events, 'wheelspin').length, 0, 'none made');
+  // wheelspin within 5 m of the start but beginning at 72 km/h (the start line driven through): no launch
+  const rolling = edited({}, (cols, K) => during(cols, K.stage.start + 0.05, K.stage.start + 0.3, i => { cols.slipRatio[i * 4 + 2] = 1.5; cols.speedKmh[i] = 72; }));
+  const w = of(events(open(rolling)).events, 'wheelspin');
+  assert.equal(w.length, 1);
+  assert.equal(w[0].launch, undefined);
+});
+
 test('task 7: a spin: the car\'s direction turned more than 90 degrees from its path while it moves, not in reverse gear', () => {
   const spun = edited({}, () => {});
   const made = edited({}, cols => during(cols, 15.2, 15.6, i => { cols.heading[i] += Math.PI; }));
