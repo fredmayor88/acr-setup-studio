@@ -1,6 +1,5 @@
 // The car's movement: as the game recorded it (speed, accelerations, turning speeds, pitch and roll), and worked out from it
-// (where the car is on the ground, its slide angle and slide score, the radius of its path, its roll and pitch against the
-// road). Pure.
+// (where the car is on the ground, its slide angle and slide score, its roll and pitch against the road). Pure.
 //
 // How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (Task 6 report):
 // (Two runs hold a crash of up to 460 g, which spoils their correlations; they are left out of the ranges below.)
@@ -29,10 +28,11 @@
 //   game's own speed in the car (localVelocity: to its left, forward), which is the centre of mass's: moved to the middle
 //   of the contact points by the car data's front share (that middle lies 0.04 to 0.29 m ahead of or behind it, by car).
 // - motion.slideScore: the page's slide score (telemetry.js allSlides) of the slide a record is in.
-// Not given: the radius of the path at each record (corners.js's 20 m curvature): against the speed over the yaw rate over
-// the same 20 m it is within 15 % on only 53 to 92 % of the records of a run (the corners list keeps each corner's radius).
 // - motion.rollToRoad, pitchToRoad: the recorded roll and pitch less the road's slopes (groups/road.js). Checked against
 //   the suspension's and the tyres' compression left against right and front against rear.
+// Not given (measurements.js lists it as absent): the radius of the path at each record (corners.js's 20 m curvature):
+// against the speed over the yaw rate over the same 20 m it is within 15 % on only 53 to 92 % of the records of a run (the
+// corners list keeps each corner's radius).
 import { DEG, recorded, recordedOf3 } from './recorded.js';
 import { placeOf } from '../place.js';
 import { slopesOf } from './road.js';

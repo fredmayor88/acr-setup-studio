@@ -95,8 +95,10 @@ test('task 8: motion.slideScore is the score of the slide a record is in, 0 outs
   assert.equal(S[at(run, 6.5)], 0, 'before the slide');
 });
 
-test('task 8: the radius of the path at each record is not in the table: it failed its check', () => {
-  assert.throws(() => measurement('motion.cornerRadius'), /no measurement/);
+test('task 8: the radius of the path at each record is absent: it failed its check; the corners list keeps each corner\'s', () => {
+  const m = measurement('motion.cornerRadius');
+  assert.equal(m.absent, 'could not be checked');
+  assert.match(m.text, /corners/);
 });
 
 test('task 8: motion.rollToRoad and pitchToRoad are the body\'s roll and pitch less the road\'s slopes', () => {

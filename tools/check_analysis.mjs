@@ -17,6 +17,7 @@ import { openRun } from '../js/analysis/run.js';
 import { measurement, valuesOf } from '../js/analysis/measurements.js';
 import { distanceOf } from '../js/analysis/along.js';
 import { corners } from '../js/analysis/corners.js';
+import { events } from '../js/analysis/events.js';
 import { levelFrame } from '../js/setups/replay.js';
 import { tyreStiffness } from '../js/setups/given.js';
 import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
@@ -173,6 +174,40 @@ CHECKS.push({
     return { pass: r.pass && p.pass, text: `roll: ${r.text}; pitch: ${p.text}` };
   },
 });
+
+// C7: tyre.inAir: off the road the game's tyre forces are 0, and a car with all four wheels off the road falls. After the
+// first run (2026-12-16) (b) lets a stretch through that lies in a hit of the body (events.js, the page's hits): of the four
+// stretches of 0.1 s or more on the 26 runs, all in crashes, three fall at about 1 g and one of b-1's does not (a hit of
+// 54,600 N at 48 km/h, mean vertical g -0.12); the measurement's text now says a wheel is off the road also in a crash.
+CHECKS.push({
+  id: 'C7', values: ['tyre.inAir'],
+  limit: 'fx and fy exactly 0 on 100 % of the wheel-records off the road; every stretch of 0.1 s or more with all four wheels off the road: '
+    + 'mean vertical g <= -0.8, or the stretch is in a hit of the body',
+  applies: run => run.why('tyres'),
+  run(run) {
+    const c = run.cols, A = values(run, 'tyre.inAir'), gv = values(run, 'motion.gVertical');
+    let air = 0, still = 0;
+    for (let j = 0; j < c.n * 4; j++) if (A[j] === 100) { air++; if (c.fx[j] === 0 && c.fy[j] === 0) still++; }
+    const hits = events(run, { kinds: ['hit'] }).events, inHit = (a, b) => hits.some(h => h.from <= a && h.to >= b);
+    const all4 = i => A[i * 4] === 100 && A[i * 4 + 1] === 100 && A[i * 4 + 2] === 100 && A[i * 4 + 3] === 100;
+    const stretches = [];
+    for (let i = 0; i < c.n;) {
+      if (!all4(i)) { i++; continue; }
+      let j = i, sum = 0;
+      while (j < c.n && all4(j)) sum += gv[j++];
+      if (c.t[j - 1] - c.t[i] >= 0.1 - 1e-9) stretches.push({ mean: sum / (j - i), hit: inHit(i, j - 1) });
+      i = j;
+    }
+    return { pass: still === air && stretches.every(x => x.mean <= -0.8 || x.hit),
+      text: `wheel-records off the road ${air}, forces 0 on ${still}; stretches of 0.1 s or more with all four off the road, mean vertical g: `
+        + `${stretches.map(x => `${f3(x.mean)}${x.hit ? ' (in a hit)' : ''}`).join(', ') || 'none'}` };
+  },
+});
+
+// C8 (tyre.forceOverLoad: the summed tyre forces and loads against the car's mass times its acceleration, slope 1 +- 0.08,
+// r >= 0.9 along, across and for the loads) failed on all 26 runs: across slope 0.83 to 0.96, loads 0.43 to 0.91 (Task 8
+// report). C9 (tyre.slipAngleFromMovement against the game's slip angle, slope 1 +- 0.05, r >= 0.95, median difference
+// <= 0.3 deg) failed on b-5 and c-6 (slope 1.71 and 1.54, r 0.67 and 0.73: spins). Both are absent from the table.
 
 // ------------------------------------------------------------------ the command
 

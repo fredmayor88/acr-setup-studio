@@ -1,5 +1,6 @@
-// Each tyre as the game recorded it: load, pressure, wheel speed, slip, forces, aligning torque, temperature. Squash, force
-// over load, share of the limit slip, grip used and slip angle from the movement come with Tasks 8 and 10. Pure.
+// Each tyre as the game recorded it: load, pressure, wheel speed, slip, forces, aligning torque, temperature; and, worked
+// out (Task 8), whether the wheel is off the road. The share of the limit slip is js/analysis/slide.js (Task 10's grip
+// values use it); grip used comes with Task 10. Pure.
 //
 // How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (Task 6 report; game-assumptions.md):
 // - slipAngle: in radians, minus the angle from where the tyre points (tyreContactHeading, backwards) to where its contact
@@ -20,12 +21,31 @@
 // - slipAngle stays within 87 degrees on every run (b-5 and c-6 come closest), so it never goes round.
 // - tyreCoreTemperature kelvin. tyreTemp holds the same numbers (in 23 runs in every record, in three others all but 2 to 4
 //   records, at most 0.0004 K apart), so it is not given twice.
+//
+// Worked out (Task 8; tools/check_analysis.mjs, Task 8 report):
+// - tyre.inAir: 100 where the wheel's load is 0 or less (the page's rule, wheelHasLoad). Check C7 on the 26 runs: there the
+//   game's fx and fy are exactly 0 on all 56,790 wheel-records. The four stretches of 0.1 s or more with all four wheels
+//   off the road are all in crashes: three fall (mean vertical g -0.96 to -1.02), one is the body against something (-0.12),
+//   so the text says off the road, not in the air.
+// Not given (measurements.js lists them as absent), as their checks failed:
+// - the force over the load (hypot(fx, fy) / load): the four tyres' summed forces and loads do not match the car's mass
+//   times its acceleration (the game's accG): across the car 4 to 17 % short, the loads' slope 0.43 to 0.91, on every run;
+// - the slip angle from the tyres' movement (for runs without the game's): it matches the game's on 24 runs, but in the
+//   spins of two the game's stays within 90 degrees and lags it (e.g. 9 against 25 degrees);
+// - the tyre's squash: the game's wheel speed and slip ratio go with the unloaded radius, so nothing in the data shows it.
 import { recorded } from './recorded.js';
 import { wheelHasLoad } from '../../setups/telemetry.js';
 
 const game = { group: 'tyres', source: 'game', per: 'wheel', needs: [] };
 const tyres = { ...game, needs: ['tyres'] };
 const onTheGround = { column: 'wheelLoad', label: 'wheel loads', rule: wheelHasLoad };
+
+/** 100 where a wheel has no load (off the road), 0 where it has. */
+function inAir(run) {
+  const W = run.cols.wheelLoad, out = new Float32Array(W.length);
+  for (let j = 0; j < W.length; j++) out[j] = Number.isNaN(W[j]) ? NaN : wheelHasLoad(W[j]) ? 0 : 100;
+  return out;
+}
 
 export const MEASUREMENTS = [
   { ...game, id: 'tyre.load', unit: 'N', sign: '',
@@ -55,4 +75,7 @@ export const MEASUREMENTS = [
   { ...game, id: 'tyre.temperature', unit: '°C', sign: '',
     text: 'The tyre\'s temperature in °C, one value per tyre, as the game sends it.',
     get: recorded({ column: 'tyreCoreTemperature', label: 'tyres\' temperature', add: -273.15 }) },
+  { ...game, source: 'calculated', id: 'tyre.inAir', unit: '%', sign: '', decimals: 0,
+    text: 'Whether the wheel is off the road: 100 while its tyre has no load (in the air, or in a crash with the body against something) and 0 on the road. Its mean over a part of the run is the share of that time the wheel was off the road.',
+    get: inAir },
 ];

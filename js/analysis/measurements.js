@@ -15,8 +15,8 @@
 // - decimals: the most decimals an answer gives (by unit when absent); every number also keeps at most 4 significant
 //   digits;
 // - wraps: for a value that goes round, a whole turn in its unit (360 for degrees): its statistics are taken by direction
-//   (query.js statisticsOf). Nothing in the table goes round today: the slip angle stays within 87 degrees on every
-//   recorded run, and the heading is not in it.
+//   (query.js statisticsOf). Only motion.slideAngle goes round (a car moving backwards is at 180 degrees); the slip angle
+//   stays within 87 degrees on every recorded run, and the heading is not in the table.
 // The values the game never sends, and those not in the data at all, are in the table too, with `absent` and the reason,
 // so a question about them gets that answer instead of a search.
 
@@ -55,6 +55,15 @@ const ABSENT = [
     + 'follow how fast the wheels move up and down on every recorded run, so it could not be checked.'],
   ['road.bumps', 'road', NOT_CHECKED, 'The bumps under each wheel are not given: worked out from where each tyre touches the road, they do '
     + 'not follow how fast the wheels move up and down on every recorded run, so they could not be checked.'],
+  // Task 8: see groups/motion.js and groups/tyres.js
+  ['motion.cornerRadius', 'motion', NOT_CHECKED, 'The radius of the car\'s path at each moment is not given: worked out from the path, it does not match '
+    + 'the speed and turning rate in gentle bends on every recorded run, so it could not be checked. The list of corners gives each corner\'s radius.'],
+  ['tyre.squash', 'tyres', NOT_CHECKED, 'How far each tyre is squashed is not given: the game\'s wheel speed and slip ratio go with the tyre\'s '
+    + 'unloaded radius, so nothing in the data shows the squash and it could not be checked.'],
+  ['tyre.forceOverLoad', 'tyres', NOT_CHECKED, 'The tyre\'s force over its load is not given: the four tyres\' forces and loads do not add up to the car\'s '
+    + 'mass times its acceleration on any recorded run, so it could not be checked. tyre.forceAlong, tyre.forceSideways and tyre.load are the game\'s own.'],
+  ['tyre.slipAngleFromMovement', 'tyres', NOT_CHECKED, 'The slip angle worked out from the tyres\' movement is not given: it differs from the game\'s '
+    + 'slip angle in spins on two of the recorded runs, so it could not be checked. tyre.slipAngle is the game\'s own.'],
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
