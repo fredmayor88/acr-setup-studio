@@ -580,7 +580,7 @@ function overview(run, own) {
   }
   out.notKnown = notKnownOf(run);
   if (own.note) notes.push(own.note);
-  out.notes = notes;
+  if (notes.length) out.notes = notes;
   out.units = { 'stage.time_s': 's, the game\'s stage clock at the finish (null: no finish in this run)', 'stage.length_m': 'm driven from the stage\'s start',
     'stage.seconds': 's from the stage\'s start to its end in this run', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference' };
   return out;
