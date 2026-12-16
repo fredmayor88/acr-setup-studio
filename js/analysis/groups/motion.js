@@ -1,5 +1,6 @@
-// The car's movement as the game recorded it: speed, accelerations, turning speeds, pitch and roll. Position, slide angle,
-// slide score, corner radius and the body against the road come with Task 8. Pure.
+// The car's movement: as the game recorded it (speed, accelerations, turning speeds, pitch and roll), and worked out from it
+// (where the car is on the ground, its slide angle and slide score, the radius of its path, its roll and pitch against the
+// road). Pure.
 //
 // How each sign and unit was confirmed on the 26 recorded runs, above 30 km/h (Task 6 report):
 // (Two runs hold a crash of up to 460 g, which spoils their correlations; they are left out of the ranges below.)
@@ -17,10 +18,56 @@
 // - pitch positive nose up, roll positive left side down, in radians (research/game-assumptions.md).
 // - speedKmh: its sum over time gives the line's length within 0.2 % on 25 runs: km/h.
 // Not given: localVelocity's second value, which does not follow the vertical speed (r -0.08 to -0.23): its meaning is not
-// known. Its first and third (sideways and forward speed) are left to Task 8's slide angle.
+// known. Its first and third (sideways and forward speed) check the slide angle (tools/check_analysis.mjs).
+//
+// Worked out (Task 8), each checked on the recorded runs with tools/check_analysis.mjs (its numbers: the Task 8 report):
+// - motion.positionX, positionY: place.js placeOf, the page's map line (the middle of the four contact points) seen from
+//   above the right way round, a record far from the path left out. Checked: the car's left is its forward turned left
+//   (as the page's map draws it), every corner's side has the yaw rate's sign, the length along them is the speed's.
+// - motion.slideAngle: the page's direction of travel (telemetry.js slideAt: the path of the middle of the four contact
+//   points) against the car's long axis, the angle of its slide chart and slide score, with a sign. Checked against the
+//   game's own speed in the car (localVelocity: to its left, forward), which is the centre of mass's: moved to the middle
+//   of the contact points by the car data's front share (that middle lies 0.04 to 0.29 m ahead of or behind it, by car).
+// - motion.slideScore: the page's slide score (telemetry.js allSlides) of the slide a record is in.
+// Not given: the radius of the path at each record (corners.js's 20 m curvature): against the speed over the yaw rate over
+// the same 20 m it is within 15 % on only 53 to 92 % of the records of a run (the corners list keeps each corner's radius).
+// - motion.rollToRoad, pitchToRoad: the recorded roll and pitch less the road's slopes (groups/road.js). Checked against
+//   the suspension's and the tyres' compression left against right and front against rear.
 import { DEG, recorded, recordedOf3 } from './recorded.js';
+import { placeOf } from '../place.js';
+import { slopesOf } from './road.js';
+import { allSlides, slideAt } from '../../setups/telemetry.js';
 
 const game = { group: 'motion', source: 'game', per: 'car', needs: [] };
+const calc = { group: 'motion', source: 'calculated', per: 'car', needs: [] };
+
+/** One of placeOf's two coordinates as a measurement's values. */
+const placeAxis = axis => run => Float32Array.from(placeOf(run)[axis]);
+
+/** motion.slideAngle: atan2 of the page's sideways and forward speed (slideAt), the sideways turned so that moving to the
+ *  car's right is positive; NaN where the page has no direction of travel (below 5 km/h: slideAt gives 0 and 0 there). */
+function slideAngle(run) {
+  const n = run.cols.n, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const { side, ahead } = slideAt(run.cols, i);
+    out[i] = side === 0 && ahead === 0 ? Number.NaN : Math.atan2(-side, ahead) * DEG;
+  }
+  return out;
+}
+
+/** motion.slideScore: each record of a slide (allSlides, from..to) its slide's score, 0 elsewhere. */
+function slideScore(run) {
+  const out = new Float32Array(run.cols.n);
+  for (const s of allSlides(run.cols)) out.fill(s.score, s.from, s.to + 1);
+  return out;
+}
+
+/** The body's angle (column `column`, rad) less the road's slope (%, `which` of slopesOf) as an angle, in degrees. */
+const toRoad = (column, which) => run => {
+  const A = run.cols[column], S = slopesOf(run)[which], out = new Float32Array(run.cols.n);
+  for (let i = 0; i < out.length; i++) out[i] = (A[i] - Math.atan(S[i] / 100)) * DEG;
+  return out;
+};
 
 export const MEASUREMENTS = [
   { ...game, id: 'motion.speed', unit: 'km/h', sign: '',
@@ -50,4 +97,31 @@ export const MEASUREMENTS = [
   { ...game, id: 'motion.roll', unit: '°', sign: 'positive left side down',
     text: 'The car\'s roll in degrees against the level, positive with its left side down, so a road sloping across counts too.',
     get: recorded({ column: 'roll', label: 'roll', scale: DEG }) },
+  { ...calc, id: 'motion.positionX', unit: 'm', sign: 'positive to the right on the map',
+    text: 'Where the car is on the ground seen from above, in metres across the map from the game\'s own zero: the middle of where its '
+      + 'four tyres touch the road, as the page\'s map. With motion.positionY it draws the path the right way round (a right-hand bend '
+      + 'turns right); a record far from the path (one wrong record) has no value.',
+    get: placeAxis('x') },
+  { ...calc, id: 'motion.positionY', unit: 'm', sign: 'positive up the map',
+    text: 'Where the car is on the ground seen from above, in metres up the map from the game\'s own zero. With motion.positionX '
+      + 'it draws the path the right way round (a right-hand bend turns right); a record far from the path (one wrong record) has no value.',
+    get: placeAxis('y') },
+  { ...calc, id: 'motion.slideAngle', unit: '°', wraps: 360, sign: 'positive when the car moves to the right of where it points',
+    text: 'The angle between where the car points and where the middle of its four tyres moves, in degrees, as the page\'s slide chart; '
+      + 'no value below 5 km/h. It is positive when the car moves to the right of where it points (its nose points to the left of its '
+      + 'path, as in a slide through a left-hand bend), negative the other way, and beyond 90 when it moves backwards.',
+    get: slideAngle },
+  { ...calc, id: 'motion.slideScore', unit: '', decimals: 1, sign: '',
+    text: 'The page\'s score of the slide the car is in at that moment (at least 0.3 s with the slide angle over 5 degrees), 0 outside '
+      + 'a slide. Each sideways metre of the slide counts once at a slide angle of 10 degrees and twice at 20, less when the angle goes '
+      + 'up and down more than once, and a slide that ends with the car standing scores 0.',
+    get: slideScore },
+  { ...calc, id: 'motion.rollToRoad', unit: '°', sign: 'positive left side down',
+    text: 'The body\'s roll against the road under it, in degrees, positive with its left side nearer the road: the roll (motion.roll) '
+      + 'less the road\'s slope across the car (road.slopeAcross).',
+    get: toRoad('roll', 'across') },
+  { ...calc, id: 'motion.pitchToRoad', unit: '°', sign: 'positive nose up',
+    text: 'The body\'s pitch against the road under it, in degrees, positive with its nose further from the road: the pitch '
+      + '(motion.pitch) less the road\'s slope along the car (road.slopeAlong).',
+    get: toRoad('pitch', 'along') },
 ];

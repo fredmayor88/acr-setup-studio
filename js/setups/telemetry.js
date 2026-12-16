@@ -1630,8 +1630,9 @@ function standsAfter(cols, to) {
 
 /** Every slide of the run, in run order: [{ from, to, score, peak, smooth, failed }] (see slides).
  *  A failed slide (failed: true, see standsAfter: the car stands within 1 s of its end) has score 0, the rest of
- *  its entry stays. Worked out once per cols; slides and sidewaysScore both read it. */
-function allSlides(cols) {
+ *  its entry stays. Worked out once per cols; slides and sidewaysScore both read it, and so does the analysis
+ *  (js/analysis/groups/motion.js, each record's slide score). The array is shared: do not change it. */
+export function allSlides(cols) {
   let all = SLIDE_ALL.get(cols);
   if (all) return all;
   all = [];

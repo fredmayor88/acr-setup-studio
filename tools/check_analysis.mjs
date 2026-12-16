@@ -1,0 +1,220 @@
+// The checks of the run analysis' calculated values (js/analysis/) on recorded runs: each value against something
+// independent of how it is worked out (a value the game recorded, a balance of forces, or a second way to work it out),
+// with the limit it must reach, written before the check was first run. Not used by the page. Node only.
+//
+//   node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4]
+//
+// Prints one line per check and run (the run file's name only, never its folder): the numbers and PASS, FAIL or
+// "does not apply" with why, then a line per check with how many runs passed. A value is given by the analysis only
+// when its check passes on every run it applies to; the reports of Tasks 8 to 10 hold the numbers. Tasks 9 and 10 add
+// their checks to CHECKS.
+//
+// The car data is the repository's own (setups-data/), handed over as the companion app does.
+
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { openRun } from '../js/analysis/run.js';
+import { measurement, valuesOf } from '../js/analysis/measurements.js';
+import { distanceOf } from '../js/analysis/along.js';
+import { corners } from '../js/analysis/corners.js';
+import { levelFrame } from '../js/setups/replay.js';
+import { tyreStiffness } from '../js/setups/given.js';
+import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
+import { allCarData } from '../testlib/analysisRun.js';
+
+const DEG = 180 / Math.PI, G = 9.81;
+const MOVING_KMH = 30; // the checks look at records above this speed unless they say otherwise
+
+// ------------------------------------------------------------------ numbers
+
+/** Least squares of y on x with an intercept: { slope, intercept, r, count }. */
+export function fit(xs, ys) {
+  const n = xs.length;
+  let sx = 0, sy = 0;
+  for (let i = 0; i < n; i++) { sx += xs[i]; sy += ys[i]; }
+  const mx = sx / n, my = sy / n;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (let i = 0; i < n; i++) { const a = xs[i] - mx, b = ys[i] - my; sxx += a * a; syy += b * b; sxy += a * b; }
+  return { slope: sxy / sxx, intercept: my - (sxy / sxx) * mx, r: sxy / Math.sqrt(sxx * syy), count: n };
+}
+/** The q-quantile of numbers (sorted copy, nearest rank). */
+export function quantile(xs, q) {
+  if (!xs.length) return Number.NaN;
+  const s = Float64Array.from(xs).sort();
+  return s[Math.min(s.length - 1, Math.max(0, Math.round(q * (s.length - 1))))];
+}
+const median = xs => quantile(xs, 0.5);
+const share = (count, all) => (all ? count / all : Number.NaN);
+const f3 = v => (Number.isFinite(v) ? Number(v.toPrecision(4)) : v);
+const pct = v => `${(100 * v).toFixed(1)} %`;
+const values = (run, id) => valuesOf(run, measurement(id));
+const within = (v, lo, hi) => v >= lo && v <= hi;
+/** "slope 0.998, r 0.997 (12,345 records)" and whether slope is within 1 ± tol and r at least rMin. */
+function slopeR(f, tol, rMin) {
+  return { text: `slope ${f3(f.slope)}, r ${f3(f.r)} (${f.count} records)`, pass: Math.abs(f.slope - 1) <= tol && f.r >= rMin };
+}
+
+// ------------------------------------------------------------------ the checks
+// Each: { id, values (the ids it checks), limit (the sentence written before it was first run), applies(run) -> null or
+// why not, run(run) -> { text, pass } }.
+
+export const CHECKS = [];
+
+// C1: motion.positionX and positionY
+CHECKS.push({
+  id: 'C1', values: ['motion.positionX', 'motion.positionY'],
+  limit: 'the car\'s left is its forward turned 90 degrees counter-clockwise on 100 % of records (dot >= 0.999); every corner\'s side has '
+    + 'the sign of its summed yaw rate; the length along the positions in the stage within 1 % of the stage distance; a contact point '
+    + 'at 0, 0, 0 gives no place',
+  applies: () => null,
+  run(run) {
+    const c = run.cols, X = values(run, 'motion.positionX'), Y = values(run, 'motion.positionY');
+    let placed = 0, right = 0, zero = 0, zeroPlaced = 0;
+    for (let i = 0; i < c.n; i++) {
+      for (let w = 0; w < 4; w++) {
+        const o = i * 12 + w * 3, P = c.tyreContactPoint;
+        if (P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0) { zero++; if (!Number.isNaN(X[i])) zeroPlaced++; break; }
+      }
+      if (Number.isNaN(X[i])) continue;
+      placed++;
+      const f = levelFrame(c, i), fx = -f.forward[0], fy = f.forward[2], lx = -f.left[0], ly = f.left[2];
+      if (-fy * lx + fx * ly >= 0.999) right++;
+    }
+    // every corner's side against the yaw rate (positive turning left) summed over its records
+    const yaw = values(run, 'motion.yawRate'), list = corners(run);
+    let sided = 0;
+    for (const k of list) {
+      let turn = 0;
+      for (let i = k.from; i < k.to; i++) turn += yaw[i] * (c.t[i + 1] - c.t[i]);
+      if ((k.side === 'left') === (turn > 0)) sided++;
+    }
+    // the length along the trusted positions in the stage against the speed's
+    const D = distanceOf(run);
+    let along = 0, last = -1;
+    for (let i = run.from; i <= run.to; i++) {
+      if (Number.isNaN(X[i])) continue;
+      if (last >= 0 && c.t[i] - c.t[last] <= 0.1) along += Math.hypot(X[i] - X[last], Y[i] - Y[last]);
+      last = i;
+    }
+    const speedM = D[run.to] - D[run.from], lengthOff = along / speedM - 1;
+    const pass = right === placed && sided === list.length && Math.abs(lengthOff) <= 0.01 && zeroPlaced === 0;
+    return { pass, text: `left of forward ${right}/${placed}; corners with the yaw's side ${sided}/${list.length}; length ${along.toFixed(1)} m `
+      + `against ${speedM.toFixed(1)} m (${(100 * lengthOff).toFixed(2)} %); records with a contact point at 0,0,0: ${zero}, placed ${zeroPlaced}` };
+  },
+});
+
+// C2: motion.slideAngle (the page's: the path of the middle of the four contact points against the heading, telemetry.js
+// slideAt) against the game's own speed in the car (localVelocity: to its left, forward), which is the centre of mass's,
+// moved to that middle: it lies e = wheelbase x (0.5 - front share at rest) ahead of the centre of mass (the car data), so
+// its speed to the left is the centre of mass's plus yaw rate x e. History (2026-12-16, the limit unchanged throughout):
+// run 1 compared the game's unmoved: 17 of 26 passed, slope 0.93 to 1.09 by where the car's weight sits; run 2 (the
+// game's angle as the value, the page's moved as the check, so the noisier one on x) 21 of 26; this is run 3.
+CHECKS.push({
+  id: 'C2', values: ['motion.slideAngle'],
+  limit: 'against atan2(-(localVelocity left + yaw rate x lever arm), localVelocity forward) above 30 km/h: slope 1 +- 0.05, r >= 0.95, '
+    + 'median |difference| <= 0.5 deg',
+  applies: run => run.why('car'),
+  run(run) {
+    const c = run.cols, A = values(run, 'motion.slideAngle'), yaw = values(run, 'motion.yawRate'), xs = [], ys = [], diff = [];
+    const ax = run.car.axles, rest = w => ax[w].load + ax[w].unsprungMass * G, front = rest('front') / (rest('front') + rest('rear'));
+    const e = run.car.game.wheelbase * (0.5 - front), V = c.localVelocity;
+    for (let i = 0; i < c.n; i++) {
+      if (!(c.speedKmh[i] > MOVING_KMH) || Number.isNaN(A[i])) continue;
+      const game = Math.atan2(-(V[i * 3] + yaw[i] / DEG * e), V[i * 3 + 2]) * DEG;
+      let d = A[i] - game;
+      d -= 360 * Math.round(d / 360);
+      xs.push(game); ys.push(game + d); diff.push(Math.abs(d));
+    }
+    const f = fit(xs, ys), s = slopeR(f, 0.05, 0.95), med = median(diff);
+    return { pass: s.pass && med <= 0.5, text: `lever arm ${e.toFixed(3)} m; ${s.text}, median |difference| ${f3(med)} deg, p90 ${f3(quantile(diff, 0.9))} deg` };
+  },
+});
+
+// C3: motion.slideScore: the slides' scores add up to the page's score of the run
+CHECKS.push({
+  id: 'C3', values: ['motion.slideScore'],
+  limit: 'the scores of the run\'s slides, read off the values at each slide\'s first record, add up to the page\'s sidewaysScore total (relative 1e-6)',
+  applies: run => (sidewaysScore(run.cols) ? null : 'the run is shorter than 100 m: the page gives it no score'),
+  run(run) {
+    const S = values(run, 'motion.slideScore'), slides = allSlides(run.cols);
+    let sum = 0;
+    for (const s of slides) sum += S[s.from];
+    const total = sidewaysScore(run.cols).total, off = Math.abs(sum - total) / Math.max(1, total);
+    return { pass: off <= 1e-6, text: `${slides.length} slides, sum ${f3(sum)} against the page's ${f3(total)}` };
+  },
+});
+
+// C4 (motion.cornerRadius, the path's radius at each record) failed (Task 8 report) and is not in the table.
+
+// C5: motion.rollToRoad and pitchToRoad against the suspension's and the tyres' compression
+CHECKS.push({
+  id: 'C5', values: ['motion.rollToRoad', 'motion.pitchToRoad'],
+  limit: 'all four wheels loaded, above 30 km/h: against (wheel travel + tyre squash) left less right over the track (mean of the axles) '
+    + 'and rear less front over the wheelbase: slope 1 +- 0.1, r >= 0.9 each',
+  applies: run => run.why('model'),
+  run(run) {
+    const c = run.cols, given = run.given, travel = run.replay.travel, roll = values(run, 'motion.rollToRoad'), pitch = values(run, 'motion.pitchToRoad');
+    const track = given.car.track, L = given.car.wheelbase, AX = ['front', 'front', 'rear', 'rear'];
+    const rx = [], ry = [], px = [], py = [];
+    for (let i = 0; i < c.n; i++) {
+      if (!(c.speedKmh[i] > MOVING_KMH)) continue;
+      const z = [0, 0, 0, 0];
+      let ok = true;
+      for (let k = 0; k < 4; k++) {
+        const load = c.wheelLoad[i * 4 + k];
+        if (!(load > 0)) { ok = false; break; }
+        z[k] = travel[i * 4 + k] + load / tyreStiffness(given.tyres[AX[k]], c.wheelsPressure[i * 4 + k]);
+      }
+      if (!ok) continue;
+      rx.push((Math.atan2(z[0] - z[1], track.front) + Math.atan2(z[2] - z[3], track.rear)) / 2 * DEG); ry.push(roll[i]);
+      px.push(Math.atan2((z[2] + z[3]) / 2 - (z[0] + z[1]) / 2, L) * DEG); py.push(pitch[i]);
+    }
+    const r = slopeR(fit(rx, ry), 0.1, 0.9), p = slopeR(fit(px, py), 0.1, 0.9);
+    return { pass: r.pass && p.pass, text: `roll: ${r.text}; pitch: ${p.text}` };
+  },
+});
+
+// ------------------------------------------------------------------ the command
+
+async function main(args) {
+  const onlyAt = args.indexOf('--only');
+  const only = onlyAt >= 0 ? new Set(args[onlyAt + 1].split(',')) : null;
+  const files = args.filter((a, k) => !a.startsWith('--') && (onlyAt < 0 || k !== onlyAt + 1));
+  if (!files.length) {
+    console.log('node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4]');
+    process.exitCode = 2;
+    return;
+  }
+  const checks = CHECKS.filter(k => !only || only.has(k.id)), carData = allCarData(), tally = new Map(checks.map(k => [k.id, { pass: 0, fail: 0, skip: 0 }]));
+  for (const k of checks) console.log(`${k.id} ${k.values.join(', ')}: ${k.limit}`);
+  for (const file of files) {
+    const name = basename(file);
+    let run;
+    try {
+      run = openRun({ name, bytes: new Uint8Array(readFileSync(file)), carData });
+    } catch (e) {
+      console.log(`${name}: not opened: ${e.message}`);
+      continue;
+    }
+    for (const k of checks) {
+      const t = tally.get(k.id), why = k.applies(run);
+      if (why) { t.skip++; console.log(`${k.id} ${name}: does not apply: ${why}`); continue; }
+      const start = performance.now();
+      let r;
+      try {
+        r = k.run(run);
+      } catch (e) {
+        r = { pass: false, text: `failed to run: ${e.message}` };
+      }
+      t[r.pass ? 'pass' : 'fail']++;
+      console.log(`${k.id} ${name}: ${r.pass ? 'PASS' : 'FAIL'} ${r.text} (${Math.round(performance.now() - start)} ms)`);
+    }
+  }
+  for (const k of checks) {
+    const t = tally.get(k.id);
+    console.log(`${k.id} ${k.values.join(', ')}: ${t.pass} passed, ${t.fail} failed, ${t.skip} did not apply`);
+  }
+}
+
+if (process.argv[1] && basename(process.argv[1]) === 'check_analysis.mjs') await main(process.argv.slice(2));
+

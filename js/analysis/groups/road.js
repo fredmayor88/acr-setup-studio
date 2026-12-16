@@ -57,6 +57,14 @@ function crest(run) {
   return out;
 }
 
+const slopeAlong = fromPoints((P, o) => rise(P, o + 6, o + 9, o, o + 3));
+const slopeAcross = fromPoints((P, o) => rise(P, o, o + 6, o + 3, o + 9));
+/** road.slopeAlong's and road.slopeAcross's values (%), worked out once per run under the table's own keys: the body's
+ *  pitch and roll against the road (groups/motion.js) read them. -> { along, across } */
+export function slopesOf(run) {
+  return { along: run.memo('value:road.slopeAlong', slopeAlong), across: run.memo('value:road.slopeAcross', slopeAcross) };
+}
+
 export const MEASUREMENTS = [
   { ...calc, id: 'road.height', unit: 'm', sign: 'positive higher',
     text: 'The road\'s height under the car in metres, the middle of where its four tyres touch the road. Only its changes mean '
@@ -65,11 +73,11 @@ export const MEASUREMENTS = [
   { ...calc, id: 'road.slopeAlong', unit: '%', sign: 'positive uphill',
     text: 'The road\'s slope along the car in percent (metres up per 100 m), from where its front and its rear tyres touch the road: '
       + 'positive uphill and negative downhill.',
-    get: fromPoints((P, o) => rise(P, o + 6, o + 9, o, o + 3)) },
+    get: slopeAlong },
   { ...calc, id: 'road.slopeAcross', unit: '%', sign: 'positive when the road falls to the car\'s left',
     text: 'The road\'s slope across the car in percent, from where its left and its right tyres touch the road: positive when the '
       + 'road falls to the car\'s left, negative when it falls to its right (as the roll\'s sign).',
-    get: fromPoints((P, o) => rise(P, o, o + 6, o + 3, o + 9)) },
+    get: slopeAcross },
   { ...calc, id: 'road.crest', unit: 'm', decimals: 3, sign: 'positive on a crest, negative in a dip',
     text: `How far the road under the car stands above the straight line from ${CREST_M} m behind to ${CREST_M} m ahead along the path, `
       + 'in metres: positive on a crest and negative in a dip.',

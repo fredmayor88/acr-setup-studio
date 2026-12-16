@@ -583,9 +583,10 @@ test('task 6 fix round 1: a value that goes round: its mean by direction, the re
   assert.match(d.notKnown, /every way/);
   // the same numbers of a value that does not go round
   assert.deepEqual(statisticsOf([350, 10, 0], [1, 1, 1], { id: 'test.x', unit: '°' }, ['mean', 'min', 'max']), { mean: 120, min: 0, max: 350 });
-  // nothing in the table goes round today: slip angle stays under 90 degrees on every recorded run, and the heading is not in it
-  for (const x of MEASUREMENTS) assert.ok(!('wraps' in x), x.id);
-  assert.ok(listMeasurements().every(x => !('wraps' in x)));
+  // the slide angle goes round (Task 8: it passes 90 degrees moving backwards); nothing else in the table does: the slip
+  // angle stays under 90 degrees on every recorded run, and the heading is not in it
+  assert.deepEqual(MEASUREMENTS.filter(x => 'wraps' in x).map(x => [x.id, x.wraps]), [['motion.slideAngle', 360]]);
+  assert.deepEqual(listMeasurements().filter(x => 'wraps' in x).map(x => x.id), ['motion.slideAngle']);
 });
 
 test('task 6 fix round 1: the tyre texts claim only what was confirmed', () => {
