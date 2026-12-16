@@ -459,6 +459,28 @@ test('fix round 2: an attempt starts at its last 0; one that begins above 0 (the
   assert.match(late.why('stage'), /start/);
 });
 
+test('task 7: a short piece of -1 (up to 0.1 s) inside the stage, the clock going on from where it was or higher, does not cut it; a longer one, or one the clock drops after, does', () => {
+  const K = madeRun().known.stage;
+  const hole = (at, long) => (i, t, was) => (t >= at && t < at + long - 1e-9 ? -1 : was);
+  // one record of -1, and 0.1 s of it, in the middle of the stage: one attempt, as without them
+  for (const [what, clock] of [['one record', (i, t, was) => (i === Math.round(10 / 0.003) ? -1 : was)], ['0.05 s', hole(10, 0.05)], ['0.1 s', hole(10, 0.1)],
+    ['0.1 s while the clock stands at the finish', hole(K.finish + 0.5, 0.1)]]) {
+    const r = open(withClock(clock));
+    assert.deepEqual([r.from, r.to, r.stageMs, r.why('stage'), r.stageNote], [K.from, K.to, K.ms, null, null], what);
+  }
+  // -1 at the clock's 0 before the start (no time shown, then 0 again): as before
+  const before = open(withClock(hole(1, 0.05)));
+  assert.deepEqual([before.from, before.to, before.stageMs, before.stageNote], [K.from, K.to, K.ms, null]);
+  // 0.2 s of -1: two attempts, the stage's first part lost
+  const long = open(withClock(hole(10, 0.2)));
+  assert.equal(long.to, K.to);
+  assert.ok(long.from > Math.round(10 / 0.003), 'the second attempt counts');
+  assert.match(long.stageNote, /2 attempts/);
+  // a short -1, then a smaller time than before it: cut there
+  const back = open(withClock((i, t, was) => (t >= 10 && t < 10.05 ? -1 : t >= 10.05 ? was - 3000 : was)));
+  assert.match(back.stageNote, /2 attempts/);
+});
+
 test('fix round 2: a run that ends 0.5 s after the clock stopped: not sure the finish is in it, no stage time', () => {
   const K = madeRun().known.stage;
   const stop = END - 0.5;

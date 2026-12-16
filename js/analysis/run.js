@@ -18,7 +18,8 @@
 //   slug: the car's slug | null (not known, or not decided: why('car')),
 //   car: { data, game (the car as the page prepares it: given.js prepareCar), axles, stages } | null,
 //   from, to, stageMs: the stage, from the game's stage clock (stageMs). The clock's records are cut into attempts at
-//     each drop (a time smaller than the one before, or -1 after a time); a record of -1 belongs to none, and an attempt
+//     each drop (a time smaller than the one before, or -1 after a time, unless that -1 stands at most CLOCK_BLANK_S
+//     (0.1 s) and the time after it is not smaller than the one before it); a record of -1 belongs to none, and an attempt
 //     whose clock does not rise is none (a time left standing from the run before). An attempt starts at its last record
 //     of 0, or, when it begins above 0, at its first record (its start is not in the run), and ends at the first record
 //     of its last time; it is finished when that time stands at least STAGE_DONE_S (1 s). The stage is the last finished
@@ -52,7 +53,7 @@ import { RunFileError, decodeRun } from '../setups/runfile.js';
 import { acceptedValues, paramsForSurface, runSetupOwn, runSetupSurface, saveSetupValues, setupCar, startCompound } from '../setups/runsetup.js';
 import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
-import { STAGE_DONE_S, STAGE_HOLD_S } from '../setups/telemetry.js';
+import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S } from '../setups/telemetry.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
 
@@ -64,6 +65,8 @@ const OWN_NAMED_MAX = 20;
 const ODD_NAMED_MAX = 5;
 // a setting's value and the value the car accepts for it, as one (the page's steps are 0.0001 and more)
 const SAME = 1e-6;
+// the stage clock: -1 standing this long or shorter between a time and one not smaller is no drop (s): the record gap
+const CLOCK_BLANK_S = RECORD_GAP_S;
 
 const list = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const quoted = names => names.map(n => `"${n}"`);
@@ -198,12 +201,21 @@ function attemptsOf(cols) {
   for (let a = 0; a < n;) {
     if (S[a] < 0) { a++; continue; }
     let b = a;
-    while (b + 1 < n && S[b + 1] >= S[b]) b++;
+    for (;;) {
+      if (b + 1 < n && S[b + 1] >= S[b]) { b++; continue; }
+      // a short piece of -1 (the game showed no time for a moment) between a time and one not smaller: no drop
+      let c = b + 1;
+      while (c < n && S[c] < 0) c++;
+      if (c > b + 1 && c < n && S[c] >= S[b] && T[c] - T[b + 1] <= CLOCK_BLANK_S + 1e-9) { b = c; continue; }
+      break;
+    }
     if (S[b] > S[a]) {
+      // the first record of its last time (a short -1 inside that time does not end it)
       let to = b;
-      while (S[to - 1] === S[b]) to--;
+      for (let k = b - 1; k >= a && (S[k] === S[b] || S[k] < 0); k--) if (S[k] === S[b]) to = k;
+      // its last record of 0 (a short -1 between two of them does not end them), else its first
       let from = a;
-      while (S[from] === 0 && S[from + 1] === 0) from++;
+      for (let k = a; k <= b && S[k] <= 0; k++) if (S[k] === 0) from = k;
       const held = T[b] - T[to];
       out.push({ from, to, end: b, startSeen: S[a] === 0, rose: S[b] - S[a], ms: S[b], held, finished: held >= STAGE_DONE_S - 1e-9 });
     }
