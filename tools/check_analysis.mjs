@@ -29,7 +29,7 @@ import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
 import { tyreRadiusCheck } from '../js/analysis/slide.js';
 import { drivenWheels } from '../js/analysis/groups/drivetrain.js';
 import { damperWithSpring } from '../js/analysis/groups/suspension.js';
-import { gripUsed, limitReached, unusedGripPlaces } from '../js/analysis/grip.js';
+import { forceLoadReference, gripUsed, limitReached, unusedGripPlaces } from '../js/analysis/grip.js';
 import { TRAVEL_HOLE_S } from '../js/setups/telemetry.js';
 import { allCarData } from '../testlib/analysisRun.js';
 
@@ -519,65 +519,104 @@ const WHEELS_NAMES = ['fl', 'fr', 'rl', 'rr'];
 // brakes.frontShare says it is not the bias.
 
 // C25 (Task 10): unused grip, slide.py's test of the spec. A place with unused grip is found by the slide share alone (grip.js
-// unusedGripPlaces); is the axles' grip used there really low? Per record the larger axle's grip used (grip.js gripUsed,
-// against the most its tyres gave in this run) under 70 % is "really under 70 % of the grip". The rule stands on a run when
-// at least 95 % of the places' time is really under 70 %; a run with under 2 s of places, or an axle that never reached its
-// limit (no grip used), is listed and not counted. The limit was the spec's (written 2026-12-16, before the check ran here).
-// Also printed, as slide.py did: the places the same rule finds by grip used under 70 % in place of the slide share, and
-// how much of their time the places by slide share find. One general rule: nothing is set per car.
+// unusedGripPlaces); is the grip really low there? Three references, per record: (1) the larger axle's grip used (grip.js
+// gripUsed, against the most its tyres gave in this run; only where both axles reached their limit); and two without the
+// tyres' limits (Task 10 fix 1), both from the run's own forces and movement: (2) each axle's force over its load over
+// 0.1 s (grip.js forceLoadReference) against the run's own 99th percentile, the larger axle's share; (3) the car's
+// horizontal acceleration (accG across and along, hypot, the mean over 0.1 s) against its own 99th percentile over the
+// stage's records above 30 km/h. The rule stands on a run when at least 95 % of the places' time is under 70 % of each
+// reference it has; a run with under 2 s of places is listed and not counted. The limits were the spec's (written
+// 2026-12-16, before the check ran here) and the fix list's. Also printed: the places in corners and on straights, how much
+// the most varied per axle (the stage's halves apart, the spread at the limit), and, as slide.py did, the places the same
+// rule finds by grip used under 70 % in place of the slide share, and how much of their time the places by slide share
+// find. One general rule: nothing is set per car.
 let gripTyre = null; // --tyre
 const GRIP_UNDER = 70, GRIP_STANDS = 0.95, GRIP_LEAST_S = 2;
+/** The car's horizontal acceleration (g) over 0.1 s per record, and its 99th percentile over the stage above 30 km/h. */
+function accelReference(run) {
+  const { n, t: T, accG: A, speedKmh: V } = run.cols, acc = new Float64Array(n), half = 0.05 + 1e-9;
+  let lo = 0, hi = 0, sum = 0;
+  const raw = i => Math.hypot(A[i * 3], A[i * 3 + 2]);
+  for (let i = 0; i < n; i++) {
+    while (hi < n && T[hi] <= T[i] + half) sum += raw(hi++);
+    while (T[lo] < T[i] - half) sum -= raw(lo++);
+    acc[i] = sum / (hi - lo);
+  }
+  const xs = [];
+  for (let i = run.from; i <= run.to; i++) if (V[i] > MOVING_KMH && Number.isFinite(acc[i])) xs.push(acc[i]);
+  xs.sort((p, q) => p - q);
+  return { acc, highest: xs.length ? xs[Math.floor(0.99 * (xs.length - 1))] : Number.NaN };
+}
 CHECKS.push({
   id: 'C25', values: ['unused grip'],
-  limit: `at least ${GRIP_STANDS * 100} % of the places' time with the larger axle's grip used under ${GRIP_UNDER} %, on a run with ${GRIP_LEAST_S} s of places or more`,
+  limit: `at least ${GRIP_STANDS * 100} % of the places' time under ${GRIP_UNDER} % of each reference (grip used where both axles reached the limit, `
+    + `force over load and the car's acceleration against the run's 99th percentile), on a run with ${GRIP_LEAST_S} s of places or more`,
   applies(run) {
     const why = run.why('car') ?? run.why('tyres');
     if (why) return why;
     const tyre = gripTyre ?? run.setup?.compound;
     if (!tyre) return 'no tyres named (--tyre) and no setup that fits in the run file';
-    const lim = limitReached(run, { road: 'dry', tyre }), off = ['front', 'rear'].filter(ax => !lim[ax].reached);
-    if (off.length) return `${tyre}: the ${off.join(' and ')} ${off.length === 1 ? 'axle' : 'axles'} never reached the limit (${lim.front.seconds.toFixed(1)} / ${lim.rear.seconds.toFixed(1)} s)`;
-    const places = unusedGripPlaces(run, { road: 'dry', tyre }), marked = places.reduce((x, p) => x + p.seconds, 0);
+    let places;
+    try {
+      places = unusedGripPlaces(run, { road: 'dry', tyre });
+    } catch (e) {
+      return `${tyre}: ${e.message}`;
+    }
+    const marked = places.reduce((x, p) => x + p.seconds, 0);
     if (marked < GRIP_LEAST_S) return `${tyre}: ${places.length} places, ${marked.toFixed(2)} s marked, under ${GRIP_LEAST_S} s`;
     return null;
   },
   run(run) {
     const tyre = gripTyre ?? run.setup.compound, args = { road: 'dry', tyre };
     const lim = limitReached(run, args), used = gripUsed(run, args), places = unusedGripPlaces(run, args);
+    const both = lim.front.reached && lim.rear.reached;
+    const { forceOverLoad: F, highest } = forceLoadReference(run), { acc, highest: accHigh } = accelReference(run);
     const { n, t: T, gas, brake, speedKmh: V } = run.cols, w = new Float64Array(n);
     for (let i = 0; i + 1 < n; i++) { const dt = T[i + 1] - T[i]; w[i] = dt > 0 && dt <= TRAVEL_HOLE_S + 1e-9 ? dt : 0; }
-    const hi = i => Math.max(used[i * 2], used[i * 2 + 1]);
+    const own = i => Math.max(used[i * 2], used[i * 2 + 1]);
+    const force = i => 100 * Math.max(F[0][i] / highest[0], F[1][i] / highest[1]), accel = i => 100 * acc[i] / accHigh;
     const marked = new Uint8Array(n);
-    let all = 0, under = 0;
+    let all = 0, underOwn = 0, underForce = 0, underAccel = 0, corners = 0, straights = 0;
     const off = [];
     for (const p of places) {
       marked.fill(1, p.a, p.b + 1);
       let s = 0, u = 0, kmh = 0, thr = 0, brk = 0, top = 0;
       for (let i = p.a; i <= p.b; i++) {
-        s += w[i]; if (hi(i) < GRIP_UNDER) u += w[i];
-        kmh += w[i] * V[i]; thr += w[i] * gas[i]; brk += w[i] * brake[i]; top = Math.max(top, hi(i));
+        s += w[i];
+        if (own(i) < GRIP_UNDER) u += w[i];
+        if (force(i) < GRIP_UNDER) underForce += w[i];
+        if (accel(i) < GRIP_UNDER) underAccel += w[i];
+        kmh += w[i] * V[i]; thr += w[i] * gas[i]; brk += w[i] * brake[i]; top = Math.max(top, force(i));
       }
-      all += s; under += u;
-      if (u < s - 1e-9) off.push(`at ${(T[p.a] - T[run.from]).toFixed(1)} s for ${s.toFixed(2)} s: ${pct((s - u) / s)} over ${GRIP_UNDER} % (up to ${top.toFixed(0)} %), `
+      all += s; underOwn += u;
+      if (p.kind === 'straight') straights += s; else corners += s;
+      const fu = (() => { let x = 0; for (let i = p.a; i <= p.b; i++) if (force(i) < GRIP_UNDER) x += w[i]; return x; })();
+      if (fu < s - 1e-9) off.push(`${p.kind} at ${(T[p.a] - T[run.from]).toFixed(1)} s for ${s.toFixed(2)} s: ${pct((s - fu) / s)} over ${GRIP_UNDER} % of the highest force over load (up to ${top.toFixed(0)} %), `
         + `${(kmh / s).toFixed(0)} km/h, throttle ${(100 * thr / s).toFixed(0)} %, brake ${(100 * brk / s).toFixed(0)} %`);
     }
     // slide.py's other number: the places by grip used under 70 % (the same rule otherwise), and how much of them is marked
     let byGrip = 0, found = 0, count = 0;
-    const ok = i => gas[i] < Math.fround(0.95) && V[i] > 30 && hi(i) < GRIP_UNDER;
-    for (let i = run.from; i <= run.to;) {
-      if (!ok(i)) { i++; continue; }
-      let b = i;
-      while (b + 1 <= run.to && ok(b + 1) && !(T[b + 1] - T[b] > TRAVEL_HOLE_S + 1e-9)) b++;
-      let s = 0, f = 0;
-      for (let j = i; j <= b; j++) { s += w[j]; if (marked[j]) f += w[j]; }
-      if (s >= 0.5 - 1e-9) { byGrip += s; found += f; count++; }
-      i = b + 1;
+    if (both) {
+      const ok = i => gas[i] < Math.fround(0.95) && V[i] > 30 && own(i) < GRIP_UNDER;
+      for (let i = run.from; i <= run.to;) {
+        if (!ok(i)) { i++; continue; }
+        let b = i;
+        while (b + 1 <= run.to && ok(b + 1) && !(T[b + 1] - T[b] > TRAVEL_HOLE_S + 1e-9)) b++;
+        let s = 0, f = 0;
+        for (let j = i; j <= b; j++) { s += w[j]; if (marked[j]) f += w[j]; }
+        if (s >= 0.5 - 1e-9) { byGrip += s; found += f; count++; }
+        i = b + 1;
+      }
     }
-    const really = under / all;
-    return { pass: really >= GRIP_STANDS,
-      text: `${tyre}: limit ${lim.front.seconds.toFixed(1)} / ${lim.rear.seconds.toFixed(1)} s, the most explains ${lim.front.explainedPct} / ${lim.rear.explainedPct} % of the second half; `
-        + `${places.length} places, ${all.toFixed(1)} s; really under ${GRIP_UNDER} % ${pct(really)}; by grip used ${count} places, ${byGrip.toFixed(1)} s, found ${pct(share(found, byGrip))}`
-        + `${off.length ? `; places over ${GRIP_UNDER} %: ${off.join('; ')}` : ''}` };
+    const shares = [both ? underOwn / all : null, underForce / all, underAccel / all];
+    const varied = ax => (lim[ax].reached ? ('halvesApartPct' in lim[ax] ? `${lim[ax].halvesApartPct} % apart, spread ${lim[ax].spreadPct} %` : 'halves not known') : 'not reached');
+    return { pass: shares.every(x => x === null || x >= GRIP_STANDS),
+      text: `${tyre}: limit ${lim.front.seconds.toFixed(1)} / ${lim.rear.seconds.toFixed(1)} s (front ${varied('front')}; rear ${varied('rear')}); `
+        + `${places.length} places, ${all.toFixed(1)} s (${corners.toFixed(1)} s in corners, ${straights.toFixed(1)} s on straights); under ${GRIP_UNDER} %: `
+        + `grip used ${both ? pct(shares[0]) : '-'}, force over load ${pct(shares[1])} (highest ${highest.map(x => x.toFixed(2)).join(' / ')}), `
+        + `acceleration ${pct(shares[2])} (highest ${accHigh.toFixed(2)} g)`
+        + `${both ? `; by grip used ${count} places, ${byGrip.toFixed(1)} s, found ${pct(share(found, byGrip))}` : ''}`
+        + `${off.length ? `; places over ${GRIP_UNDER} % of the highest force over load: ${off.join('; ')}` : ''}` };
   },
 });
 
