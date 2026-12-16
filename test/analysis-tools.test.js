@@ -474,16 +474,26 @@ test('task 11 round 2: "own" only where a setup counts and only with the argumen
   assert.equal(ask(host, 'setup', { run: made.name, againstOwn: false }).error, undefined);
 });
 
-test('task 11 round 2: an empty text in an optional text argument counts as left out; in a required one it is refused', () => {
+test('task 11 round 2: an empty text in an optional text argument counts as left out, and the answer says so naming it; in a required one it is refused', () => {
   const made = madeRun();
   const host = hostOf();
+  /** The answer without emptyLeftOut, after checking that it names exactly these arguments. */
+  const said = (a, names) => {
+    const { emptyLeftOut, ...rest } = a;
+    const quoted = names.map(n => `"${n}"`);
+    const listed = quoted.length < 2 ? quoted[0] : `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}`;
+    assert.equal(emptyLeftOut, `${listed} came as ${names.length === 1 ? 'an empty text and counts' : 'empty texts and count'} as left out.`);
+    return rest;
+  };
   const speed = ask(host, 'measure', { run: made.name, values: ['motion.speed'] });
-  assert.deepEqual(ask(host, 'measure', { run: made.name, values: ['motion.speed'], car: '', setup: '', tyre: '', road: '', tyreConfirmed: '' }), speed);
-  assert.deepEqual(ask(host, 'list_runs', { search: '' }), ask(host, 'list_runs', {}));
-  assert.deepEqual(ask(host, 'list_measurements', { group: '', search: '' }), ask(host, 'list_measurements', {}));
+  assert.equal(speed.emptyLeftOut, undefined, 'only when one came empty');
+  assert.deepEqual(said(ask(host, 'measure', { run: made.name, values: ['motion.speed'], car: '', setup: '', tyre: '', road: '', tyreConfirmed: '' }),
+    ['car', 'setup', 'tyre', 'road', 'tyreConfirmed']), speed);
+  assert.deepEqual(said(ask(host, 'list_runs', { search: '' }), ['search']), ask(host, 'list_runs', {}));
+  assert.deepEqual(said(ask(host, 'list_measurements', { group: '', search: '' }), ['group', 'search']), ask(host, 'list_measurements', {}));
   const c = ask(host, 'compare_runs', { run: made.name, other: made.name, otherCar: '', otherSetup: '', points: 5 });
-  assert.deepEqual(c, ask(host, 'compare_runs', { run: made.name, other: made.name, points: 5 }));
-  assert.deepEqual(ask(host, 'setup', { run: made.name, setup: '', against: '', tyre: '' }), ask(host, 'setup', { run: made.name }));
+  assert.deepEqual(said(c, ['otherCar', 'otherSetup']), ask(host, 'compare_runs', { run: made.name, other: made.name, points: 5 }));
+  assert.deepEqual(said(ask(host, 'setup', { run: made.name, setup: '', against: '', tyre: '' }), ['setup', 'against', 'tyre']), ask(host, 'setup', { run: made.name }));
   refused(ask(host, 'measure', { run: '', values: ['motion.speed'] }), 'bad-request', 'an empty run', ['"run"']);
   refused(ask(host, 'compare_runs', { run: made.name, other: '' }), 'bad-request', 'an empty other', ['"other"']);
   refused(ask(host, 'unused_grip', { run: made.name, road: 'dry', tyre: '' }), 'bad-request', 'an empty tyre where it is required', ['"tyre"']);

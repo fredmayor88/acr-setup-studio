@@ -248,7 +248,8 @@ const TYPES = {
 };
 const TYPE_TEXT = { string: 'a text', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'an object' };
 
-/** The arguments as JSON text, checked against the tool's input at the top level: { args }. Throws bad-request. */
+/** The arguments as JSON text, checked against the tool's input at the top level: { args, empty (the names of the
+ *  optional text arguments that came as "", left out) }. Throws bad-request. */
 function argsOf(tool, argsJson) {
   let args;
   if (argsJson === undefined || argsJson === null || (typeof argsJson === 'string' && !argsJson.trim())) args = {};
@@ -258,8 +259,8 @@ function argsOf(tool, argsJson) {
   if (!TYPES.object(args)) throw bad(`The arguments of ${tool.name} are one object, such as {}.`);
   const props = tool.input.properties, names = Object.keys(props);
   // false for "own" and its kin, and "" for an optional text, count as left out: AI programs often send them by default (round 2)
-  args = Object.fromEntries(Object.entries(args).filter(([k, v]) => !((Object.hasOwn(OWN_OF, k) && v === false)
-    || (v === '' && props[k]?.type === 'string' && !tool.input.required.includes(k)))));
+  const empty = Object.keys(args).filter(k => args[k] === '' && props[k]?.type === 'string' && !tool.input.required.includes(k));
+  args = Object.fromEntries(Object.entries(args).filter(([k, v]) => !((Object.hasOwn(OWN_OF, k) && v === false) || empty.includes(k))));
   const extra = Object.keys(args).filter(k => !Object.hasOwn(props, k));
   if (extra.length) {
     throw bad(`The tool ${tool.name} takes ${names.length ? list(names.map(quote)) : 'no arguments'}${names.length ? ' only' : ''}, not ${list(extra.map(quote))}.`);
@@ -288,7 +289,7 @@ function argsOf(tool, argsJson) {
       throw bad(`"${k}" belongs to "${of}": it says which setup of that name to take, so without "${of}" it says nothing. Send "${of}" with it, or leave "${k}" out.`);
     }
   }
-  return args;
+  return { args, empty };
 }
 
 /** A run's name as an argument: a file name alone. */
@@ -728,7 +729,11 @@ export function answer(tool, argsJson, host = globalThis.host) {
   try {
     const t = BY_NAME.get(tool);
     if (!t) throw bad(`There is no tool "${tool}". The tools are ${list(TOOLS.map(x => quote(x.name)))}.`);
-    const out = ask(tool, argsOf(t, argsJson), host);
+    const { args, empty } = argsOf(t, argsJson);
+    let out = ask(tool, args, host);
+    if (empty.length) {
+      out = { ...out, emptyLeftOut: `${list(empty.map(quote))} came as ${empty.length === 1 ? 'an empty text and counts' : 'empty texts and count'} as left out.` };
+    }
     const text = JSON.stringify(out);
     if (text.length > MOST_CHARACTERS) throw bad(`The answer would hold ${text.length} characters, more than the ${MOST_CHARACTERS} one answer can. Ask for less.`);
     return text;
