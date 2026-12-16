@@ -359,7 +359,7 @@ test('task 10 fix 1: an axle that never reached its limit: its force over its lo
   near(V[at(run, 7.7) * 2], 50, 1e-3, 'front');
   assert.ok(Number.isNaN(V[at(run, 7.7) * 2 + 1]), 'rear: none');
   const asked = measure(run, { values: ['axle.gripUsed'], range: { time: [7.2 - run.cols.t[run.from], 8.2 - run.cols.t[run.from]] }, ...DRY });
-  assert.match(asked.note, /axle\.gripUsed has no value at the rear: the rear axle never reached its limit/);
+  assert.match(asked.note, /There is no axle\.gripUsed at the rear: the rear axle never reached its limit/);
   // neither axle at its limit (the made-up run): the force over the load of both; by hand 600 N over 2000 N, 0.3 (well
   // under the made-up run's own highest, so the forces fit the tyres)
   const none = unusedGrip(edited({}, cols => each(cols, 6.9, 8.6, (i, t) => {

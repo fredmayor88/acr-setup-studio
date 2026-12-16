@@ -366,7 +366,7 @@ export function gripNote(run, args, which) {
   const out = [`The grip values are worked out for a ${road} road and the ${tyre} tyres, as given: the game records neither the road's surface `
     + 'nor which tyres were fitted.'];
   if (lim && !lim.every(l => l.why)) {
-    AXLES.forEach((ax, a) => { if (lim[a].why) out.push(`axle.gripUsed has no value at the ${ax}: ${lim[a].why}; tyre.forceOverLoad gives its tyres' force over their load.`); });
+    AXLES.forEach((ax, a) => { if (lim[a].why) out.push(`There is no axle.gripUsed at the ${ax}: ${lim[a].why}; tyre.forceOverLoad gives its tyres' force over their load.`); });
   }
   return out.join(' ');
 }
