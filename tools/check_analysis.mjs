@@ -217,6 +217,12 @@ CHECKS.push({
 // yaw rate / speed, above 30 km/h; the two halves of the stage within max(15 ms, 15 %)) failed on 19 of 26 runs (Task 8
 // report): it is absent from the table.
 
+// C13 (weight.frontShare, leftShare, loadTransfer: (a) standing, the front share within 1.5 points of the car data's at
+// rest; above 30 km/h, all four loaded, (b) the front share against the summed force along the car over the summed load,
+// r <= -0.9, (c) the axles' transfer x track over the load against the summed sideways force over it, r >= 0.95, the two
+// heights of the centre of mass within 15 %; (d) each axle's transfer with the sideways force's sign in >= 95 %) failed on
+// all 26 runs: (b) r -0.58 to -0.86, (c) r 0.72 to 0.98 (Task 8 report). They are absent from the table.
+
 // ------------------------------------------------------------------ the command
 
 async function main(args) {

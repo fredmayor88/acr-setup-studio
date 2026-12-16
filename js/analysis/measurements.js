@@ -70,6 +70,12 @@ const ABSENT = [
     + 'not match the tyres\' slip angles on every recorded run, so it could not be checked.'],
   ['balance.steeringDelay', 'balance', NOT_CHECKED, 'The delay from steering to turning is not given: worked out from how the car\'s turning follows '
     + 'the steering, the two halves of a recorded run give different delays on 19 of 26 runs, so it could not be checked.'],
+  ['weight.frontShare', 'weight', NOT_CHECKED, 'The share of the load on the front tyres at each moment is not given: the tyres\' loads, record by '
+    + 'record, do not move with the forces on the car closely enough on any recorded run, so it could not be checked. tyre.load is the game\'s own.'],
+  ['weight.leftShare', 'weight', NOT_CHECKED, 'The share of the load on the left tyres at each moment is not given: the tyres\' loads, record by '
+    + 'record, do not move with the forces on the car closely enough on any recorded run, so it could not be checked. tyre.load is the game\'s own.'],
+  ['weight.loadTransfer', 'weight', NOT_CHECKED, 'The load moved across each axle is not given: the tyres\' loads, record by record, do not move with '
+    + 'the sideways force closely enough on any recorded run, so it could not be checked. tyre.load is the game\'s own.'],
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
