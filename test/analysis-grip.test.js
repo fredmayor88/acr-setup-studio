@@ -669,3 +669,9 @@ test('compare_runs gives the notes about the arguments for the second run too, b
   assert.ok(c.note.includes(first), c.note);
   assert.ok(c.note.includes(`The second run: ${own.split('. ')[0]}`), `${c.note}\n${own}`);
 });
+
+test('unused_grip: the units say what limit.seconds counts: each tyre over 1200 N, the car over 30 km/h, the two tyres halved', () => {
+  const u = unusedGrip(open(madeRun()), { road: 'dry', tyre: TYRE });
+  assert.match(u.units.limit, /each of its two tyres spent with a slide share over 0\.8 and under 1\.5, with over 1200 N on that tyre, while the car went over 30 km\/h/);
+  assert.match(u.units.limit, /the two tyres' times added and halved, so it differs from a share of time measure gives/);
+});

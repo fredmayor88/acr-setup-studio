@@ -616,8 +616,9 @@ const UNITS = Object.freeze({
   kind: 'straight: outside every corner, the path straight (a radius over 1000 m) all through it; corner: every other place, in a '
     + `listed corner or, with corner null: ${NO_CORNER}`,
   corner: `the corner holding most of the place's time, by its number in corners; null in inCorners: ${NO_CORNER}`,
-  limit: `per axle, seconds: the time its tyres spent at ${LIMIT_FROM} to ${LIMIT_TO} of their limit slip with over ${LIMIT_LOAD_N} N above ${LIMIT_KMH} km/h; `
-    + `${LIMIT_S} s are needed for grip used`,
+  limit: `per axle, seconds: the time each of its two tyres spent with a slide share over ${LIMIT_FROM} and under ${LIMIT_TO}, with over ${LIMIT_LOAD_N} N on that `
+    + `tyre, while the car went over ${LIMIT_KMH} km/h, inside the stage and not while the wheel moved backwards; the two tyres' times added and halved, so it `
+    + `differs from a share of time measure gives for tyre.slideShare or axle.slideShare; ${LIMIT_S} s are needed for grip used`,
   halvesApartPct: `% between the most the tyres gave in the stage's first and second half, at the middle load at the limit; over ${HALVES_APART_PCT} %, `
     + `or a half with under ${HALF_LEAST_S} s at the limit, gives no grip used`,
   spreadPct: `% width of force over load around the most the tyres gave, over the middle 80 % of the moments at the limit; ${SPREAD_MOST_PCT} % or more `
