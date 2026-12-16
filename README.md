@@ -1040,6 +1040,7 @@ a language of `LANGS`.
 | `js/setups/kinematics.js` | The suspension's kinematics, from the game's own joint list. Pure. |
 | `js/setups/derived.js` | The measurements a setup turns into: where the car rests, ride height, the floor, the bump stops' force. Pure. |
 | `js/setups/given.js` | The car as the page measures it on its body (floor, lanes, ride height; `prepareCar`, with its axles), and the model's input from a car, its axles, a setup and the tyres: each axle's measures at rest, the tyre's stiffness, the steering rod, what the simulation and the replay take. The page and code without a browser use the same. Pure. |
+| `js/setups/ride.js` | The 3D view's ride heights: the car's layout at rest, a floor point's height over the ground under the car, and the ride heights of a moment of a recorded run (the replay's Ride height box). Pure. |
 | `js/setups/dynamics.js` | Press and lift: the body on its four suspensions, with the setup's springs, stops, dampers and anti-roll bars. Pure. |
 | `js/setups/view3d.js` | The wireframe: 3D line segments projected onto a canvas by a camera that orbits the car. No library. |
 | `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it (and one car's as the page lists them, `carSetups`), adds one (or adds one in place of another), removes one, renames one. Pure. |

@@ -262,7 +262,6 @@ function useGame(game) {
   S.axles = prepareCar(game, S.data.body).axles;
 }
 
-
 /**
  * The car's settings with the legal range each has on `surface`: a few cars give a setting its
  * own range per surface (gravel springs softer than the tarmac range allows).
@@ -3771,7 +3770,8 @@ function showFileLine(whole = false) {
  *  name it answers is the one written, and the line under the timeline says it. A name the app refuses keeps the
  *  dialog open with its line; any other failure closes it and says so under the timeline. The run is the one loaded
  *  when the button was pressed, and the file holds the setup and tyres on screen then (with their unsaved changes),
- *  its name in the file's name; not when the check says it is most likely not the setup driven. Without the app
+ *  its name in the file's name; not when the check says it is most likely not the setup driven, unless only the brake
+ *  bias differs. Without the app
  *  connected, or an app that keeps no runs, no dialog: the line says what is needed. The folder holds the Windows
  *  user name: it is shown in the dialog, never logged or counted. */
 function saveRun() {

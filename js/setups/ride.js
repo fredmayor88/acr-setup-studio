@@ -1,6 +1,6 @@
-// The ride heights of the 3D view (view3d.js), moved here unchanged (Task 9 fix 1) so that the analysis gives the same
-// numbers as the replay's Ride height box: the car's layout at rest, the pose's map to the level frame, a floor point's
-// height over the ground under the car, and the ride heights of a moment of a recorded run. Pure: no browser.
+// The ride heights of the 3D view (view3d.js): the car's layout at rest, the pose's map to the level frame, a floor
+// point's height over the ground under the car, and the ride heights of a moment of a recorded run (the replay's Ride
+// height box). Pure: no browser.
 //
 // World: metres, ground at y = 0, x to the car's left, y up, z forward; origin under the centre of gravity.
 
