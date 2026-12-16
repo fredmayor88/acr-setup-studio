@@ -21,6 +21,7 @@ const setupBias = made.setup.values['Brakes.BrakesMain.FrontBias'];
 test('task 9: brakes.discTemperature is the game\'s disc temperature in °C', () => {
   const run = open(made), D = values(run, 'brakes.discTemperature');
   for (let k = 0; k < 4; k++) near(D[at(run, 10) * 4 + k], 400 - 273.15, 1e-3, `wheel ${k}`);
+  assert.match(measurement('brakes.discTemperature').text, /the air's temperature when the discs start cold\./);
 });
 
 test('task 9: brakes.bias is the game\'s front brake bias in percent, and brakes.setupBias the setup\'s', () => {
@@ -38,6 +39,12 @@ test('task 9: brakes.frontShare is the front tyres\' share of the force holding 
   // the made-up run splits its braking force by the setup's front bias
   near(S[at(run, BRAKING)], 100 * setupBias, 1e-3, 'braking');
   assert.ok(Number.isNaN(S[at(run, 10)]), 'no brake: no value');
+  // Task 9 fix 1: the text says force, that it can leave 0..100, and gives the judged runs' numbers only
+  const text = measurement('brakes.frontShare').text;
+  assert.match(text, /share of the force/);
+  assert.match(text, /over 100 or under 0 when one axle's tyres push forwards/);
+  assert.match(text, /2 to 31 points over brakes\.bias on the 18 recorded runs/);
+  assert.doesNotMatch(text, /torque|37 points/);
 });
 
 test('task 9: brakes.wheelLocked is the run\'s lock-ups, wheel by wheel', () => {

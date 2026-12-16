@@ -473,6 +473,7 @@ CHECKS.push({
       for (let k = 0; k < 4; k++) d += (c.brakeTemp[i * 4 + k] - c.brakeTemp[(i - 1) * 4 + k]) / 4;
       if (c.brake[i] >= 0.3) { on += d; onS += dt; } else if (c.brake[i] < 0.05) { off += d; offS += dt; }
     }
+    if (!(onS > 0) || !(offS > 0)) return { notApplicable: 'no records braking at 0.3 or more, or none under 0.05, in the stage' };
     const cold = Math.max(...first) - Math.min(...first) <= 0.5, atAir = first.every(v => Math.abs(v - air) <= 0.5);
     const start = first.every(v => v >= air - 40) && (!cold || atAir), warm = on / onS > off / offS;
     return { pass: start && warm, cold, text: `air ${air.toFixed(1)} K, discs at the start ${first.map(v => v.toFixed(1)).join(' / ')} K (${cold ? 'cold' : 'not cold'}); `
@@ -512,7 +513,10 @@ const WHEELS_NAMES = ['fl', 'fr', 'rl', 'rr'];
 // is not given; drivetrain.engineOverWheels says so.
 // D3 (the brake split): braking at 0.3 or more, 30 km/h or more, every wheel loaded with a slip ratio from -0.05 to 0: the
 // front tyres' share of the braking torque (-fx x the radius rolled on) within 0.04 of the recorded bias (median, every run
-// with 300 such records). It was 0.05 under to 0.37 over: brakes.frontShare says it is not the bias.
+// with 300 such records). On the 17 runs with 300 such records (skoda-1 has no model, so no radius) it was 0.02 to 0.31
+// over (Task 9 fix 1: the first report said 0.05 under to 0.37 over; no judged run is under, and 0.37 is b-6 with 199
+// records). The share of the force alone, as brakes.frontShare takes it, is 0.02 to 0.31 over on 18 such runs:
+// brakes.frontShare says it is not the bias.
 
 // C25 (Task 10): unused grip, slide.py's test of the spec. A place with unused grip is found by the slide share alone (grip.js
 // unusedGripPlaces); is the axles' grip used there really low? Per record the larger axle's grip used (grip.js gripUsed,

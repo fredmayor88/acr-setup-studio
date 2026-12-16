@@ -13,10 +13,12 @@
 // A value that is only arithmetic on values the game recorded, each with a confirmed sign and unit, is given when its text
 // says that arithmetic and claims nothing more (Task 8, second part). Its check is a hand-worked test.
 // - brakes.frontShare: the front tyres' fx over the four tyres' summed fx, while the brake pedal is at BRAKE_ON or more
-//   and the four hold the car back by SHARE_LEAST_N or more. Known not to follow from it (check D3 in the Task 9 report): it
-//   is not the brake bias. Braking with 0.3 or more above 30 km/h, every wheel loaded and none locking (slip ratio -0.05
-//   to 0), its median per run is 0.05 under to 0.37 over the recorded bias (the front-driven cars most), and that also with
-//   the clutch open (no engine braking): on these cars the brake's own split is not the bias setting alone.
+//   and the four hold the car back by SHARE_LEAST_N or more; over 100 or under 0 where one axle's tyres push forwards (2,631
+//   of 118,069 such records on the 26 runs, 2 %). Known not to follow from it (Task 9 fix 1): it is not the brake bias.
+//   Braking with 0.3 or more above 30 km/h, every wheel loaded and none locking (slip ratio -0.05 to 0), its median per run
+//   is 0.02 to 0.31 over the recorded bias on the 18 runs with 300 such records or more (the front-driven cars most), and
+//   that also with the clutch open (no engine braking): on these cars the brake's own split is not the bias setting alone.
+//   (Check D3 in the Task 9 report measured the same with torque, the force times the radius: 0.02 to 0.31 over on 17.)
 // - brakes.wheelLocked: the lock-up events' own pieces of each wheel (events.js lockUpPieces), not a second rule.
 // The brakes' own torque and the grip not used while braking are not given here: the game does not send the brakes'
 // torque, and the grip used comes with Task 10.
@@ -53,7 +55,7 @@ function wheelLocked(run) {
 
 export const MEASUREMENTS = [
   { group: 'brakes', source: 'game', per: 'wheel', needs: [], id: 'brakes.discTemperature', unit: '°C', sign: '',
-    text: 'The brake disc\'s temperature in °C, as the game sends it; at the start of a run it is the air\'s temperature.',
+    text: 'The brake disc\'s temperature in °C, as the game sends it; it is the air\'s temperature when the discs start cold.',
     get: recorded({ column: 'brakeTemp', label: 'brake discs\' temperature', add: -KELVIN }) },
   { group: 'brakes', source: 'game', per: 'car', needs: [], id: 'brakes.bias', unit: '%', sign: '',
     text: 'The front brake bias in percent, as the game sends it: the setup\'s Front Bias, the same through the run; 50 on a car without that setting.',
@@ -62,7 +64,7 @@ export const MEASUREMENTS = [
     text: 'The front brake bias of the setup the run is worked out with, in percent (its Front Bias setting), the same in every record.',
     get: setupBias },
   { group: 'brakes', source: 'calculated', per: 'car', needs: ['tyres'], id: 'brakes.frontShare', unit: '%', sign: '',
-    text: 'The front tyres\' share of the force the four tyres hold the car back with, in percent, from the game\'s tyre forces, while the brake pedal is pressed 5 % or more and the four hold it back by 500 N or more. Engine braking and a locked wheel are in it too, and it is not the brake bias: braking hard without locking, it is up to 37 points over brakes.bias on the recorded runs.',
+    text: 'The front tyres\' share of the force the four tyres hold the car back with, in percent, from the game\'s tyre forces, while the brake pedal is pressed 5 % or more and the four hold it back by 500 N or more; it is over 100 or under 0 when one axle\'s tyres push forwards (2 % of such records on the recorded runs). Engine braking and a locked wheel are in it too, and it is not the brake bias: braking hard without locking, its median is 2 to 31 points over brakes.bias on the 18 recorded runs with enough such braking.',
     get: frontShare },
   { group: 'brakes', source: 'calculated', per: 'wheel', needs: ['tyres'], id: 'brakes.wheelLocked', unit: '%', sign: '', decimals: 0,
     text: 'Whether the wheel is locked: 100 during each of its lock-ups as the run\'s lock-up events find them (the brake pressed and the slip ratio at -90 % or less for 0.05 s or longer), else 0. Its mean over a part of the run is the share of that time.',
