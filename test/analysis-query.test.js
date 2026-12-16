@@ -502,8 +502,8 @@ test('task 6 fix round 1: every level refuses a key it does not know, and combin
   bad({ values: v, groupBy: { value: 'motion.speed', steps: 10, edges: [0, 10] } }, ['"edges"', '"steps"'], 'edges and steps');
   bad({ values: v, step: 5 }, ['"step"', '"points"', '"by"'], 'a key in a series', series);
   bad({ values: v, range: { time: [0, 5], distance: [0, 50] } }, ['"time"', '"distance"'], 'two ranges in a series', series);
-  // a corner range asked right is still not known (Task 7); a wrong request is wrong before anything is looked up
-  throwsCode(() => measure(run, { values: v, range: { corner: 1, phase: 'entry' } }), 'not-known', 'a corner and its phase');
+  // a phase the corner lacks is not known (the made-up corner has no braking); a wrong request is wrong before anything is looked up
+  throwsCode(() => measure(run, { values: v, range: { corner: 1, phase: 'braking' } }), 'not-known', 'a corner and its phase');
   throwsCode(() => measure(run, { values: v, range: { corner: 1 }, where: [{ value: 'motion.speed', is: '=', to: 1 }] }), 'bad-request',
     'wrong before not known');
 });

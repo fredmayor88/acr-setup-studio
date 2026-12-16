@@ -22,18 +22,30 @@
 //    spins draws a path that is no road's.
 //
 // corners(run) -> [{ n, side: 'left' | 'right', x, y (m: its tightest point), from, to (records: all of its phases),
-//   distance, length (m of along.js distanceOf: where it starts, and up to its end), radius (m: the tightest 20 m of its
-//   path), degrees (how far its path turns), entryKmh (where it starts to bend), lowestKmh, exitKmh (at its end),
-//   phases: { braking, entry, middle, exit } }]. Each phase is { from, to } (records, both in) or null when it is empty;
-//   they follow each other without a gap and without overlap, from `from` to `to`:
-//   - braking: from the first record with the brake at BRAKE_ON (5 %) or more after the fastest point of the slowing
-//     that leads into the bend, up to where it starts to bend; null without braking there. That fastest point: going
-//     back from where it bends, the fastest record before the speed is SPED_UP_KMH (3 km/h) below it (the car sped up
-//     from there), and not before the corner before (or the stage's start). A press before the car last sped up
-//     belongs to something else;
+//   bendFrom (the record where it starts to bend), time, distance (s and m of along.js timeOf and distanceOf where it
+//   starts to bend), length (m from there to its end), brakingFrom ({ distance, time } where its braking starts, or null),
+//   brakingInCorner (the number of the corner before, when its braking begins in that one's exit), radius (m: the
+//   tightest 20 m of its path), degrees (how far its path turns), entryKmh (where it starts to bend), lowestKmh and
+//   lowestAt ({ distance, phase }: where its lowest speed is), exitKmh (at its end), hits (the body hits and landings
+//   inside it, a hit and a landing within 0.3 s of each other counted once: events.js hitsAndLandings; its speeds are
+//   then not a clean corner's), phases: { braking, entry, middle, exit }, whyNot ({ phase: why it is empty }), cut? }].
+//   Each phase is { from, to } (records, both in) or null when it is empty; they follow each other without a gap and
+//   without overlap, from `from` to `to`:
+//   - braking: from the first record with the brake at BRAKE_ON (5 %) or more in the slowing that leads into the bend,
+//     up to where it starts to bend. That slowing holds the last press within APPROACH_M (50 m) before the bend (a car
+//     may speed up again after it, into the bend), and begins at the fastest record (the earliest of equal ones) going
+//     back from that press before the speed is SPED_UP_KMH (3 km/h) below it (the car sped up from there), not before the
+//     end of the corner before's middle (or the stage's start). It may so begin in the corner before's exit: that
+//     corner's exit, and the corner, end where it begins (brakingInCorner). null without a press in those 50 m (then
+//     whyNot says whether the car braked only once the bend began, in its entry);
 //   - entry: from where it starts to bend up to the middle;
-//   - middle: around its lowest speed, the records in a row at most MIDDLE_SHARE (5 %) above it: the slowest part;
+//   - middle: the tightest part of the bend: around its tightest point, the points in a row whose curvature over 20 m is
+//     at least MIDDLE_CURVE (80 %) of the tightest;
 //   - exit: from the middle to its end.
+//   cut: 'end' when the bend runs into the end of the stage's path (the curvature over 20 m is not known in its last
+//   10 m, nor before a reset of the car), 'start' when into its start. What would need the missing part is null:
+//   length and degrees, and for 'end' the exit and exitKmh (the corner ends with its middle), for 'start' the braking,
+//   the entry and entryKmh (it begins with its middle). Its radius is the tightest seen.
 // cornersAnswer(run, { corner? }) -> the corners tool's answer: the list, or one corner with its phases.
 // cornerRange(run, n, phase?) -> { a, b }: the records of a corner (all its phases) or of one phase, for query.js.
 // cornerKeys(run) -> { corner: Int32Array (n, 0 outside), phase: Int8Array (index in CORNER_PHASES, -1 outside) }.
@@ -41,7 +53,7 @@
 import { AnalysisError } from './errors.js';
 import { distanceOf, timeOf } from './along.js';
 import { placeOf } from './place.js';
-import { spins } from './events.js';
+import { BRAKE_ON, hitsAndLandings, spins } from './events.js';
 import { TRAVEL_KMH } from '../setups/telemetry.js';
 
 export const CORNER_PHASES = Object.freeze(['braking', 'entry', 'middle', 'exit']);
@@ -52,9 +64,14 @@ export const BEND_MIN = 1 / 400; // a bend: the path bends at least this much (1
 export const STRAIGHT_MAX = 1 / 1000; // near straight on: the path between two bends of one side bends its way less than this (1/m) somewhere
 export const JOIN_M = 30; // two bends of one side are one corner only with at most this much path between them (m)
 export const CORNER_MIN_DEG = 30; // a corner turns the path by at least this (degrees): in the recorded runs the bends of 25 to 30 degrees are few (10 of 330), those of 20 to 25 many (45)
-export const BRAKE_ON = 0.05; // the brake pedal at this or more is braking (0 to 1)
+export { BRAKE_ON }; // the brake pedal at this or more is braking (events.js: a lock-up's too)
+export const APPROACH_M = 50; // braking: a corner's braking has a press within this far before the bend starts (m); a car may speed up again after it
 export const SPED_UP_KMH = 3; // braking: going back from a bend, a speed this far below the fastest so far is where the car sped up (km/h); more than the speed's wobble on a rough road
-export const MIDDLE_SHARE = 0.05; // the middle phase: the speed at most this share above the corner's lowest
+export const MIDDLE_CURVE = 0.8; // the middle phase: the bend's tightest part, its curvature (over 20 m) at least this share of the tightest
+const CORNERS_PLACES = 'A corner\'s time and distance are where it starts to bend; brakingFrom is where its braking starts; lowestAt '
+  + 'is where its lowest speed is, and in which phase.';
+const HITS_NOTE = 'A corner with hits (a body hit or a landing inside it) was not driven cleanly: its speeds are not those of a clean corner.';
+const BRAKING_BEFORE_NOTE = 'brakingInCorner names the corner before in which this corner\'s braking begins: that corner\'s exit ends there.';
 export const CORNERS_NOTE = 'The corners are found on this run\'s own path, so their numbers belong to this run alone: two runs of the same '
   + 'stage are compared by place (x and y, or the distance from the start), not by number.';
 
@@ -105,8 +122,9 @@ function curvature(path, th, span) {
   return out;
 }
 
-/** The bends of the path (rules 1 to 4 at the top of this file), as [{ a, b, sign, tight (the point of the tightest 20 m),
- *  radius, degrees }] of path points. */
+/** The bends of the path (rules 1 to 4 at the top of this file), as { path, list: [{ a, b (path points), sign, tight,
+ *  m0, m1 (the middle's path points), radius, degrees, from, to (records), cut? }], left: { stood, spun } (bends of 30
+ *  degrees or more left out). */
 function bendsOf(run) {
   const path = pathOf(run), th = directions(path), k = curvature(path, th, BEND_SPAN_M), edge = curvature(path, th, EDGE_SPAN_M);
   const m = path.m, S = run.cols.speedKmh;
@@ -132,7 +150,7 @@ function bendsOf(run) {
     joined.push({ ...q });
   }
   // 3. the ends taken in; 4. what counts
-  const spun = spins(run);
+  const spun = spins(run), left = { stood: 0, spun: 0 };
   const out = [];
   for (const { a: a0, b: b0, sign } of joined) {
     let a = a0, b = b0;
@@ -145,44 +163,91 @@ function bendsOf(run) {
     const from = path.rec[a], to = path.rec[b];
     let moving = true;
     for (let i = from; i <= to; i++) if (!(S[i] >= TRAVEL_KMH)) { moving = false; break; }
-    if (!moving || spun.some(s => s.from <= to && s.to >= from)) continue;
+    if (!moving) { left.stood++; continue; }
+    if (spun.some(s => s.from <= to && s.to >= from)) { left.spun++; continue; }
     let tight = a0;
     for (let j = a0; j <= b0; j++) if (sign * k[j] > sign * k[tight]) tight = j;
-    out.push({ a, b, sign, tight, radius: 1 / Math.abs(k[tight]), degrees, from, to });
+    // the middle: around the tightest point, the curvature at least MIDDLE_CURVE of the tightest, within the bend
+    let m0 = tight, m1 = tight;
+    const least = MIDDLE_CURVE * sign * k[tight];
+    while (m0 > a && sign * k[m0 - 1] >= least) m0--;
+    while (m1 < b && sign * k[m1 + 1] >= least) m1++;
+    m0 = Math.max(m0, a); m1 = Math.min(m1, b);
+    // cut: the bend runs into a place where the path's curvature is not known (the stage's first or last BEND_SPAN_M / 2,
+    // or a piece of path's)
+    const cutStart = a0 === 0 || Number.isNaN(k[a0 - 1]), cutEnd = b0 === m - 1 || Number.isNaN(k[b0 + 1]);
+    out.push({ a, b, sign, tight, m0, m1, radius: 1 / Math.abs(k[tight]), degrees, from, to,
+      ...(cutEnd ? { cut: 'end' } : cutStart ? { cut: 'start' } : {}) });
   }
-  return { path, list: out };
+  return { path, list: out, left };
 }
 
 /** The run's corners (see the top of this file). */
 export function corners(run) {
   return run.memo('corners:list', () => {
-    const { path, list } = bendsOf(run), S = run.cols.speedKmh, B = run.cols.brake, D = distanceOf(run);
-    let before = run.from - 1;
-    return list.map((c, k) => {
-      const { from: bendFrom, to } = c;
-      // the slowest part: around the first record of the lowest speed, at most MIDDLE_SHARE above it
+    const { path, list } = run.memo('corners:bends', () => bendsOf(run)), S = run.cols.speedKmh, B = run.cols.brake, D = distanceOf(run), T = timeOf(run);
+    const knocks = hitsAndLandings(run);
+    // first each bend with its middle
+    const cs = list.map(c => {
+      const m0 = Math.max(c.from, path.rec[c.m0]), m1 = Math.min(c.to, Math.max(m0, path.rec[c.m1]));
+      return { c, bendFrom: c.cut === 'start' ? m0 : c.from, to: c.cut === 'end' ? m1 : c.to, m0, m1 };
+    });
+    // then the braking of each, which may begin in the corner before, after its middle: that corner's exit ends there
+    const out = [];
+    cs.forEach((x, k) => {
+      const prev = k ? cs[k - 1] : null, limit = prev ? prev.m1 : run.from - 1;
+      let press = -1, late = false;
+      if (x.c.cut !== 'start') {
+        // the last press within APPROACH_M before the bend (a car may speed up again after it, into the bend); back from
+        // it, the fastest point of the slowing it belongs to; the braking from the first press after that
+        let last = -1;
+        for (let i = x.bendFrom - 1; i > limit && D[x.bendFrom] - D[i] <= APPROACH_M; i--) if (B && B[i] >= BRAKE_ON) { last = i; break; }
+        if (last >= 0) {
+          let fast = last;
+          for (let i = last - 1; i > limit && S[i] > S[fast] - SPED_UP_KMH; i--) if (S[i] >= S[fast]) fast = i;
+          for (let i = fast; i <= last; i++) if (B[i] >= BRAKE_ON) { press = i; break; }
+        } else if (B) for (let i = x.bendFrom; i < x.m0; i++) if (B[i] >= BRAKE_ON) { late = true; break; } // it brakes only once it bends
+      }
+      x.press = press;
+      x.late = late;
+      x.limit = limit;
+      if (prev && press >= 0 && press <= prev.to) { prev.to = press - 1; prev.nextBraking = k + 1; x.inCorner = k; }
+    });
+    for (const [k, x] of cs.entries()) {
+      const { c, bendFrom, m0, m1, press, to } = x, from = press >= 0 ? press : bendFrom;
+      const span = (a, b) => (a <= b ? { from: a, to: b } : null);
       let low = bendFrom;
       for (let i = bendFrom; i <= to; i++) if (S[i] < S[low]) low = i;
-      const band = S[low] * (1 + MIDDLE_SHARE);
-      let m0 = low, m1 = low;
-      while (m0 > bendFrom && S[m0 - 1] <= band) m0--;
-      while (m1 < to && S[m1 + 1] <= band) m1++;
-      // the braking: from the first press after the fastest point of the slowing that leads into the bend: back from
-      // where it bends, the fastest record until the car was SPED_UP_KMH slower (it sped up from there), or the corner before
-      let fast = bendFrom;
-      for (let i = bendFrom - 1; i > before && S[i] > S[fast] - SPED_UP_KMH; i--) if (S[i] > S[fast]) fast = i;
-      let press = -1;
-      for (let i = fast; i < bendFrom; i++) if (B && B[i] >= BRAKE_ON) { press = i; break; }
-      before = to;
-      const span = (a, b) => (a <= b ? { from: a, to: b } : null);
-      const from = press >= 0 ? press : bendFrom;
-      return {
-        n: k + 1, side: c.sign > 0 ? 'left' : 'right', x: path.x[c.tight], y: path.y[c.tight], from, to,
-        distance: D[from], length: D[to] - D[from], radius: c.radius, degrees: c.degrees,
-        entryKmh: S[bendFrom], lowestKmh: S[low], exitKmh: S[to],
-        phases: { braking: press >= 0 ? span(press, bendFrom - 1) : null, entry: span(bendFrom, m0 - 1), middle: { from: m0, to: m1 }, exit: span(m1 + 1, to) },
-      };
-    });
+      const phases = { braking: press >= 0 ? span(press, bendFrom - 1) : null, entry: span(bendFrom, m0 - 1), middle: { from: m0, to: m1 }, exit: span(m1 + 1, to) };
+      // why a phase is empty, in words that are true for this corner
+      const whyNot = {};
+      if (c.cut === 'start') {
+        whyNot.braking = whyNot.entry = 'the stage\'s records (or the path after a reset of the car) begin inside it, so what came before its tightest part is not known';
+      } else {
+        if (!phases.braking && x.late) whyNot.braking = 'its braking begins only after it starts to bend, so it lies in its entry';
+        else if (!phases.braking) {
+          whyNot.braking = `the brake was not pressed (${Math.round(BRAKE_ON * 100)} % or more) in the last ${APPROACH_M} m before it starts to bend`
+            + `${x.limit < run.from || D[x.bendFrom] - D[x.limit] < APPROACH_M ? ` (counted from ${x.limit < run.from ? 'the stage\'s start' : `the end of the tightest part of corner ${k}`})` : ''}`;
+        }
+        if (!phases.entry) whyNot.entry = 'its tightest part begins where it starts to bend';
+      }
+      if (c.cut === 'end') whyNot.exit = 'the stage\'s records (or the path before a reset of the car) end inside it, so what comes after its tightest part is not known';
+      else if (!phases.exit) whyNot.exit = x.nextBraking ? `the braking for corner ${x.nextBraking} begins right after its tightest part` : 'its tightest part reaches its end';
+      let hits = 0;
+      for (const i of knocks) if (i >= from && i <= to) hits++;
+      const cutEnd = c.cut === 'end', cutStart = c.cut === 'start';
+      out.push({
+        n: k + 1, side: c.sign > 0 ? 'left' : 'right', x: path.x[c.tight], y: path.y[c.tight], from, to, bendFrom,
+        time: T[bendFrom], distance: D[bendFrom], length: cutEnd || cutStart ? null : D[to] - D[bendFrom],
+        brakingFrom: press >= 0 ? { distance: D[press], time: T[press] } : null,
+        ...(x.inCorner ? { brakingInCorner: x.inCorner } : {}),
+        radius: c.radius, degrees: cutEnd || cutStart ? null : c.degrees,
+        entryKmh: cutStart ? null : S[bendFrom], lowestKmh: S[low], exitKmh: cutEnd ? null : S[to],
+        lowestAt: { distance: D[low], phase: CORNER_PHASES.find(p => phases[p] && low >= phases[p].from && low <= phases[p].to) },
+        hits, phases, whyNot, ...(c.cut ? { cut: c.cut } : {}),
+      });
+    }
+    return out;
   });
 }
 
@@ -191,8 +256,12 @@ function cornerNumbered(run, n) {
   if (!Number.isInteger(n) || n < 1) throw bad('A corner is named by its number, a whole number from 1 (the corners list gives them).');
   const list = corners(run);
   if (n > list.length) {
-    throw bad(list.length ? `This run has ${list.length} ${list.length === 1 ? 'corner' : 'corners'}, numbered 1 to ${list.length}; there is no corner ${n}.`
-      : 'This run has no corner: its path never turns by 30 degrees or more in one bend.');
+    const { left } = run.memo('corners:bends', () => bendsOf(run)), out = [];
+    if (left.stood) out.push(`${left.stood} ${left.stood === 1 ? 'bend' : 'bends'} of ${CORNER_MIN_DEG} degrees or more ${left.stood === 1 ? 'was' : 'were'} left out because the car stood (under ${TRAVEL_KMH} km/h) in ${left.stood === 1 ? 'it' : 'them'}`);
+    if (left.spun) out.push(`${left.spun} ${left.spun === 1 ? 'bend' : 'bends'} of ${CORNER_MIN_DEG} degrees or more ${left.spun === 1 ? 'was' : 'were'} left out because the car spun in ${left.spun === 1 ? 'it' : 'them'}`);
+    const why = out.length ? ` ${out.join('; ')}.` : '';
+    throw bad(list.length ? `This run has ${list.length} ${list.length === 1 ? 'corner' : 'corners'}, numbered 1 to ${list.length}; there is no corner ${n}.${why}`
+      : `This run has no corner: its path never turns by ${CORNER_MIN_DEG} degrees or more in one bend where the car moves and does not spin.${why}`);
   }
   return list[n - 1];
 }
@@ -208,10 +277,7 @@ export function cornerRange(run, n, phase) {
   const c = cornerNumbered(run, n);
   if (phase === undefined || phase === null) return { a: c.from, b: c.to };
   const p = c.phases[checkPhase(phase)];
-  if (!p) {
-    throw new AnalysisError('not-known', `Corner ${n} has no ${phase} phase in this run: ${phase === 'braking' ? 'the brake was not pressed between the fastest '
-      + 'point of the slowing that leads into it and where it starts to bend' : phase === 'entry' ? 'its lowest speed is where it starts to bend' : 'its lowest speed is at its end'}.`);
-  }
+  if (!p) throw new AnalysisError('not-known', `Corner ${n} has no ${phase} phase in this run: ${c.whyNot[phase]}.`);
   return { a: p.from, b: p.to };
 }
 
@@ -236,19 +302,32 @@ export function cornersAnswer(run, request = {}) {
   const extra = Object.keys(request).filter(k => k !== 'corner');
   if (extra.length) throw bad(`A question about corners takes "corner" only, not ${extra.map(k => `"${k}"`).join(', ')}.`);
   const T = timeOf(run), D = distanceOf(run), list = corners(run);
+  const or = (v, f) => (v === null || v === undefined ? null : f(v));
   const range = ({ from, to }) => ({ time: fixed(T[from], 3), distance: fixed(D[from], 1), seconds: fixed(T[to] - T[from], 3), length: fixed(D[to] - D[from], 1) });
   const one = (c, phases) => ({
-    n: c.n, side: c.side, x: fixed(c.x, 1), y: fixed(c.y, 1), ...range(c), radius: sig(c.radius), degrees: Math.round(c.degrees),
-    entryKmh: fixed(c.entryKmh, 1), lowestKmh: fixed(c.lowestKmh, 1), exitKmh: fixed(c.exitKmh, 1),
-    ...(phases ? { phases: Object.fromEntries(CORNER_PHASES.map(p => [p, c.phases[p] ? range(c.phases[p]) : null])) } : {}),
+    n: c.n, side: c.side, x: fixed(c.x, 1), y: fixed(c.y, 1), time: fixed(c.time, 3), distance: fixed(c.distance, 1),
+    seconds: fixed(T[c.to] - T[c.bendFrom], 3), length: or(c.length, v => fixed(v, 1)),
+    brakingFrom: c.brakingFrom ? { time: fixed(c.brakingFrom.time, 3), distance: fixed(c.brakingFrom.distance, 1) } : null,
+    ...(c.brakingInCorner ? { brakingInCorner: c.brakingInCorner } : {}),
+    radius: sig(c.radius), degrees: or(c.degrees, Math.round),
+    entryKmh: or(c.entryKmh, v => fixed(v, 1)), lowestKmh: fixed(c.lowestKmh, 1), lowestAt: { distance: fixed(c.lowestAt.distance, 1), phase: c.lowestAt.phase },
+    exitKmh: or(c.exitKmh, v => fixed(v, 1)), hits: c.hits,
+    ...(c.cut ? { cut: c.cut, notKnown: c.cut === 'end'
+      ? 'The stage\'s records end inside this corner: its exit, exit speed, whole angle and length are not known; its radius is the tightest seen.'
+      : 'The stage\'s records begin inside this corner: its braking, entry, entry speed, whole angle and length are not known; its radius is the tightest seen.' } : {}),
+    ...(phases ? { phases: Object.fromEntries(CORNER_PHASES.map(p => [p, c.phases[p] ? range(c.phases[p]) : null])),
+      ...(Object.keys(c.whyNot).length ? { emptyPhases: Object.fromEntries(CORNER_PHASES.filter(p => c.whyNot[p]).map(p => [p, `${c.whyNot[p][0].toUpperCase()}${c.whyNot[p].slice(1)}.`])) } : {}) } : {}),
   });
   const asked = request.corner !== undefined && request.corner !== null;
   const shown = asked ? [one(cornerNumbered(run, request.corner), true)] : list.map(c => one(c, false));
-  const note = [CORNERS_NOTE, run.why('stage'), run.stageNote].filter(Boolean).join(' ');
+  const notes = [CORNERS_NOTE, CORNERS_PLACES];
+  if (shown.some(c => c.hits)) notes.push(HITS_NOTE);
+  if (shown.some(c => c.brakingInCorner)) notes.push(BRAKING_BEFORE_NOTE);
+  notes.push(run.why('stage'), run.stageNote);
   return {
     run: run.name, count: list.length, corners: shown,
-    units: { x: 'm', y: 'm', time: 's from the stage\'s start', distance: 'm from the stage\'s start', seconds: 's', length: 'm', radius: 'm', degrees: '°',
+    units: { x: 'm', y: 'm', time: 's from the stage\'s start, where it starts to bend', distance: 'm from the stage\'s start, where it starts to bend', seconds: 's', length: 'm', radius: 'm', degrees: '°',
       entryKmh: 'km/h', lowestKmh: 'km/h', exitKmh: 'km/h' },
-    note,
+    note: notes.filter(Boolean).join(' '),
   };
 }

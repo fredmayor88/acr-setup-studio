@@ -49,7 +49,7 @@
 import { AnalysisError } from './errors.js';
 import { AXLES, PER_VALUES, WHEELS, keyOf, measurement, round, rounded, valuesOf } from './measurements.js';
 import { distanceOf, rises, timeOf, weightsOf } from './along.js';
-import { CORNER_PHASES, checkPhase, cornerKeys, cornerRange } from './corners.js';
+import { CORNER_PHASES, CORNERS_NOTE, checkPhase, cornerKeys, cornerRange } from './corners.js';
 
 export const STATS = Object.freeze(['mean', 'median', 'spread', 'min', 'max', 'p10', 'p90', 'share', 'link']);
 const DEFAULT_STATS = ['mean', 'min', 'max'];
@@ -590,7 +590,8 @@ export function measure(run, request) {
   if (noRecords) answer.noValue = { records: noRecords, seconds: secs(noSeconds) };
   if (missing.length) answer.missing = missing;
   if (stats.includes('link')) answer.linkNote = LINK_NOTE;
-  const stageNote = [run.why('stage'), run.stageNote].filter(Boolean).join(' ');
+  const byCorner = asked.range?.kind === 'corner' || asked.groupBy?.by === 'corner' || asked.groupBy?.by === 'phase';
+  const stageNote = [byCorner && CORNERS_NOTE, run.why('stage'), run.stageNote].filter(Boolean).join(' ');
   if (stageNote) answer.note = stageNote;
   const size = JSON.stringify(answer).length;
   if (size > MOST_CHARACTERS) {
@@ -688,6 +689,7 @@ export function series(run, request) {
       gaps && `${gaps} of the steps hold no record (a gap in the recording) and are left out.`,
       empty && 'A null is a step in which that value has no number.',
       apart && 'A null lowest and highest is a step in which that value goes round half a turn or more.',
+      rangeAsked?.kind === 'corner' && CORNERS_NOTE,
       run.why('stage'),
       run.stageNote,
     ].filter(Boolean);

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openRun } from '../js/analysis/run.js';
 import { AnalysisError } from '../js/analysis/errors.js';
-import { CORNER_PHASES, CORNERS_NOTE, corners, cornersAnswer } from '../js/analysis/corners.js';
+import { CORNER_PHASES, CORNERS_NOTE, MIDDLE_CURVE, corners, cornersAnswer } from '../js/analysis/corners.js';
 import { distanceOf, timeOf } from '../js/analysis/along.js';
 import { placeOf } from '../js/analysis/place.js';
 import { measure, series } from '../js/analysis/query.js';
@@ -86,7 +86,7 @@ test('task 7: the radius is the tightest 20 m of path, and agrees with the speed
   near(c.radius, v / yaw, 0.03 * v / yaw, 'speed / yaw rate');
 });
 
-test('task 7: phases: braking from the first braking after the fastest point before the bend, entry to the slowest part, middle within 5 % of the lowest speed, exit to the end; no overlap, no gap', () => {
+test('task 7 fix 1: phases: braking from the first braking after the fastest point before the bend, entry up to the tightest part, the middle the tightest part, exit to the end; no overlap, no gap; the lowest speed has its own place', () => {
   // the made-up corner with braking 1 s before it, and the speed falling to 50 km/h in its middle and rising again
   const made = edited({}, (cols, K) => {
     const { from, to } = K.corner, mid = (from + to) / 2;
@@ -96,21 +96,126 @@ test('task 7: phases: braking from the first braking after the fastest point bef
       if (t >= from - 1 && t <= to + 1) cols.speedKmh[i] = 72 - 22 * Math.max(0, 1 - Math.abs(t - mid) / (mid - from + 1));
     }
   });
-  const run = open(made), [c] = corners(run), T = run.cols.t, K = made.known, S = run.cols.speedKmh;
+  const run = open(made), [c] = corners(run), T = run.cols.t, K = made.known, S = run.cols.speedKmh, D = distanceOf(run);
   const { braking, entry, middle, exit } = c.phases;
   assert.ok(braking && entry && middle && exit, JSON.stringify(c.phases));
   near(T[braking.from], K.corner.from - 1, 0.01, 'braking starts with the brake');
-  assert.equal(c.from, braking.from, 'the corner starts with its braking');
+  assert.equal(c.from, braking.from, 'the corner\'s records start with its braking');
   assert.equal(entry.from, braking.to + 1);
   assert.equal(middle.from, entry.to + 1);
   assert.equal(exit.from, middle.to + 1);
   assert.equal(c.to, exit.to);
+  // where the corner is: where it starts to bend; where its braking starts: brakingFrom
+  near(c.distance, D[entry.from], 1e-9, 'distance: where it starts to bend');
+  near(c.time, timeOf(run)[entry.from], 1e-9, 'time: where it starts to bend');
+  near(c.length, D[c.to] - D[entry.from], 1e-9, 'length: the bend\'s');
+  near(c.brakingFrom.distance, D[braking.from], 1e-9, 'brakingFrom metres');
+  near(c.brakingFrom.time, timeOf(run)[braking.from], 1e-9, 'brakingFrom seconds');
+  // the lowest speed: 50 km/h at the arc's middle, which lies in the middle phase here
   near(c.lowestKmh, 50, 0.5, 'lowest');
-  for (let i = middle.from; i <= middle.to; i++) assert.ok(S[i] <= 50 * 1.05 + 1e-3, 'middle: within 5 % of the lowest');
-  assert.ok(S[middle.from - 1] > 50 * 1.05 && S[middle.to + 1] > 50 * 1.05, 'middle: all of that part');
+  const low = at(run, (K.corner.from + K.corner.to) / 2);
+  near(c.lowestAt.distance, D[low], 1.5, 'where the lowest speed is');
+  assert.equal(c.lowestAt.phase, 'middle');
   near(c.entryKmh, S[entry.from], 1e-6, 'entry speed: where it starts to bend');
   near(c.exitKmh, S[c.to], 1e-6, 'exit speed: at its end');
   assert.deepEqual(CORNER_PHASES, ['braking', 'entry', 'middle', 'exit']);
+});
+
+test('task 7 fix 1: the middle is the tightest part of the bend: its curvature at least 80 % of the tightest, around the tightest point', () => {
+  // one right-hand corner of three arcs: 80 m for 30 degrees, 25 m for 60 degrees, 80 m for 30 degrees
+  const made = madeRun({ bends: [{ radius: 80, degrees: 30, side: 'right' }, { radius: 25, degrees: 60, side: 'right' }, { radius: 80, degrees: 30, side: 'right' }] });
+  const run = open(made), list = corners(run), D = distanceOf(run), tight = made.known.bends[1];
+  assert.equal(list.length, 1, 'one corner');
+  const { middle, entry, exit } = list[0].phases;
+  assert.equal(MIDDLE_CURVE, 0.8);
+  near(list[0].radius, 25, 25 * 0.03, 'the tightest');
+  // inside the 25 m arc (its curvature over 20 m reaches 80 % of the tightest 6 m inside each end of it), never in the 80 m ones
+  assert.ok(D[middle.from] >= tight.startM - 1 && D[middle.to] <= tight.startM + tight.length + 1, `${D[middle.from]}..${D[middle.to]} in ${tight.startM}..${tight.startM + tight.length}`);
+  assert.ok(D[middle.to] - D[middle.from] > tight.length - 16, 'most of it');
+  assert.ok(entry && exit, 'the wider arcs are its entry and exit');
+});
+
+test('task 7 fix 1: braking that begins in the corner before: that corner\'s exit ends there, and this corner says where its braking begins', () => {
+  // left 90 degrees, 40 m straight, right 90 degrees; the brake pressed from half-way through the left's exit to the right
+  const opts = { bends: [{ radius: 40, degrees: 90, side: 'left', then: 40 }, { radius: 40, degrees: 90, side: 'right' }] };
+  const B = madeRun(opts).known.bends;
+  const made = edited(opts, cols => { for (let i = 0; i < cols.n; i++) if (cols.t[i] >= B[0].to - 0.3 && cols.t[i] < B[1].from + 0.3) cols.brake[i] = 0.5; });
+  const run = open(made), [c1, c2] = corners(run), T = run.cols.t;
+  assert.ok(c2.phases.braking, 'the second corner has its braking');
+  near(T[c2.phases.braking.from], B[0].to - 0.3, 0.01, 'from the brake');
+  assert.equal(c1.to, c2.phases.braking.from - 1, 'the first corner ends where the braking for the next begins');
+  assert.ok(c2.phases.braking.from > c1.phases.middle.to, 'not before the first corner\'s middle');
+  assert.equal(c2.brakingInCorner, 1, 'says the braking begins in corner 1');
+  assert.equal(c1.brakingInCorner, undefined);
+  const answer = cornersAnswer(run, { corner: 2 });
+  assert.equal(answer.corners[0].brakingInCorner, 1);
+  // corner 1 has no braking: the sentence says since when the brake was not pressed, and it is true
+  throwsCode(() => cornerRangeOf(run, 1, 'braking'), 'not-known', 'no braking', ['stage\'s start']);
+});
+const cornerRangeOf = (run, corner, phase) => measure(run, { values: ['motion.speed'], range: { corner, phase } });
+
+test('task 7 fix 1: a corner cut by the finish or the start: cut, and what needs the missing part left out with the reason', () => {
+  const K = madeRun().known.corner, mid = (K.from + K.to) / 2;
+  // the stage clock stops in the middle of the corner (the finish there), and holds to the run's end
+  const ended = edited({}, cols => {
+    const stop = cols.stageMs[at({ cols }, mid)];
+    for (let i = 0; i < cols.n; i++) if (cols.stageMs[i] > stop) cols.stageMs[i] = stop;
+  });
+  const run = open(ended), list = corners(run);
+  assert.equal(list.length, 1, JSON.stringify(list));
+  const c = list[0];
+  assert.equal(c.cut, 'end');
+  for (const k of ['exitKmh', 'degrees', 'length']) assert.equal(c[k], null, k);
+  assert.equal(c.phases.exit, null);
+  assert.ok(c.to <= run.to);
+  const a = cornersAnswer(run, { corner: 1 }).corners[0];
+  assert.equal(a.cut, 'end');
+  assert.match(a.notKnown, /end/);
+  assert.doesNotMatch(JSON.stringify(a), /NaN|undefined/);
+  throwsCode(() => cornerRangeOf(run, 1, 'exit'), 'not-known', 'cut exit', ['end']);
+  // the clock starts in the middle of the corner
+  const started = edited({}, cols => {
+    const S = cols.stageMs, last = S[cols.n - 1], finish = cols.t[S.indexOf(last)];
+    for (let i = 0; i < cols.n; i++) S[i] = Math.floor((Math.min(Math.max(cols.t[i], mid), finish) - mid) * 100 + 1e-9) * 10;
+  });
+  const s = corners(open(started));
+  assert.equal(s.length, 1, JSON.stringify(s));
+  assert.equal(s[0].cut, 'start');
+  for (const k of ['entryKmh', 'degrees', 'length']) assert.equal(s[0][k], null, k);
+  assert.equal(s[0].phases.braking, null);
+  assert.equal(s[0].phases.entry, null);
+  // a corner well inside the stage is not cut
+  assert.equal(corners(open(madeRun()))[0].cut, undefined);
+});
+
+test('task 7 fix 1: a corner with a hit or a landing inside carries how many, and its speeds are said not to be a clean corner\'s', () => {
+  // all four wheels in the air for 0.1 s in the middle of the corner: a jump and its landing
+  const made = edited({}, (cols, K) => {
+    const mid = (K.corner.from + K.corner.to) / 2;
+    for (let i = 0; i < cols.n; i++) if (cols.t[i] >= mid && cols.t[i] < mid + 0.1) for (let w = 0; w < 4; w++) cols.wheelLoad[i * 4 + w] = 0;
+  });
+  const run = open(made), [c] = corners(run);
+  assert.equal(c.hits, 1);
+  const a = cornersAnswer(run, {}).corners[0];
+  assert.equal(a.hits, 1);
+  assert.match(cornersAnswer(run, {}).note, /clean corner/);
+  assert.equal(corners(open(madeRun()))[0].hits, 0);
+});
+
+test('task 7 fix 1: no corner: the sentence says when bends were left out because the car stood or spun in them', () => {
+  const stood = edited({}, (cols, K) => { for (let i = 0; i < cols.n; i++) if (Math.abs(cols.t[i] - (K.corner.from + K.corner.to) / 2) < 0.2) cols.speedKmh[i] = 3; });
+  throwsCode(() => cornerRangeOf(open(stood), 1), 'bad-request', 'stood', ['1 bend', 'stood']);
+  const spun = edited({}, (cols, K) => { for (let i = 0; i < cols.n; i++) if (Math.abs(cols.t[i] - (K.corner.from + K.corner.to) / 2) < 0.2) cols.heading[i] += Math.PI; });
+  throwsCode(() => cornerRangeOf(open(spun), 1), 'bad-request', 'spun', ['1 bend', 'spun']);
+  throwsCode(() => cornerRangeOf(open(madeRun({ bends: [] })), 1), 'bad-request', 'a straight', ['no corner']);
+});
+
+test('task 7 fix 1: measure and series answers that use corners or phases carry the note that the numbers belong to this run', () => {
+  const run = open(madeRun());
+  assert.ok(measure(run, { values: ['motion.speed'], range: { corner: 1 } }).note.includes(CORNERS_NOTE));
+  assert.ok(measure(run, { values: ['motion.speed'], groupBy: { by: 'phase' } }).note.includes(CORNERS_NOTE));
+  assert.ok(series(run, { values: ['motion.speed'], range: { corner: 1, phase: 'middle' }, points: 10 }).note.includes(CORNERS_NOTE));
+  assert.ok(!(measure(run, { values: ['motion.speed'] }).note ?? '').includes(CORNERS_NOTE));
 });
 
 test('task 7: nothing before the start or after the finish; numbers from 1 in driving order inside the stage; without a stage clock the whole run', () => {
@@ -162,9 +267,10 @@ test('task 7: the corners answer: the list, or one corner with its phases, times
   assert.ok(all.note.includes(CORNERS_NOTE));
   const T = timeOf(run), D = distanceOf(run), [c1] = corners(run);
   const a = all.corners[0];
-  for (const k of ['n', 'side', 'x', 'y', 'time', 'distance', 'seconds', 'length', 'radius', 'degrees', 'entryKmh', 'lowestKmh', 'exitKmh']) assert.ok(k in a, k);
-  near(a.time, T[c1.from], 0.001, 'time');
-  near(a.distance, D[c1.from], 0.1, 'distance');
+  for (const k of ['n', 'side', 'x', 'y', 'time', 'distance', 'seconds', 'length', 'radius', 'degrees', 'entryKmh', 'lowestKmh', 'lowestAt', 'exitKmh', 'brakingFrom', 'hits']) assert.ok(k in a, k);
+  near(a.time, T[c1.bendFrom], 0.001, 'time: where it starts to bend');
+  near(a.distance, D[c1.bendFrom], 0.1, 'distance: where it starts to bend');
+  assert.equal(a.brakingFrom, null, 'no braking');
   assert.ok(!('phases' in a), 'the list has no phases');
   const one = cornersAnswer(run, { corner: 2 });
   assert.equal(one.corners.length, 1);
