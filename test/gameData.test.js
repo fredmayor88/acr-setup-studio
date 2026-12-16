@@ -40,6 +40,55 @@ test('the browser reader decodes the Stratos exactly as the Python tools do', { 
   assert.equal(Math.round(car.discs['Girling_271mm_Type1_271x22_Planar_5x108_GirlingDisc00'].diameter * 1000), 271);
 });
 
+test('a tyre\'s grip data, named from its ModelData: a value the file leaves out stays out', async () => {
+  const { tyreGrip } = await import('../js/game/gameData.js');
+  const model = {
+    LoadReference: 4415, CPLengthRef: 0.197,
+    LoadSensData: { MuX0: 1.39, MuY0: 1.45, MuFalloff: 0.4, MuXLoadSensGain: 0.051, MuYLoadSensGain: 0.043, MuSpeedGain: 0.0009 },
+    SShapeData: { FrictionLimitAngle: 10.27, FrictionLimitAngleMultMax: 1.9, FrictionLimitAngleMultMin: 0.6,
+      FrictionLimitRatio: 0.109, FrictionLimitRatioMultMax: 1.06, ForceGammaY: 2.25, ForceGammaX: 2.5, FalloffSpeedY: 0.3 },
+    // a static array of three: the file stores entries 1 and 2 only
+    SurfaceEntries: [undefined, { SurfaceEfficiency: 0.8 }, { SurfaceEfficiency: 0.9 }],
+    PressureData: { PressureIdeal: 28 },
+  };
+  assert.deepEqual(tyreGrip(model), {
+    muX0: 1.39, muY0: 1.45, muFalloff: 0.4, loadGainX: 0.051, loadGainY: 0.043, loadReference: 4415,
+    limitAngle: 10.27, limitAngleMin: 0.6, limitAngleMax: 1.9, limitRatio: 0.109, gammaX: 2.5, gammaY: 2.25,
+    surfaceEfficiency: { 1: 0.8, 2: 0.9 },
+  });
+  // a gravel tyre's file: no surface entry, no multipliers, no reference load; and a stored zero is kept
+  const sparse = tyreGrip({ LoadSensData: { MuX0: 1.09, MuFalloff: 0 }, SShapeData: { FrictionLimitAngle: 31.43, FrictionLimitRatio: 0.133 },
+    SurfaceEntries: [undefined, undefined, {}] });
+  assert.deepEqual(sparse, { muX0: 1.09, muFalloff: 0, limitAngle: 31.43, limitRatio: 0.133 });
+  for (const key of ['muY0', 'loadReference', 'limitAngleMin', 'limitAngleMax', 'gammaX', 'surfaceEfficiency']) {
+    assert.ok(!(key in sparse), key);
+  }
+  assert.deepEqual(tyreGrip(undefined), {});
+});
+
+test('a static array in a struct keeps its elements apart, by their place in the array', async () => {
+  const { Decoder } = await import('../js/game/unversioned.js');
+  const schemas = {
+    S: [{ n: 'A', t: 'Float' }, { n: 'E', s: 'Entry', t: 'Struct' }, { n: 'E', s: 'Entry', t: 'Struct' }, { n: 'E', s: 'Entry', t: 'Struct' }],
+    Entry: [{ n: 'V', t: 'Float' }],
+  };
+  // header: property 0, then skip one and take 2 and 3 (the last fragment); A; E[1]; E[2]
+  const dv = new DataView(new ArrayBuffer(2 + 2 + 4 + 2 + 4 + 2 + 4));
+  let o = 0;
+  const u16 = v => { dv.setUint16(o, v, true); o += 2; };
+  const f32 = v => { dv.setFloat32(o, v, true); o += 4; };
+  u16(1 << 9); u16(1 | 0x100 | (2 << 9)); f32(1.5);
+  u16(0x100 | (1 << 9)); f32(0.75);
+  u16(0x100 | (1 << 9)); f32(0.5);
+  const [out, end] = new Decoder({ u8: new Uint8Array(dv.buffer), dv, names: [] }, schemas).struct('S', 0);
+  assert.equal(end, dv.byteLength);
+  assert.equal(out.A, 1.5);
+  assert.equal(out.E.length, 3);
+  assert.ok(!(0 in out.E));
+  assert.deepEqual(out.E[1], { V: 0.75 });
+  assert.deepEqual(out.E[2], { V: 0.5 });
+});
+
 test('sizes spelt in part ids and tyre codes, for values the game files leave at the default', async () => {
   const { discSize, tyreSize } = await import('../js/game/gameData.js');
   assert.deepEqual(discSize('Girling_271mm_Type2_271x20_Planar_5x108_GirlingDisc01'), { diameter: 0.271, thickness: 0.02 });

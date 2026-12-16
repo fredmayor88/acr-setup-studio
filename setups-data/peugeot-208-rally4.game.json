@@ -378,6 +378,23 @@
       "stiffnessPerPsi": 6855,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muY0": 1.6399999856948853,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.0430000014603138,
+       "loadGainY": 0.03799999877810478,
+       "loadReference": 4040,
+       "limitAngle": 9.180000305175781,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.399999976158142,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.75,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "200/50R17",
       "model": "Michelin Pilot Sport R 19/63-17",
       "rimDiameter": 0.43179999999999996
@@ -393,6 +410,23 @@
       "stiffnessPerPsi": 6855,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muY0": 1.6399999856948853,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.0430000014603138,
+       "loadGainY": 0.03799999877810478,
+       "loadReference": 4040,
+       "limitAngle": 9.180000305175781,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.399999976158142,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.75,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "200/50R17",
       "model": "Michelin Pilot Sport R 19/63-17",
       "rimDiameter": 0.43179999999999996
@@ -410,6 +444,24 @@
       "stiffnessPerPsi": 7275,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.5700000524520874,
+       "muY0": 1.6100000143051147,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.041999999433755875,
+       "loadGainY": 0.03700000047683716,
+       "loadReference": 4040,
+       "limitAngle": 9.180000305175781,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.399999976158142,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.75,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "200/50R17",
       "model": "Michelin Pilot Sport R 19/63-17",
       "rimDiameter": 0.43179999999999996
@@ -425,6 +477,24 @@
       "stiffnessPerPsi": 7275,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.5700000524520874,
+       "muY0": 1.6100000143051147,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.041999999433755875,
+       "loadGainY": 0.03700000047683716,
+       "loadReference": 4040,
+       "limitAngle": 9.180000305175781,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.399999976158142,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.75,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "200/50R17",
       "model": "Michelin Pilot Sport R 19/63-17",
       "rimDiameter": 0.43179999999999996
@@ -442,6 +512,24 @@
       "stiffnessPerPsi": 7735,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.5399999618530273,
+       "muY0": 1.5800000429153442,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04100000113248825,
+       "loadGainY": 0.035999998450279236,
+       "loadReference": 4040,
+       "limitAngle": 9.180000305175781,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.399999976158142,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.75,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "200/50R17",
       "model": "Michelin Pilot Sport R 19/63-17",
       "rimDiameter": 0.43179999999999996
@@ -457,6 +545,24 @@
       "stiffnessPerPsi": 7735,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.5399999618530273,
+       "muY0": 1.5800000429153442,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04100000113248825,
+       "loadGainY": 0.035999998450279236,
+       "loadReference": 4040,
+       "limitAngle": 9.180000305175781,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.399999976158142,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.75,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "200/50R17",
       "model": "Michelin Pilot Sport R 19/63-17",
       "rimDiameter": 0.43179999999999996
@@ -474,6 +580,24 @@
       "stiffnessPerPsi": 6845,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3700000047683716,
+       "muY0": 1.440000057220459,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.035999998450279236,
+       "loadGainY": 0.03200000151991844,
+       "loadReference": 4040,
+       "limitAngle": 11.210000038146973,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.399999976158142,
+       "limitRatio": 0.11299999803304672,
+       "gammaX": 2.75,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.800000011920929,
+        "2": 0.8299999833106995
+       }
+      },
       "code": "200/50R17",
       "model": "Michelin Pilot Sport A 19/63-17",
       "rimDiameter": 0.43179999999999996
@@ -489,6 +613,24 @@
       "stiffnessPerPsi": 6845,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3700000047683716,
+       "muY0": 1.440000057220459,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.035999998450279236,
+       "loadGainY": 0.03200000151991844,
+       "loadReference": 4040,
+       "limitAngle": 11.210000038146973,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.399999976158142,
+       "limitRatio": 0.11299999803304672,
+       "gammaX": 2.75,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.800000011920929,
+        "2": 0.8299999833106995
+       }
+      },
       "code": "200/50R17",
       "model": "Michelin Pilot Sport A 19/63-17",
       "rimDiameter": 0.43179999999999996
@@ -506,6 +648,23 @@
       "stiffnessPerPsi": 8465,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2300000190734863,
+       "muY0": 1.2599999904632568,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03200000151991844,
+       "loadGainY": 0.027000000700354576,
+       "loadReference": 4530,
+       "limitAngle": 18.649999618530273,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "195/45R17",
       "model": "Michelin Pilot Alpin NA 16/61-17",
       "rimDiameter": 0.43179999999999996
@@ -521,6 +680,23 @@
       "stiffnessPerPsi": 8465,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2300000190734863,
+       "muY0": 1.2599999904632568,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03200000151991844,
+       "loadGainY": 0.027000000700354576,
+       "loadReference": 4530,
+       "limitAngle": 18.649999618530273,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "195/45R17",
       "model": "Michelin Pilot Alpin NA 16/61-17",
       "rimDiameter": 0.43179999999999996
@@ -538,6 +714,24 @@
       "stiffnessPerPsi": 8465,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2300000190734863,
+       "muY0": 1.2599999904632568,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03200000151991844,
+       "loadGainY": 0.027000000700354576,
+       "loadReference": 4530,
+       "limitAngle": 18.649999618530273,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "195/45R17",
       "model": "Michelin Pilot Alpin NA 16/61-17",
       "rimDiameter": 0.43179999999999996
@@ -553,6 +747,24 @@
       "stiffnessPerPsi": 8465,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2300000190734863,
+       "muY0": 1.2599999904632568,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03200000151991844,
+       "loadGainY": 0.027000000700354576,
+       "loadReference": 4530,
+       "limitAngle": 18.649999618530273,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "195/45R17",
       "model": "Michelin Pilot Alpin NA 16/61-17",
       "rimDiameter": 0.43179999999999996
@@ -570,6 +782,20 @@
       "stiffnessPerPsi": 5545,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.019999999552965164,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.709999084472656,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13099999725818634,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "195/65R15",
       "model": "Michelin LTX Force T 17/65-15",
       "rimDiameter": 0.381
@@ -585,6 +811,20 @@
       "stiffnessPerPsi": 5545,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.019999999552965164,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.709999084472656,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13099999725818634,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "195/65R15",
       "model": "Michelin LTX Force T 17/65-15",
       "rimDiameter": 0.381
@@ -602,6 +842,20 @@
       "stiffnessPerPsi": 5800,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1100000143051147,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.019999999552965164,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.709999084472656,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13099999725818634,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "195/65R15",
       "model": "Michelin LTX Force T 17/65-15",
       "rimDiameter": 0.381
@@ -617,6 +871,20 @@
       "stiffnessPerPsi": 5800,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1100000143051147,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.019999999552965164,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.709999084472656,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13099999725818634,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "195/65R15",
       "model": "Michelin LTX Force T 17/65-15",
       "rimDiameter": 0.381
@@ -634,6 +902,20 @@
       "stiffnessPerPsi": 6120,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2000000476837158,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.01899999938905239,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.709999084472656,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13099999725818634,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "195/65R15",
       "model": "Michelin LTX Force T 17/65-15",
       "rimDiameter": 0.381
@@ -649,6 +931,20 @@
       "stiffnessPerPsi": 6120,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2000000476837158,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.01899999938905239,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.709999084472656,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13099999725818634,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "195/65R15",
       "model": "Michelin LTX Force T 17/65-15",
       "rimDiameter": 0.381
@@ -666,6 +962,24 @@
       "stiffnessPerPsi": 11760,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0700000524520874,
+       "muY0": 1.190000057220459,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.014000000432133675,
+       "loadGainY": 0.012000000104308128,
+       "loadReference": 7360,
+       "limitAngle": 35.849998474121094,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13099999725818634,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "180/70R15",
       "model": "Michelin X-Ice North NA 13/64-15",
       "rimDiameter": 0.381
@@ -681,6 +995,24 @@
       "stiffnessPerPsi": 11760,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0700000524520874,
+       "muY0": 1.190000057220459,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.014000000432133675,
+       "loadGainY": 0.012000000104308128,
+       "loadReference": 7360,
+       "limitAngle": 35.849998474121094,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13099999725818634,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "180/70R15",
       "model": "Michelin X-Ice North NA 13/64-15",
       "rimDiameter": 0.381

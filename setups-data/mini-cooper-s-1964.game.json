@@ -407,6 +407,24 @@
       "stiffnessPerPsi": 5010,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.1699999570846558,
+       "muY0": 1.2100000381469727,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04899999871850014,
+       "loadGainY": 0.041999999433755875,
+       "loadReference": 3485,
+       "limitAngle": 10.600000381469727,
+       "limitAngleMin": 0.699999988079071,
+       "limitAngleMax": 1.7000000476837158,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8999999761581421,
+        "2": 0.949999988079071
+       }
+      },
       "code": "170/70R10",
       "model": "Dunlop Motorsport D93J 165/70R10",
       "rimDiameter": 0.254
@@ -422,6 +440,24 @@
       "stiffnessPerPsi": 5010,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.1699999570846558,
+       "muY0": 1.2100000381469727,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04899999871850014,
+       "loadGainY": 0.041999999433755875,
+       "loadReference": 3485,
+       "limitAngle": 10.600000381469727,
+       "limitAngleMin": 0.699999988079071,
+       "limitAngleMax": 1.7000000476837158,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8999999761581421,
+        "2": 0.949999988079071
+       }
+      },
       "code": "170/70R10",
       "model": "Dunlop Motorsport D93J 165/70R10",
       "rimDiameter": 0.254
@@ -439,6 +475,24 @@
       "stiffnessPerPsi": 5305,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.149999976158142,
+       "muY0": 1.190000057220459,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04800000041723251,
+       "loadGainY": 0.04100000113248825,
+       "loadReference": 3485,
+       "limitAngle": 10.600000381469727,
+       "limitAngleMin": 0.699999988079071,
+       "limitAngleMax": 1.7000000476837158,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8999999761581421,
+        "2": 0.949999988079071
+       }
+      },
       "code": "170/70R10",
       "model": "Dunlop Motorsport D93J 165/70R10",
       "rimDiameter": 0.254
@@ -454,6 +508,24 @@
       "stiffnessPerPsi": 5305,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.149999976158142,
+       "muY0": 1.190000057220459,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04800000041723251,
+       "loadGainY": 0.04100000113248825,
+       "loadReference": 3485,
+       "limitAngle": 10.600000381469727,
+       "limitAngleMin": 0.699999988079071,
+       "limitAngleMax": 1.7000000476837158,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8999999761581421,
+        "2": 0.949999988079071
+       }
+      },
       "code": "170/70R10",
       "model": "Dunlop Motorsport D93J 165/70R10",
       "rimDiameter": 0.254
@@ -471,6 +543,24 @@
       "stiffnessPerPsi": 5675,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.1699999570846558,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04800000041723251,
+       "loadGainY": 0.03999999910593033,
+       "loadReference": 3485,
+       "limitAngle": 10.600000381469727,
+       "limitAngleMin": 0.699999988079071,
+       "limitAngleMax": 1.7000000476837158,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8999999761581421,
+        "2": 0.949999988079071
+       }
+      },
       "code": "170/70R10",
       "model": "Dunlop Motorsport D93J 165/70R10",
       "rimDiameter": 0.254
@@ -486,6 +576,24 @@
       "stiffnessPerPsi": 5675,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.1699999570846558,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04800000041723251,
+       "loadGainY": 0.03999999910593033,
+       "loadReference": 3485,
+       "limitAngle": 10.600000381469727,
+       "limitAngleMin": 0.699999988079071,
+       "limitAngleMax": 1.7000000476837158,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8999999761581421,
+        "2": 0.949999988079071
+       }
+      },
       "code": "170/70R10",
       "model": "Dunlop Motorsport D93J 165/70R10",
       "rimDiameter": 0.254
@@ -503,6 +611,24 @@
       "stiffnessPerPsi": 5010,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.1699999570846558,
+       "muY0": 1.2100000381469727,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04899999871850014,
+       "loadGainY": 0.041999999433755875,
+       "loadReference": 3485,
+       "limitAngle": 10.600000381469727,
+       "limitAngleMin": 0.699999988079071,
+       "limitAngleMax": 1.7000000476837158,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8999999761581421,
+        "2": 0.949999988079071
+       }
+      },
       "code": "170/70R10",
       "model": "Dunlop Motorsport D93J 165/70R10",
       "rimDiameter": 0.254
@@ -518,6 +644,24 @@
       "stiffnessPerPsi": 5010,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.1699999570846558,
+       "muY0": 1.2100000381469727,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04899999871850014,
+       "loadGainY": 0.041999999433755875,
+       "loadReference": 3485,
+       "limitAngle": 10.600000381469727,
+       "limitAngleMin": 0.699999988079071,
+       "limitAngleMax": 1.7000000476837158,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8999999761581421,
+        "2": 0.949999988079071
+       }
+      },
       "code": "170/70R10",
       "model": "Dunlop Motorsport D93J 165/70R10",
       "rimDiameter": 0.254
@@ -535,6 +679,23 @@
       "stiffnessPerPsi": 4550,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2000000476837158,
+       "muY0": 1.2300000190734863,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.041999999433755875,
+       "loadGainY": 0.03500000014901161,
+       "loadReference": 3485,
+       "limitAngle": 22.610000610351562,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.125,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR120 165/70-10",
       "rimDiameter": 0.254
@@ -550,6 +711,23 @@
       "stiffnessPerPsi": 4550,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2000000476837158,
+       "muY0": 1.2300000190734863,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.041999999433755875,
+       "loadGainY": 0.03500000014901161,
+       "loadReference": 3485,
+       "limitAngle": 22.610000610351562,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.125,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR120 165/70-10",
       "rimDiameter": 0.254
@@ -567,6 +745,24 @@
       "stiffnessPerPsi": 4550,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2000000476837158,
+       "muY0": 1.2300000190734863,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.041999999433755875,
+       "loadGainY": 0.03500000014901161,
+       "loadReference": 3485,
+       "limitAngle": 22.610000610351562,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.125,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR120 165/70-10",
       "rimDiameter": 0.254
@@ -582,6 +778,24 @@
       "stiffnessPerPsi": 4550,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2000000476837158,
+       "muY0": 1.2300000190734863,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.041999999433755875,
+       "loadGainY": 0.03500000014901161,
+       "loadReference": 3485,
+       "limitAngle": 22.610000610351562,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.125,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR120 165/70-10",
       "rimDiameter": 0.254
@@ -599,6 +813,20 @@
       "stiffnessPerPsi": 2960,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2000000476837158,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.039000000804662704,
+       "loadGainY": 0.035999998450279236,
+       "loadReference": 3925,
+       "limitAngle": 35.08000183105469,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.14300000667572021,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR44 165/70-10",
       "rimDiameter": 0.254
@@ -614,6 +842,20 @@
       "stiffnessPerPsi": 2960,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2000000476837158,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.039000000804662704,
+       "loadGainY": 0.035999998450279236,
+       "loadReference": 3925,
+       "limitAngle": 35.08000183105469,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.14300000667572021,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR44 165/70-10",
       "rimDiameter": 0.254
@@ -631,6 +873,20 @@
       "stiffnessPerPsi": 3100,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0700000524520874,
+       "muY0": 1.1799999475479126,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.03799999877810478,
+       "loadGainY": 0.03500000014901161,
+       "loadReference": 3925,
+       "limitAngle": 35.08000183105469,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.14300000667572021,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR44 165/70-10",
       "rimDiameter": 0.254
@@ -646,6 +902,20 @@
       "stiffnessPerPsi": 3100,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0700000524520874,
+       "muY0": 1.1799999475479126,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.03799999877810478,
+       "loadGainY": 0.03500000014901161,
+       "loadReference": 3925,
+       "limitAngle": 35.08000183105469,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.14300000667572021,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR44 165/70-10",
       "rimDiameter": 0.254
@@ -663,6 +933,20 @@
       "stiffnessPerPsi": 3245,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0499999523162842,
+       "muY0": 1.159999966621399,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03500000014901161,
+       "loadReference": 3925,
+       "limitAngle": 35.08000183105469,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.14300000667572021,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR44 165/70-10",
       "rimDiameter": 0.254
@@ -678,6 +962,20 @@
       "stiffnessPerPsi": 3245,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0499999523162842,
+       "muY0": 1.159999966621399,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03500000014901161,
+       "loadReference": 3925,
+       "limitAngle": 35.08000183105469,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.14300000667572021,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "145/90R10",
       "model": "Black Rocket BR44 165/70-10",
       "rimDiameter": 0.254
@@ -695,6 +993,24 @@
       "stiffnessPerPsi": 6120,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0299999713897705,
+       "muY0": 1.149999976158142,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.02800000086426735,
+       "loadGainY": 0.024000000208616257,
+       "loadReference": 3785,
+       "limitAngle": 40.33000183105469,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.14300000667572021,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "115/110R10",
       "model": "Black Rocket BR120 145-10",
       "rimDiameter": 0.254
@@ -710,6 +1026,24 @@
       "stiffnessPerPsi": 6120,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0299999713897705,
+       "muY0": 1.149999976158142,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.02800000086426735,
+       "loadGainY": 0.024000000208616257,
+       "loadReference": 3785,
+       "limitAngle": 40.33000183105469,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.14300000667572021,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "115/110R10",
       "model": "Black Rocket BR120 145-10",
       "rimDiameter": 0.254

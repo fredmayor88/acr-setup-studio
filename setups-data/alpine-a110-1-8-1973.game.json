@@ -424,6 +424,22 @@
       "stiffnessPerPsi": 5780,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3200000524520874,
+       "muY0": 1.3799999952316284,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.05400000140070915,
+       "loadGainY": 0.04500000178813934,
+       "loadReference": 3485,
+       "limitAngle": 10.25,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.1080000028014183,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "195/50R13",
       "model": "Michelin Classic TB5+ 16/53-13",
       "rimDiameter": 0.3302
@@ -439,6 +455,22 @@
       "stiffnessPerPsi": 5780,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3200000524520874,
+       "muY0": 1.3799999952316284,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.05400000140070915,
+       "loadGainY": 0.04500000178813934,
+       "loadReference": 3485,
+       "limitAngle": 10.25,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.1080000028014183,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "195/50R13",
       "model": "Michelin Classic TB5+ 16/53-13",
       "rimDiameter": 0.3302
@@ -456,6 +488,22 @@
       "stiffnessPerPsi": 6120,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2899999618530273,
+       "muY0": 1.350000023841858,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.05299999937415123,
+       "loadGainY": 0.04399999976158142,
+       "loadReference": 3485,
+       "limitAngle": 10.25,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.1080000028014183,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "195/50R13",
       "model": "Michelin Classic TB5+ 16/53-13",
       "rimDiameter": 0.3302
@@ -471,6 +519,22 @@
       "stiffnessPerPsi": 6120,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2899999618530273,
+       "muY0": 1.350000023841858,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.05299999937415123,
+       "loadGainY": 0.04399999976158142,
+       "loadReference": 3485,
+       "limitAngle": 10.25,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.1080000028014183,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "195/50R13",
       "model": "Michelin Classic TB5+ 16/53-13",
       "rimDiameter": 0.3302
@@ -488,6 +552,22 @@
       "stiffnessPerPsi": 6500,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2599999904632568,
+       "muY0": 1.3200000524520874,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.052000001072883606,
+       "loadGainY": 0.04399999976158142,
+       "loadReference": 3485,
+       "limitAngle": 10.25,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.1080000028014183,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "195/50R13",
       "model": "Michelin Classic TB5+ 16/53-13",
       "rimDiameter": 0.3302
@@ -503,6 +583,22 @@
       "stiffnessPerPsi": 6500,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2599999904632568,
+       "muY0": 1.3200000524520874,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.052000001072883606,
+       "loadGainY": 0.04399999976158142,
+       "loadReference": 3485,
+       "limitAngle": 10.25,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.1080000028014183,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "195/50R13",
       "model": "Michelin Classic TB5+ 16/53-13",
       "rimDiameter": 0.3302
@@ -520,6 +616,22 @@
       "stiffnessPerPsi": 5545,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.190000057220459,
+       "muY0": 1.25,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04899999871850014,
+       "loadGainY": 0.041999999433755875,
+       "loadReference": 3485,
+       "limitAngle": 12.920000076293945,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.11400000005960464,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579,
+        "2": 0.8999999761581421
+       }
+      },
       "code": "190/55R13",
       "model": "Michelin Classic TB15+ 16/53-13",
       "rimDiameter": 0.3302
@@ -535,6 +647,22 @@
       "stiffnessPerPsi": 5545,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.190000057220459,
+       "muY0": 1.25,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04899999871850014,
+       "loadGainY": 0.041999999433755875,
+       "loadReference": 3485,
+       "limitAngle": 12.920000076293945,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.11400000005960464,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579,
+        "2": 0.8999999761581421
+       }
+      },
       "code": "190/55R13",
       "model": "Michelin Classic TB15+ 16/53-13",
       "rimDiameter": 0.3302
@@ -552,6 +680,23 @@
       "stiffnessPerPsi": 5815,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.190000057220459,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 3925,
+       "limitAngle": 21.079999923706055,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.11699999868869781,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "140/80R13",
       "model": "MaxSport Alaska 3 155/70R13",
       "rimDiameter": 0.3302
@@ -567,6 +712,23 @@
       "stiffnessPerPsi": 5815,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.190000057220459,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 3925,
+       "limitAngle": 21.079999923706055,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.11699999868869781,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "140/80R13",
       "model": "MaxSport Alaska 3 155/70R13",
       "rimDiameter": 0.3302
@@ -584,6 +746,24 @@
       "stiffnessPerPsi": 5815,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.190000057220459,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 3925,
+       "limitAngle": 21.079999923706055,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.11699999868869781,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "140/80R13",
       "model": "MaxSport Alaska 3 155/70R13",
       "rimDiameter": 0.3302
@@ -599,6 +779,24 @@
       "stiffnessPerPsi": 5815,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.190000057220459,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 3925,
+       "limitAngle": 21.079999923706055,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.11699999868869781,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "140/80R13",
       "model": "MaxSport Alaska 3 155/70R13",
       "rimDiameter": 0.3302
@@ -616,6 +814,20 @@
       "stiffnessPerPsi": 3715,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.100000023841858,
+       "muY0": 1.2100000381469727,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.03500000014901161,
+       "loadGainY": 0.032999999821186066,
+       "loadReference": 4285,
+       "limitAngle": 32.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "170/65R13",
       "model": "Yokohama Advan 035 165/65R13",
       "rimDiameter": 0.3302
@@ -631,6 +843,20 @@
       "stiffnessPerPsi": 3715,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.100000023841858,
+       "muY0": 1.2100000381469727,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.03500000014901161,
+       "loadGainY": 0.032999999821186066,
+       "loadReference": 4285,
+       "limitAngle": 32.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "170/65R13",
       "model": "Yokohama Advan 035 165/65R13",
       "rimDiameter": 0.3302
@@ -648,6 +874,20 @@
       "stiffnessPerPsi": 3820,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0800000429153442,
+       "muY0": 1.190000057220459,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.035999998450279236,
+       "loadGainY": 0.032999999821186066,
+       "loadReference": 4170,
+       "limitAngle": 32.630001068115234,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.1340000033378601,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "170/65R13",
       "model": "Yokohama Advan 035 165/65R13",
       "rimDiameter": 0.3302
@@ -663,6 +903,20 @@
       "stiffnessPerPsi": 3820,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0800000429153442,
+       "muY0": 1.190000057220459,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.035999998450279236,
+       "loadGainY": 0.032999999821186066,
+       "loadReference": 4170,
+       "limitAngle": 32.630001068115234,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.1340000033378601,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "170/65R13",
       "model": "Yokohama Advan 035 165/65R13",
       "rimDiameter": 0.3302
@@ -680,6 +934,20 @@
       "stiffnessPerPsi": 3895,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.059999942779541,
+       "muY0": 1.1699999570846558,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.035999998450279236,
+       "loadGainY": 0.03400000184774399,
+       "loadReference": 4040,
+       "limitAngle": 32.86000061035156,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.1340000033378601,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "170/65R13",
       "model": "Yokohama Advan 035 165/65R13",
       "rimDiameter": 0.3302
@@ -695,6 +963,20 @@
       "stiffnessPerPsi": 3895,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.059999942779541,
+       "muY0": 1.1699999570846558,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.035999998450279236,
+       "loadGainY": 0.03400000184774399,
+       "loadReference": 4040,
+       "limitAngle": 32.86000061035156,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.1340000033378601,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "170/65R13",
       "model": "Yokohama Advan 035 165/65R13",
       "rimDiameter": 0.3302
@@ -712,6 +994,24 @@
       "stiffnessPerPsi": 8245,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0399999618530273,
+       "muY0": 1.159999966621399,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.024000000208616257,
+       "loadGainY": 0.019999999552965164,
+       "loadReference": 4415,
+       "limitAngle": 37.540000915527344,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.1340000033378601,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "150/75R13",
       "model": "Black Rocket BR110 10/54-13",
       "rimDiameter": 0.3302
@@ -727,6 +1027,24 @@
       "stiffnessPerPsi": 8245,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0399999618530273,
+       "muY0": 1.159999966621399,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.024000000208616257,
+       "loadGainY": 0.019999999552965164,
+       "loadReference": 4415,
+       "limitAngle": 37.540000915527344,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.1340000033378601,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "150/75R13",
       "model": "Black Rocket BR110 10/54-13",
       "rimDiameter": 0.3302

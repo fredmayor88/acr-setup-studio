@@ -481,6 +481,24 @@
       "stiffnessPerPsi": 7775,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.399999976158142,
+       "muY0": 1.4600000381469727,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.050999999046325684,
+       "loadGainY": 0.0430000014603138,
+       "loadReference": 4415,
+       "limitAngle": 9.8100004196167,
+       "limitAngleMin": 0.6000000238418579,
+       "limitAngleMax": 1.899999976158142,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R17",
       "model": "Pirelli P7 Corsa Classic D 235/40R17",
       "rimDiameter": 0.43179999999999996
@@ -496,6 +514,24 @@
       "stiffnessPerPsi": 7775,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.399999976158142,
+       "muY0": 1.4600000381469727,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.050999999046325684,
+       "loadGainY": 0.0430000014603138,
+       "loadReference": 4415,
+       "limitAngle": 9.8100004196167,
+       "limitAngleMin": 0.6000000238418579,
+       "limitAngleMax": 1.899999976158142,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R17",
       "model": "Pirelli P7 Corsa Classic D 235/40R17",
       "rimDiameter": 0.43179999999999996
@@ -513,6 +549,24 @@
       "stiffnessPerPsi": 8300,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3700000047683716,
+       "muY0": 1.4299999475479126,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04899999871850014,
+       "loadGainY": 0.041999999433755875,
+       "loadReference": 4415,
+       "limitAngle": 9.8100004196167,
+       "limitAngleMin": 0.6000000238418579,
+       "limitAngleMax": 1.899999976158142,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R17",
       "model": "Pirelli P7 Corsa Classic D 235/40R17",
       "rimDiameter": 0.43179999999999996
@@ -528,6 +582,24 @@
       "stiffnessPerPsi": 8300,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3700000047683716,
+       "muY0": 1.4299999475479126,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04899999871850014,
+       "loadGainY": 0.041999999433755875,
+       "loadReference": 4415,
+       "limitAngle": 9.8100004196167,
+       "limitAngleMin": 0.6000000238418579,
+       "limitAngleMax": 1.899999976158142,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R17",
       "model": "Pirelli P7 Corsa Classic D 235/40R17",
       "rimDiameter": 0.43179999999999996
@@ -545,6 +617,24 @@
       "stiffnessPerPsi": 8890,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.340000033378601,
+       "muY0": 1.399999976158142,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04800000041723251,
+       "loadGainY": 0.04100000113248825,
+       "loadReference": 4415,
+       "limitAngle": 9.8100004196167,
+       "limitAngleMin": 0.6000000238418579,
+       "limitAngleMax": 1.899999976158142,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R17",
       "model": "Pirelli P7 Corsa Classic D 235/40R17",
       "rimDiameter": 0.43179999999999996
@@ -560,6 +650,24 @@
       "stiffnessPerPsi": 8890,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.340000033378601,
+       "muY0": 1.399999976158142,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04800000041723251,
+       "loadGainY": 0.04100000113248825,
+       "loadReference": 4415,
+       "limitAngle": 9.8100004196167,
+       "limitAngleMin": 0.6000000238418579,
+       "limitAngleMax": 1.899999976158142,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R17",
       "model": "Pirelli P7 Corsa Classic D 235/40R17",
       "rimDiameter": 0.43179999999999996
@@ -577,6 +685,24 @@
       "stiffnessPerPsi": 7775,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2699999809265137,
+       "muY0": 1.3300000429153442,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04500000178813934,
+       "loadGainY": 0.039000000804662704,
+       "loadReference": 4415,
+       "limitAngle": 12.270000457763672,
+       "limitAngleMin": 0.6000000238418579,
+       "limitAngleMax": 1.899999976158142,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579,
+        "2": 0.8999999761581421
+       }
+      },
       "code": "250/40R17",
       "model": "Pirelli P7 Corsa Classic W 235/40R17",
       "rimDiameter": 0.43179999999999996
@@ -592,6 +718,24 @@
       "stiffnessPerPsi": 7775,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2699999809265137,
+       "muY0": 1.3300000429153442,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04500000178813934,
+       "loadGainY": 0.039000000804662704,
+       "loadReference": 4415,
+       "limitAngle": 12.270000457763672,
+       "limitAngleMin": 0.6000000238418579,
+       "limitAngleMax": 1.899999976158142,
+       "limitRatio": 0.10999999940395355,
+       "gammaX": 2.25,
+       "gammaY": 2.25,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579,
+        "2": 0.8999999761581421
+       }
+      },
       "code": "250/40R17",
       "model": "Pirelli P7 Corsa Classic W 235/40R17",
       "rimDiameter": 0.43179999999999996
@@ -609,6 +753,23 @@
       "stiffnessPerPsi": 7510,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2400000095367432,
+       "muY0": 1.2699999809265137,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.027000000700354576,
+       "loadGainY": 0.023000000044703484,
+       "loadReference": 5345,
+       "limitAngle": 20.350000381469727,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.11500000208616257,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "175/70R15",
       "model": "Pirelli Sottozero Snow WM 165/80R15",
       "rimDiameter": 0.381
@@ -624,6 +785,23 @@
       "stiffnessPerPsi": 7510,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2400000095367432,
+       "muY0": 1.2699999809265137,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.027000000700354576,
+       "loadGainY": 0.023000000044703484,
+       "loadReference": 5345,
+       "limitAngle": 20.350000381469727,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.11500000208616257,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "175/70R15",
       "model": "Pirelli Sottozero Snow WM 165/80R15",
       "rimDiameter": 0.381
@@ -641,6 +819,24 @@
       "stiffnessPerPsi": 7510,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2400000095367432,
+       "muY0": 1.2699999809265137,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.027000000700354576,
+       "loadGainY": 0.023000000044703484,
+       "loadReference": 5345,
+       "limitAngle": 20.350000381469727,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.11500000208616257,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "175/70R15",
       "model": "Pirelli Sottozero Snow WM 165/80R15",
       "rimDiameter": 0.381
@@ -656,6 +852,24 @@
       "stiffnessPerPsi": 7510,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2400000095367432,
+       "muY0": 1.2699999809265137,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.027000000700354576,
+       "loadGainY": 0.023000000044703484,
+       "loadReference": 5345,
+       "limitAngle": 20.350000381469727,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.11500000208616257,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "175/70R15",
       "model": "Pirelli Sottozero Snow WM 165/80R15",
       "rimDiameter": 0.381
@@ -673,6 +887,20 @@
       "stiffnessPerPsi": 4875,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.023000000044703484,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -688,6 +916,20 @@
       "stiffnessPerPsi": 4875,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.023000000044703484,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -705,6 +947,20 @@
       "stiffnessPerPsi": 5100,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1100000143051147,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.023000000044703484,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -720,6 +976,20 @@
       "stiffnessPerPsi": 5100,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1100000143051147,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.023000000044703484,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -737,6 +1007,20 @@
       "stiffnessPerPsi": 5405,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2000000476837158,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.02199999988079071,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -752,6 +1036,20 @@
       "stiffnessPerPsi": 5405,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2000000476837158,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.02199999988079071,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -769,6 +1067,24 @@
       "stiffnessPerPsi": 10270,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0499999523162842,
+       "muY0": 1.1699999570846558,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.017000000923871994,
+       "loadGainY": 0.014999999664723873,
+       "loadReference": 6035,
+       "limitAngle": 36.439998626708984,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "145/80R16",
       "model": "Pirelli Sottozero Ice WR 145/85R16",
       "rimDiameter": 0.4064
@@ -784,6 +1100,24 @@
       "stiffnessPerPsi": 10270,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0499999523162842,
+       "muY0": 1.1699999570846558,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.017000000923871994,
+       "loadGainY": 0.014999999664723873,
+       "loadReference": 6035,
+       "limitAngle": 36.439998626708984,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "145/80R16",
       "model": "Pirelli Sottozero Ice WR 145/85R16",
       "rimDiameter": 0.4064

@@ -43,6 +43,28 @@ test('every disc a setup can pick has its size in the game data', () => {
   }
 });
 
+test('every tyre of every car has its limit slip angle and limit slip ratio from the game files', () => {
+  for (const slug of slugs) {
+    const { car } = json(`setups-data/${slug}.game.json`);
+    for (const [comp, axles] of Object.entries(car.compounds)) {
+      for (const axle of ['front', 'rear']) {
+        const g = axles[axle].tyre.grip;
+        assert.ok(g?.limitAngle > 0 && g.limitAngle < 90, `${slug} ${comp} ${axle}: limitAngle`);
+        assert.ok(g.limitRatio > 0 && g.limitRatio < 1, `${slug} ${comp} ${axle}: limitRatio`);
+      }
+    }
+  }
+  const at = (slug, comp, axle) => {
+    const { tyre } = json(`setups-data/${slug}.game.json`).car.compounds[comp][axle];
+    return [tyre.model, Math.round(tyre.grip.limitAngle * 100) / 100, Math.round(tyre.grip.limitRatio * 1000) / 1000];
+  };
+  assert.deepEqual(at('lancia-stratos', 'TarmacSoft', 'front'), ['Pirelli P7 Corsa Classic D 235/45R15', 10.27, 0.109]);
+  assert.deepEqual(at('lancia-stratos', 'TarmacSoft', 'rear'), ['Pirelli P7 Corsa Classic D 305/35R15', 9.72, 0.105]);
+  // the Stratos runs Dmack tyres on gravel; 31.43 and 0.133 are the Pirelli Scorpion GM's (DA_PirelliG00_H)
+  assert.deepEqual(at('lancia-stratos', 'GravelHard', 'front'), ['Dmack DMG+22 175/70R14', 31.7, 0.132]);
+  assert.deepEqual(at('fiat-131-abarth-1976', 'GravelHard', 'front'), ['Pirelli Scorpion GM 185/70R15', 31.43, 0.133]);
+});
+
 test('replay is offered on all 20 cars, with the name the game gives the car', () => {
   const offered = {
     'lancia-stratos': 'Lancia Stratos HF', 'skoda-fabia-rs-rally2-2022': 'Skoda Fabia RS Rally2',

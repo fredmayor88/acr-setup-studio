@@ -480,6 +480,24 @@
       "stiffnessPerPsi": 5535,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.6200000047683716,
+       "muY0": 1.659999966621399,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.03799999877810478,
+       "loadGainY": 0.032999999821186066,
+       "loadReference": 6035,
+       "limitAngle": 10.289999961853027,
+       "limitAngleMin": 0.4000000059604645,
+       "limitAngleMax": 2.0999999046325684,
+       "limitRatio": 0.1080000028014183,
+       "gammaX": 2.5,
+       "gammaY": 2.5,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "225/45R18",
       "model": "Pirelli Pzero RK 235/40R18",
       "rimDiameter": 0.4572
@@ -495,6 +513,24 @@
       "stiffnessPerPsi": 5535,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.6200000047683716,
+       "muY0": 1.659999966621399,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.03799999877810478,
+       "loadGainY": 0.032999999821186066,
+       "loadReference": 6035,
+       "limitAngle": 10.289999961853027,
+       "limitAngleMin": 0.4000000059604645,
+       "limitAngleMax": 2.0999999046325684,
+       "limitRatio": 0.1080000028014183,
+       "gammaX": 2.5,
+       "gammaY": 2.5,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "225/45R18",
       "model": "Pirelli Pzero RK 235/40R18",
       "rimDiameter": 0.4572
@@ -512,6 +548,24 @@
       "stiffnessPerPsi": 5720,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.590000033378601,
+       "muY0": 1.6299999952316284,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03200000151991844,
+       "loadReference": 6035,
+       "limitAngle": 10.289999961853027,
+       "limitAngleMin": 0.4000000059604645,
+       "limitAngleMax": 2.0999999046325684,
+       "limitRatio": 0.1080000028014183,
+       "gammaX": 2.5,
+       "gammaY": 2.5,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "225/45R18",
       "model": "Pirelli Pzero RK 235/40R18",
       "rimDiameter": 0.4572
@@ -527,6 +581,24 @@
       "stiffnessPerPsi": 5720,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.590000033378601,
+       "muY0": 1.6299999952316284,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03200000151991844,
+       "loadReference": 6035,
+       "limitAngle": 10.289999961853027,
+       "limitAngleMin": 0.4000000059604645,
+       "limitAngleMax": 2.0999999046325684,
+       "limitRatio": 0.1080000028014183,
+       "gammaX": 2.5,
+       "gammaY": 2.5,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "225/45R18",
       "model": "Pirelli Pzero RK 235/40R18",
       "rimDiameter": 0.4572
@@ -544,6 +616,23 @@
       "stiffnessPerPsi": 5985,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.559999942779541,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.035999998450279236,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 6035,
+       "limitAngle": 10.289999961853027,
+       "limitAngleMin": 0.4000000059604645,
+       "limitAngleMax": 2.0999999046325684,
+       "limitRatio": 0.1080000028014183,
+       "gammaX": 2.5,
+       "gammaY": 2.5,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "225/45R18",
       "model": "Pirelli Pzero RK 235/40R18",
       "rimDiameter": 0.4572
@@ -559,6 +648,23 @@
       "stiffnessPerPsi": 5985,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.559999942779541,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.035999998450279236,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 6035,
+       "limitAngle": 10.289999961853027,
+       "limitAngleMin": 0.4000000059604645,
+       "limitAngleMax": 2.0999999046325684,
+       "limitRatio": 0.1080000028014183,
+       "gammaX": 2.5,
+       "gammaY": 2.5,
+       "surfaceEfficiency": {
+        "1": 0.699999988079071,
+        "2": 0.7200000286102295
+       }
+      },
       "code": "225/45R18",
       "model": "Pirelli Pzero RK 235/40R18",
       "rimDiameter": 0.4572
@@ -576,6 +682,24 @@
       "stiffnessPerPsi": 5535,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3899999856948853,
+       "muY0": 1.4600000381469727,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.032999999821186066,
+       "loadGainY": 0.027000000700354576,
+       "loadReference": 6035,
+       "limitAngle": 12.859999656677246,
+       "limitAngleMin": 0.4000000059604645,
+       "limitAngleMax": 2.0999999046325684,
+       "limitRatio": 0.11299999803304672,
+       "gammaX": 2.5,
+       "gammaY": 2.5,
+       "surfaceEfficiency": {
+        "1": 0.800000011920929,
+        "2": 0.8299999833106995
+       }
+      },
       "code": "225/45R18",
       "model": "Pirelli Pzero RKW 235/40R18",
       "rimDiameter": 0.4572
@@ -591,6 +715,24 @@
       "stiffnessPerPsi": 5535,
       "damping": 350,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3899999856948853,
+       "muY0": 1.4600000381469727,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.032999999821186066,
+       "loadGainY": 0.027000000700354576,
+       "loadReference": 6035,
+       "limitAngle": 12.859999656677246,
+       "limitAngleMin": 0.4000000059604645,
+       "limitAngleMax": 2.0999999046325684,
+       "limitRatio": 0.11299999803304672,
+       "gammaX": 2.5,
+       "gammaY": 2.5,
+       "surfaceEfficiency": {
+        "1": 0.800000011920929,
+        "2": 0.8299999833106995
+       }
+      },
       "code": "225/45R18",
       "model": "Pirelli Pzero RKW 235/40R18",
       "rimDiameter": 0.4572
@@ -608,6 +750,23 @@
       "stiffnessPerPsi": 10530,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2699999809265137,
+       "muY0": 1.2999999523162842,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.024000000208616257,
+       "loadGainY": 0.019999999552965164,
+       "loadReference": 6035,
+       "limitAngle": 18.270000457763672,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "220/45R18",
       "model": "Pirelli Sottozero Snow 235/40R18",
       "rimDiameter": 0.4572
@@ -623,6 +782,23 @@
       "stiffnessPerPsi": 10530,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2699999809265137,
+       "muY0": 1.2999999523162842,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.024000000208616257,
+       "loadGainY": 0.019999999552965164,
+       "loadReference": 6035,
+       "limitAngle": 18.270000457763672,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "220/45R18",
       "model": "Pirelli Sottozero Snow 235/40R18",
       "rimDiameter": 0.4572
@@ -640,6 +816,24 @@
       "stiffnessPerPsi": 10530,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2699999809265137,
+       "muY0": 1.2999999523162842,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.024000000208616257,
+       "loadGainY": 0.019999999552965164,
+       "loadReference": 6035,
+       "limitAngle": 18.270000457763672,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "220/45R18",
       "model": "Pirelli Sottozero Snow 235/40R18",
       "rimDiameter": 0.4572
@@ -655,6 +849,24 @@
       "stiffnessPerPsi": 10530,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2699999809265137,
+       "muY0": 1.2999999523162842,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.024000000208616257,
+       "loadGainY": 0.019999999552965164,
+       "loadReference": 6035,
+       "limitAngle": 18.270000457763672,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.10400000214576721,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "220/45R18",
       "model": "Pirelli Sottozero Snow 235/40R18",
       "rimDiameter": 0.4572
@@ -672,6 +884,20 @@
       "stiffnessPerPsi": 5440,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.149999976158142,
+       "muY0": 1.2599999904632568,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.019999999552965164,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.889999389648438,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "220/60R15",
       "model": "Pirelli Scorpion K 205/65R15",
       "rimDiameter": 0.381
@@ -687,6 +913,20 @@
       "stiffnessPerPsi": 5440,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.149999976158142,
+       "muY0": 1.2599999904632568,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.019999999552965164,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.889999389648438,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "220/60R15",
       "model": "Pirelli Scorpion K 205/65R15",
       "rimDiameter": 0.381
@@ -704,6 +944,20 @@
       "stiffnessPerPsi": 5740,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.019999999552965164,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.889999389648438,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "220/60R15",
       "model": "Pirelli Scorpion K 205/65R15",
       "rimDiameter": 0.381
@@ -719,6 +973,20 @@
       "stiffnessPerPsi": 5740,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.019999999552965164,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.889999389648438,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "220/60R15",
       "model": "Pirelli Scorpion K 205/65R15",
       "rimDiameter": 0.381
@@ -736,6 +1004,20 @@
       "stiffnessPerPsi": 6015,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1100000143051147,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.01899999938905239,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.889999389648438,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "220/60R15",
       "model": "Pirelli Scorpion K 205/65R15",
       "rimDiameter": 0.381
@@ -751,6 +1033,20 @@
       "stiffnessPerPsi": 6015,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1100000143051147,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.01899999938905239,
+       "loadGainY": 0.017999999225139618,
+       "loadReference": 7605,
+       "limitAngle": 30.889999389648438,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "220/60R15",
       "model": "Pirelli Scorpion K 205/65R15",
       "rimDiameter": 0.381
@@ -768,6 +1064,24 @@
       "stiffnessPerPsi": 11600,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2100000381469727,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.014000000432133675,
+       "loadGainY": 0.012000000104308128,
+       "loadReference": 7605,
+       "limitAngle": 36.029998779296875,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "200/65R15",
       "model": "Pirelli Sottozero Ice 1 205/65R15",
       "rimDiameter": 0.381
@@ -783,6 +1097,24 @@
       "stiffnessPerPsi": 11600,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2100000381469727,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.014000000432133675,
+       "loadGainY": 0.012000000104308128,
+       "loadReference": 7605,
+       "limitAngle": 36.029998779296875,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13199999928474426,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "200/65R15",
       "model": "Pirelli Sottozero Ice 1 205/65R15",
       "rimDiameter": 0.381

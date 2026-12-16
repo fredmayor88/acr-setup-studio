@@ -81,10 +81,40 @@ async function table(paks, schemas, key) {
   return dataTableRows(await paks.package(path), SCHEMA_FIXES[struct]?.(schemas) ?? schemas, struct);
 }
 
-/** A tyre physics asset: its TyreData, and the pressure data from its tyre model. */
+/** A tyre physics asset: its TyreData, and the pressure and grip data from its tyre model. */
 function tyreData(pkg, schemas) {
   const c = decodeAsset(pkg, schemas, 'TyreCompoundAsset').Data;
-  return { ...TYRE_DEFAULTS, ...c.Data, pressure: c.ModelData?.PressureData ?? {} };
+  return { ...TYRE_DEFAULTS, ...c.Data, pressure: c.ModelData?.PressureData ?? {}, grip: tyreGrip(c.ModelData) };
+}
+
+// A tyre's grip data: the game's own values, renamed. limitAngle is in degrees, as the file holds
+// it; limitAngleMin and limitAngleMax are multipliers on it. The game's class defaults for these are
+// not known, so a value the file does not store (one equal to its default) is left out, never filled in.
+const GRIP = {
+  muX0: ['LoadSensData', 'MuX0'], muY0: ['LoadSensData', 'MuY0'], muFalloff: ['LoadSensData', 'MuFalloff'],
+  loadGainX: ['LoadSensData', 'MuXLoadSensGain'], loadGainY: ['LoadSensData', 'MuYLoadSensGain'],
+  loadReference: ['LoadReference'],
+  limitAngle: ['SShapeData', 'FrictionLimitAngle'], limitAngleMin: ['SShapeData', 'FrictionLimitAngleMultMin'],
+  limitAngleMax: ['SShapeData', 'FrictionLimitAngleMultMax'], limitRatio: ['SShapeData', 'FrictionLimitRatio'],
+  gammaX: ['SShapeData', 'ForceGammaX'], gammaY: ['SShapeData', 'ForceGammaY'],
+};
+
+/** ModelData -> { muX0, ..., surfaceEfficiency: { <entry>: value } }: only what the file stores.
+ *  SurfaceEntries is a static array of three; which surface each entry stands for is not known,
+ *  so the efficiency is kept by the entry's place in the array. */
+export function tyreGrip(model) {
+  const out = {};
+  for (const [key, path] of Object.entries(GRIP)) {
+    const v = path.reduce((o, k) => o?.[k], model);
+    if (typeof v === 'number') out[key] = v;
+  }
+  const surface = {};
+  (model?.SurfaceEntries ?? []).forEach((e, i) => {
+    const v = e === 0 ? 0 : e?.SurfaceEfficiency; // a stored zero struct: every field zero
+    if (typeof v === 'number') surface[i] = v;
+  });
+  if (Object.keys(surface).length) out.surfaceEfficiency = surface;
+  return out;
 }
 
 /** '271x20' / '267x9dot5' / '280x9.6' in a disc id -> metres. */
@@ -156,7 +186,7 @@ export async function loadCar(paks, schemas, cfg) {
       // vertical stiffness: the deflated carcass plus a gain per psi of pressure; its own damping
       tyreCache.set(soft, { width: d.Width, radius: d.Radius, mass: d.Mass,
         stiffnessDeflated: d.VerticalStiffnessDeflated, stiffnessPerPsi: d.pressure.PressureStiffnessGain ?? 0,
-        damping: d.DamperRate0, pressureIdeal: d.pressure.PressureIdeal });
+        damping: d.DamperRate0, pressureIdeal: d.pressure.PressureIdeal, grip: d.grip });
     }
     return tyreCache.get(soft);
   };

@@ -162,23 +162,31 @@ export class Decoder {
     }
   }
 
-  /** Decode one struct (or class body) by schema name. -> [object, offset after it] */
+  /** Decode one struct (or class body) by schema name. -> [object, offset after it]
+   *  A static array (`T X[3]`) is one schema entry per element, all with the same name: it comes
+   *  out as an array of that length, with a hole where the file stores no element. */
   struct(name, o) {
     const props = this.schemas[name];
     if (!props) throw new Error(`no schema for ${name}`);
     const h = readHeader(this.dv, o);
     o = h.o;
     const out = {};
+    const put = (idx, p, v) => {
+      const first = props.findIndex(q => q.n === p.n);
+      const size = props.filter(q => q.n === p.n).length;
+      if (size === 1) out[p.n] = v;
+      else (out[p.n] ??= new Array(size))[idx - first] = v;
+    };
     for (const [idx, zero] of h.present) {
       const p = props[idx];
       if (!p) throw new Error(`${name}: property ${idx} not in the schema`);
       if (zero) {
-        out[p.n] = 0;
+        put(idx, p, 0);
         continue;
       }
       let v;
       [v, o] = this.value(p, o);
-      out[p.n] = v;
+      put(idx, p, v);
     }
     return [out, o];
   }

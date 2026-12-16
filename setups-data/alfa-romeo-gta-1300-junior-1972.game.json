@@ -520,6 +520,22 @@
       "stiffnessPerPsi": 6700,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3700000047683716,
+       "muY0": 1.4299999475479126,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04699999839067459,
+       "loadGainY": 0.039000000804662704,
+       "loadReference": 4040,
+       "limitAngle": 9.829999923706055,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.10499999672174454,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R13",
       "model": "Michelin Classic TB5+ 20/53-13",
       "rimDiameter": 0.3302
@@ -535,6 +551,22 @@
       "stiffnessPerPsi": 6700,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.3700000047683716,
+       "muY0": 1.4299999475479126,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04699999839067459,
+       "loadGainY": 0.039000000804662704,
+       "loadReference": 4040,
+       "limitAngle": 9.829999923706055,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.10499999672174454,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R13",
       "model": "Michelin Classic TB5+ 20/53-13",
       "rimDiameter": 0.3302
@@ -552,6 +584,22 @@
       "stiffnessPerPsi": 7100,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.340000033378601,
+       "muY0": 1.399999976158142,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04600000008940697,
+       "loadGainY": 0.03799999877810478,
+       "loadReference": 4040,
+       "limitAngle": 9.829999923706055,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.10499999672174454,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R13",
       "model": "Michelin Classic TB5+ 20/53-13",
       "rimDiameter": 0.3302
@@ -567,6 +615,22 @@
       "stiffnessPerPsi": 7100,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.340000033378601,
+       "muY0": 1.399999976158142,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04600000008940697,
+       "loadGainY": 0.03799999877810478,
+       "loadReference": 4040,
+       "limitAngle": 9.829999923706055,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.10499999672174454,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R13",
       "model": "Michelin Classic TB5+ 20/53-13",
       "rimDiameter": 0.3302
@@ -584,6 +648,22 @@
       "stiffnessPerPsi": 7560,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.309999942779541,
+       "muY0": 1.3700000047683716,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04500000178813934,
+       "loadGainY": 0.03799999877810478,
+       "loadReference": 4040,
+       "limitAngle": 9.829999923706055,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.10499999672174454,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R13",
       "model": "Michelin Classic TB5+ 20/53-13",
       "rimDiameter": 0.3302
@@ -599,6 +679,22 @@
       "stiffnessPerPsi": 7560,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.309999942779541,
+       "muY0": 1.3700000047683716,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.04500000178813934,
+       "loadGainY": 0.03799999877810478,
+       "loadReference": 4040,
+       "limitAngle": 9.829999923706055,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.10499999672174454,
+       "surfaceEfficiency": {
+        "1": 0.75,
+        "2": 0.800000011920929
+       }
+      },
       "code": "250/40R13",
       "model": "Michelin Classic TB5+ 20/53-13",
       "rimDiameter": 0.3302
@@ -616,6 +712,22 @@
       "stiffnessPerPsi": 6530,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2300000190734863,
+       "muY0": 1.2899999618530273,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.0430000014603138,
+       "loadGainY": 0.035999998450279236,
+       "loadReference": 4040,
+       "limitAngle": 12.289999961853027,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.10999999940395355,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579,
+        "2": 0.8999999761581421
+       }
+      },
       "code": "240/45R13",
       "model": "Michelin Classic TB15+ 20/53-13",
       "rimDiameter": 0.3302
@@ -631,6 +743,22 @@
       "stiffnessPerPsi": 6530,
       "damping": 450,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2300000190734863,
+       "muY0": 1.2899999618530273,
+       "muFalloff": 0.4000000059604645,
+       "loadGainX": 0.0430000014603138,
+       "loadGainY": 0.035999998450279236,
+       "loadReference": 4040,
+       "limitAngle": 12.289999961853027,
+       "limitAngleMin": 0.800000011920929,
+       "limitAngleMax": 1.5,
+       "limitRatio": 0.10999999940395355,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579,
+        "2": 0.8999999761581421
+       }
+      },
       "code": "240/45R13",
       "model": "Michelin Classic TB15+ 20/53-13",
       "rimDiameter": 0.3302
@@ -648,6 +776,23 @@
       "stiffnessPerPsi": 5320,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2100000381469727,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 3925,
+       "limitAngle": 21.780000686645508,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.12099999934434891,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "145/85R15",
       "model": "Pirelli Sottozero Snow SA 135/85R15",
       "rimDiameter": 0.381
@@ -663,6 +808,23 @@
       "stiffnessPerPsi": 5320,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2100000381469727,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 3925,
+       "limitAngle": 21.780000686645508,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.12099999934434891,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "1": 0.8500000238418579
+       }
+      },
       "code": "145/85R15",
       "model": "Pirelli Sottozero Snow SA 135/85R15",
       "rimDiameter": 0.381
@@ -680,6 +842,24 @@
       "stiffnessPerPsi": 5320,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2100000381469727,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 3925,
+       "limitAngle": 21.780000686645508,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.12099999934434891,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "145/85R15",
       "model": "Pirelli Sottozero Snow SA 135/85R15",
       "rimDiameter": 0.381
@@ -695,6 +875,24 @@
       "stiffnessPerPsi": 5320,
       "damping": 400,
       "pressureIdeal": 28,
+      "grip": {
+       "muX0": 1.2100000381469727,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.3499999940395355,
+       "loadGainX": 0.03700000047683716,
+       "loadGainY": 0.03099999949336052,
+       "loadReference": 3925,
+       "limitAngle": 21.780000686645508,
+       "limitAngleMin": 0.550000011920929,
+       "limitAngleMax": 2.1500000953674316,
+       "limitRatio": 0.12099999934434891,
+       "gammaX": 2.25,
+       "gammaY": 2.75,
+       "surfaceEfficiency": {
+        "0": 0.949999988079071,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "145/85R15",
       "model": "Pirelli Sottozero Snow SA 135/85R15",
       "rimDiameter": 0.381
@@ -712,6 +910,20 @@
       "stiffnessPerPsi": 4875,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.023000000044703484,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -727,6 +939,20 @@
       "stiffnessPerPsi": 4875,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1299999952316284,
+       "muY0": 1.2400000095367432,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.023000000044703484,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -744,6 +970,20 @@
       "stiffnessPerPsi": 5100,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1100000143051147,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.023000000044703484,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -759,6 +999,20 @@
       "stiffnessPerPsi": 5100,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.1100000143051147,
+       "muY0": 1.2200000286102295,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.023000000044703484,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -776,6 +1030,20 @@
       "stiffnessPerPsi": 5405,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2000000476837158,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.02199999988079071,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -791,6 +1059,20 @@
       "stiffnessPerPsi": 5405,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.090000033378601,
+       "muY0": 1.2000000476837158,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.02199999988079071,
+       "loadGainY": 0.020999999716877937,
+       "loadReference": 6575,
+       "limitAngle": 31.43000030517578,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13300000131130219,
+       "gammaX": 2.25,
+       "gammaY": 3.25
+      },
       "code": "205/65R15",
       "model": "Pirelli Scorpion GM 185/70R15",
       "rimDiameter": 0.381
@@ -808,6 +1090,24 @@
       "stiffnessPerPsi": 7620,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0499999523162842,
+       "muY0": 1.1699999570846558,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.024000000208616257,
+       "loadGainY": 0.019999999552965164,
+       "loadReference": 4415,
+       "limitAngle": 38.45000076293945,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13699999451637268,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "145/80R15",
       "model": "Pirelli Sottozero Ice WR 135/85R15",
       "rimDiameter": 0.381
@@ -823,6 +1123,24 @@
       "stiffnessPerPsi": 7620,
       "damping": 500,
       "pressureIdeal": 32,
+      "grip": {
+       "muX0": 1.0499999523162842,
+       "muY0": 1.1699999570846558,
+       "muFalloff": 0.30000001192092896,
+       "loadGainX": 0.024000000208616257,
+       "loadGainY": 0.019999999552965164,
+       "loadReference": 4415,
+       "limitAngle": 38.45000076293945,
+       "limitAngleMin": 0.8500000238418579,
+       "limitAngleMax": 1.149999976158142,
+       "limitRatio": 0.13699999451637268,
+       "gammaX": 2.25,
+       "gammaY": 3.25,
+       "surfaceEfficiency": {
+        "0": 0.8999999761581421,
+        "1": 0.8999999761581421
+       }
+      },
       "code": "145/80R15",
       "model": "Pirelli Sottozero Ice WR 135/85R15",
       "rimDiameter": 0.381
