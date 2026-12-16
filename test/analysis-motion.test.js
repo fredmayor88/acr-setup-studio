@@ -169,7 +169,9 @@ test('task 10 (task 8 minor A): motion.slideAngle has no value where the records
   // a hole of 0.03 s is no hole
   const small = holed(cols => turnIn(cols, 10, 7.1, 8.4), 7.70, 7.73);
   near(values(small, 'motion.slideAngle')[at(small, 7.73)], -10, 1e-4, 'across a step of 0.03 s');
-  assert.match(measurement('motion.slideAngle').text, /hole in the recording/);
+  // the hole has a sentence of its own (Task 10 fix 1)
+  const sentences = measurement('motion.slideAngle').text.split(/(?<=\.)\s+(?=[A-Z])/);
+  assert.ok(sentences.some(x => /hole in the recording/.test(x) && !/tight turn|hairpin/.test(x)), `a sentence of its own: ${sentences.join(' | ')}`);
 });
 
 test('task 10 (task 8 minor A): motion.slideScore has no value in a slide whose records, or the records it looks over, hold a hole', () => {

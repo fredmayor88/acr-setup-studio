@@ -73,11 +73,13 @@ function rolledRadii(run) {
       for (let k = 0; k < 4; k++) {
         const j = i * 4 + k;
         if (!(W[j] > 0) || !(Math.abs(SR[j]) <= STEADY_SLIP_RATIO) || !(Math.abs(SA[j]) <= STEADY_SLIP_ANGLE) || !(w[j] > STEADY_WHEEL_RAD_S)) continue;
-        // the heading points backwards along the tyre: its opposite, level, is where the wheel points
+        // the heading points backwards along the tyre: its opposite, level, is where the wheel points. The contact point's
+        // movement in all three directions: its level part along the wheel, and its movement up or down with it (the
+        // heading's own slope is not used: on the Fulvia's rear wheels it points 7 % down where the wheels climb 6 %)
         const hx = -H[j * 3], hz = -H[j * 3 + 2], hl = Math.hypot(hx, hz);
         if (!(hl > 0)) continue;
-        const vx = (P[b * 12 + k * 3] - P[a * 12 + k * 3]) / dt, vz = (P[b * 12 + k * 3 + 2] - P[a * 12 + k * 3 + 2]) / dt;
-        const along = (vx * hx + vz * hz) / hl;
+        const move = c => (P[b * 12 + k * 3 + c] - P[a * 12 + k * 3 + c]) / dt, level = (move(0) * hx + move(2) * hz) / hl;
+        const along = Math.sign(level) * Math.hypot(level, move(1));
         seen[k >> 1].push(along * (1 + SR[j]) / w[j]);
       }
     }
@@ -86,14 +88,13 @@ function rolledRadii(run) {
   });
 }
 
-// How close the check is (Task 8 minor B): on the 26 recorded runs the radius measured here is mostly 0.4 to 0.5 mm under the
-// data's, at most 0.96 mm under (skoda-1 front), and the same tyre gives values up to 0.5 mm apart from run to run. With the
-// limit at RADIUS_FIT_M (1 mm) the check can therefore let through a wrong tyre up to about 1.5 mm smaller than the one
-// fitted; it only rules out tyres of a clearly other size. The cause of the offset (Task 10): the speed along the wheel is
-// taken from the contact point's level movement, so on a road sloping along the car it is short by the slope's cosine
-// (a slope of 5 % is 0.13 %, 0.4 mm of a 320 mm radius). Taken from the contact point's movement in all three directions,
-// the offset on eight of the runs is -0.13 to +0.17 mm (one axle with 860 records +0.68 mm). The calculation and the limit
-// are left as they are.
+// How close the check is (Task 10 fix 1): the speed along the wheel is the contact point's movement in all three
+// directions, so a road sloping along the car does not shorten it (the level movement alone is short by the slope's
+// cosine: a slope of 5 % is 0.13 %, 0.4 mm of a 320 mm radius, which put the radius 0.4 to 0.5 mm under the data's on
+// most recorded runs before). With the run's likely tyre the radius measured here is within 0.20 mm of the data's on
+// every axle of the 26 recorded runs, except the Stratos's rear on its two gravel runs (+0.39 mm with 1909 records and
+// +0.65 mm with 860). With the limit at RADIUS_FIT_M (1 mm) the check rules out tyres more than about 1 mm larger or
+// smaller than the ones fitted, not tyres of the same size.
 /**
  * Whether the wheels' size in the run fits tyre `tyre` (a compound id of the car's data), per axle: { front, rear: {
  * measured (m, NaN when not known), data (the tyre's radius, m; NaN when the car's data lacks it), records (steady

@@ -151,6 +151,34 @@ test('task 8 fix 1: tyreRadiusCheck: the wheels\' unloaded radius from the game\
   assert.throws(() => tyreRadiusCheck(run, 'Slicks'), e => e instanceof AnalysisError && e.code === 'bad-request');
 });
 
+test('task 10 fix 1: tyreRadiusCheck takes the contact point\'s movement in all three directions, so a road sloping along the car does not shorten it', () => {
+  // the made-up run on a road that climbs 10 % along the car: each contact point moves the same distance as before, but up
+  // the slope, so over the ground it moves the cosine of the slope as far (0.995) and rises 0.1 m per metre of that; the
+  // tyre's heading points up the road as well. The wheels still roll on 0.296 m; taken from the level movement alone the
+  // radius would be short by that cosine (0.5 %, 1.5 mm: over the 1 mm limit)
+  const sloped = open(edited({}, cols => {
+    const P = cols.tyreContactPoint, H = cols.tyreContactHeading, cos = 1 / Math.hypot(1, 0.1);
+    for (let k = 0; k < 4; k++) {
+      const was = Float64Array.from({ length: cols.n * 3 }, (_, q) => P[Math.floor(q / 3) * 12 + k * 3 + (q % 3)]);
+      for (let i = 1; i < cols.n; i++) {
+        const dx = was[i * 3] - was[(i - 1) * 3], dz = was[i * 3 + 2] - was[(i - 1) * 3 + 2], q = i * 12 + k * 3, p = (i - 1) * 12 + k * 3;
+        P[q] = P[p] + cos * dx; P[q + 2] = P[p + 2] + cos * dz;
+        P[q + 1] = P[p + 1] + (was[i * 3 + 1] - was[(i - 1) * 3 + 1]) + 0.1 * cos * Math.hypot(dx, dz);
+      }
+      for (let i = 0; i < cols.n; i++) {
+        const j = (i * 4 + k) * 3, level = Math.hypot(H[j], H[j + 2]), size = Math.hypot(level, 0.1 * level);
+        // the heading points backwards along the tyre, so down the road
+        H[j] /= size; H[j + 2] /= size; H[j + 1] = -0.1 * level / size;
+      }
+    }
+  }));
+  const check = tyreRadiusCheck(sloped, 'TarmacMedium');
+  for (const a of ['front', 'rear']) {
+    near(check[a].measured, 0.296, 1e-4, `${a}: rolled on, up the slope`);
+    assert.equal(check[a].state, 'fits', a);
+  }
+});
+
 test('task 8 fix 1: the reason when the tyres\' limits are missing says only that', () => {
   const tyre = madeRun().setup.compound, data = structuredClone(carData);
   for (const w of ['front', 'rear']) delete data['lancia-stratos'].game.car.compounds[tyre][w].tyre.grip.limitAngle;

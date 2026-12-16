@@ -138,9 +138,9 @@ export const MEASUREMENTS = [
   { ...calc, id: 'motion.slideAngle', unit: '°', wraps: 360, sign: 'positive when the car moves to the right of where it points',
     text: 'The angle between where the car points and where the middle of its four tyres moves, in degrees, as the page\'s slide chart, '
       + 'positive when the car moves to the right of where it points (its nose to the left of its path, as in a slide through a left-hand '
-      + 'bend), negative the other way, beyond 90 when it moves backwards, and no value below 5 km/h. In a tight turn it is not 0 even '
-      + 'without any slide, as the middle of the car moves at an angle to the car there of about half the wheelbase over the turn\'s radius '
-      + '(10 to 15 degrees in a hairpin at walking pace), and no value next to a hole in the recording.',
+      + 'bend), negative the other way, beyond 90 when it moves backwards; in a tight turn it is not 0 even without any slide, as the '
+      + 'middle of the car moves at an angle to the car there of about half the wheelbase over the turn\'s radius (10 to 15 degrees in a '
+      + 'hairpin at walking pace). It has no value below 5 km/h and next to a hole in the recording.',
     get: slideAngle },
   { ...calc, id: 'motion.slideScore', unit: '', decimals: 1, sign: '',
     text: 'The page\'s score of the slide the car is in at that moment (at least 0.3 s with the slide angle over 5 degrees), 0 outside '
