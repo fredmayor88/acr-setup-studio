@@ -26,7 +26,7 @@ import { AnalysisError } from './errors.js';
 import { carOf, namedSetup, openRun } from './run.js';
 import { GROUPS, MEASUREMENTS, listMeasurements, measurement, valuesOf } from './measurements.js';
 import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, MOST_VALUES, STATS, measure, series } from './query.js';
-import { CORNER_PHASES, corners, cornersAnswer } from './corners.js';
+import { CORNER_PHASES, bendsLeftOut, corners, cornersAnswer } from './corners.js';
 import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, eventsAnswer } from './events.js';
 import { MOST_PLACES, ROADS, unusedGrip } from './grip.js';
 import { OFF_LINE_M, compareRuns } from './compare.js';
@@ -585,6 +585,8 @@ function overview(run, own) {
   } else out.tyres = { recorded: !run.why('tyres') };
   if (out.tyres.recorded === false) out.tyres.why = run.why('tyres');
   out.corners = corners(run).length;
+  const leftOut = bendsLeftOut(run);
+  if (leftOut) out.cornersLeftOut = leftOut;
   const ev = eventsAnswer(run, { most: 1 });
   out.events = ev.counts;
   if (ev.missing.length) {

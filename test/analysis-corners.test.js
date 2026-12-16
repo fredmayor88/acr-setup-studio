@@ -6,7 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openRun } from '../js/analysis/run.js';
 import { AnalysisError } from '../js/analysis/errors.js';
-import { CORNER_PHASES, CORNERS_NOTE, MIDDLE_CURVE, corners, cornersAnswer } from '../js/analysis/corners.js';
+import { CORNER_PHASES, CORNERS_NOTE, MIDDLE_CURVE, bendsLeftOut, corners, cornersAnswer } from '../js/analysis/corners.js';
+import { compareRuns } from '../js/analysis/compare.js';
+import { answer } from '../js/analysis/tools.js';
 import { distanceOf, timeOf } from '../js/analysis/along.js';
 import { placeOf } from '../js/analysis/place.js';
 import { measure, series } from '../js/analysis/query.js';
@@ -276,6 +278,34 @@ test('task 7 fix 1: measure and series answers that use corners or phases carry 
   assert.ok(measure(run, { values: ['motion.speed'], groupBy: { by: 'phase' } }).note.includes(CORNERS_NOTE));
   assert.ok(series(run, { values: ['motion.speed'], range: { corner: 1, phase: 'middle' }, points: 10 }).note.includes(CORNERS_NOTE));
   assert.ok(!(measure(run, { values: ['motion.speed'] }).note ?? '').includes(CORNERS_NOTE));
+});
+
+test('a bend left out because the car stood in it is named, with its side and place, in every answer that lists or groups by corners', () => {
+  const opts = { bends: [{ radius: 40, degrees: 90, side: 'left', then: 40 }, { radius: 40, degrees: 90, side: 'right' }] };
+  const stood = edited(opts, (cols, K) => {
+    const B = K.bends[1];
+    for (let i = 0; i < cols.n; i++) if (Math.abs(cols.t[i] - (B.from + B.to) / 2) < 0.2) cols.speedKmh[i] = 3;
+  });
+  const run = open(stood), B = stood.known.bends[1];
+  assert.equal(corners(run).length, 1, 'the first bend stays a corner');
+  const sentence = bendsLeftOut(run);
+  assert.match(sentence, /^1 bend of 30 degrees or more was left out because the car stood \(under 5 km\/h\) in it: a right bend at (\d+) m from the stage's start\.$/);
+  near(Number(sentence.match(/at (\d+) m/)[1]), B.startM, 5, 'its place');
+  assert.equal(bendsLeftOut(open(madeRun(opts))), null, 'none without a stop');
+  assert.ok(cornersAnswer(run, {}).note.includes(sentence), 'corners');
+  assert.ok(cornersAnswer(run, { corner: 1 }).note.includes(sentence), 'one corner');
+  assert.ok(measure(run, { values: ['motion.speed'], groupBy: { by: 'corner' } }).note.includes(sentence), 'measure by corner');
+  assert.ok(measure(run, { values: ['motion.speed'], groupBy: { by: 'phase' } }).note.includes(sentence), 'measure by phase');
+  assert.ok(measure(run, { values: ['motion.speed'], range: { corner: 1 } }).note.includes(sentence), 'measure in a corner');
+  assert.ok(series(run, { values: ['motion.speed'], range: { corner: 1 }, points: 10 }).note.includes(sentence), 'series in a corner');
+  assert.ok(!(measure(run, { values: ['motion.speed'] }).note ?? '').includes(sentence), 'not without corners');
+  assert.equal(compareRuns(run, open(madeRun(opts)), { points: 5 }).corners.bendsLeftOut, `The first run: ${sentence}`, 'compare_runs');
+  assert.equal(compareRuns(open(madeRun(opts)), run, { points: 5 }).corners.bendsLeftOut, undefined, 'only the first run\'s corners are listed');
+  const host = { runs: () => [{ name: stood.name, size: stood.bytes.length, modified: 0 }], runBytes: () => stood.bytes,
+    cars: () => Object.keys(carData), carData: slug => carData[slug] ?? null, setups: slug => carData[slug]?.data.setups ?? null, saveBytes: () => null, log: () => {} };
+  const overview = JSON.parse(answer('run_overview', JSON.stringify({ run: stood.name }), host));
+  assert.equal(overview.corners, 1);
+  assert.equal(overview.cornersLeftOut, sentence, 'run_overview');
 });
 
 test('task 7: nothing before the start or after the finish; numbers from 1 in driving order inside the stage; without a stage clock the whole run', () => {

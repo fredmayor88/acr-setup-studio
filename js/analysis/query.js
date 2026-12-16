@@ -53,7 +53,7 @@
 import { AnalysisError } from './errors.js';
 import { AXLES, PER_VALUES, WHEELS, keyOf, measurement, round, rounded, valuesOf } from './measurements.js';
 import { distanceOf, rises, timeOf, weightsOf } from './along.js';
-import { CORNER_PHASES, CORNERS_NOTE, checkPhase, cornerKeys, cornerRange } from './corners.js';
+import { CORNER_PHASES, CORNERS_NOTE, bendsLeftOut, checkPhase, cornerKeys, cornerRange } from './corners.js';
 import { ROADS, TYRE_CONFIRMED_BAD, tyreConfirmedFits } from './grip.js';
 
 export const STATS = Object.freeze(['mean', 'median', 'spread', 'min', 'max', 'p10', 'p90', 'share', 'link']);
@@ -624,7 +624,7 @@ export function measure(run, request) {
   if (stats.includes('link')) answer.linkNote = LINK_NOTE;
   const byCorner = asked.range?.kind === 'corner' || asked.groupBy?.by === 'corner' || asked.groupBy?.by === 'phase';
   const used = [...got.map(g => g.m), ...asked.where.map(c => c.m), asked.groupBy?.m];
-  const stageNote = [...argNotes(run, used, args), byCorner && CORNERS_NOTE, run.why('stage'), run.stageNote].filter(Boolean).join(' ');
+  const stageNote = [...argNotes(run, used, args), byCorner && CORNERS_NOTE, byCorner && bendsLeftOut(run), run.why('stage'), run.stageNote].filter(Boolean).join(' ');
   if (stageNote) answer.note = stageNote;
   const size = JSON.stringify(answer).length;
   if (size > MOST_CHARACTERS) {
@@ -725,6 +725,7 @@ export function series(run, request) {
       apart && 'A null lowest and highest is a step in which that value goes round half a turn or more.',
       ...argNotes(run, got.map(g => g.m), args),
       rangeAsked?.kind === 'corner' && CORNERS_NOTE,
+      rangeAsked?.kind === 'corner' && bendsLeftOut(run),
       run.why('stage'),
       run.stageNote,
     ].filter(Boolean);

@@ -38,7 +38,7 @@ import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, argNotes, argsAsked, keys
 import { PER_VALUES } from './measurements.js';
 import { distanceOf, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
-import { corners } from './corners.js';
+import { bendsLeftOut, corners } from './corners.js';
 import { stageTimes } from '../setups/telemetry.js';
 
 export const LINE_STEP_M = 0.5; // the first run's line: a point every this far (m)
@@ -379,7 +379,8 @@ export function compareRuns(a, b, request = {}) {
     const out = {
       ...head,
       corners: { columns: ['n', 'side', 'fromM', 'toM', 'otherLost_s'], rows: cornerRows,
-        ...(cornersOut ? { leftOut: `${cornersOut} of the first run's corners lie outside the stretch compared.` } : {}) },
+        ...(cornersOut ? { leftOut: `${cornersOut} of the first run's corners lie outside the stretch compared.` } : {}),
+        ...(bendsLeftOut(a) ? { bendsLeftOut: `The first run: ${bendsLeftOut(a)}` } : {}) },
       step_m: metres(width), points: rows.length,
       columns: ['m', 's', 'other_s', 'otherBehind_s', ...cols.flatMap(c => [c.key, `${c.key} other`])], rows,
     };

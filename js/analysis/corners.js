@@ -49,6 +49,7 @@
 //   the entry and entryKmh (it begins with its middle). Its radius is the tightest seen, and its lowest speed and where it
 //   is are those of the part seen.
 // cornersAnswer(run, { corner? }) -> the corners tool's answer: the list, or one corner with its phases.
+// bendsLeftOut(run) -> the sentence naming the bends left out because the car stood or spun in them, or null.
 // cornerRange(run, n, phase?) -> { a, b }: the records of a corner (all its phases) or of one phase, for query.js.
 // cornerKeys(run) -> { corner: Int32Array (n, 0 outside), phase: Int8Array (index in CORNER_PHASES, -1 outside) }.
 
@@ -125,8 +126,8 @@ function curvature(path, th, span) {
 }
 
 /** The bends of the path (rules 1 to 4 at the top of this file), as { path, list: [{ a, b (path points), sign, tight,
- *  m0, m1 (the middle's path points), radius, degrees, from, to (records), cut? }], left: { stood, spun } (bends of 30
- *  degrees or more left out). */
+ *  m0, m1 (the middle's path points), radius, degrees, from, to (records), cut? }], left: { stood, spun } (the bends of
+ *  30 degrees or more left out, each { side, distance (m from the stage's start, where it starts to bend) }). */
 function bendsOf(run) {
   const path = pathOf(run), th = directions(path), k = curvature(path, th, BEND_SPAN_M), edge = curvature(path, th, EDGE_SPAN_M);
   const m = path.m, S = run.cols.speedKmh;
@@ -152,7 +153,7 @@ function bendsOf(run) {
     joined.push({ ...q });
   }
   // 3. the ends taken in; 4. what counts
-  const spun = spins(run), left = { stood: 0, spun: 0 };
+  const spun = spins(run), left = { stood: [], spun: [] }, D = distanceOf(run);
   const out = [];
   for (const { a: a0, b: b0, sign } of joined) {
     let a = a0, b = b0;
@@ -165,8 +166,9 @@ function bendsOf(run) {
     const from = path.rec[a], to = path.rec[b];
     let moving = true;
     for (let i = from; i <= to; i++) if (!(S[i] >= TRAVEL_KMH)) { moving = false; break; }
-    if (!moving) { left.stood++; continue; }
-    if (spun.some(s => s.from <= to && s.to >= from)) { left.spun++; continue; }
+    const place = { side: sign > 0 ? 'left' : 'right', distance: D[from] };
+    if (!moving) { left.stood.push(place); continue; }
+    if (spun.some(s => s.from <= to && s.to >= from)) { left.spun.push(place); continue; }
     let tight = a0;
     for (let j = a0; j <= b0; j++) if (sign * k[j] > sign * k[tight]) tight = j;
     // the middle: around the tightest point, the curvature at least MIDDLE_CURVE of the tightest, within the bend
@@ -264,15 +266,27 @@ export function corners(run) {
   });
 }
 
+/** The sentence that names the bends of CORNER_MIN_DEG or more left out because the car stood or spun in them, each
+ *  with its side and its place (m from the stage's start, where it starts to bend); null when there is none. */
+export function bendsLeftOut(run) {
+  const { left } = run.memo('corners:bends', () => bendsOf(run));
+  const places = list => {
+    const each = list.map(p => (Number.isFinite(p.distance) ? `a ${p.side} bend at ${Math.round(p.distance)} m` : `a ${p.side} bend whose place is not known`));
+    const known = list.some(p => Number.isFinite(p.distance));
+    return `${each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}` : each[0]}${known ? ' from the stage\'s start' : ''}`;
+  };
+  const out = [];
+  if (left.stood.length) out.push(`${left.stood.length} ${left.stood.length === 1 ? 'bend' : 'bends'} of ${CORNER_MIN_DEG} degrees or more ${left.stood.length === 1 ? 'was' : 'were'} left out because the car stood (under ${TRAVEL_KMH} km/h) in ${left.stood.length === 1 ? 'it' : 'them'}: ${places(left.stood)}`);
+  if (left.spun.length) out.push(`${left.spun.length} ${left.spun.length === 1 ? 'bend' : 'bends'} of ${CORNER_MIN_DEG} degrees or more ${left.spun.length === 1 ? 'was' : 'were'} left out because the car spun in ${left.spun.length === 1 ? 'it' : 'them'}: ${places(left.spun)}`);
+  return out.length ? `${out.join('; ')}.` : null;
+}
+
 /** The corner numbered n, or bad-request naming how many there are. */
 function cornerNumbered(run, n) {
   if (!Number.isInteger(n) || n < 1) throw bad('A corner is named by its number, a whole number from 1 (the corners list gives them).');
   const list = corners(run);
   if (n > list.length) {
-    const { left } = run.memo('corners:bends', () => bendsOf(run)), out = [];
-    if (left.stood) out.push(`${left.stood} ${left.stood === 1 ? 'bend' : 'bends'} of ${CORNER_MIN_DEG} degrees or more ${left.stood === 1 ? 'was' : 'were'} left out because the car stood (under ${TRAVEL_KMH} km/h) in ${left.stood === 1 ? 'it' : 'them'}`);
-    if (left.spun) out.push(`${left.spun} ${left.spun === 1 ? 'bend' : 'bends'} of ${CORNER_MIN_DEG} degrees or more ${left.spun === 1 ? 'was' : 'were'} left out because the car spun in ${left.spun === 1 ? 'it' : 'them'}`);
-    const why = out.length ? ` ${out.join('; ')}.` : '';
+    const left = bendsLeftOut(run), why = left ? ` ${left}` : '';
     throw bad(list.length ? `This run has ${list.length} ${list.length === 1 ? 'corner' : 'corners'}, numbered 1 to ${list.length}; there is no corner ${n}.${why}`
       : `This run has no corner: its path never turns by ${CORNER_MIN_DEG} degrees or more in one bend where the car moves and does not spin.${why}`);
   }
@@ -356,7 +370,7 @@ export function cornersAnswer(run, request = {}) {
   const notes = [CORNERS_NOTE, CORNERS_PLACES];
   if (shown.some(c => c.hits)) notes.push(HITS_NOTE);
   if (shown.some(c => c.brakingInCorner)) notes.push(BRAKING_BEFORE_NOTE);
-  notes.push(run.why('stage'), run.stageNote);
+  notes.push(bendsLeftOut(run), run.why('stage'), run.stageNote);
   return {
     run: run.name, count: list.length, corners: shown,
     units: { x: 'm', y: 'm', time: 's from the stage\'s start, where it starts to bend', distance: 'm from the stage\'s start, where it starts to bend', seconds: 's', length: 'm', radius: 'm', degrees: '°',
