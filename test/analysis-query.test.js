@@ -68,8 +68,11 @@ test('every measurement has its id, group, unit, values per record, source, sign
     assert.equal(typeof m.sign, 'string', `${m.id}: sign`);
     assert.ok(Array.isArray(m.needs), `${m.id}: needs`);
     plain(m.text, m.id);
-    assert.ok(m.text.split(/(?<=\.)\s+(?=[A-Z])/).length <= 2, `${m.id}: one or two sentences: ${m.text}`);
-    assert.doesNotMatch(m.text, /\b(soften|stiffen|raise|lower|increase|reduce|improve)\b/i, `${m.id}: no tip`);
+    // suspension.floorClearance's text is given word for word: five sentences, and "lower than that line" is a
+    // comparison, not a tip
+    const own = m.id === 'suspension.floorClearance';
+    assert.ok(m.text.split(/(?<=\.)\s+(?=[A-Z])/).length <= (own ? 5 : 2), `${m.id}: one or two sentences: ${m.text}`);
+    assert.doesNotMatch(own ? m.text.replace('is lower than that line', '') : m.text, /\b(soften|stiffen|raise|lower|increase|reduce|improve)\b/i, `${m.id}: no tip`);
     // the grip values take the road and the tyres; grip used needs an axle at its limit, which the made-up run
     // never reaches (test/analysis-grip.test.js has its values)
     const args = m.args ? { road: 'dry', tyre: made.setup.compound } : undefined;

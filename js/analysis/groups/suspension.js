@@ -36,9 +36,9 @@
 // - suspension.floorClearance: the replay's Ride height labels (view3d.js rideLabels), from ride.js posedRide, the same
 //   code the view draws with, on the scene the page's drawMoment builds for the record: the car's model at rest for this
 //   setup (given.js measuresOf), placed by the replay's pose, over a flat plane through the ground points under the
-//   wheels. Per wheel: the label of that axle's side. An approximation, not a value the game sends: on one recorded run
-//   it comes out 9 mm below the ground for about 0.1 s while the game records nothing touching (check C29 reports the
-//   lowest value on each run).
+//   wheels. Per wheel: the label of that axle's side; no value while fewer than two tyres carry load (telemetry.js
+//   wheelHasLoad). An approximation, not a value the game sends: below 0 in hard braking and heavy landings while the game
+//   records nothing touching (check C29 reports the lowest value on each run). It stays, whatever its values.
 // Not given (measurements.js lists them as absent; tools/check_analysis.mjs says how they were checked): the damper's speed through the
 // model's motion ratio, and its force (the balance in bumps would have closed as badly with a speed too low); the stops' and
 // the anti-roll bar's forces (their scales in the balance 0.47 to 1.62); camber and toe while driving, and the settling
@@ -47,7 +47,7 @@ import { stopOn, bumpFullOn, springForce, stiffnessAt, stiffnessProfile, travelE
 import { WHEELS, bumpStopTravel, levers, staticTravel } from '../../setups/replay.js';
 import { measuresOf, setupKnees } from '../../setups/given.js';
 import { posedRide } from '../../setups/ride.js';
-import { TRAVEL_HOLE_S } from '../../setups/telemetry.js';
+import { TRAVEL_HOLE_S, wheelHasLoad } from '../../setups/telemetry.js';
 import { AnalysisError, pastTheLinks } from '../errors.js';
 import { placeOf } from '../place.js';
 
@@ -195,8 +195,12 @@ function floorClearance(run) {
     axles[w] = { m: M[w].m, tyre: M[w].tyre, loadedRadius: M[w].loadedRadius, heights: { 1: h, [-1]: h } };
   }
   const slot = { front: { 1: 0, [-1]: 1 }, rear: { 1: 2, [-1]: 3 } };
-  const { n, t: T } = run.cols, replay = run.replay, out = new Float32Array(n * 4);
+  const { n, t: T, wheelLoad: L } = run.cols, replay = run.replay, out = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
+    // no value while fewer than two tyres carry load: the ground under the car is not known then
+    let loaded = 0;
+    for (let w = 0; w < 4; w++) if (wheelHasLoad(L[i * 4 + w])) loaded++;
+    if (loaded < 2) { out.fill(Number.NaN, i * 4, i * 4 + 4); continue; }
     const mo = replay.at(T[i]), rideGround = { front: {}, rear: {} };
     for (const wh of mo.wheels) rideGround[wh.w][wh.side] = wh.ground;
     for (const r of posedRide({ car, axles, pose: mo.pose, rideGround })) out[i * 4 + slot[r.axle][r.side]] = r.height * 1000;
@@ -233,7 +237,7 @@ export const MEASUREMENTS = [
     text: 'How stiff the suspension is at the wheel at its travel, in kilonewtons per metre: the replay\'s Wheel rate from the car\'s model for this setup (the spring and its levers), not a value the game sends. It has no value while a bump stop or a droop stop touches (suspension.onBumpStop or onDroopStop at 100), as the stops\' rubber was not confirmed against the game.',
     get: wheelRate },
   { ...calc, id: 'suspension.floorClearance', unit: 'mm', sign: 'negative with the floor under the ground', decimals: 0,
-    text: 'An approximation of the floor\'s height over the ground on the wheel\'s side of its axle, in millimetres, as the replay\'s Ride height box shows it: worked out from the suspension\'s travel and the shape of the car\'s floor over a flat plane through the ground under the wheels, not recorded by the game, and it can be wrong by about 1 cm. The game records no contact of the floor with the ground, so a value at or a little below 0 does not prove that the floor touched it (events of kind hit are pushes on the body that do not come through the tyres).',
+    text: 'An approximation of the floor\'s height at the wheel\'s axle on the wheel\'s side, in millimetres, as the replay\'s Ride height box shows it. It is not recorded by the game: it is worked out from the spring compression the game records, the car\'s suspension geometry, the tyre\'s squash under its recorded load and the shape of the car\'s body, measured over the straight line between the points where that axle\'s two tyres touch the ground. The game records only those points, not the ground between them: where the ground under the car is lower than that line (a hole or a ditch between the wheels) the floor has more room than this value says, and where it is higher (a ridge or a rock) it has less. The game records no contact of the floor with the ground, so a value below 0 does not prove that the floor touched it: in hard braking it can come out a few centimetres below 0, and more in heavy landings, with nothing recorded touching (events of kind hit are pushes on the body that do not come through the tyres). No value while fewer than two tyres carry load.',
     get: floorClearance },
   { group: 'suspension', source: 'calculated', per: 'wheel', needs: [], id: 'suspension.compressionSpeed', unit: 'mm/s', sign: 'positive compressing', decimals: 0,
     text: 'How fast the spring is compressed (positive) or extended (negative), in millimetres per second: the recorded compression\'s change over 2 records each way (0.012 s; a shorter movement does not show), with no value where those records hold a gap in the recording or a reset of the car.',

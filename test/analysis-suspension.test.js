@@ -233,7 +233,11 @@ test('suspension.floorClearance is the replay\'s Ride height box, per wheel, wit
   assert.deepEqual([m.per, m.unit, m.decimals, m.needs], ['wheel', 'mm', 0, ['model']]);
   assert.equal(m.absent, undefined);
   assert.match(m.text, /^An approximation of the floor's height/);
-  assert.match(m.text, /flat plane through the ground under the wheels, not recorded by the game, and it can be wrong by about 1 cm/);
-  assert.match(m.text, /a value at or a little below 0 does not prove that the floor touched it/);
+  assert.match(m.text, /measured over the straight line between the points where that axle's two tyres touch the ground/);
+  assert.match(m.text, /a value below 0 does not prove that the floor touched it/);
+  assert.match(m.text, /No value while fewer than two tyres carry load\.$/);
+  // in the jump no tyre carries load: no value
+  const air = open(madeRun()), A = values(air, 'suspension.floorClearance'), j = at(air, 14.7);
+  assert.ok([0, 1, 2, 3].every(k => Number.isNaN(A[j * 4 + k])), 'no value in the air');
   assert.equal(m.sign, 'negative with the floor under the ground');
 });

@@ -691,8 +691,9 @@ CHECKS.push({
 
 // C29: the floor's height over the ground is the page's own approximation: suspension.floorClearance gives the replay's
 // Ride height labels (view3d.js rideLabels, the scene drawMoment builds) at every 25th record of the stage, rounded as the
-// labels are. It is not held against a recorded contact (the game records none): the lowest value and how long it is
-// under 0 are reported, as a value at or a little below 0 does not prove that the floor touched the ground.
+// labels are, where it has a value (two tyres or more carry load). It is not held against a recorded contact (the game
+// records none): the lowest value and how long it is under 0 are reported, as a value below 0 does not prove that the
+// floor touched the ground.
 CHECKS.push({
   id: 'C29', values: ['suspension.floorClearance'],
   limit: 'the same whole millimetres as the replay\'s Ride height labels on 100 % of the records looked at',
@@ -706,9 +707,11 @@ CHECKS.push({
       axles[w] = { axle: run.car.axles[w], m: M[w].m, tyre: M[w].tyre, disc: M[w].disc, loadedRadius: M[w].loadedRadius, heights: { 1: h, [-1]: h }, ring: M[w].ring };
     }
     const text = v => { const r = Math.round(v); return `${r < 0 ? '−' : ''}${Math.abs(r)} mm`; };
-    let looked = 0, same = 0, least = Infinity, leastAt = null, under = 0;
+    let looked = 0, same = 0, least = Infinity, leastAt = null, under = 0, none = 0;
     const T = run.cols.t;
     for (let i = run.from; i <= run.to; i++) {
+      // no value while fewer than two tyres carry load: the page still shows a label there
+      if (Number.isNaN(F[i * 4])) { none++; continue; }
       for (let k = 0; k < 4; k++) {
         const v = F[i * 4 + k];
         if (v < least) { least = v; leastAt = i; }
@@ -724,7 +727,8 @@ CHECKS.push({
     }
     const step = (T[run.to] - T[run.from]) / Math.max(1, run.to - run.from);
     return { pass: looked > 0 && same === looked, text: `${same} of ${looked} records the same as the page's labels; lowest ${least.toFixed(1)} mm at `
-      + `${(T[leastAt] - T[run.from]).toFixed(2)} s, wheel-records under 0: ${under} (${(under * step).toFixed(2)} s, the four wheels' times added)` };
+      + `${(T[leastAt] - T[run.from]).toFixed(2)} s, wheel-records under 0: ${under} (${(under * step).toFixed(2)} s, the four wheels' times added); `
+      + `records without a value (fewer than two tyres with load): ${none}` };
   },
 });
 
