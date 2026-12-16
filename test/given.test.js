@@ -77,12 +77,14 @@ for (const [slug, name, compound, want] of PINNED) {
   });
 }
 
-test('setupFor: the dampers, ring, spring and toe of the setup; the anti-roll bar the setup\'s, else the car\'s own, else 0', () => {
+test('setupFor: the dampers, their knees, ring, spring and toe of the setup; the anti-roll bar the setup\'s, else the car\'s own, else 0', () => {
   const v = { 'Suspensions.Front.AdjusterRing': 0.05, 'Suspensions.Front.SpringStiffness': 65000, 'Wheels.Front.Toe': 0.001,
     'Dampers.Front.SlowBump': 1, 'Dampers.Front.SlowRebound': 2, 'Dampers.Front.FastBump': 3, 'Dampers.Front.FastRebound': 4,
-    'Axles.Front.ARBStiffness': 3250 };
+    'Dampers.Front.BumpTransition': 0.125, 'Dampers.Front.ReboundTransition': 0.2, 'Axles.Front.ARBStiffness': 3250 };
   assert.deepEqual(setupFor({ arb: { front: 100 } }, 'front', v),
-    { ring: 0.05, k: 65000, toe: 0.001, slowBump: 1, slowRebound: 2, fastBump: 3, fastRebound: 4, arb: 3250 });
+    { ring: 0.05, k: 65000, toe: 0.001, slowBump: 1, slowRebound: 2, fastBump: 3, fastRebound: 4, kneeBump: 0.125, kneeRebound: 0.2, arb: 3250 });
+  // no knee setting: none, so the simulation takes the car's data's
+  assert.deepEqual([setupFor({}, 'rear', v).kneeBump, setupFor({}, 'rear', v).kneeRebound], [undefined, undefined]);
   assert.equal(setupFor({ arb: { rear: 900 } }, 'rear', v).arb, 900);
   assert.equal(setupFor({}, 'rear', v).arb, 0);
   assert.equal(setupFor({}, 'rear', v).toe, 0, 'no toe setting: 0');
