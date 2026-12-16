@@ -9,10 +9,16 @@
 // setupInfo({ car, setup, changes, against, travel }) -> answer
 //   car: run.js carOf's (or a run's car with its slug): { slug, data, game, axles, gearing };
 //   setup: { name, surface, values, compound };
-//   changes: { <setting id>: value } (optional): the setup with these values changed; each must be one the car takes on
-//     the setup's surface (in range, on a step, an option of the setting), else bad-request naming what it takes;
+//   changes: { <setting id>: value } (optional): the setup with these values changed: a number for a setting of a range
+//     (one outside the range or between two steps is taken as it is and marked legal: false), one of its options for a
+//     setting of options (else bad-request naming them);
 //   against: a second setup of the car (optional), compared with the first;
-//   travel: true for alongTravel too (slow: about 0.3 to 0.6 s in Node, so 25 times that in the app).
+//   travel: true for alongTravel too: per axle, every TRAVEL_STEP_MM inside the travel where no stop touches (the setup
+//     with its changes, when there are some); slow (about 0.3 to 0.6 s in Node, so 25 times that in the app).
+// Task 11 fix 1: a value the page's own check (model.js problems) finds outside what the car takes is marked legal:
+// false with its problem, and the answer's note says what is worked out from it is given all the same. With changes or
+// against, values lists only the settings that differ. units holds only the fields the answer holds. The numbers are
+// rounded as the Setups page shows them.
 //
 // Given: what the page shows (a model value that is the page's own number) and what the checked model gives. Not given,
 // with the reason (notKnown): the roll centre, the front and rear roll stiffness, the damping ratio, and camber and toe
@@ -23,7 +29,7 @@ import { round } from './measurements.js';
 import { axleValues, compoundOf, measuresOf, rakeOf, rodOf } from '../setups/given.js';
 import { rideFrequency, stiffnessAt, stiffnessProfile, stopOn, travelEnds } from '../setups/derived.js';
 import { paramsForSurface } from '../setups/runsetup.js';
-import { allOptions, check, isNumeric, options, settle } from '../setups/model.js';
+import { allOptions, check, isNumeric, options, problems, settle } from '../setups/model.js';
 import { applyToGearing, recordFromSetups } from '../gearSync.js';
 import { defaultState } from '../state.js';
 import { circumference, gearTops } from '../gearing.js';
@@ -53,7 +59,8 @@ export const NOT_KNOWN = Object.freeze({
 
 export const UNITS = Object.freeze({
   values: 'each setting: its value, its range (min, max) and step on this setup\'s surface, or its options, and the value of the default setup '
-    + 'named in defaultsFrom; ids are Section.Axle.Name',
+    + 'named in defaultsFrom; ids are Section.Axle.Name; legal: false, with its problem, for a value outside what the car\'s data takes '
+    + '(the Setups page\'s own check); with changes or against, only the settings that differ',
   weight_kg: 'the weight on the axle at rest with fuel and crew, as the model runs the car; weightShare_pct its share of the whole',
   rideHeight_mm: 'how far the body can drop at the axle before its floor touches the ground, the tyres\' squash under the car included',
   rake_mm: 'the body\'s tilt between the axles: positive with the rear higher; rakePitch_deg the same as an angle',
@@ -72,22 +79,25 @@ export const UNITS = Object.freeze({
   tyreStiffness_kNpm: 'the tyre\'s vertical stiffness at this pressure (the game\'s carcass rate plus a gain per psi); tyreSquash_mm how far '
     + 'it is squashed at rest',
   wheelTravelAtRest_mm: 'where the wheel rests in its travel, from the design position of the game\'s geometry; positive: compressed',
-  alongTravel: `per axle, columns of equal length, one entry every ${TRAVEL_STEP_MM} mm of wheel travel from rest (fromRest_mm, positive: `
-    + 'compressed further) between the ends of the travel: the stiffness at the wheel with the stops (wheelRate_kNpm), the spring alone '
-    + '(springAlone_kNpm), the motion ratio (null where the links do not reach), and which stop touches there (stop: "bump", "droop" or null); '
-    + 'the Setups page draws these as its suspension bars. The stiffness is the change of the force at the wheel per metre, which also holds '
-    + 'how the motion ratio changes, so at 0 it can differ by a few percent from atRest\'s wheelRate_kNpm (the spring times the motion ratio '
-    + 'squared, as the page\'s table gives it). Where a stop touches it holds the model\'s rubber, whose force was not confirmed against the '
-    + 'game (list_measurements: suspension.bumpStopForce); at the ends of the travel the rubber\'s force levels off or rises steeply, so a '
-    + 'number there can be negative or very large',
+  alongTravel: `for the setup named in its "setup": per axle, columns of equal length, one entry every ${TRAVEL_STEP_MM} mm of wheel travel `
+    + 'from rest (fromRest_mm, positive: compressed further), only inside the travel where no stop touches the wheel; freeFrom_mm and '
+    + 'freeTo_mm: where that travel ends, from rest, on the droop side and on the bump side, and endsAt what ends it there (a stop, or the '
+    + 'end of the travel), worked out along the travel, so they can differ by a few mm from atRest\'s free travel, which the Setups page '
+    + 'estimates through the motion ratio at rest. wheelRate_kNpm: the change of the spring\'s force at the wheel per metre of travel, which also holds how the motion '
+    + 'ratio changes, so at 0 it can differ by a few percent from atRest\'s wheelRate_kNpm (the spring times the motion ratio squared); '
+    + 'it is 0 where the spring is not compressed (far down the droop side it hangs loose), with a number in between where it starts to press; '
+    + 'motionRatio: null where the links do not reach. The stops are left out: the force of their rubber was not confirmed against the game',
   gearing: 'the Gearing page\'s numbers: each gear\'s overall ratio from the engine to the wheels, and the speed at the rev limit in it, with '
     + 'the tyres\' free radius times the loaded radius factor; on the recorded runs the engine\'s speed over the driven wheels\' speed matched '
     + 'these ratios within 1 % in 92 of 94 gears',
   tyres: 'the tyres\' data from the game\'s files: size, and grip as raw game values with the game\'s names (topic grip of the guide); how the '
     + 'game turns them into a force is not known',
-  changed: 'the setup with the values asked for changed: what changed, and each number at rest that differs, as [before, after]',
+  changed: 'the setup with the values asked for changed: each setting changed, from and to (legal: false where the new value is outside what '
+    + 'the car\'s data takes), and each number at rest that differs, as [before, after]',
   against: 'the second setup: the values that differ, as [this setup, the second], and each number at rest that differs, as [this, the second]',
 });
+// a unit's text also stands for these fields
+const UNIT_ALSO = { bumpStopFree_mm: ['bumpStopTouching'], droopStopFree_mm: ['droopStopToppedOut'] };
 
 // ------------------------------------------------------------------ the values
 
@@ -107,16 +117,42 @@ function decimalsOf(step) {
   return d;
 }
 
-/** The values of a setup with their range, step or options, and default. */
-function valuesOf(params, setup, def) {
-  return params.map(p => {
-    const out = { id: p.id, label: p.label, value: shown(p, setup.values[p.id]) };
+/** Why a value the page's check (model.js problems) finds wrong is wrong, in plain words. */
+function problemOf(p, v) {
+  if (v === undefined || v === null) return 'missing';
+  if (isNumeric(p)) {
+    if (typeof v !== 'number') return 'not a number';
+    if (v < p.min - 1e-9 || v > p.max + 1e-9) return `outside its range, ${p.min} to ${p.max}${p.unit ? ` ${p.unit}` : ''}`;
+    const c = check(p, v);
+    if (!c.ok) return 'not a whole number';
+    return `between two steps of ${p.step}${p.unit ? ` ${p.unit}` : ''}; the nearest is ${shown(p, c.value)}`;
+  }
+  return 'not one of its options';
+}
+
+/** The values the car's data does not take, by the Setups page's own check: Map(id -> problem). */
+function notLegalOf(params, values) {
+  const byId = new Map(params.map(p => [p.id, p]));
+  return new Map(problems(params, values).map(x => [x.id, problemOf(byId.get(x.id), values[x.id])]));
+}
+
+/** Task 11 fix 1, for run_overview: the values of a setup of the car that its data does not take: [{ id, problem }]. */
+export function notLegal(car, setup) {
+  const params = paramsForSurface(car.data.params, setup.surface || undefined);
+  return [...notLegalOf(params, setup.values)].map(([id, problem]) => ({ id, problem }));
+}
+
+/** The values of a setup with their range, step or options, and default; `only`: the ids to give (null: all). */
+function valuesOf(params, values, def, only, wrong) {
+  return params.filter(p => !only || only.has(p.id)).map(p => {
+    const out = { id: p.id, label: p.label, value: shown(p, values[p.id]) };
+    if (wrong.has(p.id)) Object.assign(out, { legal: false, problem: wrong.get(p.id) });
     if (p.unit) out.unit = p.unit;
     if (isNumeric(p)) Object.assign(out, { min: p.min, max: p.max, step: p.step });
     else {
-      const legal = options(p, setup.values);
-      const label = legal.find(o => o.id === setup.values[p.id])?.label ?? allOptions(p).find(o => o.id === setup.values[p.id])?.label;
-      if (label !== undefined && label !== setup.values[p.id]) out.valueLabel = label;
+      const legal = options(p, values);
+      const label = legal.find(o => o.id === values[p.id])?.label ?? allOptions(p).find(o => o.id === values[p.id])?.label;
+      if (label !== undefined && label !== values[p.id]) out.valueLabel = label;
       out.options = legal.slice(0, OPTIONS_MOST).map(o => o.id);
       if (legal.length > OPTIONS_MOST) out.moreOptions = legal.length - OPTIONS_MOST;
     }
@@ -125,7 +161,8 @@ function valuesOf(params, setup, def) {
   });
 }
 
-/** The setup with `changes` applied, checked: { values, changedIds, alsoChanged }. */
+/** The setup with `changes` applied: { values, changedIds, alsoChanged }. A number is taken as it is (legal: false when the
+ *  car's data does not take it); an option must be one of the setting's. */
 function withChanges(params, setup, changes) {
   if (changes === undefined || changes === null) return null;
   if (typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
@@ -141,12 +178,7 @@ function withChanges(params, setup, changes) {
     }
     if (isNumeric(p)) {
       if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(`${id} takes a number${p.unit ? ` in ${p.unit}` : ''}, from ${p.min} to ${p.max} in steps of ${p.step}.`);
-      const c = check(p, v);
-      if (!c.ok) throw bad(`${id} takes ${p.min} to ${p.max}${p.unit ? ` ${p.unit}` : ''} on a ${setup.surface} setup, not ${v}.`);
-      if (Math.abs(c.value - v) > 1e-9 * Math.max(1, Math.abs(v))) {
-        throw bad(`${id} moves in steps of ${p.step}${p.unit ? ` ${p.unit}` : ''} from ${p.min}: ${v} is between two steps; the nearest is ${c.value}.`);
-      }
-      values[id] = c.value;
+      values[id] = v;
     } else {
       const legal = options(p, values);
       if (typeof v !== 'string' || !legal.some(o => o.id === v)) {
@@ -165,7 +197,7 @@ function withChanges(params, setup, changes) {
 
 // ------------------------------------------------------------------ the model at rest
 
-/** The model's numbers at rest for these values: { car, front, rear } of flat numbers (and two small objects). */
+/** The model's numbers at rest for these values, rounded as the Setups page shows them: { car, front, rear }. */
 function atRest(car, values, compound) {
   const M = measuresOf({ car: car.game, axles: car.axles, values, compound });
   const all = 2 * (car.axles.front.cornerMass + car.axles.rear.cornerMass);
@@ -175,12 +207,12 @@ function atRest(car, values, compound) {
     const touching = !!(m.bump && m.bump.compression > 0);
     const total = m.bump && m.droop ? m.bump.freeAtWheel + m.droop.freeAtWheel : null;
     const share = free => (total > 0 ? Math.min(100, Math.round(100 * free / total)) : undefined);
-    const a = { weight_kg: fixed(kg, 0), weightShare_pct: fixed(100 * kg / all, 1) };
-    if (m.rideHeight !== null) a.rideHeight_mm = fixed(m.rideHeight * 1000, 1);
+    const a = { weight_kg: fixed(kg, 0), weightShare_pct: fixed(100 * kg / all, 0) };
+    if (m.rideHeight !== null) a.rideHeight_mm = fixed(m.rideHeight * 1000, 0);
     // the page's wheel rate and ride frequency: the spring alone, with the bump stop when it touches at rest
     a.wheelRate_kNpm = fixed((touching ? m.wheelRate : m.springRate) / 1000, 1);
     if (touching) a.springAloneWheelRate_kNpm = fixed(m.springRate / 1000, 1);
-    a.motionRatio = fixed(m.motionRatio, 3);
+    a.motionRatio = fixed(m.motionRatio, 2);
     a.rideFrequency_Hz = fixed(touching ? m.frequency : rideFrequency(m.springRate, axle.sprungMass), 2);
     if (touching) a.springAloneRideFrequency_Hz = fixed(rideFrequency(m.springRate, axle.sprungMass), 2);
     a.camber_deg = fixed(m.camber, 2);
@@ -213,26 +245,32 @@ function atRest(car, values, compound) {
   return { numbers: out, M };
 }
 
-/** The stiffness and the motion ratio along each wheel's travel (the page's suspension bars), per axle as columns. */
+/** The spring's stiffness at the wheel and the motion ratio along each wheel's travel where no stop touches it, per axle
+ *  as columns, with where that travel ends on each side. */
 function alongTravel(car, values, M) {
   const out = {};
   for (const w of AXLES) {
     const axle = car.axles[w], a = axle.values(axleValues(w, values)), rod = rodOf(axle, w, values);
     const rest = M[w].m.travel, stops = axle.stopTravels(), ends = travelEnds(stops, rest);
     const profile = stiffnessProfile(axle, { ring: a.ring, k: a.k, rod }, ends);
+    // the spring alone: inside the free travel no stop adds to it
     const spring = { ...profile, rate: profile.spring };
+    const lo = stops.droop ?? stops.droopEnd ?? ends.lo, hi = stops.bump ?? stops.bumpEnd ?? ends.hi;
     const step = TRAVEL_STEP_MM / 1000;
-    const col = { fromRest_mm: [], wheelRate_kNpm: [], springAlone_kNpm: [], motionRatio: [], stop: [] };
-    const from = Math.ceil((ends.lo - rest) / step - 1e-9), to = Math.floor((ends.hi - rest) / step + 1e-9);
+    const col = {
+      freeFrom_mm: fixed((lo - rest) * 1000, 0), freeTo_mm: fixed((hi - rest) * 1000, 0),
+      endsAt: { droopSide: stops.droop != null ? 'droop stop' : 'end of the travel', bumpSide: stops.bump != null ? 'bump stop' : 'end of the travel' },
+      fromRest_mm: [], wheelRate_kNpm: [], motionRatio: [],
+    };
+    const from = Math.floor((lo - rest) / step + 1e-9) + 1, to = Math.ceil((hi - rest) / step - 1e-9) - 1;
     for (let k = from; k <= to; k++) {
       const t = rest + k * step;
+      if (stopOn(stops, t)) continue;
       let ratio = null;
       try { ratio = axle.motionRatio(t, rod); } catch { /* past what the links reach: not known there */ }
       col.fromRest_mm.push(k * TRAVEL_STEP_MM);
-      col.wheelRate_kNpm.push(fixed(stiffnessAt(profile, t) / 1000, 1));
-      col.springAlone_kNpm.push(fixed(stiffnessAt(spring, t) / 1000, 1));
-      col.motionRatio.push(ratio === null ? null : fixed(ratio, 3));
-      col.stop.push(stopOn(stops, t));
+      col.wheelRate_kNpm.push(fixed(stiffnessAt(spring, t) / 1000, 1));
+      col.motionRatio.push(ratio === null ? null : fixed(ratio, 2));
     }
     out[w] = col;
   }
@@ -253,11 +291,13 @@ function gearingOf(car, values, compound) {
   };
 }
 
-/** The tyres of a compound: their size and grip data as the game's files hold them. */
+/** The tyres of a compound: their size and grip data as the game's files hold them. The surface entries are left out:
+ *  which surface each stands for is not known (research/game-assumptions.md). */
 function tyresOf(car, compound) {
   const c = compoundOf(car.game, compound);
+  const gripOf = g => { if (!g) return null; const { surfaceEfficiency, ...rest } = g; return tidy(rest); };
   const one = ({ tyre }) => ({ code: tyre.code, model: tyre.model, width_mm: Math.round(tyre.width * 1000), diameter_mm: Math.round(tyre.radius * 2000),
-    pressureIdeal_psi: tyre.pressureIdeal, grip: tidy(tyre.grip ?? null) });
+    pressureIdeal_psi: tyre.pressureIdeal, grip: gripOf(tyre.grip) });
   const id = car.game.compounds[compound] ? compound : Object.keys(car.game.compounds)[0];
   return { id, ofCar: car.data.compounds.map(x => x.id), front: one(c.front), rear: one(c.rear) };
 }
@@ -277,6 +317,20 @@ function differences(a, b) {
   return out;
 }
 
+/** Every key of the objects in x, however deep. */
+function keysIn(x, into = new Set()) {
+  if (Array.isArray(x)) for (const v of x) keysIn(v, into);
+  else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { into.add(k); keysIn(v, into); }
+  return into;
+}
+
+/** The sentence on values the car's data does not take. */
+function notLegalText(ids, whose) {
+  return `${whose} ${ids.length === 1 ? 'value' : 'values'} ${list(ids)} ${ids.length === 1 ? 'is' : 'are'} outside what the car's data takes `
+    + `(legal: false, with the problem). What the model works out from ${ids.length === 1 ? 'it' : 'them'} is given all the same, with the `
+    + `${ids.length === 1 ? 'value as it is' : 'values as they are'}; the game was never checked with such values.`;
+}
+
 // ------------------------------------------------------------------ the answer
 
 /** A setup's values and what the model works out from them (see the top of this file). Throws AnalysisError. */
@@ -285,40 +339,54 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
   const def = defaultOf(car.data, setup.surface);
   const changed = withChanges(params, setup, changes);
   const rest = atRest(car, setup.values, setup.compound);
+  const wrong = notLegalOf(params, setup.values);
+  const againstIds = against ? params.map(p => p.id).filter(id => JSON.stringify(setup.values[id]) !== JSON.stringify(against.values[id])) : [];
+  const only = changed || against ? new Set([...(changed ? [...changed.changedIds, ...changed.alsoChanged] : []), ...againstIds]) : null;
+  const notes = [];
+  if (wrong.size) notes.push(notLegalText([...wrong.keys()], 'This setup\'s'));
   const out = {
     car: car.slug,
     setup: { name: setup.name, surface: setup.surface, tyres: setup.compound },
     defaultsFrom: def.name,
-    values: valuesOf(params, setup, def),
+    values: valuesOf(params, setup.values, def, only, wrong),
     atRest: rest.numbers,
-    // slow (a few hundred of the model's force calculations per axle): only when asked for
-    ...(travel ? { alongTravel: alongTravel(car, setup.values, rest.M) } : {}),
     gearing: gearingOf(car, setup.values, setup.compound),
     tyres: tyresOf(car, setup.compound),
     notKnown: { ...NOT_KNOWN },
   };
   if (changed) {
-    const after = atRest(car, changed.values, setup.compound).numbers;
+    const after = atRest(car, changed.values, setup.compound);
+    const wrongAfter = notLegalOf(params, changed.values);
+    const ids = [...changed.changedIds, ...changed.alsoChanged];
     out.changed = {
-      values: [...changed.changedIds, ...changed.alsoChanged].map(id => ({ id, from: setup.values[id] ?? null, to: changed.values[id] })),
+      values: ids.map(id => ({ id, from: setup.values[id] ?? null, to: changed.values[id],
+        ...(wrongAfter.has(id) ? { legal: false, problem: wrongAfter.get(id) } : {}) })),
       ...(changed.alsoChanged.length ? { alsoChanged: `${list(changed.alsoChanged)} changed with it: the game's options of a part depend on the part it fits.` } : {}),
-      atRest: differences(rest.numbers, after),
+      atRest: differences(rest.numbers, after.numbers),
     };
     const gearsAfter = gearingOf(car, changed.values, setup.compound);
     if (JSON.stringify(gearsAfter) !== JSON.stringify(out.gearing)) out.changed.gearing = gearsAfter;
-  }
+    const newWrong = ids.filter(id => wrongAfter.has(id));
+    if (newWrong.length) notes.push(notLegalText(newWrong, 'The changed'));
+    // slow (a few hundred of the model's force calculations per axle): only when asked for
+    if (travel) out.alongTravel = { setup: `${setup.name}, with the changes`, ...alongTravel(car, changed.values, after.M) };
+  } else if (travel) out.alongTravel = { setup: setup.name, ...alongTravel(car, setup.values, rest.M) };
   if (against) {
     const other = atRest(car, against.values, against.compound).numbers;
-    const ids = params.map(p => p.id).filter(id => JSON.stringify(setup.values[id]) !== JSON.stringify(against.values[id]));
+    const wrongOther = notLegalOf(paramsForSurface(car.data.params, against.surface || undefined), against.values);
     out.against = {
       setup: { name: against.name, surface: against.surface, tyres: against.compound },
-      values: ids.map(id => ({ id, this: setup.values[id] ?? null, other: against.values[id] ?? null })),
+      values: againstIds.map(id => ({ id, this: setup.values[id] ?? null, other: against.values[id] ?? null,
+        ...(wrongOther.has(id) ? { otherLegal: false, otherProblem: wrongOther.get(id) } : {}) })),
       atRest: differences(rest.numbers, other),
     };
     const gearsOther = gearingOf(car, against.values, against.compound);
     if (JSON.stringify(gearsOther) !== JSON.stringify(out.gearing)) out.against.gearing = gearsOther;
     if (against.compound !== setup.compound) out.against.tyres = against.compound;
+    if (wrongOther.size) notes.push(notLegalText([...wrongOther.keys()], 'The second setup\'s'));
   }
-  out.units = travel ? UNITS : Object.fromEntries(Object.entries(UNITS).filter(([k]) => k !== 'alongTravel'));
+  if (notes.length) out.legalNote = notes.join(' ');
+  const keys = keysIn(out);
+  out.units = Object.fromEntries(Object.entries(UNITS).filter(([k]) => keys.has(k) || (UNIT_ALSO[k] ?? []).some(x => keys.has(x))));
   return out;
 }

@@ -393,7 +393,10 @@ test('task 11: setup: the page\'s numbers at rest, the values with range and def
   // the page's numbers: the same functions with the same setup
   const car = carOf(STRATOS, cars[STRATOS]);
   const M = measuresOf({ car: car.game, axles: car.axles, values: made.setup.values, compound: made.setup.compound });
-  near(a.atRest.front.rideHeight_mm, M.front.m.rideHeight * 1000, 0.05, 'ride height');
+  // rounded as the page shows them: whole mm, whole %, the motion ratio to 2 decimals
+  near(a.atRest.front.rideHeight_mm, M.front.m.rideHeight * 1000, 0.5, 'ride height');
+  assert.ok(Number.isInteger(a.atRest.front.rideHeight_mm) && Number.isInteger(a.atRest.front.weightShare_pct));
+  assert.equal(a.atRest.front.motionRatio, Number(M.front.m.motionRatio.toFixed(2)));
   near(a.atRest.rear.wheelRate_kNpm, M.rear.m.springRate / 1000, 0.05, 'wheel rate');
   near(a.atRest.rear.rideFrequency_Hz, rideFrequency(M.rear.m.springRate, car.axles.rear.sprungMass), 0.005, 'ride frequency');
   near(a.atRest.car.rake_mm, rakeOf(car.game, M).rake * 1000, 0.5, 'rake');
@@ -404,13 +407,43 @@ test('task 11: setup: the page\'s numbers at rest, the values with range and def
   assert.ok(Array.isArray(set.options));
   assert.ok(a.gearing.gears.length >= 4 && a.gearing.gears.every(g => g.topSpeed_kmh > 0 && g.ratio > 0));
   assert.ok(a.tyres.front.grip && a.tyres.ofCar.includes('TarmacSoft'));
+  // the surface entries are left out: which surface each stands for is not known
+  assert.equal(a.tyres.front.grip.surfaceEfficiency, undefined);
+  // units only for what the answer holds
+  for (const k of ['alongTravel', 'changed', 'against']) assert.equal(a.units[k], undefined, k);
+  assert.ok(a.units.rideHeight_mm && a.units.values);
   assert.deepEqual(Object.keys(a.notKnown).sort(), ['camberAndToeAlongTravel', 'dampingRatio', 'rollCentre', 'rollStiffness']);
   assert.equal(a.alongTravel, undefined, 'only when asked');
   const t = ask(host, 'setup', { run: made.name, alongTravel: true });
-  const f = t.alongTravel.front;
-  assert.equal(f.fromRest_mm.length, f.wheelRate_kNpm.length);
-  assert.ok(f.fromRest_mm.includes(0));
-  near(f.springAlone_kNpm[f.fromRest_mm.indexOf(0)], a.atRest.front.wheelRate_kNpm, 1.5, 'at rest: the wheel rate');
+  assert.equal(t.alongTravel.setup, made.setup.name);
+  assert.ok(t.units.alongTravel);
+  for (const w of ['front', 'rear']) {
+    const f = t.alongTravel[w];
+    assert.equal(f.fromRest_mm.length, f.wheelRate_kNpm.length);
+    assert.equal(f.fromRest_mm.length, f.motionRatio.length);
+    assert.ok(f.fromRest_mm.includes(0));
+    // dF/dt holds the motion ratio's change too: a few percent from the spring times the motion ratio squared
+    near(f.wheelRate_kNpm[f.fromRest_mm.indexOf(0)], a.atRest[w].wheelRate_kNpm, 0.08 * a.atRest[w].wheelRate_kNpm, 'at rest: the wheel rate');
+    // only inside the travel where no stop touches, and where that ends on both sides
+    assert.ok(f.freeFrom_mm < 0 && f.freeTo_mm > 0, JSON.stringify(f));
+    assert.ok(f.fromRest_mm.every(x => x > f.freeFrom_mm && x < f.freeTo_mm));
+    // where each stop starts to touch (the axle's own), from rest; atRest's free travel is the page's estimate through the
+    // motion ratio at rest, within a few mm of it
+    const stops = car.axles[w].stopTravels(), rest = M[w].m.travel;
+    near(f.freeTo_mm, (stops.bump - rest) * 1000, 0.5, 'the bump side ends at the bump stop');
+    near(f.freeFrom_mm, (stops.droop - rest) * 1000, 0.5, 'the droop side ends at the droop stop');
+    near(f.freeTo_mm, a.atRest[w].bumpStopFree_mm, 10, 'the page\'s estimate');
+    near(-f.freeFrom_mm, a.atRest[w].droopStopFree_mm, 10, 'the page\'s estimate');
+    assert.deepEqual(f.endsAt, { droopSide: 'droop stop', bumpSide: 'bump stop' });
+    // no stop rubber in it; 0 where the spring hangs loose, far down the droop side
+    assert.ok(f.wheelRate_kNpm.every(x => x >= 0 && x < 200), `no stop rubber in it: ${f.wheelRate_kNpm}`);
+    assert.equal(f.stop, undefined);
+  }
+  // with changes: for the changed setup, and said
+  const soft = ask(host, 'setup', { run: made.name, alongTravel: true, changes: { 'Suspensions.Front.SpringStiffness': 80000 } });
+  assert.match(soft.alongTravel.setup, /with the changes/);
+  assert.ok(soft.alongTravel.front.wheelRate_kNpm[soft.alongTravel.front.fromRest_mm.indexOf(0)]
+    > t.alongTravel.front.wheelRate_kNpm[t.alongTravel.front.fromRest_mm.indexOf(0)], 'a stiffer spring');
 });
 
 test('task 11: setup: changed values, another setup, a setup by name without a run, and refusals', () => {
@@ -425,13 +458,27 @@ test('task 11: setup: changed values, another setup, a setup by name without a r
   const soft = a.changed.atRest.front;
   assert.ok((soft.springAloneWheelRate_kNpm?.[1] ?? soft.wheelRate_kNpm[1]) < soft.wheelRate_kNpm[0], JSON.stringify(soft));
   assert.ok(soft.rideHeight_mm[1] < soft.rideHeight_mm[0]);
-  refused(ask(host, 'setup', { run: made.name, changes: { [p.id]: p.max + p.step } }), 'bad-request', 'out of range', [String(p.max)]);
-  refused(ask(host, 'setup', { run: made.name, changes: { [p.id]: p.min + p.step / 3 } }), 'bad-request', 'between steps', ['nearest']);
+  // with changes, values lists only the settings that changed
+  assert.deepEqual(a.values.map(v => v.id), [p.id]);
+  // out of range or between two steps: taken as it is and marked, with what is worked out from it
+  const out = ask(host, 'setup', { run: made.name, changes: { [p.id]: p.max + p.step } });
+  assert.equal(out.changed.values[0].to, p.max + p.step);
+  assert.equal(out.changed.values[0].legal, false);
+  assert.match(out.changed.values[0].problem, new RegExp(`outside its range, ${p.min} to ${p.max}`));
+  assert.ok(out.changed.atRest.front.rideHeight_mm, 'worked out all the same');
+  assert.match(out.legalNote, /is given all the same/);
+  const between = ask(host, 'setup', { run: made.name, changes: { [p.id]: p.min + p.step / 3 } });
+  assert.equal(between.changed.values[0].legal, false);
+  assert.match(between.changed.values[0].problem, /between two steps.*nearest is/);
+  refused(ask(host, 'setup', { run: made.name, changes: { [p.id]: 'soft' } }), 'bad-request', 'not a number', ['takes a number']);
   refused(ask(host, 'setup', { run: made.name, changes: { 'Suspensions.Front.Spring': 1 } }), 'bad-request', 'no setting', ['SpringStiffness']);
   const g = ask(host, 'setup', { run: made.name, against: 'Gravel · Balanced' });
   assert.equal(g.against.setup.name, 'Gravel · Balanced');
   assert.ok(g.against.values.some(v => v.id === p.id));
   assert.ok(g.against.atRest.front);
+  // against: values lists only the settings that differ
+  assert.deepEqual(g.values.map(v => v.id), g.against.values.map(v => v.id));
+  assert.ok(g.values.length < params.length);
   // by car and name, without a run
   const n = ask(host, 'setup', { car: STRATOS, setup: 'Gravel · Balanced' });
   assert.equal(n.run, undefined);
