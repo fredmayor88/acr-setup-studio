@@ -25,6 +25,7 @@ import { MEASUREMENTS as DRIVER } from './groups/driver.js';
 import { MEASUREMENTS as MOTION } from './groups/motion.js';
 import { MEASUREMENTS as TYRES } from './groups/tyres.js';
 import { MEASUREMENTS as BALANCE } from './groups/balance.js';
+import { MEASUREMENTS as WEIGHT } from './groups/weight.js';
 import { MEASUREMENTS as ROAD } from './groups/road.js';
 import { MEASUREMENTS as STAGE } from './groups/stage.js';
 
@@ -73,16 +74,13 @@ const ABSENT = [
     + 'feel it on every recorded run, so it could not be checked. driver.throttle and driver.brake are the game\'s own.'],
   ['driver.countersteer', 'driver', NOT_CHECKED, 'Countersteer is not given: steering away from the way the car turns is a slide with the nose into '
     + 'the turn for only 19 to 76 % of that time on the recorded runs, so it could not be checked. motion.slideAngle is the slide.'],
-  ['weight.frontShare', 'weight', NOT_CHECKED, 'The share of the load on the front tyres at each moment is not given: the tyres\' loads, record by '
-    + 'record, do not move with the forces on the car closely enough on any recorded run, so it could not be checked. tyre.load is the game\'s own.'],
-  ['weight.leftShare', 'weight', NOT_CHECKED, 'The share of the load on the left tyres at each moment is not given: the tyres\' loads, record by '
-    + 'record, do not move with the forces on the car closely enough on any recorded run, so it could not be checked. tyre.load is the game\'s own.'],
-  ['weight.loadTransfer', 'weight', NOT_CHECKED, 'The load moved across each axle is not given: the tyres\' loads, record by record, do not move with '
-    + 'the sideways force closely enough on any recorded run, so it could not be checked. tyre.load is the game\'s own.'],
+  ['weight.loadTransfer', 'weight', NOT_CHECKED, 'The load moved across each axle, and its split into springs, anti-roll bars, stops, dampers and links, is not '
+    + 'given: record by record the tyres\' loads do not follow the sideways force, and the dampers\' forces are not known. '
+    + 'weight.leftMinusRight, weight.leftShare and weight.frontShare give where the recorded loads sit over 0.5 s.'],
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
-export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
+export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...BALANCE, ...WEIGHT, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
 const ALL = [...MEASUREMENTS, ...ABSENT];
 const BY_ID = new Map(ALL.map(m => [m.id, m]));
 /** The groups that hold something, in their order. */
