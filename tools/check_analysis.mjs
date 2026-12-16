@@ -671,6 +671,22 @@ CHECKS.push({
   },
 });
 
+// C28: a lock is never more than 100 %: the slip ratio of a wheel is never under -100 % (telemetry.js wheelSlipRatio), so
+// no lock-up is stronger than 100 %.
+CHECKS.push({
+  id: 'C28', values: ['tyre.slipRatio', 'lockUp'],
+  limit: 'no slip ratio under -100 % and no lock-up strength over 100 %',
+  applies: run => run.why('tyres'),
+  run(run) {
+    const S = values(run, 'tyre.slipRatio'), locks = events(run, { kinds: ['lockUp'] }).events;
+    let under = 0, least = Infinity;
+    for (let j = 0; j < S.length; j++) if (Number.isFinite(S[j])) { least = Math.min(least, S[j]); if (S[j] < -100) under++; }
+    const over = locks.filter(e => e.strength > 100), most = locks.reduce((m, e) => Math.max(m, e.strength), 0);
+    return { pass: under === 0 && over.length === 0, text: `least slip ratio ${Number.isFinite(least) ? least.toFixed(2) : 'none'} %, under -100 %: ${under}; `
+      + `lock-ups ${locks.length}, strongest ${most.toFixed(1)} %, over 100 %: ${over.map(e => `${e.time.toFixed(2)} s`).join(', ') || 'none'}` };
+  },
+});
+
 // ------------------------------------------------------------------ the command
 
 async function main(args) {

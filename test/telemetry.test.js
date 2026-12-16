@@ -2783,6 +2783,22 @@ test('wheelSlipAround: positive is spin and negative lock in both directions; th
   assert.equal(wheelSlipRatio(slipCols(400, { ratio: () => 1 }))[200 * 4], 1);
 });
 
+test('wheelSlipRatio: a lock is never more than 100 %: under -102 % -1 on a wheel that does not turn, no value on one that turns; -100 to -102 % is -1', async () => {
+  const { wheelSlipRatio } = await import('../js/setups/telemetry.js');
+  const at = (speed, turning, ratio) => wheelSlipRatio(movingSlipCols(400, speed, turning, { ratio: () => ratio }))[200 * 4];
+  // forwards, as recorded: the game's value lags a wheel whose turning changes quickly
+  assert.equal(at(5, 0.5, -1.5), -1, 'forwards, the wheel does not turn: -1');
+  assert.ok(Number.isNaN(at(5, 8, -1.5)), 'forwards, the wheel turns: no value');
+  assert.equal(at(5, 8, -1.01), -1, 'forwards, a little past -1: -1');
+  assert.equal(at(5, 8, -0.9), Math.fround(-0.9), 'a lock under 100 % stays');
+  // backwards, the sign turned round: +1.5 recorded is -1.5
+  assert.equal(at(-5, -0.5, 1.5), -1, 'backwards, the wheel does not turn: -1');
+  assert.ok(Number.isNaN(at(-5, -8, 1.5)), 'backwards, the wheel turns: no value');
+  assert.equal(at(-5, -8, 1.015), -1, 'backwards, a little past -1: -1');
+  // a spin over 100 % stays
+  assert.equal(at(5, 40, 2.5), 2.5, 'spin');
+});
+
 test('wheelSlipAround: a run without slipRatio has no spin or lock: NaN for all four wheels, wherever the moment', async () => {
   const { wheelSlipAround } = await import('../js/setups/telemetry.js');
   const old = slipCols(300, { ratio: null });

@@ -190,6 +190,38 @@ test('tyre.slipRatio is positive for spin and negative for lock in both directio
   assert.ok(inSpan(b, i => Math.abs(sb[i * 4 + 2] - 100 * b.cols.slipRatio[i * 4 + 2]) < 1e-3).every(Boolean));
 });
 
+test('a lock is never more than 100 %: past -102 % -100 on a wheel that does not turn, no value on one that turns; -100 to -102 % is -100', () => {
+  const slip = run => measurement('tyre.slipRatio').get(run);
+  const inSpan = (run, a, b, fn) => { const T = run.cols.t, out = []; for (let i = 0; i < run.cols.n; i++) if (T[i] >= a && T[i] < b) out.push(fn(i)); return out; };
+  const lockUps = run => of(events(run).events, 'lockUp');
+  // forwards, braking: the front left at -150 % for 0.3 s, standing still, turning, and at -101 %
+  const front = (ratio, turning) => edited({}, (cols, K) => during(cols, K.braking.from + 0.2, K.braking.from + 0.5, i => {
+    cols.slipRatio[i * 4] = ratio;
+    if (turning !== null) cols.wheelAngularSpeed[i * 4] = turning;
+  }));
+  for (const [what, made, value, locks] of [
+    ['standing still', front(-1.5, 0), -100, 1],
+    ['turning', front(-1.5, null), Number.NaN, 0],
+    ['just past 100 %', front(-1.01, null), -100, 1],
+  ]) {
+    const run = open(made), K = made.known, S = slip(run);
+    const got = inSpan(run, K.braking.from + 0.21, K.braking.from + 0.49, i => S[i * 4]);
+    assert.ok(got.length > 50 && got.every(v => Object.is(v, value) || (Number.isNaN(value) && Number.isNaN(v))), `${what}: ${got.slice(0, 3)}`);
+    const l = lockUps(run).filter(e => e.wheels.includes('fl'));
+    assert.equal(l.length, locks, `${what}: ${JSON.stringify(l)}`);
+    for (const e of l) near(e.strength, 100, 1e-9, `${what}: strength`);
+  }
+  // backwards, braking: the game's +150 % on the rear right; standing still -100 and a lock-up of 100, turning no value
+  const still = open(rearRightBackwards(1.5, 0, (i, cols) => { cols.brake[i] = 0.6; })), ss = slip(still);
+  assert.ok(inSpan(still, 15.55, 15.75, i => ss[i * 4 + 3]).every(v => v === -100), 'backwards, standing still');
+  const rr = lockUps(still).filter(e => e.wheels.includes('rr'));
+  assert.equal(rr.length, 1);
+  near(rr[0].strength, 100, 1e-9, 'backwards strength');
+  const turning = open(rearRightBackwards(1.5, -5, (i, cols) => { cols.brake[i] = 0.6; })), st = slip(turning);
+  assert.ok(inSpan(turning, 15.55, 15.75, i => st[i * 4 + 3]).every(Number.isNaN), 'backwards, turning');
+  assert.equal(lockUps(turning).filter(e => e.wheels.includes('rr')).length, 0);
+});
+
 test('a spin: the car\'s direction turned more than 90 degrees from its path while it moves, not in reverse gear', () => {
   const spun = edited({}, () => {});
   const made = edited({}, cols => during(cols, 15.2, 15.6, i => { cols.heading[i] += Math.PI; }));
@@ -272,7 +304,7 @@ test('events: the units say for each kind asked for what strength is, in which u
       assert.ok(e.strength >= 0, `${e.kind}: ${e.strength}`);
     }
   }
-  assert.match(a.units.strength.lockUp, /without its sign \(the slip ratio of a locked wheel is negative\)/);
+  assert.match(a.units.strength.lockUp, /without its sign \(the slip ratio of a locked wheel is negative\); never over 100/);
   assert.match(a.units.strength.wheelspin, /positive/);
   assert.deepEqual(Object.keys(eventsAnswer(run, { kinds: ['jump', 'limiter'] }).units.strength), ['jump']);
 });

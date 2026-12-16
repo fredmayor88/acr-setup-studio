@@ -383,7 +383,7 @@ const STRENGTH_TEXT = {
   bottomingOut: 'mm: how far the most pressed wheel\'s travel goes past where its bump stop is fully pressed; never negative',
   hit: 'N: the largest push up on the body; never negative',
   slide: '°: the largest angle between where the car points and where it goes, 0 to 90',
-  lockUp: '%: the size of the largest slip of its wheels, without its sign (the slip ratio of a locked wheel is negative)',
+  lockUp: '%: the size of the largest slip of its wheels, without its sign (the slip ratio of a locked wheel is negative); never over 100',
   wheelspin: '%: the largest slip of its wheels; positive, as the slip ratio of a spinning wheel',
   spin: '°: the largest angle between where the car points and where it goes, over 90',
   stall: 'none: null',

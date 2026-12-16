@@ -1950,6 +1950,7 @@ export function wheelHasLoad(load) {
 export const SLIP_WINDOW_S = 0.5; // wheelSlipAround: the slip shown is the slip over this long around the moment (s), as the weight's window
 export const WHEEL_ALONG_SPAN = 5; // wheelAlong: the contact point's movement over this many records each way
 export const WHEEL_SURE_MS = 0.5; // wheelSlipRatio: slower than this along itself, a wheel's direction over the ground is not certain (m/s)
+export const WHEEL_LOCK_SLACK = 0.02; // wheelSlipRatio: a lock up to this much past 100 % is 100 % (share of the ground's speed)
 export const WHEEL_TURNING_RAD_S = 1; // wheelSlipRatio: a wheel turning slower than this either way is not spinning (rad/s)
 const ALONG = new WeakMap(), SLIP_RATIOS = new WeakMap();
 
@@ -1995,8 +1996,10 @@ export function wheelAlong(cols) {
  * outruns the ground (spin) or not (lock; on the recorded runs both happen there). Slower than that either way the direction is not certain, and
  * where it is not known (a run without the contact points, a hole, the run's first and last records) the sign stays as
  * recorded. A wheel that turns slower than WHEEL_TURNING_RAD_S either way is never spinning: a positive value there is
- * turned round. The one rule of the page's slip (wheelSlipAround) and the run analysis' (tyre.slipRatio, wheelspin,
- * lock-ups). null for a run without slipRatio. -> Float32Array(4 n), worked out once per cols.
+ * turned round. A lock is never more than 100 %: a value under -1 - WHEEL_LOCK_SLACK is -1 on a wheel that does not turn
+ * (slower than WHEEL_TURNING_RAD_S, a wheel standing still) and no value on one that turns (the game's value lags a wheel
+ * whose turning changes quickly); from there to -1 it is -1. The one rule of the page's slip (wheelSlipAround) and the
+ * run analysis' (tyre.slipRatio, wheelspin, lock-ups). null for a run without slipRatio. -> Float32Array(4 n), worked out once per cols.
  */
 export function wheelSlipRatio(cols) {
   const S = cols.slipRatio;
@@ -2007,6 +2010,9 @@ export function wheelSlipRatio(cols) {
   for (let j = 0; j < out.length; j++) {
     if (along && along[j] <= -WHEEL_SURE_MS) out[j] = W && W[j] >= WHEEL_TURNING_RAD_S ? Number.NaN : -out[j];
     if (W && Math.abs(W[j]) < WHEEL_TURNING_RAD_S && out[j] > 0) out[j] = -out[j];
+    // a lock is never more than 100 %: past it the game's value lags a wheel whose turning changes quickly
+    if (out[j] < -1 - WHEEL_LOCK_SLACK) out[j] = W && Math.abs(W[j]) < WHEEL_TURNING_RAD_S ? -1 : Number.NaN;
+    else if (out[j] < -1) out[j] = -1;
   }
   SLIP_RATIOS.set(cols, out);
   return out;
