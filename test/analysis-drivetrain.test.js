@@ -58,3 +58,26 @@ test('task 9: drivetrain.wheelSpeedDifference is each axle\'s left wheel\'s spee
   assert.ok(D[i * 2] > 0 && D[i * 2 + 1] > 0);
   near(D[at(run, 13) * 2], 0, 1e-3, 'straight');
 });
+
+test('task 9 fix 1: drivetrain.engineOverWheels says it is given in neutral and with the clutch open too', () => {
+  assert.match(measurement('drivetrain.engineOverWheels').text, /given in neutral and with the clutch open too/);
+});
+
+test('task 9 fix 1: drivetrain.axleSpeedDifference is the front driven axle\'s mean wheel speed less the rear\'s, on a car that drives both', () => {
+  const made = madeRun({ slug: 'audi-quattro-gr4-1981' }), run = open(made), D = values(run, 'drivetrain.axleSpeedDifference'), w = made.cols.wheelAngularSpeed;
+  assert.equal(D.length, run.cols.n);
+  for (const t of [1, 10, 13]) {
+    const i = at(run, t);
+    near(D[i], ((w[i * 4] + w[i * 4 + 1]) / 2 - (w[i * 4 + 2] + w[i * 4 + 3]) / 2) * RPM, 1e-3, `at ${t} s`);
+  }
+  assert.equal(measurement('drivetrain.axleSpeedDifference').per, 'car');
+  // the Stratos drives its rear wheels only, the Mini its front wheels only: not known
+  assert.throws(() => values(open(madeRun()), 'drivetrain.axleSpeedDifference'), e => e.code === 'not-known' && /drives only its rear wheels/.test(e.message));
+  assert.throws(() => values(open(madeRun({ slug: 'mini-cooper-s-1964' })), 'drivetrain.axleSpeedDifference'), e => e.code === 'not-known' && /drives only its front wheels/.test(e.message));
+});
+
+test('task 9 fix 1: the absent gear\'s ratio says what was found', () => {
+  const text = measurement('drivetrain.gearRatio').text;
+  assert.match(text, /single records of .+ spread too far/);
+  assert.match(text, /median fits the data's ratio within 1 % in 92 of 94 gears/);
+});

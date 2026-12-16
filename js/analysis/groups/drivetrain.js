@@ -1,6 +1,7 @@
 // The drivetrain (Task 9): the engine's revs as the game recorded them, and, worked out from them and the wheels' speeds,
-// the revs over the driven wheels' speed and each axle's left wheel's speed less its right one's. The force each tyre
-// drives with is the game's fx (tyre.forceAlong, groups/tyres.js). Pure.
+// the revs over the driven wheels' speed, each axle's left wheel's speed less its right one's, and on a car that drives all
+// four wheels the front axle's speed less the rear's. The force each tyre drives with is the game's fx (tyre.forceAlong,
+// groups/tyres.js). Pure.
 //
 // How each was confirmed or checked on the 26 recorded runs (Task 9 report; research/game-assumptions.md):
 // - rpms: the engine's speed in revolutions a minute (game-assumptions.md: the dashboard's number).
@@ -16,6 +17,8 @@
 //   clutch engaged and the driven wheels within 3 % slip, its median is within 1 % of the gearing file's ratio in 92 of
 //   94 gears, but its spread (p90 over p10) is above 1.02 in most gears with 300 such records or more (up to 1.25).
 // - drivetrain.wheelSpeedDifference: each axle's left wheel's speed less its right one's, in rpm.
+// - drivetrain.axleSpeedDifference (Task 9 fix 1): on a car with both axles driven, the front wheels' mean speed less the
+//   rear wheels' mean speed, in rpm; not known on a car that drives one axle.
 // Not given (measurements.js lists them as absent; the Task 9 report has the numbers): the gear's ratio worked out from the
 // run (its spread above), the power the tyres put on the road and the power lost in wheelspin, and the drivetrain's loss:
 // the driven tyres' fx times their rim speed against the engine curve's power at the recorded revs, under full throttle,
@@ -45,6 +48,15 @@ function engineOverWheels(run) {
   return out;
 }
 
+function axleSpeedDifference(run) {
+  const wheels = drivenWheels(run.car.data);
+  if (!wheels.length) throw new AnalysisError('not-known', `The ${run.slug}'s data has no differential, so its driven wheels are not known.`);
+  if (wheels.length < 4) throw new AnalysisError('not-known', `The ${run.slug} drives only its ${wheels[0] === 0 ? 'front' : 'rear'} wheels, so there are not two driven axles to compare.`);
+  const { n, wheelAngularSpeed: W } = run.cols, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = ((W[i * 4] + W[i * 4 + 1]) / 2 - (W[i * 4 + 2] + W[i * 4 + 3]) / 2) * RPM;
+  return out;
+}
+
 function wheelSpeedDifference(run) {
   const { n, wheelAngularSpeed: W } = run.cols, out = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) {
@@ -59,9 +71,12 @@ export const MEASUREMENTS = [
     text: 'The engine\'s speed in revolutions per minute, as the game sends it (the dashboard\'s number).',
     get: run => Float32Array.from(run.cols.rpms) },
   { group: 'drivetrain', source: 'calculated', per: 'car', needs: ['car'], id: 'drivetrain.engineOverWheels', unit: '', sign: '', decimals: 3,
-    text: 'The engine\'s speed divided by the driven wheels\' mean speed (the axles with a differential), both as the game sends them; no value while those wheels turn slower than 10 rpm. Record by record it is not the gear\'s ratio: within one gear it spreads by more than 2 % on most recorded runs.',
+    text: 'The engine\'s speed divided by the driven wheels\' mean speed (the axles with a differential), both as the game sends them; it is given in neutral and with the clutch open too, and there is no value while those wheels turn slower than 10 rpm. Record by record it is not the gear\'s ratio: within one gear it spreads by more than 2 % on most recorded runs.',
     get: engineOverWheels },
   { group: 'drivetrain', source: 'calculated', per: 'axle', needs: [], id: 'drivetrain.wheelSpeedDifference', unit: 'rpm', sign: 'positive with the left wheel faster',
     text: 'Each axle\'s left wheel\'s speed less its right wheel\'s, in revolutions per minute, as the game sends them; positive with the left wheel turning faster forwards.',
     get: wheelSpeedDifference },
+  { group: 'drivetrain', source: 'calculated', per: 'car', needs: ['car'], id: 'drivetrain.axleSpeedDifference', unit: 'rpm', sign: 'positive with the front wheels faster',
+    text: 'The front wheels\' mean speed less the rear wheels\' mean speed, in revolutions per minute, as the game sends them, on a car that drives all four wheels (both axles have a differential); positive with the front wheels turning faster forwards.',
+    get: axleSpeedDifference },
 ];

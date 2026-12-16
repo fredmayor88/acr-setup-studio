@@ -95,8 +95,8 @@ const ABSENT = [
   ['suspension.settlingTime', 'suspension', NOT_WORKED, 'How long the suspension takes to settle after a bump is not worked out.'],
   ['suspension.floorClearance', 'suspension', NOT_CHECKED, 'The floor\'s height over the road is not given: the replay works it out only '
     + 'to draw the car, so the same numbers could not be given here.'],
-  ['drivetrain.gearRatio', 'drivetrain', NOT_CHECKED, 'The gear\'s ratio worked out from the run is not given: within one gear the engine\'s speed over '
-    + 'the driven wheels\' speed spreads by more than 2 % on most recorded runs, so it could not be checked. drivetrain.engineOverWheels gives that ratio record by record.'],
+  ['drivetrain.gearRatio', 'drivetrain', NOT_CHECKED, 'The gear\'s ratio worked out from the run is not given: within one gear single records of the engine\'s '
+    + 'speed over the driven wheels\' speed spread too far (more than 2 % on 24 of 25 recorded runs), though the median fits the data\'s ratio within 1 % in 92 of 94 gears. drivetrain.engineOverWheels gives that ratio record by record.'],
   ['drivetrain.powerToRoad', 'drivetrain', NOT_CHECKED, 'The power the tyres put on the road, and the power lost in wheelspin, are not given: under full '
     + 'throttle the driven tyres\' force times their speed does not follow the engine\'s power curve on the recorded runs, so they could not be checked.'],
   ['drivetrain.loss', 'drivetrain', NOT_IN_DATA, 'The power lost in the gearbox and the differentials is not in the data: the game does not send it, '

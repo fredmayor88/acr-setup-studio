@@ -71,7 +71,8 @@ test('task 6: every measurement has its id, group, unit, values per record, sour
     // the grip values take the road and the tyres (Task 10); grip used needs an axle at its limit, which the made-up run
     // never reaches (test/analysis-grip.test.js has its values)
     const args = m.args ? { road: 'dry', tyre: made.setup.compound } : undefined;
-    if (m.id === 'axle.gripUsed') {
+    // the Stratos drives one axle: no axle speed difference (test/analysis-drivetrain.test.js has its values)
+    if (m.id === 'axle.gripUsed' || m.id === 'drivetrain.axleSpeedDifference') {
       assert.throws(() => valuesOf(run, m, args), e => e instanceof AnalysisError && e.code === 'not-known', m.id);
       continue;
     }
