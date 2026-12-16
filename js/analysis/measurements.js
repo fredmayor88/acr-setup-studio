@@ -24,13 +24,15 @@ import { AnalysisError } from './errors.js';
 import { MEASUREMENTS as DRIVER } from './groups/driver.js';
 import { MEASUREMENTS as MOTION } from './groups/motion.js';
 import { MEASUREMENTS as TYRES } from './groups/tyres.js';
+import { MEASUREMENTS as ROAD } from './groups/road.js';
+import { MEASUREMENTS as STAGE } from './groups/stage.js';
 
 export const WHEELS = Object.freeze(['fl', 'fr', 'rl', 'rr']);
 export const AXLES = Object.freeze(['front', 'rear']);
 export const PER_VALUES = Object.freeze({ car: 1, axle: 2, wheel: 4 });
 const GROUP_ORDER = ['driver', 'motion', 'tyres', 'balance', 'weight', 'suspension', 'drivetrain', 'brakes', 'road', 'stage'];
 
-const NOT_SENT = 'not sent by the game', NOT_IN_DATA = 'not in the data';
+const NOT_SENT = 'not sent by the game', NOT_IN_DATA = 'not in the data', NOT_CHECKED = 'could not be checked';
 // the game sends 0 for these in every recording so far (research/game-assumptions.md, and every one of the 26 runs
 // checked for Task 6), or does not send them at all
 const ABSENT = [
@@ -48,10 +50,15 @@ const ABSENT = [
   ['brakes.absActive', 'brakes', NOT_SENT, 'Whether the ABS acts is not sent by the game: it is 0 in every recording so far.'],
   ['road.surface', 'road', NOT_IN_DATA, 'The road\'s surface (tarmac, gravel, snow, wet) is not in the data: the game does not send it.'],
   ['road.weather', 'road', NOT_IN_DATA, 'The weather is not in the data: the game does not send it.'],
+  // Task 7: worked out from the contact points, they do not follow the wheels' movement on every recorded run (groups/road.js)
+  ['road.roughness', 'road', NOT_CHECKED, 'The road\'s roughness is not given: worked out from where the tyres touch the road, it does not '
+    + 'follow how fast the wheels move up and down on every recorded run, so it could not be checked.'],
+  ['road.bumps', 'road', NOT_CHECKED, 'The bumps under each wheel are not given: worked out from where each tyre touches the road, they do '
+    + 'not follow how fast the wheels move up and down on every recorded run, so they could not be checked.'],
 ].map(([id, group, absent, text]) => Object.freeze({ id, group, absent, text }));
 
 /** Every measurement with a value, in the order of the groups. */
-export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
+export const MEASUREMENTS = Object.freeze([...DRIVER, ...MOTION, ...TYRES, ...ROAD, ...STAGE].map(m => Object.freeze({ ...m, needs: Object.freeze([...m.needs]) })));
 const ALL = [...MEASUREMENTS, ...ABSENT];
 const BY_ID = new Map(ALL.map(m => [m.id, m]));
 /** The groups that hold something, in their order. */
