@@ -165,3 +165,19 @@ test('task 8: the tyre\'s squash is absent: the game\'s wheel speed and slip rat
   assert.match(m.text, /unloaded radius/);
   notKnown(() => values(open(madeRun()), 'tyre.squash'));
 });
+
+test('task 10 (task 8 minor C): a tyre without a radius in the car\'s data is not known to the radius check, with that reason, never "contradicts"', () => {
+  const tyre = madeRun().setup.compound, data = structuredClone(carData);
+  delete data['lancia-stratos'].game.car.compounds[tyre].rear.tyre.radius;
+  const made = madeRun(), run = openRun({ name: made.name, bytes: made.bytes, carData: data, setups: {} });
+  const check = tyreRadiusCheck(run, tyre);
+  assert.equal(check.rear.state, 'not-known');
+  assert.equal(check.rear.why, `The radius of the ${tyre} tyres at the rear is not in the car's data, so the wheels' size in this run cannot be set against it.`);
+  assert.equal(check.front.state, 'fits', 'the front still has its radius');
+  assert.ok(!('why' in check.front), 'a check that fits needs no reason');
+  // nothing contradicts the tyre: the shares are given, as for a check that is not known for too few steady records
+  assert.ok(slideShares(run, tyre).wheel.length > 0);
+  // too few steady records: not known, with its own reason
+  const slipping = open(edited({}, cols => { for (let j = 0; j < cols.n * 4; j++) if (cols.wheelLoad[j] > 0) cols.slipRatio[j] = 0.05; }));
+  assert.match(tyreRadiusCheck(slipping, tyre).front.why, /^Fewer than 200 records of the front wheels roll steadily/);
+});

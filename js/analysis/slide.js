@@ -86,19 +86,35 @@ function rolledRadii(run) {
   });
 }
 
+// How close the check is (Task 8 minor B): on the 26 recorded runs the radius measured here is mostly 0.4 to 0.5 mm under the
+// data's, at most 0.96 mm under (skoda-1 front), and the same tyre gives values up to 0.5 mm apart from run to run. With the
+// limit at RADIUS_FIT_M (1 mm) the check can therefore let through a wrong tyre up to about 1.5 mm smaller than the one
+// fitted; it only rules out tyres of a clearly other size. The cause of the offset (Task 10): the speed along the wheel is
+// taken from the contact point's level movement, so on a road sloping along the car it is short by the slope's cosine
+// (a slope of 5 % is 0.13 %, 0.4 mm of a 320 mm radius). Taken from the contact point's movement in all three directions,
+// the offset on eight of the runs is -0.13 to +0.17 mm (one axle with 860 records +0.68 mm). The calculation and the limit
+// are left as they are.
 /**
  * Whether the wheels' size in the run fits tyre `tyre` (a compound id of the car's data), per axle: { front, rear: {
- * measured (m, NaN when not known), data (the tyre's radius, m), records (steady wheel-records), state: 'fits' (within
- * RADIUS_FIT_M) | 'contradicts' | 'not-known' (fewer than RADIUS_LEAST) } }. Needs the car's data and the tyres' slip.
+ * measured (m, NaN when not known), data (the tyre's radius, m; NaN when the car's data lacks it), records (steady
+ * wheel-records), state: 'fits' (within RADIUS_FIT_M) | 'contradicts' | 'not-known' (fewer than RADIUS_LEAST, or no radius
+ * in the car's data), why (with 'not-known' only: the reason in a sentence) } }. Needs the car's data and the tyres' slip.
  */
 export function tyreRadiusCheck(run, tyre) {
   run.need('car');
   run.need('tyres');
   const comp = compoundFor(run, tyre), rolled = rolledRadii(run);
   return Object.fromEntries(AXLES.map(ax => {
-    const measured = rolled[ax].radius, data = comp[ax].tyre.radius;
-    const state = Number.isNaN(measured) ? 'not-known' : Math.abs(measured - data) <= RADIUS_FIT_M ? 'fits' : 'contradicts';
-    return [ax, { measured, data, records: rolled[ax].records, state }];
+    const measured = rolled[ax].radius, given = comp[ax]?.tyre?.radius, data = given > 0 ? given : Number.NaN, records = rolled[ax].records;
+    if (Number.isNaN(data)) {
+      return [ax, { measured, data, records, state: 'not-known',
+        why: `The radius of the ${tyre} tyres at the ${ax} is not in the car's data, so the wheels' size in this run cannot be set against it.` }];
+    }
+    if (Number.isNaN(measured)) {
+      return [ax, { measured, data, records, state: 'not-known',
+        why: `Fewer than ${RADIUS_LEAST} records of the ${ax} wheels roll steadily in this run (${records}), so the radius they roll on is not known.` }];
+    }
+    return [ax, { measured, data, records, state: Math.abs(measured - data) <= RADIUS_FIT_M ? 'fits' : 'contradicts' }];
   }));
 }
 

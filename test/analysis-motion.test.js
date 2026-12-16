@@ -132,3 +132,56 @@ test('task 8 fix 1: the slide angle\'s text says that in a tight turn it is not 
   assert.match(text, /half the wheelbase/);
   assert.match(text, /10 to 15 degrees in a hairpin at walking pace/);
 });
+
+/** A made-up run whose columns `edit` changed, without the records after `a` and before `b` (s of t): a hole. */
+function holed(edit, a, b) {
+  const made = madeRun(), cols = { ...made.cols };
+  for (const k of Object.keys(cols)) if (ArrayBuffer.isView(cols[k])) cols[k] = cols[k].slice();
+  edit(cols);
+  const keep = [];
+  for (let i = 0; i < cols.n; i++) if (!(cols.t[i] > a + 1e-9 && cols.t[i] < b - 1e-9)) keep.push(i);
+  const out = { ...cols, n: keep.length };
+  for (const k of Object.keys(cols)) {
+    if (!ArrayBuffer.isView(cols[k]) || cols[k].length % cols.n) continue;
+    const per = cols[k].length / cols.n, v = new cols[k].constructor(keep.length * per);
+    keep.forEach((i, j) => { for (let q = 0; q < per; q++) v[j * per + q] = cols[k][i * per + q]; });
+    out[k] = v;
+  }
+  return open({ name: 'edited.acrdrive', bytes: encodeRun({ cols: out, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
+}
+/** The nose turned `deg` to the right of the path in [a, b) (s of t), on columns. */
+function turnIn(cols, deg, a, b) {
+  each(cols, a, b, i => {
+    cols.heading[i] += deg / DEG;
+    const V = cols.localVelocity, l = V[i * 3], f = V[i * 3 + 2], c = Math.cos(deg / DEG), s = Math.sin(deg / DEG);
+    V[i * 3] = l * c + f * s; V[i * 3 + 2] = f * c - l * s;
+  });
+}
+
+test('task 10 (task 8 minor A): motion.slideAngle has no value where the records it looks over hold a hole of more than 0.05 s', () => {
+  // the slide of the test above (nose 10 degrees right of the path), with the records after 7.70 s and before 7.76 s taken
+  // out: within 5 records of the hole there is no value, further away it is -10 as before
+  const run = holed(cols => turnIn(cols, 10, 7.1, 8.4), 7.70, 7.76), A = values(run, 'motion.slideAngle'), after = at(run, 7.75);
+  assert.ok(run.cols.t[after] - run.cols.t[after - 1] > 0.05, 'the hole');
+  for (const i of [after - 5, after - 1, after, after + 4]) assert.ok(Number.isNaN(A[i]), `record ${i - after} from the hole: none`);
+  near(A[after + 6], -10, 1e-4, 'six records after the hole');
+  near(A[at(run, 7.5)], -10, 1e-4, 'away from it');
+  // a hole of 0.03 s is no hole
+  const small = holed(cols => turnIn(cols, 10, 7.1, 8.4), 7.70, 7.73);
+  near(values(small, 'motion.slideAngle')[at(small, 7.73)], -10, 1e-4, 'across a step of 0.03 s');
+  assert.match(measurement('motion.slideAngle').text, /hole in the recording/);
+});
+
+test('task 10 (task 8 minor A): motion.slideScore has no value in a slide whose records, or the records it looks over, hold a hole', () => {
+  // the 20 degree slide of the test above with a hole of 0.06 s inside it: the whole slide has no score; before it, away
+  // from the hole, the score is 0 as before
+  const run = holed(cols => turnIn(cols, 20, 7.1, 8.3), 7.70, 7.76), S = values(run, 'motion.slideScore');
+  for (const t of [7.3, 7.69, 7.76, 8.2]) assert.ok(Number.isNaN(S[at(run, t)]), `in the slide at ${t} s: none`);
+  assert.equal(S[at(run, 6.5)], 0, 'before the slide');
+  assert.equal(S[at(run, 9)], 0, 'after the slide');
+  // no slide, a hole on the straight: no value next to the hole, 0 away from it
+  const plainRun = holed(() => {}, 7.70, 7.76), P = values(plainRun, 'motion.slideScore'), after = at(plainRun, 7.75);
+  assert.ok(Number.isNaN(P[after]) && Number.isNaN(P[after - 1]), 'next to the hole: none');
+  assert.equal(P[at(plainRun, 7.5)], 0, 'away from it');
+  assert.match(measurement('motion.slideScore').text, /hole in the recording/);
+});

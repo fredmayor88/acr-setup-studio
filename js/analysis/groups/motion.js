@@ -28,6 +28,9 @@
 //   game's own speed in the car (localVelocity: to its left, forward), which is the centre of mass's: moved to the middle
 //   of the contact points by the car data's front share (that middle lies 0.04 to 0.29 m ahead of or behind it, by car).
 // - motion.slideScore: the page's slide score (telemetry.js allSlides) of the slide a record is in.
+// - Both have no value where the records the direction of travel looks over (5 each way) hold a step of more than
+//   TRAVEL_HOLE_S (Task 8 minor A): the page reads such a hole as a straight line, and keeps doing so (a run recorded at a
+//   low rate would otherwise show no direction at all on the page).
 // - motion.rollToRoad, pitchToRoad: the recorded roll and pitch less the road's slopes (groups/road.js). Checked against
 //   the suspension's and the tyres' compression left against right and front against rear.
 // Not given (measurements.js lists it as absent): the radius of the path at each record (corners.js's 20 m curvature):
@@ -36,7 +39,7 @@
 import { DEG, recorded, recordedOf3 } from './recorded.js';
 import { placeOf } from '../place.js';
 import { slopesOf } from './road.js';
-import { allSlides, slideAt } from '../../setups/telemetry.js';
+import { TRAVEL_HOLE_S, allSlides, slideAt } from '../../setups/telemetry.js';
 
 const game = { group: 'motion', source: 'game', per: 'car', needs: [] };
 const calc = { group: 'motion', source: 'calculated', per: 'car', needs: [] };
@@ -44,21 +47,47 @@ const calc = { group: 'motion', source: 'calculated', per: 'car', needs: [] };
 /** One of placeOf's two coordinates as a measurement's values. */
 const placeAxis = axis => run => Float32Array.from(placeOf(run)[axis]);
 
+// The page's direction of travel (telemetry.js travel) looks over this many records each way; the page reads it across a
+// hole in the recording as a straight line, so the analysis gives no value where those records hold a hole (Task 8 minor A)
+const TRAVEL_RECORDS = 5;
+
+/** For each record, whether the records the direction of travel looks over (TRAVEL_RECORDS each way, within the run) hold
+ *  a step of more than TRAVEL_HOLE_S. */
+function nearHole(run) {
+  return run.memo('motion:nearHole', () => {
+    const { n, t: T } = run.cols, out = new Uint8Array(n);
+    for (let j = 0; j + 1 < n; j++) {
+      if (!(T[j + 1] - T[j] > TRAVEL_HOLE_S + 1e-9)) continue;
+      // the step from j to j + 1 lies in the span of records j + 1 - TRAVEL_RECORDS to j + TRAVEL_RECORDS
+      out.fill(1, Math.max(0, j + 1 - TRAVEL_RECORDS), Math.min(n, j + TRAVEL_RECORDS + 1));
+    }
+    return out;
+  });
+}
+
 /** motion.slideAngle: atan2 of the page's sideways and forward speed (slideAt), the sideways turned so that moving to the
- *  car's right is positive; NaN where the page has no direction of travel (below 5 km/h: slideAt gives 0 and 0 there). */
+ *  car's right is positive; NaN where the page has no direction of travel (below 5 km/h: slideAt gives 0 and 0 there) and
+ *  where the records it looks over hold a hole (nearHole). */
 function slideAngle(run) {
-  const n = run.cols.n, out = new Float32Array(n);
+  const n = run.cols.n, out = new Float32Array(n), hole = nearHole(run);
   for (let i = 0; i < n; i++) {
+    if (hole[i]) { out[i] = Number.NaN; continue; }
     const { side, ahead } = slideAt(run.cols, i);
     out[i] = side === 0 && ahead === 0 ? Number.NaN : Math.atan2(-side, ahead) * DEG;
   }
   return out;
 }
 
-/** motion.slideScore: each record of a slide (allSlides, from..to) its slide's score, 0 elsewhere. */
+/** motion.slideScore: each record of a slide (allSlides, from..to) its slide's score, 0 elsewhere; NaN for every record of
+ *  a slide in which some record is near a hole (nearHole), and for a record near a hole outside a slide. */
 function slideScore(run) {
-  const out = new Float32Array(run.cols.n);
-  for (const s of allSlides(run.cols)) out.fill(s.score, s.from, s.to + 1);
+  const out = new Float32Array(run.cols.n), hole = nearHole(run);
+  for (let i = 0; i < out.length; i++) if (hole[i]) out[i] = Number.NaN;
+  for (const s of allSlides(run.cols)) {
+    let holed = false;
+    for (let i = s.from; i <= s.to && !holed; i++) holed = hole[i] === 1;
+    out.fill(holed ? Number.NaN : s.score, s.from, s.to + 1);
+  }
   return out;
 }
 
@@ -111,12 +140,12 @@ export const MEASUREMENTS = [
       + 'positive when the car moves to the right of where it points (its nose to the left of its path, as in a slide through a left-hand '
       + 'bend), negative the other way, beyond 90 when it moves backwards, and no value below 5 km/h. In a tight turn it is not 0 even '
       + 'without any slide, as the middle of the car moves at an angle to the car there of about half the wheelbase over the turn\'s radius '
-      + '(10 to 15 degrees in a hairpin at walking pace).',
+      + '(10 to 15 degrees in a hairpin at walking pace), and no value next to a hole in the recording.',
     get: slideAngle },
   { ...calc, id: 'motion.slideScore', unit: '', decimals: 1, sign: '',
     text: 'The page\'s score of the slide the car is in at that moment (at least 0.3 s with the slide angle over 5 degrees), 0 outside '
       + 'a slide. Each sideways metre of the slide counts once at a slide angle of 10 degrees and twice at 20, less when the angle goes '
-      + 'up and down more than once, and a slide that ends with the car standing scores 0.',
+      + 'up and down more than once, a slide that ends with the car standing scores 0, and a slide with a hole in the recording has no value.',
     get: slideScore },
   { ...calc, id: 'motion.rollToRoad', unit: '°', sign: 'positive left side down',
     text: 'The body\'s roll against the road under it, in degrees, positive with its left side nearer the road: the roll (motion.roll) '
