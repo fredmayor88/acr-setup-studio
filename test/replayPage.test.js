@@ -3176,7 +3176,8 @@ test('drive round 50: the rows are built from slides() once per run, not when a 
   assert.match(f, /h\('div', \{ class: 'slidelisthead' \}, 'Slides'\)/);
   assert.ok(!src.includes("'Best slides'"), 'the old heading and button text are gone');
   assert.match(f, /h\('button', \{ type: 'button', class: 'sliderow', title: 'Jump to the start of this slide', onclick: \(\) => \{ trackEvent\('setups-slide-jump'\); jumpToSlide\(cols\.t\[s\.from\]\); \} \}/);
-  assert.match(f, /slideRowTexts\(k, cols\.t\[s\.from\] - cols\.t\[0\], s\.score\)/);
+  // task 48: the time is the stage clock's at the slide's first record, else the time from the run's start
+  assert.match(f, /slideRowTexts\(k, times \? times\[s\.from\] : cols\.t\[s\.from\] - cols\.t\[0\], s\.score\)/);
   assert.match(f, /h\('span', \{ class: 'place' \}, place\), h\('span', \{\}, start\), h\('span', \{ class: 'score' \}, score\)/);
   assert.match(f, /best\.length \?[^]*: \[h\('div', \{ class: 'slidenone' \}, 'No slides in this stage\.'\)\]/);
   assert.match(f, /list\.replaceChildren\(/);
@@ -3192,6 +3193,38 @@ test('drive round 50: the rows are built from slides() once per run, not when a 
   assert.deepEqual(texts(6, 75.4, 20.5), ['7', '1:15', '21']);
   assert.deepEqual(texts(2, 600.2, 3.49), ['3', '10:00', '3']);
   assert.deepEqual(texts(1, 59.9, 12), ['2', '0:59', '12'], 'the seconds as the replay clock shows them, not rounded up');
+  // task 48: no stage time at the slide's first record: a dash
+  assert.deepEqual(texts(3, Number.NaN, 8), ['4', '–', '8']);
+});
+
+test('task 48: a slide row shows the stage time at the slide\'s first record, the one the stage clock shows after a click on it', () => {
+  // run on stand-ins: the recording starts at t 100, the stage clock at 0:40.5 at the first record
+  const run = stage => {
+    const rows = [], jumps = [];
+    const list = { replaceChildren: (...kids) => rows.push(...kids) };
+    const h = (tag, attrs, ...kids) => ({ tag, attrs, kids });
+    const fill = pageFunction('S', 'h', 'slides', 'document', 'clockText', 'trackEvent', 'jumpToSlide', 'cols',
+      `${src.slice(src.indexOf('const slideRowTexts'), src.indexOf('\n', src.indexOf('const slideRowTexts')))}\n${body('fillSlideList')}\nfillSlideList(cols);`);
+    const cols = { n: 5, t: [100, 101, 102, 103, 104] };
+    const best = [{ from: 3, score: 20 }, { from: 1, score: 12 }];
+    fill({ replay: { cols, stage } }, h, () => best, { getElementById: () => list }, T.clockText, () => {}, t => jumps.push(t), cols);
+    const sliderows = rows.filter(r => r.attrs?.class === 'sliderow');
+    for (const r of sliderows) r.attrs.onclick();
+    return { texts: sliderows.map(r => r.kids.map(k => k.kids[0])), jumps };
+  };
+  const times = Float64Array.from([40.5, 41.5, 42.5, 43.5, 44.5]);
+  const a = run({ times, result: null });
+  assert.deepEqual(a.texts, [['1', '0:43', '20'], ['2', '0:41', '12']], 'the stage time, not the time from the recording\'s start');
+  assert.deepEqual(a.jumps, [103, 101], 'a click still goes to the slide\'s first record');
+  // the player's clock at that record shows the same minutes and seconds
+  const stageClock = pageFunction('clockText', `${body('stageClockText')}\nreturn stageClockText;`)(T.clockText);
+  assert.equal(stageClock({ times, result: null }, 3).now.slice(0, -4), a.texts[0][1]);
+  // no stage clock in the run: the time from the recording's start, as before
+  assert.deepEqual(run({ times: null, result: null }).texts, [['1', '0:03', '20'], ['2', '0:01', '12']]);
+  // a stage clock, but no stage time at a slide's first record: a dash; the row still jumps
+  const gap = run({ times: Float64Array.from([Number.NaN, Number.NaN, 2, 3, 4]), result: null });
+  assert.deepEqual(gap.texts, [['1', '0:03', '20'], ['2', '–', '12']]);
+  assert.deepEqual(gap.jumps, [103, 101]);
 });
 
 test('drive round 50: a click on a row sets the replay time to the slide\'s start as a click on the map\'s line does', () => {

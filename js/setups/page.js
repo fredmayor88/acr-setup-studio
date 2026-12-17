@@ -5491,20 +5491,24 @@ function showCharts() {
   for (const name of ['gg', 'slide', 'susp']) if ($(`#replay${name}box`).hidden) hideChartTip(name);
 }
 
-/** The texts of the row at place k (0 = the best) for a slide that starts `start` seconds after the run's
- *  start: [the place, the start as m:ss (the replay bar's clock without its thousandths), the score rounded]. */
-const slideRowTexts = (k, start, score) => [String(k + 1), clockText(start).slice(0, -4), String(Math.round(score))];
+/** The texts of the row at place k (0 = the best) for a slide that starts at `start` seconds (fillSlideList: the stage
+ *  clock's, or from the run's start without one): [the place, the start as m:ss (the player's clock without its
+ *  thousandths; '–' when there is no time, NaN: the stage clock has none at that record), the score rounded]. */
+const slideRowTexts = (k, start, score) => [String(k + 1), start >= 0 ? clockText(start).slice(0, -4) : '–', String(Math.round(score))];
 
 /** The list of every slide of the stage that slides ranks (all of them, not only the 7 the map and the timeline
  *  mark), best first: a heading, then one row per slide with its place, its start and its score; a click on a row
- *  jumps to its start. Filled once per loaded run. */
+ *  jumps to its start. The start is the stage time at the slide's first record, the time the player's stage clock
+ *  shows after that click; a run without a stage clock shows the time from its start. Filled once per loaded run,
+ *  after S.replay.stage is made. */
 function fillSlideList(cols) {
   const list = document.getElementById('slidelist');
   if (!list) return;
   const best = slides(cols, Infinity);
+  const times = S.replay?.stage?.times; // the stage clock of each record, or null
   list.replaceChildren(h('div', { class: 'slidelisthead' }, tr('Slides')),
     ...(best.length ? best.map((s, k) => {
-      const [place, start, score] = slideRowTexts(k, cols.t[s.from] - cols.t[0], s.score);
+      const [place, start, score] = slideRowTexts(k, times ? times[s.from] : cols.t[s.from] - cols.t[0], s.score);
       return h('button', { type: 'button', class: 'sliderow', title: tr('Jump to the start of this slide'), onclick: () => { trackEvent('setups-slide-jump'); jumpToSlide(cols.t[s.from]); } },
         h('span', { class: 'place' }, place), h('span', {}, start), h('span', { class: 'score' }, score));
     }) : [h('div', { class: 'slidenone' }, tr('No slides in this stage.'))]));
