@@ -54,7 +54,7 @@
 // cornerKeys(run) -> { corner: Int32Array (n, 0 outside), phase: Int8Array (index in CORNER_PHASES, -1 outside) }.
 
 import { AnalysisError } from './errors.js';
-import { distanceOf, timeOf } from './along.js';
+import { distanceOf, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
 import { BRAKE_ON, hitsAndLandings, spins } from './events.js';
 import { TRAVEL_KMH } from '../setups/telemetry.js';
@@ -307,6 +307,17 @@ export function cornerRange(run, n, phase) {
   const p = c.phases[checkPhase(phase)];
   if (!p) throw new AnalysisError('not-known', `Corner ${n} has no ${phase} phase in this run: ${c.whyNot[phase]}.`);
   return { a: p.from, b: p.to };
+}
+
+/** The corner holding most of the time of records a..b (both included; by along.js weightsOf, the equal earlier number
+ *  on a tie): { corner: its number, or null when most of the time lies in none; inNone: true when no record lies in a
+ *  corner }. The one rule of grip.js unusedGrip's places and of the events' slides (tools.js gives it to eventsAnswer). */
+export function cornerHolding(run, a, b) {
+  const { corner } = cornerKeys(run), w = weightsOf(run), inCorner = new Map();
+  for (let j = a; j <= b; j++) inCorner.set(corner[j], (inCorner.get(corner[j]) ?? 0) + w[j]);
+  let best = 0, bestW = -1;
+  for (const [c, cw] of inCorner) if (cw > bestW || (cw === bestW && c < best)) { best = c; bestW = cw; }
+  return { corner: best > 0 ? best : null, inNone: inCorner.size === 1 && inCorner.has(0) };
 }
 
 /** For each record, its corner's number (0 outside every corner) and its phase (-1 outside). */

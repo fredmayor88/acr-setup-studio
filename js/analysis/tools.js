@@ -26,8 +26,8 @@ import { AnalysisError } from './errors.js';
 import { carOf, namedSetup, openRun } from './run.js';
 import { GROUPS, MEASUREMENTS, listMeasurements, measurement, valuesOf } from './measurements.js';
 import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, MOST_VALUES, STATS, measure, series } from './query.js';
-import { CORNER_PHASES, bendsLeftOut, corners, cornersAnswer } from './corners.js';
-import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, eventsAnswer } from './events.js';
+import { CORNER_PHASES, bendsLeftOut, cornerHolding, corners, cornersAnswer } from './corners.js';
+import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, SLIDE_POINTS_TEXT, eventsAnswer, slidePointsOf } from './events.js';
 import { MOST_SHIFTS, shifts, shiftsAnswer } from './shifts.js';
 import { MOST_PLACES, ROADS, unusedGrip } from './grip.js';
 import { OFF_LINE_M, compareRuns } from './compare.js';
@@ -152,8 +152,9 @@ export const TOOLS = [
   {
     name: 'events',
     description: 'The events of a run, each with its time, distance, place, length, strength and wheels: jumps, landings, stop contact, '
-      + `bottoming out, hits, slides, lock-ups, wheelspin, spins, stalls, the limiter. ${MANY_KINDS.join(' and ')} are counted, and listed `
-      + `only when asked for by kind. At most ${MOST_EVENTS} unless asked otherwise: the strongest of each kind in turn.`,
+      + `bottoming out, hits, slides (with the page's points for each, and the run's total), lock-ups, wheelspin, spins, stalls, the limiter. `
+      + `${MANY_KINDS.join(' and ')} are counted, and listed `
+      + `only when asked for by kind. At most ${MOST_EVENTS} unless asked otherwise: the strongest of each kind in turn (slides: the most points).`,
     input: object({
       ...RUN_ARGS,
       kinds: { type: 'array', items: { type: 'string', enum: [...EVENT_KINDS] }, description: 'Only these kinds of event.' },
@@ -622,6 +623,7 @@ function overview(run, own) {
   if (leftOut) out.cornersLeftOut = leftOut;
   const ev = eventsAnswer(run, { most: 1 });
   out.events = ev.counts;
+  if (ev.slidePoints) out.slidePoints = ev.slidePoints.total;
   if (ev.missing.length) {
     const byWhy = new Map();
     for (const { kind, why } of ev.missing) byWhy.set(why, [...(byWhy.get(why) ?? []), kind]);
@@ -632,6 +634,7 @@ function overview(run, own) {
   if (notes.length) out.notes = notes;
   out.units = { 'stage.time_s': 's, the game\'s stage clock at the finish (null: no finish in this run)', 'stage.length_m': 'm driven from the stage\'s start',
     'stage.seconds': 's of stage time from the stage\'s start to its end in this run (time_s when the run holds its start and finish)', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference',
+    ...('slidePoints' in out ? { slidePoints: `the sum of every slide's points, the page's sideways score (null: under 100 m of the stage driven); events lists the slides with theirs. ${SLIDE_POINTS_TEXT}` } : {}),
     ...(out.check?.brakeBiasInStage ? { 'check.brakeBiasInStage': 'time: s from the stage\'s start; bias: the front brake bias in percent, as brakes.bias' } : {}) };
   return out;
 }
@@ -722,11 +725,12 @@ function ask(tool, args, host) {
     case 'events': {
       const run = runOf(host, args.run, runArgs(args));
       const request = without(args, RUN_KEYS);
-      let most = request.most ?? MOST_EVENTS, a = eventsAnswer(run, { ...request, most });
+      const cornerOf = (r, from, to) => cornerHolding(r, from, to).corner; // a slide's corner, as unused_grip gives a place's
+      let most = request.most ?? MOST_EVENTS, a = eventsAnswer(run, { ...request, most }, { cornerOf });
       // fewer, until it fits: the strongest of each kind stay
       while (size(a) > MOST_CHARACTERS && most > 1) {
         most = Math.max(1, Math.floor(most * MOST_CHARACTERS / size(a) * 0.95));
-        a = eventsAnswer(run, { ...request, most });
+        a = eventsAnswer(run, { ...request, most }, { cornerOf });
         a.note = [`${most} events are listed, the most that fit in one answer of at most ${MOST_CHARACTERS} characters.`, a.note].filter(Boolean).join(' ');
       }
       const kinds = Array.isArray(request.kinds) && request.kinds.length ? request.kinds : EVENT_KINDS;

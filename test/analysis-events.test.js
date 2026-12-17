@@ -9,7 +9,9 @@ import { AnalysisError } from '../js/analysis/errors.js';
 import { EVENT_KINDS, events, eventsAnswer } from '../js/analysis/events.js';
 import { distanceOf, timeOf } from '../js/analysis/along.js';
 import { placeOf } from '../js/analysis/place.js';
-import { bodyPush, hitMarks, runMarks, slides } from '../js/setups/telemetry.js';
+import { allSlides, bodyPush, hitMarks, runMarks, sidewaysScore, slideAt, slides } from '../js/setups/telemetry.js';
+import { cornerHolding } from '../js/analysis/corners.js';
+import { weightsOf } from '../js/analysis/along.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
 import { measurement } from '../js/analysis/measurements.js';
@@ -101,6 +103,62 @@ test('slides are the page\'s (telemetry.js slides), with their largest angle', (
   list.forEach((e, k) => { const p = page.slice().sort((a, b) => a.from - b.from)[k]; assert.equal(e.from, p.from); assert.equal(e.to, p.to); near(e.strength, p.peak, 1e-9, 'peak'); });
   assert.equal(list[0].unit, '°');
   assert.deepEqual(list[0].wheels, []);
+});
+
+/** The made-up run with the nose turned `deg` degrees away from the path (positive: to the left) from a to b s. */
+const turned = (pieces, edit = () => {}) => edited({}, (cols, K) => {
+  for (const [a, b, deg] of pieces(K)) during(cols, a, b, i => { cols.heading[i] -= deg * Math.PI / 180; });
+  edit(cols, K);
+});
+const cornerOf = (run, from, to) => cornerHolding(run, from, to).corner;
+
+test('a slide gives the page\'s points, its speeds, corner, side and pedals; slidePoints is the page\'s total, at the top', () => {
+  const made = turned(K => [[K.corner.to + 0.3, K.corner.to + 1.3, 25]]), run = open(made);
+  const a = eventsAnswer(run, { kinds: ['slide'] }, { cornerOf });
+  assert.equal(Object.keys(a)[1], 'slidePoints', 'at the top');
+  assert.deepEqual(a.slidePoints, { total: Number(sidewaysScore(run.cols).total.toFixed(1)),
+    text: 'Each sideways metre counts once at a slide angle of 10 degrees and twice at 20, less when the angle goes up and down more than once; only the stage counts.' });
+  const [e] = a.events, [s] = events(run, { kinds: ['slide'] }).events, page = allSlides(run.cols).find(x => x.from === s.from);
+  assert.equal(e.points, Number(page.score.toFixed(1)));
+  assert.ok(e.points >= 1);
+  assert.equal('stopped' in e, false);
+  const { speedKmh: V, gas, brake } = run.cols, w = weightsOf(run);
+  let top = 0, sw = 0, thr = 0, brk = 0, side = 0;
+  for (let i = s.from; i <= s.to; i++) { top = Math.max(top, V[i]); sw += w[i]; thr += w[i] * gas[i]; brk += w[i] * brake[i]; side += slideAt(run.cols, i).side; }
+  assert.equal(e.kmh, Number(V[s.from].toFixed(1)));
+  assert.equal(e.topKmh, Number(top.toFixed(1)));
+  assert.equal(e.throttle, Math.round(100 * thr / sw));
+  assert.equal(e.brake, Math.round(100 * brk / sw));
+  // the nose turned to the left of the path: the car goes to the right of it, the page's dot on the left
+  assert.ok(side < 0);
+  assert.equal(e.side, 'left');
+  assert.equal(e.corner, cornerHolding(run, s.from, s.to).corner);
+  assert.equal(e.strength, Number(page.peak.toFixed(1)));
+  for (const k of ['points', 'stopped', 'kmh', 'topKmh', 'corner', 'side', 'throttle', 'brake', 'slidePoints']) assert.equal(typeof a.units[k], 'string', k);
+  // the nose to the right: right
+  const right = open(turned(K => [[K.corner.to + 0.3, K.corner.to + 1.3, -25]]));
+  assert.equal(eventsAnswer(right, { kinds: ['slide'] }).events[0].side, 'right');
+  // without the slides asked for: no slidePoints; without a cornerOf: no corner
+  assert.equal('slidePoints' in eventsAnswer(run, { kinds: ['jump'] }), false);
+  assert.equal('corner' in eventsAnswer(run, { kinds: ['slide'] }).events[0], false);
+});
+
+test('a slide that ends with the car standing is listed with 0 points and stopped; the list thinned keeps the most points', () => {
+  // the car stands (2 km/h) 0.2 s after the slide's end, inside the stage
+  const made = turned(K => [[K.corner.to + 0.3, K.corner.to + 1.3, 25]],
+    (cols, K) => during(cols, K.corner.to + 1.5, K.corner.to + 1.6, i => { cols.speedKmh[i] = 2; }));
+  const run = open(made), [e] = eventsAnswer(run, { kinds: ['slide'] }).events;
+  assert.deepEqual([e.points, e.stopped], [0, true]);
+  assert.equal(slides(run.cols, Infinity).length, 0, 'the page\'s list leaves it out');
+  // two slides: a short one at 20 degrees, the larger angle, and a long one at 12, the more points
+  const two = open(turned(K => [[K.corner.to + 0.3, K.corner.to + 0.7, 20], [K.corner.to + 1.5, K.corner.to + 4, 12]]));
+  const both = eventsAnswer(two, { kinds: ['slide'] }).events;
+  assert.equal(both.length, 2);
+  const [short, long] = both;
+  assert.ok(short.strength > long.strength && long.points > short.points, JSON.stringify(both));
+  const one = eventsAnswer(two, { kinds: ['slide'], most: 1 });
+  assert.deepEqual(one.events.map(x => x.points), [long.points]);
+  assert.match(one.note, /\(slides: the most points\)/);
 });
 
 test('lock-ups: a wheel with load at -90 % slip or less for at least 0.05 s; the wheels that lock together are one event; strength the largest lock in percent', () => {

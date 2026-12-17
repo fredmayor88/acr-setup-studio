@@ -39,6 +39,7 @@ import { PER_VALUES } from './measurements.js';
 import { distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
 import { bendsLeftOut, corners } from './corners.js';
+import { SLIDE_POINTS_TEXT, slidePointsOf } from './events.js';
 import { stageTimes } from '../setups/telemetry.js';
 import { list, roundTo } from './format.js';
 
@@ -67,6 +68,7 @@ export const UNITS = Object.freeze({
     + 'behind (slower so far); its change from one row to the next is the time lost (+) or gained (-) in between. It is other_s less s '
     + 'when both runs hold the stage\'s start; for a run that does not hold the stage\'s start, its time counts from its first record on the '
     + 'stage and its clock from the game\'s start',
+  slidePoints: `each run's slide points, the page's sideways score of its stage (null: under 100 m of the stage driven). ${SLIDE_POINTS_TEXT}`,
   otherLost_s: 'per corner of the first run: the time the second run lost in it (s), from the start of its braking to its end; negative: gained',
   values: 'per value and part: the time-weighted mean of the first run\'s records in the step, and with " other" the second run\'s records '
     + 'matched to the step, both without the records where the car stood; null: no number there',
@@ -356,6 +358,7 @@ export function compareRuns(a, b, request = {}) {
     run: a.name, other: b.name, track: a.track,
     ...carsOf(a, b),
     stageTime_s: stageS(a), otherStageTime_s: stageS(b),
+    slidePoints: { run: slidePointsOf(a).total, other: slidePointsOf(b).total },
     compared: { fromM: metres(lo), toM: metres(hi), lineLength_m: metres(Da[a.to] - Da[a.from]) },
     atStart: { m: metres(lo), s: secs(start.ta), other_s: secs(start.tb), otherBehind_s: secs(start.gap) },
     atEnd: { m: metres(hi), s: secs(end.ta), other_s: secs(end.tb), otherBehind_s: secs(end.gap) },

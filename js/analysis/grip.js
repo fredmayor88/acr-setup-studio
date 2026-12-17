@@ -100,7 +100,7 @@ import { AnalysisError } from './errors.js';
 import { SLIDE_SMOOTH_S, slideShares } from './slide.js';
 import { GAP_S, distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
-import { cornerKeys, straightThrough } from './corners.js';
+import { cornerHolding, straightThrough } from './corners.js';
 import { WHEEL_SURE_MS, wheelAlong } from '../setups/telemetry.js';
 import { fixed, list, quoted } from './format.js';
 import { PEDAL_ON } from './groups/driver.js';
@@ -463,7 +463,6 @@ function forcesVerdict(run, tyre, sent) {
 function placesOf(run, tyre) {
   return run.memo(`grip:places:${tyre}`, () => {
     const shares = slideShares(run, tyre).axle, { t: T, gas, speedKmh: V, wheelLoad: W } = run.cols, w = stepWeights(run);
-    const { corner } = cornerKeys(run);
     const larger = i => Math.max(shares[i * 2], shares[i * 2 + 1]);
     const onRoad = i => (W[i * 4] > 0 || W[i * 4 + 1] > 0) && (W[i * 4 + 2] > 0 || W[i * 4 + 3] > 0);
     // the throttle as the game records it, in 32-bit numbers: 95 % recorded is 0.94999999 there, and is no place
@@ -475,16 +474,11 @@ function placesOf(run, tyre) {
       let b = i;
       while (b + 1 <= run.to && ok(b + 1) && !(T[b + 1] - T[b] > GAP_S + 1e-9)) b++;
       let seconds = 0, score = 0;
-      const inCorner = new Map();
-      for (let j = i; j <= b; j++) {
-        seconds += w[j]; score += (1 - larger(j)) * w[j];
-        inCorner.set(corner[j], (inCorner.get(corner[j]) ?? 0) + w[j]);
-      }
+      for (let j = i; j <= b; j++) { seconds += w[j]; score += (1 - larger(j)) * w[j]; }
       if (seconds >= PLACE_S - 1e-9) {
-        let best = 0, bestW = -1;
-        for (const [c, cw] of inCorner) if (cw > bestW || (cw === bestW && c < best)) { best = c; bestW = cw; }
-        const straight = inCorner.size === 1 && inCorner.has(0) && straightThrough(run, i, b);
-        found.push({ a: i, b, seconds, score, kind: straight ? 'straight' : 'corner', corner: best > 0 ? best : null });
+        const held = cornerHolding(run, i, b);
+        const straight = held.inNone && straightThrough(run, i, b);
+        found.push({ a: i, b, seconds, score, kind: straight ? 'straight' : 'corner', corner: held.corner });
       }
       i = b + 1;
     }

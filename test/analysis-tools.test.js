@@ -341,6 +341,25 @@ test('a cut list says how many were left out', () => {
   assert.equal(one.corners[0].n, 119);
 });
 
+test('slide points: events at the top with the slides, run_overview the total, compare_runs both runs\' totals', () => {
+  const made = madeRun(), cols = decodeRun(made.bytes).cols;
+  // the nose turned 25 degrees off the path for 1 s after the corner: a slide
+  const from = made.known.corner.to + 0.3;
+  for (let i = 0; i < cols.n; i++) if (cols.t[i] >= from && cols.t[i] < from + 1) cols.heading[i] -= 25 * Math.PI / 180;
+  const slid = remade(made, cols, { minutes: 2 }), host = hostOf([made, slid]);
+  const ev = ask(host, 'events', { run: slid.name, kinds: ['slide'] });
+  assert.ok(ev.slidePoints.total > 1);
+  assert.equal(ev.slidePoints.total, Number(ev.events.reduce((a, e) => a + e.points, 0).toFixed(1)), 'one slide: its points');
+  assert.equal(typeof ev.events[0].corner === 'number' || ev.events[0].corner === null, true, 'a corner number or null');
+  const o = ask(host, 'run_overview', { run: slid.name });
+  assert.equal(o.slidePoints, ev.slidePoints.total);
+  assert.match(o.units.slidePoints, /only the stage counts\.$/);
+  assert.equal(ask(host, 'run_overview', { run: made.name }).slidePoints, 0);
+  const c = ask(host, 'compare_runs', { run: made.name, other: slid.name, points: 10 });
+  assert.deepEqual(c.slidePoints, { run: 0, other: ev.slidePoints.total });
+  assert.match(c.units.slidePoints, /sideways score of its stage/);
+});
+
 test('compare_runs: the run against itself, a piece cut out, a gap in the recording', () => {
   const made = madeRun();
   const cols = decodeRun(made.bytes).cols;

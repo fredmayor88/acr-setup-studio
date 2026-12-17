@@ -20,8 +20,13 @@
 //     stop starts to touch (stopContact) or is fully pressed (bottomingOut) (mm).
 //   - hit: the page's body hit marks (a push up on the body that does not come through the tyres). strength: the
 //     largest push (N); wheels [].
-//   - slide: the page's slides (telemetry.js slides). strength: the largest angle between where the car points and
-//     where it goes (°); wheels [].
+//   - slide: the page's slides (telemetry.js allSlides, the stage's only): the ones its list shows (slides: 1 point or
+//     more) and those that end with the car standing (failed, 0 points). strength: the largest angle between where the
+//     car points and where it goes (°); wheels []; points: the page's score of the slide; stopped: true for one that
+//     ends with the car standing; kmh: the speed at its start, topKmh the highest in it; side: 'left' when the car's
+//     nose points to the left of where it goes (a slide through a left turn; the page's sideways chart puts its dot on
+//     the left: telemetry.js slideAt's side summed over the slide's records is negative), else 'right'; throttle,
+//     brake: the pedals' means over it by time, 0 to 1 (as grip.js unusedGrip takes them).
 //   - lockUp, wheelspin (need the tyres' values): the slip ratio of a wheel with load (telemetry.js wheelHasLoad), with
 //     its sign the same in both directions (telemetry.js wheelSlipRatio: a locked wheel sliding backwards is a lock-up,
 //     never wheelspin), at LOCK_SLIP (-90 %) or less, or WHEELSPIN_SLIP (+50 %) or more, while the car is not in reverse
@@ -54,15 +59,18 @@
 //     one in the new; seconds: the time between them (0 when the game records no neutral between); strength: null;
 //     fromGear, toGear: as the dashboard shows them (-1 reverse, 1 first); rpmLeft: the revs at the last record in the
 //     old gear, rpmIn: at the first record in the new. Neutral and back into the same gear is no change.
-// eventsAnswer(run, { kinds?, most? }) -> the events tool's answer: the counts by kind, and at most `most` (MOST_EVENTS)
-//   events; a longer list is thinned by strength, kind by kind in turn, and the note says how many there are. The kinds
+// eventsAnswer(run, { kinds?, most? }, { cornerOf? }) -> the events tool's answer: the counts by kind, and at most `most`
+//   (MOST_EVENTS) events; a longer list is thinned by strength (slides by points, as the page lists them), kind by kind in
+//   turn, and the note says how many there are. With slides asked for or counted, slidePoints: the page's sideways score
+//   of the stage (telemetry.js sidewaysScore). cornerOf(run, from, to): a slide's corner (corners.js cornerHolding; given
+//   by the caller, as corners.js reads this file). The kinds
 //   of which a run has many (MANY_KINDS: steering reversals, gear changes) are counted always but listed only when their
 //   kind is asked for.
 
 import { AnalysisError } from './errors.js';
-import { distanceOf, holesWhy, timeOf } from './along.js';
+import { distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
-import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, bodyPush, hitMarks, marks, runMarks, slidePoints, slides, wheelHasLoad, wheelSlipRatio } from '../setups/telemetry.js';
+import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, allSlides, bodyPush, hitMarks, marks, runMarks, sidewaysScore, slideAt, slidePoints, slides, wheelHasLoad, wheelSlipRatio } from '../setups/telemetry.js';
 import { bumpStopTravel } from '../setups/replay.js';
 import { fixed } from './format.js';
 
@@ -112,6 +120,19 @@ function eventOf(run, kind, from, to, strength, unit, wheels, more = {}) {
   return { kind, from, to, x: P.x[from], y: P.y[from], time: T[from], distance: D[from], seconds: T[to] - T[from], strength, unit, wheels, ...more };
 }
 const inStage = (run, i) => i >= run.from && i <= run.to;
+
+/** A slide's fields beyond an event's (see the top of this file). */
+function slideMore(run, s) {
+  const { speedKmh: V, gas, brake } = run.cols, w = weightsOf(run);
+  let top = -Infinity, side = 0, sw = 0, thr = 0, brk = 0;
+  for (let i = s.from; i <= s.to; i++) {
+    if (V[i] > top) top = V[i];
+    side += slideAt(run.cols, i).side;
+    sw += w[i]; thr += w[i] * gas[i]; brk += w[i] * brake[i];
+  }
+  return { points: s.score, stopped: s.failed, kmh: V[s.from], topKmh: top, side: side < 0 ? 'left' : 'right',
+    throttle: sw > 0 ? thr / sw : Number.NaN, brake: sw > 0 ? brk / sw : Number.NaN };
+}
 
 /** Pieces [a, b] (records, b the first record after) of one test, joined across `join` s and kept when `least` s long. */
 function piecesOf(run, on, join, least) {
@@ -231,8 +252,9 @@ const KINDS = {
       .map(m => eventOf(run, 'hit', m.a, Math.min(m.b, run.cols.n - 1), m.peak, 'N', []));
   },
   slide(run) {
-    return slides(run.cols, Infinity).filter(s => inStage(run, s.from)).sort((a, b) => a.from - b.from)
-      .map(s => eventOf(run, 'slide', s.from, s.to, s.peak, '°', []));
+    const listed = new Set(slides(run.cols, Infinity).map(s => s.from));
+    return allSlides(run.cols).filter(s => inStage(run, s.from) && (listed.has(s.from) || s.failed))
+      .map(s => eventOf(run, 'slide', s.from, s.to, s.peak, '°', [], slideMore(run, s)));
   },
   lockUp: run => slipEvents(run, 'lockUp', s => s <= LOCK_SLIP, true),
   wheelspin: run => slipEvents(run, 'wheelspin', s => s >= WHEELSPIN_SLIP),
@@ -395,10 +417,28 @@ const STRENGTH_TEXT = {
   steeringReversal: '%: how far the steering turned back, as a share of the game\'s steering scale; never negative',
   gearChange: 'none: null',
 };
+// a slide's fields, for the answer's units (slides asked for or counted)
+const SLIDE_UNITS = Object.freeze({
+  points: 'the page\'s score of the slide (its list shows it rounded); 0 with stopped',
+  stopped: 'true: the car stands (under 5 km/h) within 1 s of the slide\'s end, so the slide scores 0',
+  kmh: 'km/h at the slide\'s start', topKmh: 'km/h, the highest in the slide',
+  corner: 'the corner holding most of the slide\'s time, by its number in corners; null when most of it lies in none',
+  side: 'left: the car\'s nose points to the left of where it goes, as in a slide through a left turn (the dot of the page\'s sideways chart '
+    + 'on the left); right: the other way',
+  throttle: '%, the mean over the slide by time', brake: '%, the mean over the slide by time',
+  slidePoints: 'total: the sum of every slide\'s points, the page\'s sideways score (shown there rounded); null when under 100 m of the stage were driven',
+});
+/** The run's slide points: { total, text }. */
+export function slidePointsOf(run) {
+  const score = sidewaysScore(run.cols);
+  return { total: score ? fixed(score.total, 1) : null, text: SLIDE_POINTS_TEXT };
+}
+export const SLIDE_POINTS_TEXT = 'Each sideways metre counts once at a slide angle of 10 degrees and twice at 20, less when the angle goes up and '
+  + 'down more than once; only the stage counts.';
 const counted = (n, kind) => `${n} ${n === 1 ? SINGULAR[kind] : PLURAL[kind]}`;
 
 /** The events tool's answer (see the top of this file). */
-export function eventsAnswer(run, request = {}) {
+export function eventsAnswer(run, request = {}, { cornerOf } = {}) {
   if (!request || typeof request !== 'object' || Array.isArray(request)) throw bad('A question about events is { "kinds": [...], "most": n }, both optional.');
   const extra = Object.keys(request).filter(k => k !== 'kinds' && k !== 'most');
   if (extra.length) throw bad(`A question about events takes "kinds" and "most" only, not ${quoted(extra)}.`);
@@ -413,7 +453,8 @@ export function eventsAnswer(run, request = {}) {
   // thinned: the strongest of each kind in turn (a stall by its length), until `most`
   let shown = all;
   if (all.length > most) {
-    const byKind = EVENT_KINDS.map(k => all.filter(e => e.kind === k).sort((a, b) => (b.strength ?? b.seconds) - (a.strength ?? a.seconds) || a.from - b.from));
+    const rank = e => (e.kind === 'slide' ? e.points : e.strength ?? e.seconds); // slides by their points, as the page lists them
+    const byKind = EVENT_KINDS.map(k => all.filter(e => e.kind === k).sort((a, b) => rank(b) - rank(a) || a.from - b.from));
     const keep = new Set();
     for (let r = 0; keep.size < most; r++) for (const list of byKind) if (r < list.length && keep.size < most) keep.add(list[r]);
     shown = all.filter(e => keep.has(e));
@@ -426,9 +467,10 @@ export function eventsAnswer(run, request = {}) {
   }
   if (shown.length < all.length) {
     notes.push(`This run has ${all.length} events to list (${EVENT_KINDS.filter(k => counts[k] && !unlisted.includes(k)).map(k => counted(counts[k], k)).join(', ')}); the ${shown.length} `
-      + 'strongest are listed, kind by kind in turn.');
+      + 'strongest are listed, kind by kind in turn (slides: the most points).');
   }
   const handbrake = kindsOf(request.kinds).includes('lockUp') ? lockedWithoutBrake(run) : null;
+  const slidesCounted = kindsOf(request.kinds).includes('slide') && !missing.some(m => m.kind === 'slide');
   if (handbrake) {
     notes.push(`Wheels nearly stopped ${handbrake === 1 ? '1 time' : `${handbrake} times`} without the brake pedal; these are not listed as lock-ups: `
       + 'the handbrake is not in the game\'s data, so whether it was pulled is not known.');
@@ -436,15 +478,20 @@ export function eventsAnswer(run, request = {}) {
   if (run.why('stage')) notes.push(run.why('stage'));
   if (run.stageNote) notes.push(run.stageNote);
   return {
-    run: run.name, counts,
+    run: run.name, ...(slidesCounted ? { slidePoints: slidePointsOf(run) } : {}), counts,
     events: shown.map(e => ({
       kind: e.kind, x: fixed(e.x, 1), y: fixed(e.y, 1), time: fixed(e.time, 3), distance: fixed(e.distance, 1), seconds: fixed(e.seconds, 3),
       strength: e.strength === null ? null : fixed(e.strength, STRENGTH_DIGITS[e.unit] ?? 2), unit: e.unit, wheels: e.wheels, ...(e.launch ? { launch: true } : {}),
       ...(e.kind === 'gearChange' ? { fromGear: e.fromGear, toGear: e.toGear, rpmLeft: fixed(e.rpmLeft, 0), rpmIn: fixed(e.rpmIn, 0) } : {}),
+      ...(e.kind === 'slide' ? {
+        points: fixed(e.points, 1), ...(e.stopped ? { stopped: true } : {}), kmh: fixed(e.kmh, 1), topKmh: fixed(e.topKmh, 1),
+        ...(cornerOf ? { corner: cornerOf(run, e.from, e.to) } : {}), side: e.side, throttle: fixed(100 * e.throttle, 0), brake: fixed(100 * e.brake, 0),
+      } : {}),
     })),
     missing,
     units: { x: 'm', y: 'm', time: 's from the stage\'s start', distance: 'm from the stage\'s start', seconds: 's',
-      strength: Object.fromEntries(kindsOf(request.kinds).filter(k => STRENGTH_TEXT[k]).map(k => [k, STRENGTH_TEXT[k]])) },
+      strength: Object.fromEntries(kindsOf(request.kinds).filter(k => STRENGTH_TEXT[k]).map(k => [k, STRENGTH_TEXT[k]])),
+      ...(slidesCounted ? SLIDE_UNITS : {}) },
     ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }
