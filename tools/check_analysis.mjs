@@ -782,7 +782,9 @@ CHECKS.push({
       else if (u.judgement && cut) bad.push(`${where(u)} judged ${u.judgement} with a cut before the lift`);
       if (!u.judgement || u.judgement === 'right at the limiter') continue;
       // the windows moved: the side of the band each lands on
+      // the drive back: from the first record in the new gear, as shifts.js looks for it
       let back = u.at;
+      while (back < c.n && c.gear[back] !== u.to + 1) back++;
       while (back < c.n && !inDrive(back)) back++;
       const win = car.turbo ? AFTER_TURBO_S : AFTER_S, sides = new Set();
       for (const dPre of [-MOVE_S, 0, MOVE_S]) for (const dPost of [-MOVE_S, 0, MOVE_S]) {
