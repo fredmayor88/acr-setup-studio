@@ -654,8 +654,10 @@ function setupAnswer(host, args) {
   let car, setup, tag, first = null;
   if (given(args.run)) {
     const run = first = runOf(host, args.run, { car: args.car, setup: args.setup, own: args.own });
-    run.need('car');
-    if (!run.setup) throw new AnalysisError('not-known', run.why('model'));
+    // with a second run in the question, the refusal says which run it is about
+    const two = given(args.againstRun), named = `The first run ("${args.run}")`;
+    try { run.need('car'); } catch (e) { throw two && e instanceof AnalysisError ? new AnalysisError(e.code, `${named}: ${e.message}`, e.fields) : e; }
+    if (!run.setup) throw new AnalysisError('not-known', two ? `${named} has no setup to set against the second: ${run.why('model')}` : run.why('model'));
     car = { slug: run.slug, ...run.car };
     setup = run.setup;
     tag = setupTag(run);
@@ -700,7 +702,7 @@ function setupAnswer(host, args) {
     const moved = [first, other].map(r => (r && (biasInStage(r)?.length ?? 0) > 1));
     if (moved[0] || moved[1]) {
       notes.push(`The brake bias was moved during the stage in ${moved[0] && moved[1] ? 'both runs' : moved[0] ? 'the first run' : 'the second run'}: `
-        + 'the setup\'s value is the one it was saved with; run_overview of that run gives brakeBiasInStage.');
+        + 'the value compared here is the setup\'s own, not the ones used during the stage; run_overview of that run gives brakeBiasInStage.');
     }
   }
   if (own.note) notes.push(own.note);
@@ -718,13 +720,20 @@ function otherRun(host, name, car) {
   if (!run.slug) {
     const slugs = Object.entries(carsOf(host)).filter(([, c]) => c?.game?.car?.replay?.carModel === run.carModel).map(([s]) => s);
     if (slugs.includes(car.slug)) run = runOf(host, name, { car: car.slug }, 'againstRun');
+    else if (slugs.length) {
+      throw bad(`The second run ("${name}") was driven with the ${slugs.slice(0, -1).join(', ')} or the ${slugs.at(-1)} (the game sends one car name `
+        + `for them), and this setup is of the ${car.slug}: only setups of one car can be set against each other.`);
+    }
   }
   if (!run.slug) throw new AnalysisError('not-known', `The second run ("${name}") has no setup to set against this one: ${run.why('car')}`);
   if (run.slug !== car.slug) {
     throw bad(`The second run ("${name}") was driven with the ${run.slug}, and this setup is of the ${car.slug}: only setups of one car can be set `
       + 'against each other.');
   }
-  if (!run.setup) throw new AnalysisError('not-known', `The second run ("${name}") has no setup to set against this one: ${run.why('model')}`);
+  if (!run.setup) {
+    throw new AnalysisError('not-known', `The second run ("${name}") has no setup to set against this one: ${run.why('model')} The "setup" argument `
+      + 'is the first one\'s: to set a setup you know against this one, name it with "against" instead of "againstRun".');
+  }
   return run;
 }
 

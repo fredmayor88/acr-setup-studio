@@ -831,9 +831,12 @@ test('setup with againstRun: the second run\'s setup set against the first, as a
   assert.deepEqual(a.against.gearing, named.against.gearing);
   assert.equal(a.against.tyresForSurface, named.against.tyresForSurface);
   assert.ok(a.against.values.length > 0);
-  // other tyres for the other surface: said, as part of the differences at rest comes from them
-  assert.equal(a.against.tyresNote, 'The two setups are worked out on different tyres, TarmacSoft and GravelSoft: the tyres\' stiffness and squash, '
-    + 'and with them the ride heights and the rake, differ partly because of the tyres, not because of the settings.');
+  // other tyres for the other surface, which give other numbers at rest: said, as the differences can come from them too
+  assert.equal(a.against.tyresNote, 'The two setups are worked out on different tyres, TarmacSoft and GravelSoft, so the numbers at rest that differ '
+    + 'can come from the tyres as well as from the settings.');
+  // units.against says what values holds, and whose ranges the answer shows
+  assert.match(a.units.against, /each as \{ id, this \(this setup's value\), other \(the second setup's\) \}/);
+  assert.match(a.units.against, /The ranges and options in the answer's values are this setup's \(for its surface\); the second setup's value is legal for its own surface unless otherLegal is false/);
   assert.equal(named.against.tyresNote, a.against.tyresNote);
   // and what setup of a run says of the second: its run, the setup's source, the check
   assert.equal(a.against.run, gravel.name);
@@ -877,7 +880,8 @@ test('setup with againstRun: a second run without a setup says why, as run_overv
   const host = hostOf([tarmac, none]);
   const why = ask(host, 'run_overview', { run: none.name }).setup.why;
   const a = ask(host, 'setup', { run: tarmac.name, againstRun: none.name });
-  refused(a, 'not-known', 'no setup', [`The second run ("${none.name}") has no setup to set against this one: ${why}`]);
+  refused(a, 'not-known', 'no setup', [`The second run ("${none.name}") has no setup to set against this one: ${why} The "setup" argument is the first `
+    + 'one\'s: to set a setup you know against this one, name it with "against" instead of "againstRun".']);
   // a second car sending the same car name, with the same settings: the run's car is not told by its setup, so the first one's is taken
   const twin = { ...cars, 'stratos-twin': cars[STRATOS] };
   const twins = hostOf([tarmac, madeRun({ setup: 'Gravel · Balanced', driven: 'Gravel · Balanced' })], { cars: () => Object.keys(twin), carData: s => twin[s] ?? null });
@@ -888,6 +892,40 @@ test('setup with againstRun: a second run without a setup says why, as run_overv
   const u = ask(twins, 'setup', { car: 'stratos-twin', setup: 'Tarmac · Balanced', againstRun: gravelName });
   assert.equal(u.car, 'stratos-twin');
   assert.equal(u.against.setup.name, 'Gravel · Balanced');
+  // the first setup's car none of the cars the second run's car name fits: another car, both named
+  const mini = madeRun({ slug: 'mini-cooper-s-1964', setup: cars['mini-cooper-s-1964'].data.setups[0].name });
+  const withMini = hostOf([mini, madeRun({ setup: 'Gravel · Balanced', driven: 'Gravel · Balanced' })], { cars: () => Object.keys(twin), carData: s => twin[s] ?? null });
+  refused(ask(withMini, 'setup', { run: mini.name, againstRun: gravelName }), 'bad-request', 'another car',
+    [`The second run ("${gravelName}") was driven with the ${STRATOS} or the stratos-twin`, 'this setup is of the mini-cooper-s-1964', 'one car']);
+});
+
+test('setup against a second setup with the tyres named (tyre): the tyres are said only where they change a number at rest', () => {
+  const tarmac = madeRun(), gravel = madeRun({ setup: 'Gravel · Balanced', driven: 'Gravel · Balanced' });
+  const host = hostOf([tarmac, gravel]);
+  // the same setup on tyres with the same numbers at rest (the Stratos's TarmacSoft and TarmacWet)
+  const wet = ask(host, 'setup', { run: tarmac.name, tyre: 'TarmacWet', againstRun: tarmac.name });
+  assert.deepEqual([wet.against.values, wet.against.atRest], [[], {}]);
+  assert.equal(wet.against.same, 'No value of the two setups differs; the tyres they are worked out on do (TarmacWet and TarmacSoft).');
+  assert.equal(wet.against.tyresNote, undefined);
+  const byName = ask(host, 'setup', { run: tarmac.name, tyre: 'TarmacWet', against: 'Tarmac · Balanced' }).against;
+  assert.deepEqual([byName.same, byName.tyresNote], [wet.against.same, undefined], 'against by name the same');
+  // the same setup on tyres that change the numbers at rest: said that they come from the tyres
+  const soft = ask(host, 'setup', { run: tarmac.name, tyre: 'GravelSoft', againstRun: tarmac.name });
+  assert.deepEqual(soft.against.values, []);
+  assert.ok(Object.keys(soft.against.atRest).length > 0);
+  assert.equal(soft.against.same, 'No value of the two setups differs; the tyres they are worked out on do (GravelSoft and TarmacSoft). '
+    + 'The numbers at rest that differ come from the tyres.');
+  assert.equal(soft.against.tyresNote, undefined);
+  // other settings on the same tyres: no word on tyres
+  const same = ask(host, 'setup', { run: tarmac.name, tyre: 'GravelSoft', againstRun: gravel.name });
+  assert.ok(same.against.values.length > 0);
+  assert.equal(same.against.tyresNote, undefined);
+  assert.equal(same.against.tyresForSurface, undefined);
+  // other settings on other tyres that change the numbers at rest: said that part can come from the tyres
+  const other = ask(host, 'setup', { run: gravel.name, tyre: 'GravelSoft', againstRun: tarmac.name });
+  assert.ok(other.against.values.length > 0);
+  assert.equal(other.against.tyresNote, 'The two setups are worked out on different tyres, GravelSoft and TarmacSoft, so the numbers at rest that '
+    + 'differ can come from the tyres as well as from the settings.');
 });
 
 test('setup with againstRun: a setup most likely not driven, or a brake bias moved in the stage, is said plainly in the note', () => {
@@ -912,9 +950,17 @@ test('setup with againstRun: a setup most likely not driven, or a brake bias mov
   const b = ask(host, 'setup', { run: wrong.name, setup: 'Tarmac · Balanced', againstRun: off.name });
   assert.equal(b.setup.check, 'does not fit');
   assert.match(b.note, /^The check of both runs says their setups are most likely not the one driven/);
+  // the first run's own refusal says which run it is about, with a second run in the question; alone, as before
+  refused(ask(host, 'setup', { run: wrong.name, againstRun: tarmac.name }), 'not-known', 'the first run refused',
+    [`The first run ("${wrong.name}") has no setup to set against the second: ${refusedWhy}`]);
+  const alone = ask(host, 'setup', { run: wrong.name });
+  refused(alone, 'not-known', 'alone', [refusedWhy]);
+  assert.equal(alone.message, refusedWhy);
   // the bias moved in the first run's stage: the setup's value stays, and run_overview is named for the values in the stage
   const c = ask(host, 'setup', { run: moved.name, againstRun: tarmac.name });
-  assert.match(c.note, /^The brake bias was moved during the stage in the first run: the setup's value is the one it was saved with; run_overview of that run gives brakeBiasInStage\./);
+  assert.match(c.note, /^The brake bias was moved during the stage in the first run: the value compared here is the setup's own, not the ones used during the stage; run_overview of that run gives brakeBiasInStage\./);
+  // also with the first run's setup named: no word of a saved setup
+  assert.match(ask(host, 'setup', { run: moved.name, setup: 'Tarmac · Balanced', againstRun: tarmac.name }).note, /the value compared here is the setup's own/);
   assert.ok(ask(host, 'run_overview', { run: moved.name }).check.brakeBiasInStage.length > 1);
   assert.deepEqual(c.against.values, []);
   assert.doesNotMatch(ask(host, 'setup', { run: tarmac.name, againstRun: off.name }).note, /moved/);

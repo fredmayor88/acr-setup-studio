@@ -94,7 +94,9 @@ const UNITS = Object.freeze({
     + 'game turns them into a force is not known',
   changed: 'the setup with the values asked for changed: each setting changed, from and to (legal: false where the new value is outside what '
     + 'the car\'s data takes), and each number at rest that differs, as [before, after]',
-  against: 'the second setup: the values that differ, as [this setup, the second], and each number at rest that differs, as [this, the second]',
+  against: 'the second setup: the values that differ, each as { id, this (this setup\'s value), other (the second setup\'s) }, and each number '
+    + 'at rest that differs, as [this, the second]. The ranges and options in the answer\'s values are this setup\'s (for its surface); '
+    + 'the second setup\'s value is legal for its own surface unless otherLegal is false (otherProblem says why)',
 });
 // a unit's text also stands for these fields
 const UNIT_ALSO = { bumpStopFree_mm: ['bumpStopTouching'], droopStopFree_mm: ['droopStopToppedOut'] };
@@ -407,15 +409,18 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
     };
     const gearsOther = gearingOf(car, against.values, against.compound);
     if (JSON.stringify(gearsOther) !== JSON.stringify(out.gearing)) out.against.gearing = gearsOther;
-    if (against.compound !== setup.compound) {
-      out.against.tyresForSurface = against.compound;
-      out.against.tyresNote = `The two setups are worked out on different tyres, ${setup.compound} and ${against.compound}: the tyres' stiffness and `
-        + 'squash, and with them the ride heights and the rake, differ partly because of the tyres, not because of the settings.';
-    }
+    const tyres = against.compound !== setup.compound;
+    if (tyres) out.against.tyresForSurface = against.compound;
     if (wrongOther.size) notes.push(notLegalText([...wrongOther.keys()], 'The second setup\'s'));
     if (!againstIds.length) {
-      out.against.same = against.compound === setup.compound ? 'No value of the two setups differs: they are the same setup.'
-        : 'No value of the two setups differs; only the tyres the Setups page picks for their surfaces do, and the numbers at rest that differ come from them.';
+      // the same values: whatever differs at rest comes from the tyres alone
+      out.against.same = !tyres ? 'No value of the two setups differs: they are the same setup.'
+        : `No value of the two setups differs; the tyres they are worked out on do (${setup.compound} and ${against.compound}).${
+          Object.keys(out.against.atRest).length ? ' The numbers at rest that differ come from the tyres.' : ''}`;
+    } else if (tyres && Object.keys(differences(atRest(car, against.values, setup.compound).numbers, other)).length) {
+      // the second setup on the first one's tyres gives other numbers at rest: the tyres account for part of the differences
+      out.against.tyresNote = `The two setups are worked out on different tyres, ${setup.compound} and ${against.compound}, so the numbers at rest `
+        + 'that differ can come from the tyres as well as from the settings.';
     }
   }
   if (notes.length) out.legalNote = notes.join(' ');
