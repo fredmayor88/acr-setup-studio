@@ -398,16 +398,17 @@ async function saveToGame({ name, track, surface, replace }, msg) {
 
 /**
  * The save file `base` with the setup being edited added as a new one, as bytes. `template`: the
- * save setup it was opened from, if any. `replace`: a save setup of `base` the new one takes the place of.
+ * save setup it was opened from, if any. `replace`: a save setup of `base` the new one takes the place of. `now`: the
+ * new setup's time, which with its name is how the page finds it again (showSaved).
  */
-function withSetup(base, template, { name, track, surface, params, replace }) {
+function withSetup(base, template, { name, track, surface, params, replace }, now = new Date()) {
   const versions = listSetups(base).map(s => s.version).filter(v => /^\d+\.\d+/.test(v));
   const version = versions.sort(cmpVersion).pop() ?? `${S.data.gameVersion}.0.0`;
   // settings the game writes that the page does not edit (an engine map): from a setup of
   // this car in the file, else the game default's for that surface
   const unedited = (S.data.setups.find(d => d.surface === surface) ?? S.data.setups[0]).unedited;
   const next = addSetup(base, params, S.current.values,
-    { name, track, surface: surface || null, carId: S.data.saveId, version, template, unedited, replace });
+    { name, track, surface: surface || null, carId: S.data.saveId, version, template, unedited, replace }, now);
   const bytes = serializeSave(next);
   parseSave(bytes); // never hand over something this reader could not read back
   return bytes;
@@ -756,20 +757,21 @@ async function disconnectCompanion() {
  * have saved since the page read it; with `replace`, in place of the setup of that name), never while the game runs. `msg` shows why not; -> saved?
  */
 async function saveDirect({ name, track, surface, params, replace }, msg) {
+  const now = new Date(); // the new setup's time: with its name, its key in the list once the file is written
   try {
     const { bytes, etag } = await saveThrough(companion, fresh => {
       const base = parseSave(fresh);
       const template = templateIn(base);
       // the setup of that name as the file is now (the game may have saved since the dialog opened); none: only added
       const old = replace ? sameNamed(base, S.data.saveId, name, template) : null;
-      return withSetup(base, template, { name, track, surface, params, replace: old ?? undefined });
+      return withSetup(base, template, { name, track, surface, params, replace: old ?? undefined }, now);
     });
     compRun++; // a refresh still under way read the file from before
     S.comp.gameRunning = false;
     S.comp.hasSave = true;
     S.comp.etag = etag;
     useSave(bytes, { name: SAVE_FILE, time: new Date(), fromGame: true });
-    showSaved(name);
+    showSaved(now.getTime() + name);
     trackEvent('setups-save-direct');
     S.saved = sentences(tr('Saved "{0}" into the game.', name), tr('Start the game to use it.'),
       tr('The companion app kept the file from before as a backup.'));
@@ -998,13 +1000,14 @@ async function renameInGame(key, old, name, msg) {
  * the app, never while the game runs: next to the same neighbour as on the screen (the one above it, or below it when it
  * goes to the top), both found by time and name, so a file the game changed meanwhile still gets the place the player
  * saw. Shown at once; the list goes back to the file's order when it fails. The moved setup or its neighbour gone from
- * the file: nothing written, the list read again. No message when it worked; a refusal says why where a delete's does.
- * The setup on screen and its unsaved changes stay. `focus`: the grip keeps the focus (the arrow keys).
+ * the file, or the file already in that order: nothing written (the app would keep a backup of an unchanged file), the
+ * list read again. No message when it worked; a refusal says why where a delete's does. The setup on screen and its
+ * unsaved changes stay. `focus`: the grip keeps the focus (the arrow keys), unless the player put it elsewhere meanwhile.
  */
 async function moveInGame(list, key, focus) {
   const at = list.findIndex(s => ownKey(s) === key);
   const place = at > 0 ? { after: ownKey(list[at - 1]) } : { before: ownKey(list[1]) };
-  const gone = new Error('gone');
+  const gone = new Error('gone'), same = new Error('same');
   listEditing = true;
   movedOrder = list.map(ownKey);
   renderList();
@@ -1014,7 +1017,9 @@ async function moveInGame(list, key, focus) {
       const base = parseSave(fresh);
       const setup = savedSetupIn(base, key), near = savedSetupIn(base, place.after ?? place.before);
       if (!setup || !near) throw gone; // nothing is written
-      const bytes = serializeSave(moveSetup(base, setup, place.after ? { after: near } : { before: near }));
+      const next = moveSetup(base, setup, place.after ? { after: near } : { before: near });
+      if (next.cars.every((c, i) => c.setups.every((x, j) => x === base.cars[i].setups[j]))) throw same; // nothing to write
+      const bytes = serializeSave(next);
       parseSave(bytes); // never hand over something this reader could not read back
       return bytes;
     });
@@ -1024,7 +1029,7 @@ async function moveInGame(list, key, focus) {
     renderAll();
   } catch (e) {
     movedOrder = null;
-    if (e === gone) {
+    if (e === gone || e === same) {
       await readListAgain();
     } else if (!(await editFailed(e))) {
       S.saved = e.code === 'game-running'
@@ -1037,7 +1042,9 @@ async function moveInGame(list, key, focus) {
   } finally {
     listEditing = false;
   }
-  if (focus) focusGrip(key);
+  // the redraws took the focus away (the old grip is gone): back to the grip, but not from where the player put it meanwhile
+  const now = document.activeElement;
+  if (focus && (!now || now === document.body || now === gripOf(key))) focusGrip(key);
 }
 
 /** The link to the app's latest release: on the companion line, and after the line under a run's timeline that says
@@ -1261,15 +1268,15 @@ function pick(src, { boot = false, compound = null } = {}) {
 /**
  * After a save: the setup on screen becomes the one just saved, as it is in the file, so its
  * values are no longer unsaved changes and the list marks it. Nothing to confirm: the edits are
- * in it. Found by its place, not its name or time: addSetup puts it last in its car's list, and
- * the game may hold another setup of that name with a later time. The save is done by now, so
- * a switch that fails must not read as a failed save: it only leaves the setup as it was.
+ * in it. Found by `key`, the time and name it was written with (saveDirect), not by its place: a save over a setup
+ * takes that setup's place in the file and a new one goes last (addSetup), and the game may hold other setups of that
+ * name, or of that time. The save is done by now, so a switch that fails must not read as a failed save: it only
+ * leaves the setup as it was.
  */
-function showSaved(name) {
+function showSaved(key) {
   try {
-    const s = S.mine.reduce((a, b) => (!a || b.index > a.index ? b : a), null);
-    if (!s || s.name !== name) return;
-    const src = { kind: 'save', key: s.time.getTime() + s.name };
+    if (!S.mine.some(s => s.time.getTime() + s.name === key)) return;
+    const src = { kind: 'save', key };
     const own = setupOf(src);
     if (own.surface !== S.current.surface) S.compound = compoundFor(own.surface);
     S.current = { ...src, ...own, base: { ...own.values } };
@@ -6708,7 +6715,7 @@ function renderList() {
 // task 45, task 49: the player puts their own setups in the order they like. The game lists a car's setups in the order of
 // its list in the save file, so the list shows that order, and a move writes the file through the app as a rename does
 // (moveInGame, in the companion section beside deleteClicked and renameInGame), only while the page can write it
-// (canEditList). S.mine keeps its own order (newest first), which listForRun and showSaved rely on. A mouse drags a
+// (canEditList). S.mine keeps its own order (newest first), which listForRun relies on. A mouse drags a
 // tile; touch and pen drag its grip only (a finger on a tile still scrolls the list); the arrow keys move it from the
 // focused grip.
 const DRAG_PX = 4; // a press becomes a drag after this much movement; less is a click, which selects the setup
@@ -6730,8 +6737,9 @@ function ownInOrder() {
   return list.sort((a, b) => at(a) - at(b));
 }
 
-/** Focus the grip of the setup `key` in the list as it is drawn now. */
-const focusGrip = key => ownTiles().find(t => t.dataset.key === key)?.querySelector('.grip')?.focus();
+/** The grip of the setup `key` in the list as it is drawn now, if any; and focus it. */
+const gripOf = key => ownTiles().find(t => t.dataset.key === key)?.querySelector('.grip');
+const focusGrip = key => gripOf(key)?.focus();
 
 /** The grip of an own setup's tile: its title, and the keys it takes for the keyboard. */
 function gripButton(name, key) {

@@ -3602,6 +3602,67 @@ test('drive round 140: a save with the line showing leaves one setup of that nam
   assert.deepEqual(added.map(x => x.name), ['Mine', 'Keep', 'Mine'], 'without the line, as today: added, also under a name in the file');
 });
 
+test('task 49: after a save the page shows the setup just saved, found by its time and name, wherever the file put it', async () => {
+  const sf = sfile;
+  const data = JSON.parse(readFileSync(new URL('../setups-data/lancia-stratos.json', import.meta.url), 'utf8'));
+  const mark = 'CarSetupsSaveGameData';
+  const head = new Uint8Array(4 + mark.length + 1);
+  new DataView(head.buffer).setInt32(0, mark.length + 1, true);
+  head.set(new TextEncoder().encode(mark), 4);
+  const NOW = Date.UTC(2026, 11, 17, 9, 30); // the save's time: every `new Date()` of the code run here
+  class Clock extends Date { constructor(...a) { super(...(a.length ? a : [NOW])); } }
+  const mk = (name, at) => ({ flags: 2, marker: 255, one: 1, name, author: 'a', ticks: sf.dateToTicks(new Date(at)),
+    version: '0.7.0.1', car: data.saveId, track: 'Hafren', surfaces: ['Gravel'], weathers: [], extra: [], params: [['Wheels.FrontLeft.Toe', '0.000300']] });
+  const day = i => Date.UTC(2026, 11, 1 + i);
+  const toe = 'Wheels.Front.Toe';
+  const go = async (setups, name, replace) => {
+    const file = sf.serializeSave({ head, version: 3, cars: [{ id: data.saveId, setups }] });
+    const S = { data, comp: {}, saved: '', stages: [], links: [], save: sf.parseSave(file), notes: {}, errors: {},
+      current: { kind: 'save', key: day(0) + 'First', values: { ...data.setups[0].values, [toe]: 0.0007 }, surface: 'Gravel' } };
+    S.mine = sf.carSetups(S.save, data.saveId, []);
+    let out = null;
+    const remembered = [];
+    const fn = run(['S', 'Date', 'saveThrough', 'companion', 'parseSave', 'serializeSave', 'listSetups', 'addSetup', 'sameNamed', 'cmpVersion',
+      'carSetups', 'saveSetupValues', 'paramsFor', 'compoundFor', 'rememberCurrent', 'shareGearing', 'trackEvent', 'renderAll', 'renderStatus',
+      'loseCompanion', 'say', 'refusalText', 'SAVE_FILE'],
+    [S, Clock, async (_, change) => { out = change(file); return { bytes: out, etag: 'e' }; }, {}, sf.parseSave, sf.serializeSave, sf.listSetups,
+      sf.addSetup, sf.sameNamed, (x, y) => x.localeCompare(y), sf.carSetups, (_, __, s) => ({ [toe]: Number(s.raw['Wheels.FrontLeft.Toe']) }),
+      () => [], () => 'c', () => remembered.push(S.current.key), () => {}, () => {}, () => {}, () => {}, async () => {}, () => {},
+      refusalText, 'f.sav'],
+    `let compRun = 0;\n${['saveDirect', 'withSetup', 'templateIn', 'useSave', 'showSaved', 'setupOf'].map(body).join('\n')}\nreturn saveDirect;`);
+    assert.equal(await fn({ name, track: 'Hafren', surface: 'Gravel', params: data.params, replace }, {}), true);
+    const list = sf.listSetups(sf.parseSave(out));
+    const shown = S.mine.find(s => s.time.getTime() + s.name === S.current.key);
+    return { S, list, shown, remembered };
+  };
+  const three = () => [mk('First', day(0)), mk('Middle', day(1)), mk('Last', day(2))];
+  const saved = ({ S, shown, remembered }, name, index) => {
+    assert.equal(S.current.key, NOW + name, 'the setup on screen is the one just saved');
+    assert.ok(shown, 'and it is in the list, so the list marks it');
+    assert.equal(shown.index, index, 'at its place in the file');
+    assert.equal(S.current.kind, 'save');
+    assert.deepEqual(S.current.base, S.current.values, 'its values are saved, not unsaved changes');
+    assert.equal(S.current.values[toe], 0.0007, 'the values just saved');
+    assert.deepEqual(remembered, [S.current.key], 'and it is the one remembered');
+  };
+  // a new setup: added last
+  const fresh = await go(three(), 'Fresh', false);
+  assert.deepEqual(fresh.list.map(x => x.name), ['First', 'Middle', 'Last', 'Fresh']);
+  saved(fresh, 'Fresh', 3);
+  // a save over the first, a middle and the last: it keeps that place
+  for (const [name, index] of [['First', 0], ['Middle', 1], ['Last', 2]]) {
+    const over = await go(three(), name, true);
+    assert.deepEqual(over.list.map(x => x.name), ['First', 'Middle', 'Last'], name);
+    saved(over, name, index);
+  }
+  // another setup with the same time as the save, last in the file: not taken for the one just saved
+  const twin = await go([...three(), mk('Other', NOW)], 'Middle', true);
+  assert.deepEqual(twin.list.map(x => x.name), ['First', 'Middle', 'Last', 'Other']);
+  saved(twin, 'Middle', 1);
+  const twinNew = await go([mk('Other', NOW), ...three()], 'Fresh', false);
+  saved(twinNew, 'Fresh', 4);
+});
+
 test('drive round 92: the replay\'s list of runs names each stage in the game\'s words', () => withGame(() => {
   const list = scoped(body('replayList'), {
     RL: { progress: null, state: 'open', keepSeconds: 0, runs: [{ track: 'Ice Track', carModel: 'm' }, { track: 'Loutraki', carModel: 'm' }] },

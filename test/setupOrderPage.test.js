@@ -64,17 +64,18 @@ function harness(setups = FILE, { tall = false } = {}) {
   });
   const classList = () => { const set = new Set(); return { add: c => set.add(c), remove: c => set.delete(c), toggle: (c, on) => (on ? set.add(c) : set.delete(c)), contains: c => set.has(c) }; };
   const rect = (top, bottom) => ({ top, bottom, left: 0, right: 300, height: bottom - top, width: 300 });
-  let tiles = [], focused = null;
+  let tiles = [], focused = null, active = null; // the focused grip's key, and the element that has the focus (null: none)
+  const page = { body: {}, elsewhere: { name: 'a box outside the list' } };
   const ul = { getBoundingClientRect: () => rect(100, 100 + TILE * tiles.length), append(x) { x.parentElement?.drop(x); x.parentElement = ul; ul.kids.add(x); }, kids: new Set(),
     drop(x) { ul.kids.delete(x); } };
   const list = { classList: classList(), scrollHeight: tall ? 2000 : 300, clientHeight: 300, scrollTop: 0,
     getBoundingClientRect: () => rect(0, 600), querySelectorAll: sel => (sel === 'li[data-key]' ? tiles : []) };
   const draw = () => {
     ul.kids = new Set();
-    focused = null; // the list is new: the focus with it
+    if (active !== page.elsewhere) { focused = null; active = null; } // the list is new: a focus in it goes with it
     const shown = api.ownInOrder();
     tiles = shown.map((s, i) => {
-      const grip = { focus: () => { focused = keyOf(s); } };
+      const grip = { focus: () => { focused = keyOf(s); active = grip; } };
       return { dataset: { key: keyOf(s) }, classList: classList(), parentElement: ul, getBoundingClientRect: () => rect(100 + TILE * i, 100 + TILE * (i + 1)),
         querySelector: sel => (sel === '.grip' ? grip : null) };
     });
@@ -87,7 +88,8 @@ function harness(setups = FILE, { tall = false } = {}) {
     renderList: () => { calls.push('renderList'); draw(); if (api.state()?.on) api.placeOrderDrag(); },
     renderAll: () => { calls.push('renderAll'); draw(); }, renderStatus: () => calls.push('renderStatus'),
     addEventListener: w.add, removeEventListener: w.remove,
-    document: { addEventListener: d.add, removeEventListener: d.remove, visibilityState: 'visible' },
+    document: { addEventListener: d.add, removeEventListener: d.remove, visibilityState: 'visible', body: page.body,
+      get activeElement() { return active ?? page.body; } },
     requestAnimationFrame: fn => { frames.push(fn); return frames.length; }, cancelAnimationFrame: id => { frames[id - 1] = null; },
     setTimeout: fn => { timers.push(fn); return timers.length; }, innerHeight: 600, scrollBy: (x, y) => calls.push(`scrollBy ${y}`),
     getSelection: () => ({ removeAllRanges() {} }), ICON: s => s, moved,
@@ -118,6 +120,8 @@ function harness(setups = FILE, { tall = false } = {}) {
   return Object.assign(t, {
     S, api, stored, win, doc, calls, writes, ev, fire, list, ul, env,
     tiles: () => tiles, focused: () => focused,
+    /** the player puts the focus outside the list */
+    focusElsewhere: () => { focused = 'elsewhere'; active = page.elsewhere; },
     key: name => keyOf(S.mine.find(s => s.name === name)),
     /** a press on the tile at index i (its middle), by a mouse unless said */
     press: (i, over = {}, at = {}) => api.orderPress(ev({ clientY: 100 + TILE * i + TILE / 2, target: target(at), ...over }), tiles[i].dataset.key),
@@ -268,6 +272,47 @@ test('the moved setup or its neighbour gone from the file meanwhile: nothing wri
   assert.ok(u.calls.includes('readListAgain'));
   assert.deepEqual(u.shown(), ['C', 'B']);
   assert.equal(u.api.editing(), false);
+});
+
+test('task 49: the file already in the wanted order, or the neighbour the setup itself: nothing written, the list read again', async () => {
+  // the game wrote C to the bottom meanwhile, and the player moves C to the bottom
+  const t = harness();
+  t.fresh = saveOf([['B', 3], ['A', 2], ['C', 1]]);
+  t.drag(0, 3);
+  await settle();
+  assert.equal(t.writes.length, 0, 'no write, so no backup of an unchanged file');
+  assert.ok(t.calls.includes('readListAgain'));
+  assert.deepEqual(t.shown(), ['B', 'A', 'C']);
+  assert.equal(t.api.editing(), false);
+  // two setups of the same time and name next to each other: the neighbour found is the setup itself
+  const u = harness([['A', 2], ['A', 2], ['B', 3]]);
+  u.drag(1, 0);
+  await settle();
+  assert.equal(u.writes.length, 0);
+  assert.deepEqual(u.inFile(), ['A', 'A', 'B']);
+});
+
+test('task 49: after the write the grip gets the focus back only from nowhere, not from where the player put it meanwhile', async () => {
+  const t = harness();
+  let go;
+  t.hold = new Promise(r => { go = r; });
+  t.api.gripKey(t.ev({ key: 'ArrowUp' }), t.key('B'));
+  assert.equal(t.focused(), t.key('B'));
+  t.focusElsewhere(); // the player clicks elsewhere during the write
+  t.hold = null;
+  go();
+  await settle();
+  assert.deepEqual(t.inFile(), ['B', 'C', 'A'], 'written');
+  assert.equal(t.focused(), 'elsewhere', 'the focus stays where the player put it');
+  // left alone, the redraw takes it away and it comes back to the grip (also when the write fails)
+  t.api.gripKey(t.ev({ key: 'ArrowDown' }), t.key('B'));
+  await settle();
+  assert.equal(t.focused(), t.key('B'));
+  t.refuse = Object.assign(new Error('refused'), { code: 'game-running' });
+  t.api.gripKey(t.ev({ key: 'ArrowDown' }), t.key('B'));
+  await settle();
+  assert.deepEqual(t.shown(), ['C', 'B', 'A']);
+  assert.equal(t.focused(), t.key('B'));
 });
 
 test('a setup added to the file meanwhile: the moved one goes next to the same neighbour as on the screen', async () => {
@@ -453,7 +498,7 @@ test('a move writes the game\'s file the way a rename does; nothing in localStor
   const move = body('moveInGame');
   assert.match(move, /listEditing = true;/);
   assert.match(move, /await saveThrough\(companion, fresh => \{\s*const base = parseSave\(fresh\);\s*const setup = savedSetupIn\(base, key\), near = savedSetupIn\(base, place\.after \?\? place\.before\);/);
-  assert.match(move, /serializeSave\(moveSetup\(base, setup, place\.after \? \{ after: near \} : \{ before: near \}\)\)/);
+  assert.match(move, /const next = moveSetup\(base, setup, place\.after \? \{ after: near \} : \{ before: near \}\);[^\n]*\n[^\n]*throw same;[^\n]*\n\s*const bytes = serializeSave\(next\);/);
   assert.match(move, /parseSave\(bytes\); \/\/ never hand over/);
   assert.match(move, /useWritten\(written\);/);
   assert.match(move, /finally \{\s*listEditing = false;/);

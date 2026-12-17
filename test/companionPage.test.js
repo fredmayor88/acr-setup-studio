@@ -165,18 +165,20 @@ test('a connection made on load does not replace a setup changed since the page 
 test('a save calls showSaved once the new file is in use; it is not pick()', () => {
   const b = body('saveDirect');
   const use = b.lastIndexOf('useSave(bytes,');
-  const show = b.indexOf('showSaved(name);');
+  const show = b.indexOf('showSaved(now.getTime() + name);');
   assert.ok(use > 0 && show > use && b.indexOf('S.saved = sentences(') > show, 'saveDirect calls showSaved after useSave, before the message');
   // not pick(): the edits are in the saved setup, so there is nothing to confirm, and the message
   // about the save stays. (That the page then shows the setup is checked in a browser.)
   const s = body('showSaved');
   assert.doesNotMatch(s, /\bpick\(|confirm\(|S\.saved\b/);
-  // by its place in the file, not by name or time
-  assert.match(s, /b\.index > a\.index/);
-  assert.match(s, /if \(!s \|\| s\.name !== name\) return;/);
+  // task 49: by the time and name it was written with, not by its place in the file (run in setupsPageText.test.js)
+  assert.match(b, /const now = new Date\(\);[^\n]*\n  try \{/);
+  assert.match(b, /replace: old \?\? undefined \}, now\);/);
+  assert.doesNotMatch(s, /\.index\b/);
+  assert.match(s, /if \(!S\.mine\.some\(s => s\.time\.getTime\(\) \+ s\.name === key\)\) return;/);
   assert.match(s, /base: \{ \.\.\.own\.values \}/);
   // the save is done: a failed switch is not a failed save
-  assert.match(s, /function showSaved\(name\) \{\n  try \{/);
+  assert.match(s, /function showSaved\(key\) \{\n  try \{/);
   assert.match(s, /\} catch \(e\) \{\n    console\.warn\(/);
 });
 
