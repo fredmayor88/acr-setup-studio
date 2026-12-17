@@ -2191,14 +2191,14 @@ function drawReadout(snap, arb, front, left) {
   // collapsed: one short line, room for the button (outside the box), the word, and the warning whenever there is one
   if (!readoutOpen) {
     parts.layout = null;
-    box.replaceChildren(h('div', { class: 'readbar' }, h('span', {}, look.folded), ...(warn ? [h('span', { class: 'readwarn bad' }, warn)] : [])));
+    box.replaceChildren(h('div', { class: 'readbar' }, h('span', {}, look.folded), ...(warn ? [h('span', { class: 'readwarn' }, h('span', { class: 'alertmark' }, warn))] : [])));
     return;
   }
   // open: the warning line over the row of the two panels; the box's children are set again only when the warning
   // changed or the parts were out of the box, so the lasting parts keep their place and the details button its focus
   if (parts.layout !== warn) {
     parts.layout = warn;
-    box.replaceChildren(...(warn ? [h('p', { class: 'readwarn bad' }, warn)] : []), parts.row);
+    box.replaceChildren(...(warn ? [h('p', { class: 'readwarn' }, h('span', { class: 'alertmark' }, warn))] : []), parts.row);
   }
   const shape = drawPanel(parts, look, restTyre);
   const springs = new Map(); // each corner's spring force (N): updatePanel's slack test, and the details' Spring cell, one work
@@ -2414,7 +2414,7 @@ function readoutResized(entries) {
   // round 142: the stage or the replay's row at another width (the side handles, the window, the column)
   const widths = entries?.filter(widthChanged) ?? [];
   // round 148 part A: the stage at another width (its column changed): the dragged edges held to what is possible now
-  if (entries?.some(e => e.target?.id === 'replaybar') || widths.some(e => e.target?.id !== 'replaybar')) sizeView();
+  if (entries?.some(e => e.target?.id === 'replaybar' || e.target?.id === 'setupalert') || widths.some(e => e.target?.id !== 'replaybar')) sizeView();
   placeMap(); // round 148 part E: the map under the panel of values when the two would overlap
   fitCharts(); // round 141: the room for two big charts may be gone (the view dragged lower, a smaller window)
   fitMap();
@@ -2591,7 +2591,7 @@ function sizeView() {
   viewer.style.top = floating && vv ? `${Math.max(0, Math.round(vv.offsetTop))}px` : '';
   let height = viewHeight === null ? defaultViewHeight() : Math.max(viewMinHeight(), viewHeight);
   // floating, the replay row under the canvas (its controls and the list of runs) has to fit too
-  const bar = floating ? $('#replaybar')?.getBoundingClientRect().height ?? 0 : 0;
+  const bar = floating ? ($('#replaybar')?.getBoundingClientRect().height ?? 0) + ($('#setupalert')?.getBoundingClientRect().height ?? 0) : 0;
   if (floating) height = Math.min(height, Math.max(120, (vv?.height ?? innerHeight) * 0.75 - bar));
   canvas.style.height = `${Math.round(height)}px`;
   // round 148 part A: the panel's place, the edges dragged held to what is possible now (dragViewEdges: the column, 12 px before the
@@ -3879,7 +3879,8 @@ function lengthText(s) {
 }
 
 /** The setup check's warning: what the check found, what follows from it and what to do; the same three sentences in
- *  the panel of values (open or folded) and in the line under the timeline. Always shown whole: it wraps (app.css).
+ *  the alert box over the replay's picture (showSetupAlert) and in the panel of values (open or folded). Always shown
+ *  whole: it wraps (app.css).
  *  Task 4: with only the brake bias off (checkSetup's bias), the first sentence alone: the bias does not change the
  *  replay, so it may well be exact. */
 function checkText(c) {
@@ -3888,6 +3889,19 @@ function checkText(c) {
   const first = tr('This is most likely not the setup you drove.');
   if (c?.state === 'off') return sentences(first, tr('The replay may not be exact.'), tr('Select the setup you drove in the list on the left.'));
   return c?.bias === 'off' ? first : '';
+}
+
+/** The setup check's warning (checkText) in its alert box over the replay's picture, or the box hidden without
+ *  one. Its words are set only when they change: the box is a role="alert", so a screen reader says them once when they
+ *  appear, and the picture under it moves only then, never while the replay plays. */
+function showSetupAlert() {
+  const box = document.getElementById('setupalert');
+  if (!box) return;
+  const text = S.replay ? checkText(S.replay.check) : '';
+  // shown before its words go in, and emptied before it hides: a live region is read when its words change while shown
+  if (text && box.hidden) box.hidden = false;
+  if (box.textContent !== text) box.textContent = text;
+  if (!text && !box.hidden) box.hidden = true;
 }
 
 /** Task 4: the springs say another setup was driven (checkSetup's state): what the replay draws from the setup is greyed
@@ -3902,15 +3916,13 @@ function replayLines() {
   const label = S.data.compounds.find(c => c.id === S.compound)?.label;
   const tyres = label ? gameText('compound', label) : S.compound;
   const edited = changed(P(), S.current.values, S.current.base).size > 0;
-  const check = checkText(R.check);
   // with the warning, which says what to select, the older instruction is left out: it is never said twice (task 4: the
-  // warning of the brake bias alone does not say it, so the instruction stays)
+  // warning of the brake bias alone does not say it, so the instruction stays). The warning itself is in the
+  // alert box over the replay's picture (showSetupAlert), not repeated here
   const drawnWith = tr('Drawn with the setup and tyres selected here: "{0}", {1}.', shownName(S.current), tyres);
   const drawn = setupOff(R.check) ? drawnWith : sentences(drawnWith, tr('Select what you drove in this run.'));
   return [
-    // the check's sentence after it, a space between them as sentences puts it (none after a wide character)
-    h('p', { class: 'replayline' }, drawn,
-      ...(check ? [...(isWide(drawn.slice(-1)) ? [] : [' ']), h('span', { class: 'bad' }, check)] : [])),
+    h('p', { class: 'replayline' }, drawn),
     edited && h('p', { class: 'replayline need' },
       tr('This is the recorded motion drawn with your edited setup, not a prediction of how the car would drive.')),
     DF.saveError && h('p', { class: 'replayline bad' }, DF.saveError,
@@ -3997,6 +4009,7 @@ function replayList() {
  * run: the controls, the timeline and the two lines.
  */
 function renderReplayBar() {
+  showSetupAlert();
   const bar = $('#replaybar');
   if (!bar || !S.data || !S.game) return;
   stopStepRepeat(); // a held step button goes with the bar, and gets no pointerup
@@ -4677,6 +4690,7 @@ function replayFrame(ts) {
     if (!R.replay || (key !== RP.built && !(now - RP.changedAt < 300))) {
       rebuilt = true;
       rebuildReplay();
+      showSetupAlert();
       const lines = document.getElementById('replaylines');
       if (lines) lines.replaceChildren(...replayLines().filter(Boolean));
     }
@@ -6041,6 +6055,8 @@ function layout() {
       h('div', { class: 'setmain' },
         h('section', { class: 'viewer' },
           h('div', { class: 'panel viewpanel' },
+            // the setup check's warning, in the alert red right over the replay's picture (showSetupAlert)
+            h('div', { class: 'setupalert', id: 'setupalert', role: 'alert', hidden: true }),
             // the canvas and what is drawn over it; the replay's row under it, in the same panel
             h('div', { class: 'viewstage' },
               h('canvas', { id: 'view', 'aria-label': sentences(tr('The running gear in 3D.'),
@@ -6309,6 +6325,7 @@ function layout() {
   const resized = new ResizeObserver(readoutResized);
   resized.observe($('#readout'));
   resized.observe($('#replaybar'));
+  resized.observe($('#setupalert'));
   // (drive round 98 fix 1: and the map box, under which the suspension chart's box moves: fitSusp)
   for (const box of ['.viewstage', '#replayggbox', '#replayslidebox', '#replaysuspbox', '#replaymapbox']) resized.observe($(box));
   // fix 2: and the options row, which holds the view's help and grows or shrinks as its checkboxes show or hide

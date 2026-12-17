@@ -117,11 +117,40 @@ test('a list or a load that fails shows one fixed line; the detail goes to the c
   }
 });
 
-test('the check line: shown only when the setup is most likely not the one driven, as a whole element', () => {
-  const r = body('replayLines');
-  assert.match(r, /const check = checkText\(R\.check\);/);
-  // round 88: the space before it as sentences puts one (none after a wide character)
-  assert.match(r, /\.\.\.\(check \? \[\.\.\.\(isWide\(drawn\.slice\(-1\)\) \? \[\] : \[' '\]\), h\('span', \{ class: 'bad' \}, check\)\] : \[\]\)/);
+test('the check\'s warning is not repeated under the timeline: its box over the replay\'s picture holds it', () => {
+  assert.doesNotMatch(body('replayLines'), /checkText/);
+  // the box: right over the view's stage in the view's panel, an alert for screen readers, hidden at first
+  assert.match(src, /h\('div', \{ class: 'panel viewpanel' \},\s*(?:\/\/[^\n]*\n\s*)*h\('div', \{ class: 'setupalert', id: 'setupalert', role: 'alert', hidden: true \}\),\s*(?:\/\/[^\n]*\n\s*)*h\('div', \{ class: 'viewstage' \}/);
+  // set again with the replay's row and after each rebuild of the replay (a setup chosen), not in the frame's other steps
+  assert.match(body('renderReplayBar'), /^\s*function renderReplayBar\(\) \{\s*showSetupAlert\(\);/);
+  assert.match(body('replayFrame'), /rebuildReplay\(\);\s*showSetupAlert\(\);/);
+  assert.equal((body('replayFrame').match(/showSetupAlert\(/g) ?? []).length, 1);
+});
+
+test('the alert box shows the check\'s words, set only when they change, and hides without them', () => {
+  const box = { hidden: true, textContent: '', sets: 0, order: [] };
+  const el = new Proxy(box, { set(o, k, v) { if (k === 'textContent') { o.sets++; o.order.push(`text:${v ? 'words' : ''}`); } if (k === 'hidden') o.order.push(`hidden:${v}`); o[k] = v; return true; } });
+  const show = check => pageFunction('S', 'document', 'tr', 'sentences',
+    `${body('checkText')}\n${body('showSetupAlert')}\nreturn showSetupAlert();`)(
+    { replay: check === undefined ? null : { check } }, { getElementById: id => (id === 'setupalert' ? el : null) }, t => t, (...a) => a.join(' '));
+  show({ state: 'off', bias: 'fits' });
+  assert.equal(box.hidden, false);
+  assert.equal(box.textContent, 'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.');
+  // shown before its words go in, so a screen reader reads them
+  assert.deepEqual(box.order, ['hidden:false', 'text:words']);
+  // the same words again (every render): not set again, so not read again
+  show({ state: 'off', bias: 'fits' });
+  assert.equal(box.sets, 1);
+  // the brake bias alone: the first sentence
+  show({ state: 'fits', bias: 'off' });
+  assert.equal(box.textContent, 'This is most likely not the setup you drove.');
+  assert.equal(box.hidden, false);
+  // a setup that fits, or no run: emptied, then hidden
+  box.order.length = 0;
+  show({ state: 'fits', bias: 'fits' });
+  assert.deepEqual([box.hidden, box.textContent, box.order], [true, '', ['text:', 'hidden:true']]);
+  show(undefined);
+  assert.deepEqual([box.hidden, box.textContent], [true, '']);
 });
 
 test('a setup that failed is tried again once another one was drawn', () => {
@@ -286,7 +315,7 @@ test('the brake bias alone off: the first sentence alone; the springs off: the t
   assert.ok(body('replayKey').includes('Brakes.BrakesMain.FrontBias'));
 });
 
-test('the line under the timeline with the bias alone off: what it is drawn with, the instruction to select, then the first sentence', () => {
+test('the line under the timeline with the bias alone off: what it is drawn with and the instruction to select, the warning in its box', () => {
   const line = check => pageFunction('S', 'DF', 'h', 'P', 'changed', 'replayRun', 'GET_APP', 'trackEvent',
     `${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('getAppLink')}\n${body('replayLines')}\nreturn replayLines();`)(
     { replay: { check }, data: { compounds: [] }, compound: 'G', current: { name: 'N', values: {}, base: {} } },
@@ -294,11 +323,11 @@ test('the line under the timeline with the bias alone off: what it is drawn with
     (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat().filter(k => k != null && k !== false) }), () => [], () => new Set(), 0, '', () => {})
     .filter(Boolean)[0];
   const text = p => p.kids.map(k => (typeof k === 'string' ? k : k.kids.join(''))).join('');
-  assert.equal(text(line({ state: 'fits', bias: 'off' })),
-    'Drawn with the setup and tyres selected here: "N", G. Select what you drove in this run. This is most likely not the setup you drove.');
-  assert.equal(line({ state: 'fits', bias: 'off' }).kids.at(-1).attrs.class, 'bad');
+  // the warning itself is in the box over the replay's picture, not here
+  assert.equal(text(line({ state: 'fits', bias: 'off' })), 'Drawn with the setup and tyres selected here: "N", G. Select what you drove in this run.');
   assert.equal(text(line({ state: 'fits', bias: 'fits' })), 'Drawn with the setup and tyres selected here: "N", G. Select what you drove in this run.');
-  assert.equal(text(line({ state: 'off', bias: 'off' })), 'Drawn with the setup and tyres selected here: "N", G. This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.');
+  // with the springs off the warning (in its box) says what to select: the instruction is not said twice
+  assert.equal(text(line({ state: 'off', bias: 'off' })), 'Drawn with the setup and tyres selected here: "N", G.');
 });
 
 test('a run with no records is not loaded: the list is made again', () => {
@@ -1369,7 +1398,8 @@ test('drive round 32: the panel of values says when the setup is not the one dri
   assert.match(b, /box\.classList\.toggle\('offsetup', setupOff\(S\.replay\?\.check\)\);/);
   assert.match(b, /box\.classList\.toggle\('warned', Boolean\(warn\)\);/);
   // open: the line over the row of the two panels, only when the text is not empty
-  assert.ok(b.includes("box.replaceChildren(...(warn ? [h('p', { class: 'readwarn bad' }, warn)] : []), parts.row);"), 'the line before the panels');
+  // its words on the alert red (alertmark), as the box over the replay's picture
+  assert.ok(b.includes("box.replaceChildren(...(warn ? [h('p', { class: 'readwarn' }, h('span', { class: 'alertmark' }, warn))] : []), parts.row);"), 'the line before the panels');
   assert.ok(b.indexOf('const warn') < b.indexOf('box.replaceChildren('));
   // css
   const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => [m[1].trim(), m[2]]).filter(([sel]) => sel.includes('.offsetup'));
@@ -1556,7 +1586,7 @@ test('drive round 60: the panel collapses to a short bar with its button, which 
   // collapsed: one line, the button's room, the word, and the warning after it whenever there is one; nothing else
   const bar = r.slice(r.indexOf('if (!readoutOpen)'), r.indexOf('return;', r.indexOf('if (!readoutOpen)')));
   assert.ok(bar.length > 0, 'a branch for the collapsed bar');
-  assert.match(bar, /box\.replaceChildren\(h\('div', \{ class: 'readbar' \}, h\('span', \{\}, look\.folded\), \.\.\.\(warn \? \[h\('span', \{ class: 'readwarn bad' \}, warn\)\] : \[\]\)\)\);/);
+  assert.match(bar, /box\.replaceChildren\(h\('div', \{ class: 'readbar' \}, h\('span', \{\}, look\.folded\), \.\.\.\(warn \? \[h\('span', \{ class: 'readwarn' \}, h\('span', \{ class: 'alertmark' \}, warn\)\)\] : \[\]\)\)\);/);
   assert.equal(panelLook().folded, 'Suspension', 'the word (round 102: panelWords\')');
   assert.ok(r.indexOf('const warn = ') < r.indexOf('if (!readoutOpen)'), 'the warning is worked out first, at every redraw');
   assert.ok(r.indexOf('if (!readoutOpen)') < r.indexOf('drawPanel('), 'before the panel is drawn');
@@ -1693,17 +1723,20 @@ test('drive round 96: the ? stands under the warning however many lines it takes
   assert.equal(sized, 0, 'the panel alone does not size the view');
   f([{ target: { id: 'replaybar' } }]);
   assert.equal(sized, 1, 'the replay row does');
+  // and the setup check's box over the replay's picture (floating, the view leaves room for it too)
+  f([{ target: { id: 'setupalert' } }]);
+  assert.equal(sized, 2, 'the alert box does');
   // round 96 fix 1: whatever changed size, the open help panels are fitted again, and the big suspension chart
-  assert.equal(fitted, 2, 'at every call');
-  assert.equal(susp, 2);
-  assert.equal(charts, 2, 'round 141: and the two charts');
-  assert.equal(maps, 2, 'round 141: and the big map\'s room');
+  assert.equal(fitted, 3, 'at every call');
+  assert.equal(susp, 3);
+  assert.equal(charts, 3, 'round 141: and the two charts');
+  assert.equal(maps, 3, 'round 141: and the big map\'s room');
   // the ? is placed from the box's bottom (round 103, A9), so it stands under the warning whatever its height; nothing is
   // handed over for it
   assert.match(css, /#readout-helpbtn\{position:absolute;left:5px;bottom:5px;pointer-events:auto\}/);
   assert.ok(!body('readoutResized').includes('setProperty') && !src.includes('--readwarn-h'));
   // the one observer, made when the page is laid out, watches both, and (fix 1) the stage and the chart boxes (round 99: three)
-  assert.match(body('layout'), /const resized = new ResizeObserver\(readoutResized\);\s*resized\.observe\(\$\('#readout'\)\);\s*resized\.observe\(\$\('#replaybar'\)\);\s*(?:\/\/[^\n]*\n\s*)?for \(const box of \['\.viewstage', '#replayggbox', '#replayslidebox', '#replaysuspbox', '#replaymapbox'\]\) resized\.observe\(\$\(box\)\);/);
+  assert.match(body('layout'), /const resized = new ResizeObserver\(readoutResized\);\s*resized\.observe\(\$\('#readout'\)\);\s*resized\.observe\(\$\('#replaybar'\)\);\s*resized\.observe\(\$\('#setupalert'\)\);\s*(?:\/\/[^\n]*\n\s*)?for \(const box of \['\.viewstage', '#replayggbox', '#replayslidebox', '#replaysuspbox', '#replaymapbox'\]\) resized\.observe\(\$\(box\)\);/);
 });
 
 // ---- round 96 fix 1: the table over the charts while the warning shows; the help panels never cut, scrolled when long

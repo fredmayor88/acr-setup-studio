@@ -8,6 +8,7 @@
   --slip-fill:.85;
   /* warning text on the page ground: brand red in light; in dark the tooltip's red mix */
   --warn-text:#9C3B2E; --stopfull:#E3170A; /* drive round 158: the bump light when its stop is fully pressed in */
+  --on-stopfull:#FFFFFF; /* text on the alert red (4.78:1 light, 5.21:1 dark) */
   --slack:#5E9FAF; --droopfull:#0089C2; /* drive round 161: the droop light while the spring is slack, and on the droop stop */
   /* text only: Steel and Deep Cyan darkened until text clears 4.5:1 on ground and panel.
      Steel and Deep Cyan themselves stay for rules, grid, curves and marks. */
@@ -55,7 +56,7 @@
     --halo:#30353A; --on-data:#212529; --ink:#F5F2EB;
     --tip-bg:#F5F2EB; --tip-fg:#212529;
     --tip-warn:#9C3B2E; --on-warn:#F5F2EB; --warn-edge:#F5F2EB; --warn-ring:#F5F2EB;
-    --warn-text:#CE9D97; --stopfull:#FF3B30; --slack:#97C5CE; --droopfull:#00D8FF;
+    --warn-text:#CE9D97; --stopfull:#FF3B30; --slack:#97C5CE; --droopfull:#00D8FF; --on-stopfull:#121416;
   }
 }
 :root[data-theme="dark"]{
@@ -71,7 +72,7 @@
   --halo:#30353A; --on-data:#212529; --ink:#F5F2EB;
   --tip-bg:#F5F2EB; --tip-fg:#212529;
   --tip-warn:#9C3B2E; --on-warn:#F5F2EB; --warn-edge:#F5F2EB; --warn-ring:#F5F2EB;
-  --warn-text:#CE9D97; --stopfull:#FF3B30; --slack:#97C5CE; --droopfull:#00D8FF;
+  --warn-text:#CE9D97; --stopfull:#FF3B30; --slack:#97C5CE; --droopfull:#00D8FF; --on-stopfull:#121416;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);
@@ -462,6 +463,12 @@ a.act{text-decoration:none}
    never left of the column, the right one out to 12 px before the window's visible right edge (a negative right margin). No parent
    of it has an overflow rule, so nothing of it is clipped, and it never makes the page scroll sideways */
 .viewpanel{position:relative;padding:0;overflow:hidden}
+/* the setup check's warning over the replay's picture, in the alert red: a box of its own at the panel's top,
+   its words wrapping (a long language takes more lines). Shown only while the check finds the setup does not fit */
+.setupalert{background:var(--stopfull);color:var(--on-stopfull);font-weight:600;line-height:1.45;padding:8px 14px;overflow-wrap:break-word}
+.setupalert[hidden]{display:none}
+/* the same warning in the panel of values: its words on the same red, which also wraps line by line */
+.alertmark{background:var(--stopfull);color:var(--on-stopfull);padding:1px 4px;border-radius:2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #view{display:block;width:100%;height:min(62vw,540px);touch-action:none;cursor:grab}
 /* fix 1 of round 101: the arrow over the panel's car while its tooltip shows (page.js carCursor); before :active, which
    has the same weight, so a press there still shows the grabbing hand */

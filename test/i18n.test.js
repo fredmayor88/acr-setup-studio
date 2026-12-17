@@ -1611,7 +1611,6 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['Tab', 'keyboard key name'],
   ['Enter', 'keyboard key name'],
   ['Escape', 'keyboard key name'],
-  ['readwarn bad', 'CSS class names'],
   ['replayline need', 'CSS class names'],
   ['replayline bad', 'CSS class names'],
   ['replayline hint', 'CSS class names'],

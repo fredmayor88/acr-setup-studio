@@ -1351,15 +1351,13 @@ test('in another language: the timeline\'s help panel, its sentences joined as J
     '<p><span.swatch.slide></span>オレンジ：ベストスライド。マップで表示。</p>', '<p>スクロールでズーム。Shift+スクロールで移動。</p>']);
 }));
 
-test('in another language: the replay\'s line with the check\'s span after it, no space after a Japanese sentence', () => {
+test('in another language: the replay\'s line without the check\'s words (they are in the box over the replay), no space after a Japanese sentence', () => {
   const lines = check => scoped(`${body('checkText')}\n${body('setupOff')}\n${body('shownName')}\n${body('replayLines')}`, {
     S: { replay: { check: { state: check } }, data: { compounds: [{ id: 'G', label: 'Gravel Hard' }] }, compound: 'G', current: { name: 'N', values: {}, base: {} } },
     DF: { saveError: '' }, P: () => [], changed: () => new Set() }, 'replayLines()')[0];
   // round 96: with the warning, which says what to select, the older sentence is left out; without it, the line as before
   const english = lines('off');
-  assert.deepEqual(english.kids.map(k => (typeof k === 'object' ? ser(k) : k)),
-    ['Drawn with the setup and tyres selected here: "N", Gravel Hard.', ' ',
-      '<span.bad>This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.</span>']);
+  assert.deepEqual(english.kids, ['Drawn with the setup and tyres selected here: "N", Gravel Hard.']);
   assert.deepEqual(lines('fits').kids, ['Drawn with the setup and tyres selected here: "N", Gravel Hard. Select what you drove in this run.']);
   assert.deepEqual(lines('unchecked').kids, ['Drawn with the setup and tyres selected here: "N", Gravel Hard. Select what you drove in this run.']);
   return withTable({
@@ -1369,7 +1367,7 @@ test('in another language: the replay\'s line with the check\'s span after it, n
     'The replay may not be exact.': '不正確かも。',
     'Select the setup you drove in the list on the left.': '左で選択。',
   }, () => {
-    assert.deepEqual(lines('off').kids.map(k => (typeof k === 'object' ? ser(k) : k)), ['「N」、Gravel Hardで描画。', '<span.bad>おそらく違うセットアップ。不正確かも。左で選択。</span>']);
+    assert.deepEqual(lines('off').kids.map(k => (typeof k === 'object' ? ser(k) : k)), ['「N」、Gravel Hardで描画。']);
     assert.deepEqual(lines('fits').kids, ['「N」、Gravel Hardで描画。走ったものを選択。']);
   });
 });
@@ -1385,7 +1383,7 @@ test('drive round 96: the panel\'s warning, open and folded, is the three senten
     const warn = checkText({ state: 'off' });
     const shown = () => {
       const box = page.draw(snap, { front: 0, rear: 0 }, 0.5, 0.5);
-      return { warn: box.kids.filter(k => k.attrs?.class === 'readwarn bad').map(text), widths: detailsView(page).widths };
+      return { warn: box.kids.filter(k => k.attrs?.class === 'readwarn').map(text), widths: detailsView(page).widths };
     };
     page.now.warn = warn;
     const open = shown();
@@ -2009,7 +2007,7 @@ test('drive round 98: the panel collapsed is the table\'s short line; a run that
   assert.ok(folded.classes.has('offsetup'));
   page.set({ open: true });
   const open = page.draw();
-  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readwarn bad', 'readpanel']);
+  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readwarn', 'readpanel']);
   page.now.warn = '';
   const fine = page.draw();
   assert.deepEqual(fine.kids.map(k => k.attrs.class), ['readpanel']);
@@ -2027,7 +2025,7 @@ test('the brake bias alone off: the panel shows its warning, open and folded, ov
   assert.ok(folded.classes.has('warned') && !folded.classes.has('offsetup'));
   page.set({ open: true });
   const open = page.draw();
-  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readwarn bad', 'readpanel']);
+  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readwarn', 'readpanel']);
   assert.ok(open.classes.has('warned') && !open.classes.has('offsetup'));
   // no warning: neither
   page.now.warn = '';
@@ -2072,7 +2070,7 @@ test('drive round 98 fix 2: the drawing keeps its one size in every state; drawi
   page.set({ S: page.pageS({ replay: { check: 'the check' } }) });
   page.now.warn = 'Not the setup you drove.';
   page.draw(panelSnap(), { front: 0, rear: 0 });
-  assert.deepEqual(page.box.kids.map(k => k.attrs.class), ['readwarn bad', 'readpanel']);
+  assert.deepEqual(page.box.kids.map(k => k.attrs.class), ['readwarn', 'readpanel']);
   look('the warning', false);
   page.details(true);
   page.draw(panelSnap(), { front: 0, rear: 0 });
