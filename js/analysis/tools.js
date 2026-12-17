@@ -466,21 +466,39 @@ const CHECK_TEXT = {
     + 'be set against the model\'s.',
 };
 
+/** The brake bias in the stage: its value at the stage's first record, then each value it changed to, with the stage
+ *  time of the change ([{ time, bias }], bias as a share), or null without the column. The player can move the bias
+ *  during a stage with keys the game lets them assign. */
+function biasInStage(run) {
+  const B = run.cols.brakeBias, Tm = timeOf(run), out = [];
+  if (!B || !run.cols.n) return null;
+  for (let i = 0; i < run.cols.n; i++) {
+    if (!Number.isFinite(B[i]) || (out.length && B[i] === B[i - 1])) continue;
+    out.push({ time: fixed(Tm[i], 2), bias: fixed(B[i], 4) });
+  }
+  return out.length ? out : null;
+}
+
 /** The run's check as an answer gives it. */
 function checkOf(run) {
   const c = run.check;
   if (!c) return null;
   const texts = [CHECK_TEXT[c.state]];
   if (c.bias === 'off') {
-    texts.push(`The brake bias recorded in the run differs from this setup's by more than ${BIAS_FIT}, so it is most likely not the setup that was `
-      + `driven${c.state === 'off' ? '' : ', although its springs fit'}.`);
+    texts.push(`The brake bias recorded at the stage's start differs from this setup's by more than ${BIAS_FIT}, so it is most likely not the `
+      + `setup that was driven${c.state === 'off' ? '' : ', although its springs fit'}.`);
+  }
+  const bias = biasInStage(run);
+  if (bias && bias.length > 1) {
+    texts.push(`The brake bias was moved during the stage (the game lets the player move it with keys): brakeBiasInStage gives each value from `
+      + 'the stage time it was set; the setup is checked against the value at the start.');
   }
   if (run.setupSource === 'named' && c.state === 'off') {
     texts.push('It is used all the same, as it was named: the values from the physics model are then those of another setup than the one driven.');
   } else if (run.setupSource === 'named' && c.bias === 'off') texts.push('It is used all the same, as it was named.');
   else if (run.setupSource === 'file' && c.state === 'unchecked') texts.push('It is used all the same.');
   else if (run.setupSource === 'file' && c.bias === 'off') texts.push('It is used all the same: the brake bias does not change the model.');
-  return { state: c.state, largestDifference_mm: c.mm, brakeBias: c.bias, text: texts.join(' ') };
+  return { state: c.state, largestDifference_mm: c.mm, brakeBias: c.bias, ...(bias ? { brakeBiasInStage: bias } : {}), text: texts.join(' ') };
 }
 
 /** Where a named setup came from, in words; and when the car and the player both have a setup of its name, which was taken. */
@@ -613,7 +631,8 @@ function overview(run, own) {
   if (own.note) notes.push(own.note);
   if (notes.length) out.notes = notes;
   out.units = { 'stage.time_s': 's, the game\'s stage clock at the finish (null: no finish in this run)', 'stage.length_m': 'm driven from the stage\'s start',
-    'stage.seconds': 's of stage time from the stage\'s start to its end in this run (time_s when the run holds its start and finish)', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference' };
+    'stage.seconds': 's of stage time from the stage\'s start to its end in this run (time_s when the run holds its start and finish)', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference',
+    ...(out.check?.brakeBiasInStage ? { 'check.brakeBiasInStage': 'time: s from the stage\'s start; bias: the front brakes\' share, 0 to 1' } : {}) };
   return out;
 }
 

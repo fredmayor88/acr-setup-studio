@@ -271,6 +271,30 @@ test('run_overview: the setup and how it was found, the check, the tyres, and wh
   refused(ask(host, 'run_overview', { run: made.name, setup: 'No such setup' }), 'unknown-setup', 'an unknown setup', ['Tarmac · Balanced']);
 });
 
+test('run_overview: the brake bias moved before the start and during the stage: checked at the start, each value with its stage time', () => {
+  const made = madeRun();
+  const cols = decodeRun(made.bytes).cols, start = cols.brakeBias[0];
+  // before the start (stage clock at 0): another value; from 12 s (10 s of stage time): 0.02 less
+  for (let i = 0; i < cols.n; i++) {
+    if (cols.t[i] < 1) cols.brakeBias[i] = start + 0.05;
+    else if (cols.t[i] >= 12) cols.brakeBias[i] = start - 0.02;
+  }
+  const moved = remade(made, cols);
+  const a = ask(hostOf([moved]), 'run_overview', { run: moved.name });
+  assert.equal(a.check.state, 'fits');
+  assert.equal(a.check.brakeBias, 'fits', 'the value at the start is the setup\'s');
+  assert.equal(a.check.brakeBiasInStage.length, 2, 'the value before the start is not in the stage');
+  assert.equal(a.check.brakeBiasInStage[0].bias, Number(start.toFixed(4)));
+  assert.ok(Math.abs(a.check.brakeBiasInStage[0].time) < 0.02, 'the first at the stage\'s start');
+  assert.deepEqual(a.check.brakeBiasInStage[1], { time: 10, bias: Number(Math.fround(start - 0.02).toFixed(4)) });
+  assert.match(a.check.text, /moved during the stage/);
+  assert.match(a.units['check.brakeBiasInStage'], /^time: s from the stage's start/);
+  // not moved: one value, no sentence about it
+  const still = ask(hostOf([made]), 'run_overview', { run: made.name });
+  assert.equal(still.check.brakeBiasInStage.length, 1);
+  assert.doesNotMatch(still.check.text, /moved during the stage/);
+});
+
 test('run_overview: the brake bias alone off; a setup the check could not judge is used', () => {
   const made = madeRun();
   const tarmac = cars[STRATOS].data.setups.find(s => s.name === 'Tarmac · Balanced');

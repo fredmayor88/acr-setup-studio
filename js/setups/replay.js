@@ -483,10 +483,11 @@ export function standstill(cols) {
  * dampers, camber or toe. Independently, more than HELD_SHARE of the records held at an end of
  * the travel table does not fit either; with `range` ({ from, to }, record indexes) only the records
  * from..to count for that share (the analysis passes the stage), else all of them (the page).
- * Task 4: apart from that, the brake bias: the run's recorded `brakeBias` (constant through a run) at its middle
- * record against the setup's (`given.frontBias`), more than BIAS_FIT apart is off. It does not change the replay, so
- * it is a result of its own and leaves `state` as it is; null for a run without the column (saved before the file kept
- * it) or without a number there, and for a car without the setting.
+ * Task 4: apart from that, the brake bias: the run's recorded `brakeBias` at the stage's start (biasStart) against the
+ * setup's (`given.frontBias`), more than BIAS_FIT apart is off. The player can move the bias during a stage with keys
+ * the game lets them assign, so the value at the start is the setup's: a bias moved before the start counts as moved. It
+ * does not change the replay, so it is a result of its own and leaves `state` as it is; null for a run without the
+ * column (saved before the file kept it) or without a number there, and for a car without the setting.
  * -> { state: 'fits' | 'off' | 'unchecked', mm: largest difference (mm, one decimal) | null,
  *      held: share of records with a wheel held at a table end (0..1, as buildReplay's), bias: 'fits' | 'off' | null }
  */
@@ -495,9 +496,19 @@ export function checkSetup(cols, given, range = null) {
   return { ...springCheck(cols, given, range), bias };
 }
 
-/** Task 4: the recorded brake bias at the run's middle record against the setup's -> 'fits' | 'off' | null (checkSetup). */
+/** The record the brake bias is checked at: the first with the stage clock running (stageMs over 0), else, without a
+ *  clock that runs, the first moving record (over STILL_KMH), else the first record; -1 for a run without records. */
+export function biasStart(cols) {
+  if (!cols.n) return -1;
+  const S = cols.stageMs;
+  if (S) for (let i = 0; i < cols.n; i++) if (S[i] > 0) return i;
+  for (let i = 0; i < cols.n; i++) if (cols.speedKmh[i] > STILL_KMH) return i;
+  return 0;
+}
+
+/** Task 4: the recorded brake bias at the stage's start (biasStart) against the setup's -> 'fits' | 'off' | null (checkSetup). */
 function biasCheck(cols, frontBias) {
-  const recorded = cols.n > 0 ? cols.brakeBias?.[Math.floor(cols.n / 2)] : undefined;
+  const at = biasStart(cols), recorded = at >= 0 ? cols.brakeBias?.[at] : undefined;
   if (!Number.isFinite(recorded) || !Number.isFinite(frontBias)) return null;
   return Math.abs(recorded - frontBias) <= BIAS_FIT ? 'fits' : 'off';
 }

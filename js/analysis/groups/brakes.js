@@ -7,8 +7,8 @@
 //   and above it on the other (309 to 325 K against 296 K); every run's discs warm
 //   while braking (brake 0.3 or more: 11 to 41 K a second on the mean) and cool otherwise (brake under 0.05: -0.8 to -4.0
 //   K a second).
-// - brakeBias: the setup's Front Bias (Brakes.BrakesMain.FrontBias) as a share, the same through a run; 0.5 on a car
-//   without the setting (game-assumptions.md).
+// - brakeBias: the setup's Front Bias (Brakes.BrakesMain.FrontBias) as a share at the stage's start; the player can move
+//   it during a stage with keys the game lets them assign; 0.5 on a car without the setting (game-assumptions.md).
 // - fx: newtons, negative holding the car back (groups/tyres.js).
 // A value that is only arithmetic on values the game recorded, each with a confirmed sign and unit, is given when its text
 // says that arithmetic and claims nothing more. Its check is a hand-worked test.
@@ -58,7 +58,7 @@ export const MEASUREMENTS = [
     text: 'The brake disc\'s temperature in °C, as the game sends it; it is the air\'s temperature when the discs start cold.',
     get: recorded({ column: 'brakeTemp', label: 'brake discs\' temperature', add: -KELVIN }) },
   { group: 'brakes', source: 'game', per: 'car', needs: [], id: 'brakes.bias', unit: '%', sign: '',
-    text: 'The front brake bias in percent, as the game sends it: the setup\'s Front Bias, the same through the run; 50 on a car without that setting.',
+    text: 'The front brake bias in percent, as the game sends it: the setup\'s Front Bias at the start, which the player can move during a stage with keys the game lets them assign; 50 on a car without that setting.',
     get: recorded({ column: 'brakeBias', label: 'brake bias', scale: 100 }) },
   { group: 'brakes', source: 'calculated', per: 'car', needs: ['model'], id: 'brakes.setupBias', unit: '%', sign: '',
     text: 'The front brake bias of the setup the run is worked out with, in percent (its Front Bias setting), the same in every record.',

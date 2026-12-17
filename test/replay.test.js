@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { columns, FIELDS, join, slice } from '../js/setups/telemetry.js';
 import { Axle } from '../js/setups/derived.js';
-import { buildReplay, checkSetup, levelFrame, springAlong, FIT_MM, HELD_SHARE } from '../js/setups/replay.js';
+import { biasStart, buildReplay, checkSetup, levelFrame, springAlong, FIT_MM, HELD_SHARE } from '../js/setups/replay.js';
 
 const fixture = name => columns(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 const still = fixture('replay-still.bin'), air = fixture('replay-air.bin'), bump = fixture('replay-bump.bin');
@@ -302,7 +302,7 @@ test('the brake bias: 0.53 against the recorded 0.53 fits, 0.525 is off; the sus
   assert.deepEqual([checkSetup(air, { ...given, frontBias: 0.525 }).state, checkSetup(air, { ...given, frontBias: 0.525 }).bias], ['unchecked', 'off']);
 });
 
-test('the brake bias: more than 0.0025 apart is off; the run\'s middle record counts; no column, no value or no setting: null', () => {
+test('the brake bias: more than 0.0025 apart is off; the first record of the stage counts; no column, no value or no setting: null', () => {
   const at = (v, set) => {
     const c = { ...still, brakeBias: new Float32Array(still.n).fill(v) };
     return checkSetup(c, { ...given, frontBias: set }).bias;
@@ -310,8 +310,9 @@ test('the brake bias: more than 0.0025 apart is off; the run\'s middle record co
   assert.equal(at(0.5, 0.5024), 'fits');
   assert.equal(at(0.5, 0.5026), 'off');
   assert.equal(at(0.5, 0.4974), 'off');
-  // the middle record's: other values at the run's ends do not count
+  // the stage's first record's: other values before it and at the run's end do not count
   const ends = { ...still, brakeBias: new Float32Array(still.n).fill(0.53) };
+  assert.ok(biasStart(ends) > 0, 'the stage starts after the file\'s first record');
   ends.brakeBias[0] = 0; ends.brakeBias[still.n - 1] = 0.7;
   assert.equal(checkSetup(ends, { ...given, frontBias: 0.53 }).bias, 'fits');
   // a run saved before the file kept the column, a value that is not a number, a car without the setting
@@ -319,6 +320,39 @@ test('the brake bias: more than 0.0025 apart is off; the run\'s middle record co
   assert.equal(checkSetup(none, { ...given, frontBias: 0.53 }).bias, null);
   assert.equal(at(Number.NaN, 0.53), null);
   assert.equal(checkSetup(still, { ...given, frontBias: undefined }).bias, null);
+});
+
+test('the brake bias: the value when the stage clock starts; moved before the start or during the stage, the start\'s value counts', () => {
+  const n = still.n, s0 = Math.floor(n / 4), m = Math.floor(n / 2);
+  assert.ok(n > 100, 'records enough');
+  const clock = new Int32Array(n);
+  for (let i = s0; i < n; i++) clock[i] = (i - s0 + 1) * 10;
+  const bias = new Float32Array(n).fill(0.47);
+  for (let i = 0; i < 10; i++) bias[i] = 0.53; // moved before the start
+  for (let i = s0 + 20; i < n; i++) bias[i] = 0.465; // moved during the stage
+  const c = { ...still, stageMs: clock, brakeBias: bias };
+  assert.equal(biasStart(c), s0);
+  const of = set => checkSetup(c, { ...given, frontBias: set }).bias;
+  assert.deepEqual([of(0.47), of(0.53), of(0.465)], ['fits', 'off', 'off']);
+  // the springs are checked as before: the bias does not change their result
+  const { bias: b1, ...springs } = checkSetup(c, { ...given, frontBias: 0.47 });
+  const { bias: b2, ...plain } = checkSetup(c, given);
+  assert.deepEqual(springs, plain);
+  // no clock: the first record that moves
+  const speed = new Float32Array(n);
+  for (let i = m; i < n; i++) speed[i] = 30;
+  const moving = new Float32Array(n).fill(0.5);
+  for (let i = m; i < n; i++) moving[i] = 0.47;
+  const { stageMs, ...noClock } = c;
+  const d = { ...noClock, speedKmh: speed, brakeBias: moving };
+  assert.equal(biasStart(d), m);
+  assert.equal(checkSetup(d, { ...given, frontBias: 0.47 }).bias, 'fits');
+  assert.equal(checkSetup(d, { ...given, frontBias: 0.5 }).bias, 'off');
+  // a clock that never runs is as none
+  assert.equal(biasStart({ ...d, stageMs: new Int32Array(n) }), m);
+  // never moving and no clock: the first record; no records: none
+  assert.equal(biasStart({ ...d, speedKmh: new Float32Array(n) }), 0);
+  assert.equal(biasStart({ ...d, n: 0 }), -1);
 });
 
 test('more than 1% held at a table end: off', () => {

@@ -34,6 +34,19 @@ test('brakes.bias is the game\'s front brake bias in percent, and brakes.setupBi
   assert.throws(() => values(mini, 'brakes.setupBias'), e => e.code === 'not-known' && /bias/.test(e.message));
 });
 
+test('brakes.bias follows the bias moved during the stage, and its text says the setup is checked at the start', () => {
+  // the bias moved by 0.02 from 12 s on (the player's keys)
+  const cols = { ...made.cols };
+  for (const k of Object.keys(cols)) if (ArrayBuffer.isView(cols[k])) cols[k] = cols[k].slice();
+  const before = cols.brakeBias[0];
+  for (let i = 0; i < cols.n; i++) if (cols.t[i] >= 12) cols.brakeBias[i] = before - 0.02;
+  const run = open({ name: 'moved.acrdrive', bytes: encodeRun({ cols, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup }) });
+  const B = values(run, 'brakes.bias');
+  near(B[at(run, 11.9)], 100 * before, 1e-4, 'before');
+  near(B[at(run, 12.1)], 100 * Math.fround(before - 0.02), 1e-4, 'after');
+  assert.match(measurement('brakes.bias').text, /at the start, which the player can move during a stage with keys/);
+});
+
 test('brakes.frontShare is the front tyres\' share of the force holding the car back, while braking', () => {
   const run = open(made), S = values(run, 'brakes.frontShare');
   // the made-up run splits its braking force by the setup's front bias
