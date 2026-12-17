@@ -983,7 +983,7 @@ CHECKS.push({
 // C34: gravel tyres named for a run on dry tarmac are refused, by the wheels' size or by the forces, every one the car has.
 const DRY_TARMAC = ['TarmacSoft', 'TarmacMedium', 'TarmacHard'], GRAVEL = ['GravelSoft', 'GravelMedium', 'GravelHard'];
 CHECKS.push({
-  id: 'C34', values: ['unused grip: the tyre check by forces'],
+  id: 'C34', values: ['unused grip: gravel tyres on dry tarmac'],
   limit: 'on a run on dry tarmac tyres and a dry road, every gravel tyre of the car refused by the wheels\' size or by the forces',
   applies(run) {
     const why = run.why('car') ?? run.why('tyres');
