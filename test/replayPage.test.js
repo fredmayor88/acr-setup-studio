@@ -130,9 +130,10 @@ test('the check\'s warning is not repeated under the timeline: its box over the 
 test('the alert box shows the check\'s words, set only when they change, and hides without them', () => {
   const box = { hidden: true, textContent: '', sets: 0, order: [] };
   const el = new Proxy(box, { set(o, k, v) { if (k === 'textContent') { o.sets++; o.order.push(`text:${v ? 'words' : ''}`); } if (k === 'hidden') o.order.push(`hidden:${v}`); o[k] = v; return true; } });
-  const show = check => pageFunction('S', 'document', 'tr', 'sentences',
-    `${body('checkText')}\n${body('showSetupAlert')}\nreturn showSetupAlert();`)(
-    { replay: check === undefined ? null : { check } }, { getElementById: id => (id === 'setupalert' ? el : null) }, t => t, (...a) => a.join(' '));
+  const show = check => pageFunction('S', 'document', 'tr', 'sentences', 'RP', 'window',
+    `${body('checkText')}\n${body('showSetupAlert')}\n${body('alertOutOfSight')}\nreturn showSetupAlert();`)(
+    { replay: check === undefined ? null : { check } }, { getElementById: id => (id === 'setupalert' ? el : null) }, t => t, (...a) => a.join(' '),
+    { reveal: false }, {});
   show({ state: 'off', bias: 'fits' });
   assert.equal(box.hidden, false);
   assert.equal(box.textContent, 'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.');
@@ -151,6 +152,40 @@ test('the alert box shows the check\'s words, set only when they change, and hid
   assert.deepEqual([box.hidden, box.textContent, box.order], [true, '', ['text:', 'hidden:true']]);
   show(undefined);
   assert.deepEqual([box.hidden, box.textContent], [true, '']);
+});
+
+test('the alert box is scrolled to once, when a run just opened warns and the box is not all inside the window', () => {
+  // the rule, with a made-up window 720 px high
+  const out = pageFunction('rect', 'height', `${body('alertOutOfSight')}\nreturn alertOutOfSight(rect, height);`);
+  assert.equal(out({ top: 0, bottom: 60 }, 720), false, 'at the top');
+  assert.equal(out({ top: 600, bottom: 720 }, 720), false, 'just inside');
+  assert.equal(out({ top: 680, bottom: 740 }, 720), true, 'its foot below the window');
+  assert.equal(out({ top: -10, bottom: 50 }, 720), true, 'its head above it');
+  assert.equal(out({ top: -600, bottom: -540 }, 720), true, 'scrolled past');
+  // showSetupAlert with the box at `top`, 60 px high, in a window 720 px high
+  const run = ({ top = -600, reveal = true, check = { state: 'off' }, playing = false, reduce = false } = {}) => {
+    const box = { hidden: true, textContent: '', scrolled: [], getBoundingClientRect: () => ({ top, bottom: top + 60 }) };
+    box.scrollIntoView = o => box.scrolled.push(o);
+    const RP = { reveal };
+    const f = pageFunction('S', 'document', 'tr', 'sentences', 'RP', 'window',
+      `${body('checkText')}\n${body('showSetupAlert')}\n${body('alertOutOfSight')}\nshowSetupAlert();\nshowSetupAlert();`);
+    f({ replay: { check, playing } }, { getElementById: () => box }, t => t, (...a) => a.join(' '), RP,
+      { innerHeight: 720, matchMedia: q => ({ matches: reduce && q === '(prefers-reduced-motion: reduce)' }) });
+    return { scrolled: box.scrolled, reveal: RP.reveal };
+  };
+  assert.deepEqual(run(), { scrolled: [{ block: 'start', behavior: 'smooth' }], reveal: false }, 'once, though shown twice');
+  assert.deepEqual(run({ reduce: true }).scrolled, [{ block: 'start', behavior: 'instant' }], 'no animation for reduced motion');
+  assert.deepEqual(run({ top: 100 }), { scrolled: [], reveal: false }, 'already in sight');
+  assert.deepEqual(run({ reveal: false }).scrolled, [], 'not a run just opened: a setup chosen, a reload');
+  assert.deepEqual(run({ playing: true }), { scrolled: [], reveal: false }, 'not while playing');
+  assert.deepEqual(run({ check: { state: 'fits', bias: 'fits' } }), { scrolled: [], reveal: false }, 'no warning: nothing, and the run\'s chance is used');
+  assert.deepEqual(run({ check: null }), { scrolled: [], reveal: true }, 'the check not made yet: waits for it');
+  // set when a run is shown, except the one kept and restored after a reload; a run that cannot be drawn ends it
+  assert.match(body('useReplay'), /\{ choose = false, kept = false \} = \{\}/);
+  assert.match(body('useReplay'), /RP\.reveal = !kept;/);
+  assert.match(body('restoreReplay'), /useReplay\([^\n]*\{ kept: true \}\);/);
+  assert.equal((src.match(/\{ kept: true \}/g) ?? []).length, 1, 'only the restore');
+  assert.match(body('replayFrame'), /RP\.failed = key;\s*RP\.reveal = false;/);
 });
 
 test('a setup that failed is tried again once another one was drawn', () => {
@@ -3956,7 +3991,7 @@ test('drive round 61: opening a file puts its setup on screen through pick (aske
   const open = body('openRunBytes');
   assert.match(open, /useReplay\(\{ cols: decoded\.cols, run: \{ track: decoded\.track, started: decoded\.started, app: decoded\.app \}, setup: decoded\.setup \}, \{ choose: true \}\);/);
   const use = body('useReplay');
-  assert.match(use, /function useReplay\(\{ cols, run, setup = null \}, \{ choose = false \} = \{\}\)/);
+  assert.match(use, /function useReplay\(\{ cols, run, setup = null \}, \{ choose = false, kept = false \} = \{\}\)/);
   assert.match(use, /S\.replay = \{ cols, run, setup, replay: null,/);
   const chosen = use.indexOf('if (choose) selectRunSetup();');
   assert.ok(chosen > 0 && chosen < use.indexOf('compute();') && chosen < use.indexOf('rebuildReplay()'), 'chosen before the run is built');
@@ -3971,7 +4006,7 @@ test('drive round 61: opening a file puts its setup on screen through pick (aske
   assert.ok(pick.indexOf('if (!own) return false;') < asked && asked < pick.indexOf('S.current = {'));
   // the app's runs have no setup; the kept run brings its own back and selects nothing
   assert.match(body('loadRun'), /useReplay\(\{ cols, run: \{ track: d\.track, started: d\.started, app \} \}\);/);
-  assert.match(body('restoreReplay'), /useReplay\(\{ cols: kept\.cols, run: \{ track: kept\.track, started: new Date\(kept\.started\), app: appVersionText\(kept\.app\) \}, setup: readRunSetup\(kept\.setup\) \}\);/);
+  assert.match(body('restoreReplay'), /useReplay\(\{ cols: kept\.cols, run: \{ track: kept\.track, started: new Date\(kept\.started\), app: appVersionText\(kept\.app\) \}, setup: readRunSetup\(kept\.setup\) \}, \{ kept: true \}\);/);
   assert.match(body('keepReplay'), /cols: R\.cols,\s*setup: R\.setup, app: R\.run\.app, keptAt: Date\.now\(\) \};/); // drive round 146: keptAt
   assert.match(src, /const REPLAY_KEPT_VERSION = 1;/, 'an old kept run reads as one without a setup');
   // no new counted event

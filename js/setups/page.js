@@ -2876,7 +2876,8 @@ const RL = { state: 'closed', runs: [], stretches: [], graphicsBytes: 0, keepSec
 // suspension chart's (suspState), for the replay built last; weight: round 100, the weight trail's (trailState), for the
 // run loaded.
 const RP = { on: false, frame: 0, last: 0, dirty: false, built: '', pending: '', changedAt: 0, corners: null,
-  forces: new Map(), forcesKey: '', trace: null, failed: null, help: false, zoom: null, followed: null, peaks: null, tlDrag: null, mapPan: { x: 0, y: 0 }, mapDrag: null, map: null, mapPointer: null, mapSnap: null, viewPointer: null, trackSnap: null, gg: null, slide: null, susp: null, weight: null, mapRadius: storedMapRadius() };
+  forces: new Map(), forcesKey: '', trace: null, failed: null, help: false, zoom: null, followed: null, peaks: null, tlDrag: null, mapPan: { x: 0, y: 0 }, mapDrag: null, map: null, mapPointer: null, mapSnap: null, viewPointer: null, trackSnap: null, gg: null, slide: null, susp: null, weight: null, mapRadius: storedMapRadius(),
+  reveal: false };
 // Counts loads, restores and Close: one that finishes after a newer one started applies nothing.
 let replayRun = 0;
 // The same for opening the list.
@@ -3194,8 +3195,9 @@ function closeBoxHelps() {
 }
 
 /** A run onto the page: { cols, run: { track, started }, setup: a run file's setup or null }. Starts paused, at its
- *  start. `choose`: a run file just opened, whose setup is put on screen (selectRunSetup) before the run is built. */
-function useReplay({ cols, run, setup = null }, { choose = false } = {}) {
+ *  start. `choose`: a run file just opened, whose setup is put on screen (selectRunSetup) before the run is built.
+ *  `kept`: the run this tab kept, shown again after a reload (the setup check's box is not scrolled to). */
+function useReplay({ cols, run, setup = null }, { choose = false, kept = false } = {}) {
   hideChartTip(); // drive round 163: the tooltips and the help box of the panel do not outlive the run they were shown for
   DF.error = '';
   DF.saveError = '';
@@ -3226,6 +3228,7 @@ function useReplay({ cols, run, setup = null }, { choose = false } = {}) {
   RP.mapPan = { x: 0, y: 0 };
   RP.mapRadius = mapZoom(RP.mapRadius, 0, 0, mapReach(cols)); // a kept radius larger than this run allows becomes its largest
   RP.mapDrag = null;
+  RP.reveal = !kept; // a run just opened: the setup check's box is scrolled to once, when it warns (showSetupAlert)
   setMapDragCursor(false);
   closeBoxHelps();
   showHelp(false); // another run: the 3D view's help closes too, its stored choice stays
@@ -3362,7 +3365,7 @@ async function restoreReplay() {
   if (kept?.carModel !== S.game.replay.carModel) return;
   try {
     // its setup comes back too (a run kept before setups were saved has none); the setup on screen stays
-    useReplay({ cols: kept.cols, run: { track: kept.track, started: new Date(kept.started), app: appVersionText(kept.app) }, setup: readRunSetup(kept.setup) });
+    useReplay({ cols: kept.cols, run: { track: kept.track, started: new Date(kept.started), app: appVersionText(kept.app) }, setup: readRunSetup(kept.setup) }, { kept: true });
   } catch (e) {
     console.warn('The kept run could not be shown:', e);
     S.replay = null;
@@ -3902,6 +3905,20 @@ function showSetupAlert() {
   if (text && box.hidden) box.hidden = false;
   if (box.textContent !== text) box.textContent = text;
   if (!text && !box.hidden) box.hidden = true;
+  // a run just opened (from a file or the list of runs, not a reload) gets its check once: with a warning and the box
+  // not all inside the window (the controls that open a run are far below it), the box is scrolled to the window's top,
+  // once; never for a setup chosen or edited later, nor while playing
+  if (RP.reveal && S.replay?.check) {
+    RP.reveal = false;
+    if (text && !S.replay.playing && alertOutOfSight(box.getBoundingClientRect(), window.innerHeight)) {
+      box.scrollIntoView({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }
+  }
+}
+
+/** Is the box (its rect from getBoundingClientRect) not all inside a window `height` px high. */
+function alertOutOfSight(rect, height) {
+  return rect.top < 0 || rect.bottom > height;
 }
 
 /** Task 4: the springs say another setup was driven (checkSetup's state): what the replay draws from the setup is greyed
@@ -4709,6 +4726,7 @@ function replayFrame(ts) {
     if (!rebuilt && key !== RP.built) { RP.dirty = true; return; }
     // this setup cannot be built or drawn: paused, said once, tried again when the setup changes
     RP.failed = key;
+    RP.reveal = false; // the run is open: a later setup is no opening
     R.playing = false;
     console.warn('The run could not be drawn with this setup:', e);
   }
