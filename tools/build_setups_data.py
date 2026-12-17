@@ -6,8 +6,8 @@ and the game's default setups. Read by the Setups tab (js/setups/).
 
 With no --car, every car.
 
-Needs a local Assetto Corsa Rally install and an acr-setup-engineer checkout next to this repo.
-It only *imports* acr-setup-engineer's readers; nothing there is written or changed.
+Needs a local Assetto Corsa Rally install. The game-file readers it imports are in this repo:
+tools/car-catalog, tools/gearing-charts and tools/torque-curves.
 
 Geometry, tyre sizes and disc sizes are not in this file: the page reads them from the
 player's own install (js/game/). The one exception is `body`: where the game measures ride
@@ -30,13 +30,13 @@ import argparse, json, math, os, re, struct, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-ASE = os.path.abspath(os.path.join(REPO, '..', 'acr-setup-engineer', 'tools', 'car-catalog'))
+ASE = os.path.join(REPO, 'tools', 'car-catalog')
 sys.path.insert(0, ASE)
 sys.path.insert(0, os.path.join(REPO, 'research', 'game-files'))
 
 import extract_car_catalog as ECC            # noqa: E402
 import decode_setups as D                    # noqa: E402
-import extract_default_setups as EDS         # noqa: E402
+import preset_fixes as EDS                   # noqa: E402
 import mapping as M                          # noqa: E402
 from acrpkg import Package                   # noqa: E402
 from datatable import rows as dt_rows        # noqa: E402
@@ -44,7 +44,7 @@ from unversioned import read_header          # noqa: E402
 
 import car_identity as CI                    # noqa: E402
 import body_mesh as BM                       # noqa: E402
-sys.path.insert(0, os.path.abspath(os.path.join(ASE, '..', 'gearing-charts')))
+sys.path.insert(0, os.path.join(REPO, 'tools', 'gearing-charts'))
 import make_gearing_chart as GC              # noqa: E402
 
 # slug -> the car's id in the save file (its DT_Cars row)

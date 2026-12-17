@@ -13,10 +13,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
-import skill_path  # noqa: E402  the skill's game-file readers
+import readers_path  # noqa: E402  the game-file readers
 import export_car_data as E  # noqa: E402
 
-ROOT = skill_path.SITE_ROOT
+ROOT = readers_path.SITE_ROOT
 
 
 def read(*parts):

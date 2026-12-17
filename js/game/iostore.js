@@ -1,5 +1,5 @@
 // Read Unreal Engine 5 IoStore containers (.utoc + .ucas) the way the game ships them.
-// Ported from acr-setup-engineer's tools/torque-curves/iostore.py.
+// Ported from tools/torque-curves/iostore.py.
 //
 // A .utoc is small (about 1 MB): its directory index maps every asset path to a chunk, and
 // its block table says which compressed blocks of the sibling .ucas hold that chunk. Only those

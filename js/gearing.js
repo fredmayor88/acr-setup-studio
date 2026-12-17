@@ -27,7 +27,7 @@
 
 import { tr } from './i18n.js';
 
-// Fitted in acr-setup-engineer (tools/gearing-charts/calibration.json) against measured top
+// Fitted in tools/gearing-charts/calibration.json against measured top
 // speeds at their measured rev limits. Every car's data carries the same value.
 export const DEFAULT_FACTOR = 0.9812;
 export const REV_FLOOR = 3000;

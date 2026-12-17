@@ -1,7 +1,6 @@
 """tools/build_setups_data.py: the step of a setting whose setup asset stores no bounds (drive round 145).
 
-The build imports the setup engineer's readers from the checkout next to this repository; without it
-these tests are skipped. Nothing is written there: no cache files while the build is imported.
+The build imports the game-file readers in this repository's tools/ folder.
 """
 import os
 import struct
@@ -10,18 +9,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.abspath(os.path.join(HERE, '..', '..'))
-REPO = os.path.dirname(TOOLS)
-ASE = os.path.abspath(os.path.join(REPO, '..', 'acr-setup-engineer', 'tools', 'car-catalog'))
 
-B = None
-if os.path.isdir(ASE):
-    sys.path.insert(0, TOOLS)
-    was = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    try:
-        import build_setups_data as B  # noqa: E402
-    finally:
-        sys.dont_write_bytecode = was
+sys.path.insert(0, TOOLS)
+import build_setups_data as B  # noqa: E402
 
 
 def f32(x):
@@ -29,7 +19,6 @@ def f32(x):
     return struct.unpack('<f', struct.pack('<f', x))[0]
 
 
-@unittest.skipUnless(B, 'no acr-setup-engineer checkout next to this repository')
 class InheritedRange(unittest.TestCase):
     """The brake bias steps by the car's CockpitBiasAdjustStep, else 0.01; the setup asset's step is not used."""
 

@@ -120,10 +120,9 @@ test('the factor note names the cars it was fitted on, from the index', async ()
   assert.equal(factorNote(undefined), factorNote({}));
 });
 
-test('the index fit is the cars of the speed runs in calibration.json, in order', async (t) => {
-  const { readFileSync, existsSync } = await import('node:fs');
-  const cal = new URL('../../acr-setup-engineer/tools/gearing-charts/calibration.json', import.meta.url);
-  if (!existsSync(cal)) { t.skip('no ../acr-setup-engineer checkout next to this repo'); return; }
+test('the index fit is the cars of the speed runs in calibration.json, in order', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cal = new URL('../tools/gearing-charts/calibration.json', import.meta.url);
   const runs = JSON.parse(readFileSync(cal, 'utf8')).speed_runs;
   const { fit } = JSON.parse(readFileSync(new URL('../data/index.json', import.meta.url), 'utf8'));
   assert.equal(fit.runs, runs.length);

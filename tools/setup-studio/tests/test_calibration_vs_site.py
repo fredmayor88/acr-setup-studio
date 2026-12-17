@@ -1,6 +1,6 @@
-"""The skill's speed runs (calibration.json) against this site's exported data.
+"""The speed runs (tools/gearing-charts/calibration.json) against this site's exported data.
 
-The rolling-radius fit lives in acr-setup-engineer's calibration.json and is computed from
+The rolling-radius fit lives in tools/gearing-charts/calibration.json and is computed from
 the gearing stored with each run; the gearing the site draws is in data/. These must agree.
 """
 import os
@@ -9,7 +9,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
-import skill_path  # noqa: E402,F401  the skill's game-file readers
+import readers_path  # noqa: E402,F401  the game-file readers
 import calibration as C  # noqa: E402
 
 

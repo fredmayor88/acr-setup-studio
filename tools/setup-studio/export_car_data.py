@@ -1,12 +1,12 @@
 """Build the ACR Setup Studio site: one JSON document per car, and every generated page.
 
-Where acr-setup-engineer's make_gearing_chart.py draws PNGs, this writes the same facts as data
+Where an image chart would draw PNGs, this writes the same facts as data
 and lets the browser do the arithmetic. The split matters for one reason: the site exposes an
 editable rolling-radius factor, so the stored tyre figure has to be the free radius with no
 factor baked into it.
 
-The game-file readers stay in acr-setup-engineer (see skill_path.py); everything the site
-publishes is written from here.
+The game-file readers are in tools/car-catalog, tools/gearing-charts and tools/torque-curves
+(see readers_path.py); everything the site publishes is written from here.
 
     python tools/setup-studio/export_car_data.py --all      # read the game, write data and pages
     python tools/setup-studio/export_car_data.py --pages    # pages only, from the data already here
@@ -24,7 +24,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from skill_path import SITE_ROOT                                  # noqa: E402
+from readers_path import SITE_ROOT                                  # noqa: E402
 
 import make_gearing_chart as M                                    # noqa: E402
 from gearing import (CHAIN_SLOTS, LOADED_RADIUS_FACTOR, gear_set,  # noqa: E402
@@ -38,7 +38,7 @@ from extract_torque_curves import (CAR_MAP as CURVE_CARS,         # noqa: E402
                                    parse_rich_curve, summarise)
 
 # The site's public base. sitemap.xml is written against it, so it has to be where the site is
-# served (the CNAME file). The skill's car templates link to the address before the rename, which
+# served (the CNAME file). The car templates (tools/car-templates) link to the address before the rename, which
 # redirects here.
 SITE = 'https://acr-setup-studio.fredmayor.me/'
 
@@ -915,8 +915,8 @@ def write_pages(out):
 
     For a change to how the pages look (a template here, the notes in drivetrain_notes.json),
     where the numbers stay as the last export left them. Reads data/index.json for the car list,
-    the game version and the build date, each car's data/<slug>.json, the skill's car template
-    and calibration.json, and car-changelogs.json; writes the pages only."""
+    the game version and the build date, each car's data/<slug>.json, the car template (tools/car-templates)
+    and calibration.json (tools/gearing-charts), and car-changelogs.json; writes the pages only."""
     with open(os.path.join(out, 'data', 'index.json'), encoding='utf-8') as fh:
         index = json.load(fh)
     version, generated = index.get('game_version'), index.get('generated')

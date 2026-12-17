@@ -1,6 +1,6 @@
 """extract.py OUTDIR REGEX... : pull every matching asset out of the game paks."""
 import sys, os, re, json, subprocess, tempfile
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'acr-setup-engineer', 'tools', 'torque-curves')))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'torque-curves')))
 from iostore import Toc
 PAKS = "C:/Program Files (x86)/Steam/steamapps/common/Assetto Corsa Rally/acr/Content/Paks"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,5 +15,5 @@ for p, (utoc, i) in ix.items():
         job['out'] = os.path.join(out, os.path.basename(p))
         jobs.append(job)
 jf = os.path.join(out, '_jobs.json'); json.dump(jobs, open(jf, 'w'))
-subprocess.run(['node', os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'acr-setup-engineer', 'tools', 'torque-curves')), 'ooz_unpack.mjs'), jf], check=True)
+subprocess.run(['node', os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'torque-curves')), 'ooz_unpack.mjs'), jf], check=True)
 for j in jobs: print(os.path.getsize(j['out']), os.path.basename(j['out']))

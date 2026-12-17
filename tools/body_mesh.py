@@ -4,8 +4,8 @@ Standard library only; pure functions; no game paths. tools/build_setups_data.py
 out of the game's containers and places them (see underside_of there); this module reads one
 cooked SkeletalMesh export and turns placed vertices into the numbers the Setups page gets. It
 also holds the checks of the placement that work on plain values (which meshes are taken, the
-Blueprint's construction-script nodes, the components' own transforms), so the tests need neither
-the game nor the neighbouring acr-setup-engineer checkout.
+Blueprint's construction-script nodes, the components' own transforms), so the tests need no
+game install.
 
 The SkeletalMesh export is not walked field by field. Four things are found by pattern, and each
 is checked, so a mesh read wrongly stops the build with the mesh's name:

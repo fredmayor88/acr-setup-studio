@@ -6,7 +6,7 @@
 import { tr } from '../i18n.js';
 import { C, el, text, tip, tipWidth, tipPlacement, clear } from '../svg.js';
 
-// Power in hp, as the car catalogue in acr-setup-engineer writes it (extract_torque_curves.py):
+// Power in hp, as tools/torque-curves/extract_torque_curves.py writes it:
 // metric hp, kW = Nm × rpm / 9549, then hp = kW × 1.35962.
 export const HP_PER_KW = 1.35962;
 export const POWER_UNITS = Object.freeze(['kW', 'hp']);

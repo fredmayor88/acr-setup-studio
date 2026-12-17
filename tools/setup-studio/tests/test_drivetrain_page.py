@@ -8,7 +8,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
-import skill_path  # noqa: E402,F401  the skill's game-file readers
+import readers_path  # noqa: E402,F401  the game-file readers
 
 import calibration as CAL                  # noqa: E402
 import drivetrain_page as D                # noqa: E402

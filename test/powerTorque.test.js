@@ -198,12 +198,10 @@ test('the peak power label and the readout say hp when asked; percentages do not
   assert.equal(hp[2], `${(r.kw * 1.35962).toFixed(0)} hp    ${r.kwPct}% of peak`);
 });
 
-test('every car\'s peak power in hp is the car template\'s peak_power, from the same curve', async (t) => {
+test('every car\'s peak power in hp is the car template\'s peak_power, from the same curve', async () => {
   const { peakPowerLabel } = await import('../js/charts/powerTorque.js');
-  const { readFileSync, existsSync } = await import('node:fs');
-  const templates = new URL('../../acr-setup-engineer/.claude/skills/acr-setup-engineer/car-templates/',
-    import.meta.url);
-  if (!existsSync(templates)) { t.skip('no ../acr-setup-engineer checkout next to this repo'); return; }
+  const { readFileSync } = await import('node:fs');
+  const templates = new URL('../tools/car-templates/', import.meta.url);
   const peakOf = slug => readFileSync(new URL(`${slug}.yaml`, templates), 'utf8')
     .match(/^\s+peak_power: "(\d+) hp at (\d+) rpm"/m);
   const { cars } = JSON.parse(readFileSync(new URL('../data/index.json', import.meta.url), 'utf8'));

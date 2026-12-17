@@ -1,6 +1,6 @@
 """dt.py TABLE.uasset STRUCTNAME : decode a UDataTable's rows with the exe schemas."""
 import sys, json, struct, os
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'acr-setup-engineer', 'tools', 'car-catalog')))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'car-catalog')))
 from acrpkg import Package
 from udecode import Dec, BY_NAME
 from unversioned import read_header

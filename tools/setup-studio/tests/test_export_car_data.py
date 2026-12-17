@@ -5,7 +5,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
-import skill_path  # noqa: E402,F401  the skill's game-file readers
+import readers_path  # noqa: E402,F401  the game-file readers
 
 from export_car_data import build_car_json  # noqa: E402
 import make_gearing_chart as _M  # noqa: E402
@@ -809,7 +809,7 @@ class LanguageInPages(unittest.TestCase):
         # js/i18n.js holds the same key; LANG_FILES are the files in lang/ (English has none), not
         # the game's own labels (<code>.game.json, written by tools/build_game_labels.mjs)
         self.assertEqual(L.LANG_KEY, 'acr-setup-studio-lang')
-        lang_dir = os.path.join(skill_path.SITE_ROOT, 'lang')
+        lang_dir = os.path.join(readers_path.SITE_ROOT, 'lang')
         files = sorted(f[:-5] for f in os.listdir(lang_dir) if f.endswith('.json') and not f.endswith('.game.json'))
         self.assertEqual(sorted(L.LANG_FILES), files)
         self.assertNotIn('en', L.LANG_FILES)

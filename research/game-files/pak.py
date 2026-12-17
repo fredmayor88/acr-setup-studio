@@ -63,7 +63,7 @@ class Pak:
             out = os.path.join(outdir, n.replace('../../../', '').replace('/', '__'))
             jobs.append(dict(cas=self.path, blocks=e['blocks'], start=0, len=e['usize'], out=out))
         jf = os.path.join(outdir, '_pakjobs.json'); json.dump(jobs, open(jf, 'w'))
-        subprocess.run(['node', os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'acr-setup-engineer', 'tools', 'torque-curves')), 'ooz_unpack.mjs'), jf], check=True)
+        subprocess.run(['node', os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'torque-curves')), 'ooz_unpack.mjs'), jf], check=True)
         return [j['out'] for j in jobs]
 if __name__ == '__main__':
     import glob, collections

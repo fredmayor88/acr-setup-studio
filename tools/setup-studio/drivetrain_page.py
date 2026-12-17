@@ -20,7 +20,7 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOTES = os.path.join(HERE, 'drivetrain_notes.json')
 
-import skill_path                                                # noqa: E402,F401
+import readers_path                                                # noqa: E402,F401
 from gearing import LOADED_RADIUS_FACTOR, ratio, with_settings  # noqa: E402
 import calibration as CAL                                        # noqa: E402
 

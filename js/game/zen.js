@@ -1,5 +1,5 @@
 // A cooked UE 5.5 package as IoStore stores it ("zen"): the name map and the export map.
-// Ported from acr-setup-engineer's tools/car-catalog/zen.py and acrpkg.py.
+// Ported from tools/car-catalog/zen.py and acrpkg.py.
 
 const EXPORT_ENTRY = 72;
 
