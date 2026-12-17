@@ -3930,3 +3930,31 @@ test('travel() gives no direction across a hole of more than 0.05 s in the recor
   // the page gives no hole: its direction stays as it was
   assert.deepEqual(travel(holed, 8, frame).dir, [0, 0, 1], 'the page\'s call');
 });
+
+test('a contact point at exactly 0, 0, 0 gives no direction of travel, no slide and no wheel speed where it is used', async () => {
+  const { travel, slideAt, wheelAlong, contactAtZero, placeAt } = await import('../js/setups/telemetry.js');
+  // 40 records 0.01 s apart, the car going straight ahead (+z) at 10 m/s; record 20's front right contact point at 0, 0, 0
+  const n = 40, t = Float64Array.from({ length: n }, (_, i) => i * 0.01);
+  const P = new Float32Array(n * 12), H = new Float32Array(n * 12);
+  for (let i = 0; i < n; i++) for (let w = 0; w < 4; w++) {
+    P[i * 12 + w * 3] = 500 + (w % 2 ? -0.75 : 0.75); P[i * 12 + w * 3 + 2] = 800 + 10 * t[i] + (w < 2 ? 1.2 : -1.2); H[i * 12 + w * 3 + 2] = -1;
+  }
+  P.fill(0, 20 * 12 + 3, 20 * 12 + 6);
+  const c = { n, t, speedKmh: new Float32Array(n).fill(36), tyreContactPoint: P, tyreContactHeading: H, heading: new Float32Array(n) };
+  assert.equal(contactAtZero(P, 20, 1), true);
+  assert.equal(contactAtZero(P, 20, 0), false);
+  assert.equal(placeAt(P, 20), null);
+  const frame = { forward: [0, 0, 1], left: [1, 0, 0] };
+  // record 20 is the end of record 15's span, the start of record 25's, and record 20's own frame: no direction
+  for (const i of [15, 20, 25]) assert.equal(travel(c, i, frame), null, `record ${i}`);
+  for (const i of [14, 16, 24, 26]) assert.deepEqual(travel(c, i, frame).dir, [0, 0, 1], `record ${i}`);
+  // the rear two wheels alone: only record 20's frame holds the point
+  assert.deepEqual(travel(c, 15, frame, [2, 3]).dir, [0, 0, 1]);
+  assert.equal(travel(c, 20, frame, [2, 3]), null);
+  // the page's slide there: none, never a car going backwards
+  assert.deepEqual(slideAt(c, 15), { side: 0, ahead: 0 });
+  // each wheel's own speed: only the wheel whose point it is, and only where the point is an end of its span
+  const along = wheelAlong(c);
+  assert.ok(Number.isNaN(along[15 * 4 + 1]) && Number.isNaN(along[25 * 4 + 1]));
+  assert.ok(Math.abs(along[15 * 4] - 10) < 1e-3 && Math.abs(along[20 * 4 + 1] - 10) < 1e-3);
+});

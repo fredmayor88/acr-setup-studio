@@ -334,11 +334,18 @@ const CLOCK_BLANK_S = RECORD_GAP_S;
 // (km/h) at its first record
 const FINISH_ROLL_M = 5, FINISH_KMH = 20;
 
+/** Is wheel w's contact point of record i exactly 0, 0, 0: the game sends that now and then for one wheel of one record
+ *  (4 records in 35 recorded runs, all moving), and a place, a direction or a speed worked out from it is wrong. */
+export function contactAtZero(P, i, w) {
+  const o = i * 12 + w * 3;
+  return P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0;
+}
+
 /** The middle of the four contact points of record i from above, { x, y } in metres (x = minus the game's x, y = the
  *  game's z), before any check against the speed; null where a contact point is exactly 0, 0, 0 or the middle is not a
  *  number. The analysis's places start from it (js/analysis/place.js). */
 export function placeAt(P, i) {
-  for (let w = 0; w < 4; w++) { const o = i * 12 + w * 3; if (P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0) return null; }
+  for (let w = 0; w < 4; w++) if (contactAtZero(P, i, w)) return null;
   const c = contactMiddle(P, i);
   return Number.isFinite(c.x) && Number.isFinite(c.z) ? { x: -c.x, y: c.z } : null;
 }
@@ -1110,7 +1117,8 @@ export function wheelStates(cols, marks, kinds = ['air', 'bump', 'end', 'hit']) 
  *  of the frame's origin (the mean of the four contact points) from record i - 5 to i + 5, within
  *  the run. -> { dir: [x, 0, z] (unit, level frame: x to the car's left, z forward), angle } | null.
  *  angle: the slide angle in degrees, 0 to 90, between the direction of travel and the car's long
- *  axis (moving backwards, against the tail). null under 5 km/h or a displacement under 1 cm. `wheels`: whose contact
+ *  axis (moving backwards, against the tail). null under 5 km/h, a displacement under 1 cm, or a contact point at exactly 0, 0, 0 at either end or (the frame's) at
+ *  record i. `wheels`: whose contact
  *  points' middle (0 to 3, fl fr rl rr), all four unless given (the run analysis' countersteer takes the rear two).
  *  `holeS`: null too when two of the records it looks over are more than this apart; the run analysis
  *  gives TRAVEL_HOLE_S, the page none, as a run recorded at a low rate (one record every 0.06 s, test/fixtures'
@@ -1122,6 +1130,8 @@ export function travel(cols, i, frame, wheels = ALL_WHEELS, holeS = Infinity) {
   if (!(cols.speedKmh[i] >= TRAVEL_KMH)) return null;
   const ia = Math.max(0, i - TRAVEL_SPAN), ib = Math.min(n - 1, i + TRAVEL_SPAN);
   if (holeS < Infinity) for (let j = ia; j < ib; j++) if (T[j + 1] - T[j] > holeS + 1e-9) return null;
+  for (const w of wheels) if (contactAtZero(P, ia, w) || contactAtZero(P, ib, w)) return null;
+  for (let w = 0; w < 4; w++) if (contactAtZero(P, i, w)) return null;
   const a = ia * 12, b = ib * 12;
   let dx = 0, dz = 0;
   for (const w of wheels) { dx += (P[b + w * 3] - P[a + w * 3]) / wheels.length; dz += (P[b + w * 3 + 2] - P[a + w * 3 + 2]) / wheels.length; }
@@ -2114,7 +2124,7 @@ const ALONG = new WeakMap(), SLIP_RATIOS = new WeakMap();
  * between them, in all three directions, with the sign of its level part along the wheel. The heading points backwards
  * along the tyre: its opposite, level, is where the wheel points (the heading's own slope is not used: on the Fulvia's
  * rear wheels it points 7 % down where the wheels climb 6 %). NaN where the span does not fit in the run, holds a step of
- * more than TRAVEL_HOLE_S, or the heading has no level part. In a spin a wheel can slide backwards while the car's own
+ * more than TRAVEL_HOLE_S, the wheel's contact point is exactly 0, 0, 0 at either end, or the heading has no level part. In a spin a wheel can slide backwards while the car's own
  * forward speed is already positive again, so this is each wheel's, not the car's. null for a run without
  * tyreContactPoint or tyreContactHeading. -> Float64Array(4 n), worked out once per cols.
  */
@@ -2132,7 +2142,7 @@ export function wheelAlong(cols) {
     if (holes[b] !== holes[a] || !(dt > 0)) continue;
     for (let k = 0; k < 4; k++) {
       const j = i * 4 + k, hx = -H[j * 3], hz = -H[j * 3 + 2], hl = Math.hypot(hx, hz);
-      if (!(hl > 0)) continue;
+      if (!(hl > 0) || contactAtZero(P, a, k) || contactAtZero(P, b, k)) continue;
       const move = c => (P[b * 12 + k * 3 + c] - P[a * 12 + k * 3 + c]) / dt, level = (move(0) * hx + move(2) * hz) / hl;
       out[j] = Math.sign(level) * Math.hypot(level, move(1));
     }
