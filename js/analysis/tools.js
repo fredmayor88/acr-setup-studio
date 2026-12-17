@@ -1,14 +1,20 @@
-// The tools an AI program uses to ask about the player's saved runs, through the companion app's MCP server:
-// TOOLS, each { name, description, input (a JSON Schema) }, and answer(tool, argsJson, host), which gives the answer as
-// JSON text. Pure: no browser and no Node; the app runs it in its JavaScript engine, about 25 times slower than Node. It
-// reads nothing itself: everything comes through the host.
+// The tools an AI program uses to ask about the player's saved runs, through the companion app's MCP server, and the one
+// that saves a setup into the game: TOOLS, each { name, description, input (a JSON Schema) }, with writes: true on a tool
+// that writes (only save_setup; the app then does not list it as read-only), and answer(tool, argsJson, host), which gives
+// the answer as JSON text. Pure: no browser and no Node; the app runs it in its JavaScript engine, about 25 times slower
+// than Node. It reads and writes nothing itself: everything goes through the host.
 //
 // The host, as the app gives it (all synchronous):
 //   host.runs() -> [{ name, size, modified (ms since 1970) }], newest first;
 //   host.runBytes(name) -> Uint8Array, or null for a run that is missing or a name that is not one;
 //   host.cars() -> the cars' slugs; host.carData(slug) -> { data, game, gearing } or null;
 //   (host.setups is not used: carData's data.setups hold the cars' default setups, so the app need not give it);
-//   host.saveBytes() -> the game's setups save file, Uint8Array or null; host.log(text).
+//   host.saveBytes() -> the game's setups save file, Uint8Array or null; host.log(text);
+//   host.writeSave(next, was) -> { backup }: the new save file written over the one it was built from (both base64 text;
+//   was: exactly what saveBytes gave), with a backup first (its file name), never while the game runs. It throws an
+//   Error whose code is 'game-running', 'changed' (the file is not `was` any more), 'no-save', 'not-a-setups-save' or
+//   'save-failed'; after save-failed it is not known whether the file was written, after the others it was not. An app
+//   without it cannot save.
 //   A host function may throw an Error whose code is 'runs-folder', 'unreadable', 'too-large' or 'car-data': each has
 //   its own sentence here (HOST_TEXT); the host's own message is never shown.
 //
@@ -20,7 +26,8 @@
 // only when the player's own setups count for it (run.js usesOwn).
 // Every answer about a run whose numbers came from the physics model says which setup they are of
 // (setupTag) when that is worth saying: the setup was named, its check is not 'fits', or its brake bias is off.
-// Nothing is worked out over all saved runs, and nothing is written.
+// Nothing is worked out over all saved runs. Only save_setup writes, and only through host.writeSave (saveSetup.js): when
+// the player asked for a setup to be saved.
 
 import { AnalysisError } from './errors.js';
 import { carOf, namedSetup, openRun } from './run.js';
@@ -33,6 +40,7 @@ import { MOST_PLACES, ROADS, ROAD_MEANS, SNOW_TYRES, unusedGrip } from './grip.j
 import { tyreGameNames } from './slide.js';
 import { OFF_LINE_M, compareRuns } from './compare.js';
 import { notLegal, setupInfo } from './setupInfo.js';
+import { SAVE_NAME_MAX, SAVE_TEXT, saveBuilt, saveRequest, savedAnswer, savedAt } from './saveSetup.js';
 import { distanceOf, timeOf } from './along.js';
 import { RUN_FILE_EXT } from '../setups/runfile.js';
 import { carSetups, parseSave } from '../setups/savefile.js';
@@ -59,7 +67,7 @@ const ROAD = { type: 'string', enum: [...ROADS], description: `Whether the road 
 const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids with '
   + `their names in the game), or "unknown". The game does not record it: ask the player, never guess. ${SNOW_TYRES}` };
 // "own" and its kin belong to the argument that names the setup (OWN_OF): without it they are a bad request
-const OWN_OF = { own: 'setup', otherOwn: 'otherSetup', againstOwn: 'against' };
+const OWN_OF = { own: 'setup', otherOwn: 'otherSetup', againstOwn: 'against', fromOwn: 'from' };
 const OWN = key => ({ type: 'boolean', description: `true to take the player's own setup named in "${OWN_OF[key]}" when the car also has a default `
   + `setup of that name (the answer says when both exist); without it, false: the default setup. Send true only together with "${OWN_OF[key]}".` });
 const VALUES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MOST_VALUES, description: `1 to ${MOST_VALUES} measurement ids from `
@@ -217,7 +225,7 @@ export const TOOLS = [
       + 'it at rest, as the site\'s Setups page shows it (weight on each axle, ride height, rake, wheel rate, motion ratio, ride frequency, '
       + 'camber, toe, free travel to each stop, tyre stiffness), the gearing (top speed per gear), the tyres\' grip data as raw game values, '
       + 'and what is not known. Give a run (its setup) or a car and a setup name. With a car alone (no run is needed): the names of its default '
-      + 'setups and of the player\'s own, and its tyres, to choose from. Optionally with some values changed, or against a second '
+      + 'setups and of the player\'s own, its stages with their surfaces, and its tyres, to choose from. Optionally with some values changed, or against a second '
       + 'setup, by name (against) or the setup of a second run (againstRun): then the differences. To check a setup made elsewhere, send all its '
       + 'values as changes in one call: the answer says whether every value is legal and names each one that is not. It gives the model at '
       + 'rest, not how the car would behave on the road.',
@@ -243,6 +251,36 @@ export const TOOLS = [
         + 'travel where no stop touches, every 10 mm, up to the free travel to each stop the answer gives at rest (default false; it takes a '
         + 'few seconds more).' },
     }),
+  },
+  {
+    name: 'save_setup',
+    description: 'Saves a setup of a car into the game\'s save file of setups, as the site\'s Setups page saves one: this tool writes into the '
+      + 'game\'s save file; every other tool only reads. Call it only when the player asked for a setup to be saved, and tell the player the '
+      + 'name, the stage and the values first. The setup is one of the car\'s setups by name ("from") with any values changed ("changes", '
+      + 'taken as the tool setup takes them); every value must be legal on the surface it is saved for, else nothing is saved and each value '
+      + 'that is not is named. The game must be closed. The companion app keeps a backup of the file before it writes. A name the car already '
+      + 'has in the file is refused unless "replace" is true: the new setup then takes that one\'s place in the game\'s list. The game lists '
+      + 'the new setup after its next start. The tool setup with a car alone gives the stages, their surfaces and the setups to choose from.',
+    writes: true,
+    input: object({
+      car: { ...CAR, description: 'The car\'s id, such as "lancia-stratos".' },
+      name: { type: 'string', description: `The new setup's name as the game will list it: 1 to ${SAVE_NAME_MAX} characters once the spaces at its `
+        + 'ends are left out, as the game\'s own name box takes. A longer name is refused, never cut.' },
+      stage: { type: 'string', description: 'The stage the setup is saved for, by id, such as "Saverne": one of the car\'s stages, which the tool '
+        + 'setup with the car alone lists (stages).' },
+      surface: { type: 'string', description: 'The surface the setup is saved for, such as "Tarmac": one of the surfaces the car\'s stages are '
+        + 'listed with. Every value must be legal on it. A surface the stage is not listed with is taken all the same, as the game allows it, '
+        + 'and the answer says so.' },
+      from: { ...SETUP, description: 'The setup to start from, by name: one of the car\'s default setups, such as "Tarmac · Balanced", or one of '
+        + 'the player\'s own from the game\'s save file.' },
+      fromOwn: OWN('fromOwn'),
+      changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }: a number for a '
+        + 'setting of a range, one of its options for a setting of options; any number of settings in any order, a whole setup included. They '
+        + 'are taken as the tool setup takes them, so a caliper or pads not given that do not fit the part they go on are changed and named '
+        + 'in alsoChanged. Without it: the values of "from" as they are.' },
+      replace: { type: 'boolean', description: 'true to save over the car\'s setup of this name in the save file: the new setup takes its place '
+        + 'in the game\'s list. Without it (false), a name the car already has is refused and nothing is saved.' },
+    }, ['car', 'name', 'stage', 'surface', 'from']),
   },
 ];
 const BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
@@ -348,10 +386,10 @@ function carsOf(host) {
   return s.cars;
 }
 
-/** The player's own setups from the save file: { bySlug: { <slug>: [...] }, version, note }; read again only when its bytes change. */
-function ownOf(host, cars) {
+/** The player's own setups from the save file: { bySlug: { <slug>: [...] }, version, note }; read again only when its bytes
+ *  change. `bytes`: the save file as just read, when the caller read it (save_setup reads it once for both). */
+function ownOf(host, cars, bytes = host.saveBytes()) {
   const s = stateOf(host);
-  const bytes = host.saveBytes();
   const same = (a, b) => a === b || (a && b && a.length === b.length && a.every((x, i) => x === b[i]));
   if (s.save && same(s.save.bytes, bytes)) return s.save;
   let bySlug = {}, note = null;
@@ -731,11 +769,9 @@ function setupAnswer(host, args) {
 // the arguments that work on a setup: without a run they need "setup"
 const SETUP_KEYS = ['own', 'tyre', 'changes', 'against', 'againstOwn', 'againstRun', 'alongTravel'];
 
-/** The date and time a save file holds for a setup (the game's clock as it wrote it): 'YYYY-MM-DD HH:MM'. */
-const savedAt = d => `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`;
-
 /** The setup tool with a car alone: what there is to name for that car (no values): its default setups, the player's own
- *  (newest first; the reason when the save file is missing or cannot be read) and its tyres, as run_overview names them. */
+ *  (newest first; the reason when the save file is missing or cannot be read), its stages (what save_setup saves a setup
+ *  for) and its tyres, as run_overview names them. */
 function carSetupsAnswer(car, own) {
   const stage = id => car.stages.find(s => s.id === id);
   const mine = own.note ? { notKnown: own.note } : (own.bySlug[car.slug] ?? []).map(s => ({
@@ -749,6 +785,7 @@ function carSetupsAnswer(car, own) {
     car: car.slug, name: car.game.name,
     defaultSetups: car.data.setups.map(s => ({ name: s.name, surface: s.surface })),
     ownSetups: mine,
+    stages: car.stages.map(s => ({ id: s.id, name: s.name, location: s.location, surfaces: s.surfaces })),
     tyres: { ofCar: ids, namesInGame: tyreGameNames(ids) },
     next: 'The tool setup with "car" and "setup" (one of these names) gives every setting of that setup with its legal values: the range and '
       + 'step, or every option, the game takes on its surface. "own": true takes the player\'s own setup where a default one has the same '
@@ -756,7 +793,8 @@ function carSetupsAnswer(car, own) {
     units: { 'ownSetups.surface': 'the surface the setup is for: the one the save file names, else the first surface of the stage it was saved for; null: neither '
       + 'names one, and the tool setup then takes the car\'s ranges that hold on no particular surface (no surface\'s own range) and the car\'s first tyres',
       'ownSetups.track': 'the stage the setup was saved for, as a run\'s track names it; null: none', 'ownSetups.saved': 'the date and time the '
-      + 'save file holds for it (the game\'s clock as it wrote it)', 'tyres.ofCar': 'the ids the arguments "tyre" take' },
+      + 'save file holds for it (the game\'s clock as it wrote it)', stages: 'the stages a setup can be saved for (save_setup\'s "stage" takes the id), '
+      + 'each with the surfaces the game lists it with', 'tyres.ofCar': 'the ids the arguments "tyre" take' },
   };
   return Array.isArray(mine) ? fitList(out, 'ownSetups', 'own setups', 'Name one with "setup" all the same: the tool setup finds every own setup by name.') : out;
 }
@@ -786,6 +824,60 @@ function otherRun(host, name, car) {
       + 'is the first one\'s: to set a setup you know against this one, name it with "against" instead of "againstRun".');
   }
   return run;
+}
+
+// ------------------------------------------------------------------ save_setup
+
+// host.writeSave's refusals, each with its own sentence (SAVE_TEXT); anything else it throws is save-failed
+const WRITE_CODES = ['game-running', 'changed', 'no-save', 'not-a-setups-save', 'save-failed'];
+
+/** The save file as the host gives it, or null; a read that fails is refused (nothing can be built on it). */
+function saveRead(host) {
+  try { return host.saveBytes() ?? null; } catch (e) {
+    try { host.log?.(`save_setup: the save file could not be read: ${e?.message ?? e}`); } catch { /* the log is no part of the answer */ }
+    throw new AnalysisError('no-save', SAVE_TEXT.unreadable);
+  }
+}
+
+/** Forget the player's own setups kept from the save file, so the next question reads the file as it is now. The count
+ *  of reads stays: a kept run that used the old ones is opened again (runOf compares it). */
+function forgetSave(host) {
+  const s = stateOf(host);
+  if (s.save) s.save = { ...s.save, bytes: undefined };
+}
+
+/** save_setup (saveSetup.js does the work): the values checked, then the file built and written; on 'changed' read and
+ *  built once more with the same values, as the page's save does (companion.js saveThrough). Nothing is written when a step
+ *  refuses. */
+function saveSetupAnswer(host, args) {
+  if (typeof host.writeSave !== 'function') throw new AnalysisError('cannot-save', SAVE_TEXT['cannot-save']);
+  const cars = carsOf(host);
+  if (!Object.hasOwn(cars, args.car)) {
+    throw new AnalysisError('unknown-car', `There is no car "${args.car}". The cars are ${list(Object.keys(cars).map(quote))}.`);
+  }
+  const car = carOf(args.car, cars[args.car]);
+  let bytes = saveRead(host);
+  const request = saveRequest(car, ownOf(host, cars, bytes).bySlug[car.slug] ?? [], args);
+  const { from } = request;
+  const fromTag = { name: from.name, source: from.from === 'own' ? 'one of the player\'s own' : 'a default setup of the car', surface: from.surface,
+    ...(from.both ? { alsoNamed: bothText(from.name, from.from, '"fromOwn"') } : {}) };
+  for (let attempt = 1; ; attempt++) {
+    const built = saveBuilt(car, bytes, request, new Date());
+    let wrote;
+    try {
+      wrote = host.writeSave(built.next.toBase64(), bytes.toBase64());
+    } catch (e) {
+      forgetSave(host); // after save-failed the file may have changed
+      const code = WRITE_CODES.includes(e?.code) ? e.code : 'save-failed';
+      if (code === 'changed' && attempt < 2) { bytes = saveRead(host); continue; }
+      if (!WRITE_CODES.includes(e?.code)) {
+        try { host.log?.(`save_setup: writeSave failed: ${e?.code ?? ''} ${e?.message ?? e}`); } catch { /* the log is no part of the answer */ }
+      }
+      throw new AnalysisError(code, SAVE_TEXT[code]);
+    }
+    forgetSave(host);
+    return savedAnswer(car, request, built, typeof wrote?.backup === 'string' ? wrote.backup : null, fromTag);
+  }
 }
 
 // ------------------------------------------------------------------ the answer
@@ -877,6 +969,7 @@ function ask(tool, args, host) {
       return tagged(withA, b, used, 'otherSetup', 'setup' in withA ? 'setup' : 'other', '"otherOwn"');
     }
     case 'setup': return setupAnswer(host, args);
+    case 'save_setup': return saveSetupAnswer(host, args);
     default: throw new Error(`no tool ${tool}`);
   }
 }

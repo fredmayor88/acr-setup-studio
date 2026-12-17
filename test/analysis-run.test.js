@@ -33,7 +33,9 @@ const def = (data, name) => data.setups.find(s => s.name === name);
 const tarmac = def(stratos, 'Tarmac · Balanced'), gravel = def(stratos, 'Gravel · Balanced');
 
 test('the error codes, and an AnalysisError carries its code and its sentence', () => {
-  assert.deepEqual([...ERROR_CODES], ['not-a-run', 'unknown-run', 'unknown-car', 'ambiguous-car', 'unknown-setup', 'bad-request', 'not-known']);
+  assert.deepEqual([...ERROR_CODES], ['not-a-run', 'unknown-run', 'unknown-car', 'ambiguous-car', 'unknown-setup', 'bad-request', 'not-known',
+    // save_setup's
+    'not-legal', 'name-taken', 'no-save', 'cannot-save', 'game-running', 'changed', 'not-a-setups-save', 'save-failed']);
   const e = new AnalysisError('not-known', 'Not known.');
   assert.ok(e instanceof Error);
   assert.equal(e.name, 'AnalysisError');

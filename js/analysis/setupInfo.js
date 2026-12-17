@@ -20,6 +20,9 @@
 // against, values lists only the settings that differ. units holds only the fields the answer holds. The numbers are
 // rounded as the Setups page shows them.
 //
+// save_setup (saveSetup.js) takes a setup with changes and the values not legal on a surface from here too
+// (setupWithChanges, notLegalOn), so it resolves them exactly as this tool does.
+//
 // Given: what the page shows (a model value that is the page's own number) and what the checked model gives. Not given,
 // with the reason (notKnown): the roll centre, the front and rear roll stiffness, the damping ratio, and camber and toe
 // along the travel (the page gives them at rest only).
@@ -147,6 +150,37 @@ function notLegalOf(params, values) {
 export function notLegal(car, setup) {
   const params = paramsForSurface(car.data.params, setup.surface || undefined);
   return [...notLegalOf(params, setup.values)].map(([id, problem]) => ({ id, problem }));
+}
+
+/** For save_setup: each value the car's data does not take on `surface` (the Setups page's check before a save), with
+ *  what it takes there: [{ id, value, problem, legal }], legal in words: the range and step, or every option. */
+export function notLegalOn(car, surface, values) {
+  const params = paramsForSurface(car.data.params, surface || undefined), byId = new Map(params.map(p => [p.id, p]));
+  return [...notLegalOf(params, values)].map(([id, problem]) => {
+    const p = byId.get(id);
+    const legal = isNumeric(p) ? `${p.min} to ${p.max}${p.unit ? ` ${p.unit}` : ''} in steps of ${p.step}`
+      : options(p, values).length ? list(options(p, values).map(o => quote(o.id)), 'or') : 'no option with the other values as they are';
+    return { id, value: shown(p, values[id]), problem, legal };
+  });
+}
+
+/** For save_setup: the setup with `changes` taken as the setup tool takes them (withChanges, with the ranges of the
+ *  setup's own surface): { values, changed: [{ id, from, to }] (the settings whose value differs, as changed.values gives
+ *  them, the tool's own changes last), alsoChanged: the sentence on those, or null }. Without changes: the setup's values.
+ *  Throws bad-request with the setup tool's sentences. */
+export function setupWithChanges(car, setup, changes) {
+  const c = withChanges(paramsForSurface(car.data.params, setup.surface || undefined), setup, changes);
+  if (!c) return { values: { ...setup.values }, changed: [], alsoChanged: null };
+  const ids = [...c.changedIds, ...c.alsoChanged.map(x => x.id)];
+  return { values: c.values, changed: ids.map(id => ({ id, from: setup.values[id] ?? null, to: c.values[id] })),
+    alsoChanged: c.alsoChanged.length ? alsoChangedText(c.alsoChanged) : null };
+}
+
+/** The sentence on the settings the tool changed by itself (withChanges' alsoChanged). */
+function alsoChangedText(also) {
+  return `${list(also.map(x => `${x.id} from "${x.from}" to "${x.to}"`))} ${also.length > 1 ? 'were' : 'was'} changed by the tool: the game's options `
+    + 'of a part depend on the part it fits, and the option before does not fit the part it goes on; the tool took the option of the same name '
+    + 'for it, else its first, as the Setups page does.';
 }
 
 /** The values of a setup with every legal value (the range and step, or every option) and default; `only`: the ids to give
@@ -427,9 +461,7 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
       values: ids.map(id => ({ id, from: setup.values[id] ?? null, to: changed.values[id],
         ...(wrongAfter.has(id) ? { legal: false, problem: wrongAfter.get(id) } : {}) })),
       ...(ids.length ? {} : { same: 'Every value asked for is the setup\'s own: nothing changed.' }),
-      ...(changed.alsoChanged.length ? { alsoChanged: `${list(changed.alsoChanged.map(x => `${x.id} from "${x.from}" to "${x.to}"`))} `
-        + `${changed.alsoChanged.length > 1 ? 'were' : 'was'} changed by the tool: the game's options of a part depend on the part it fits, and the option `
-        + 'before does not fit the part it goes on; the tool took the option of the same name for it, else its first, as the Setups page does.' } : {}),
+      ...(changed.alsoChanged.length ? { alsoChanged: alsoChangedText(changed.alsoChanged) } : {}),
       atRest: differences(rest.numbers, after.numbers),
     };
     const gearsAfter = gearingOf(car, changed.values, setup.compound);

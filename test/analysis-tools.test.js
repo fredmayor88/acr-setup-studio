@@ -75,10 +75,11 @@ function remade(made, cols, { track = made.track, setup = made.setup, minutes = 
 
 test('the tools, their descriptions and inputs', () => {
   assert.deepEqual(TOOLS.map(t => t.name), ['list_runs', 'run_overview', 'list_measurements', 'measure', 'series', 'corners', 'events',
-    'shifts', 'unused_grip', 'compare_runs', 'setup']);
+    'shifts', 'unused_grip', 'compare_runs', 'setup', 'save_setup']);
   const shared = {};
   for (const t of TOOLS) {
-    assert.deepEqual(Object.keys(t), ['name', 'description', 'input'], t.name);
+    // only the tool that writes says so (writes: true; test/analysis-save-setup.test.js)
+    assert.deepEqual(Object.keys(t), t.name === 'save_setup' ? ['name', 'description', 'writes', 'input'] : ['name', 'description', 'input'], t.name);
     assert.match(t.description, /^[A-Z].*\.$/s, t.name);
     assert.doesNotMatch(t.description, /\baverage\b|\bdrive\b|\bshould\b|\btry\b|\bbetter\b|\bimprove/i, t.name);
     assert.equal(t.input.type, 'object', t.name);
@@ -87,8 +88,8 @@ test('the tools, their descriptions and inputs', () => {
       assert.ok(typeof p.description === 'string' && p.description.length > 20, `${t.name}.${k}`);
       assert.doesNotMatch(p.description, /\baverage\b|\bshould\b|\btry\b/i, `${t.name}.${k}`);
       // one description per argument, the same in every tool that takes it
-      // the setup tool's run, car and setup say what they mean there
-      if (['run', 'car', 'setup', 'road', 'tyre'].includes(k) && t.name !== 'setup') {
+      // the setup tool's run, car and setup say what they mean there, as save_setup's car does
+      if (['run', 'car', 'setup', 'road', 'tyre'].includes(k) && t.name !== 'setup' && t.name !== 'save_setup') {
         if (shared[k]) assert.deepEqual(p, shared[k], `${t.name}.${k} is the same as elsewhere`);
         else shared[k] = p;
       }

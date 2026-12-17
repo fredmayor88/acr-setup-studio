@@ -148,11 +148,11 @@ function nameHint(car, own) {
   return `the setup argument: one of the car's default setups, ${list(quoted(car.data.setups.map(d => d.name)))}${mine}`;
 }
 
-/** A setup named by the caller: { name, surface, values, compound, from: 'default' | 'own', both } of the car (carOf's):
+/** A setup named by the caller: { name, surface, values, compound, from: 'default' | 'own', both, time } of the car (carOf's):
  *  one of its default setups, else the newest of the player's own (`own`: savefile.js carSetups' entries of the car) of
  *  that name; with preferOwn the player's own first. both: the car has a default setup and the player an
- *  own one of that name. Throws unknown-setup when the car has none of that name. The setup tool names setups
- *  the same way. */
+ *  own one of that name; time: an own setup's (a Date), by which save_setup finds it again in the file. Throws
+ *  unknown-setup when the car has none of that name. The setup tool names setups the same way. */
 export function namedSetup(car, own, name, preferOwn = false) {
   const d = car.data.setups.find(x => x.name === name);
   // the newest of the player's own setups of that name
@@ -161,7 +161,7 @@ export function namedSetup(car, own, name, preferOwn = false) {
   if (d && !(preferOwn && mine)) return { name: d.name, surface: d.surface, values: { ...d.values }, compound: startCompound(car.data, d.surface), from: 'default', both };
   if (mine) {
     return { name: mine.name, surface: mine.surface, values: saveSetupValues(car.data, s => paramsForSurface(car.data.params, s), mine),
-      compound: startCompound(car.data, mine.surface), from: 'own', both };
+      compound: startCompound(car.data, mine.surface), from: 'own', both, time: mine.time };
   }
   const names = [...new Set(own.map(s => s.name))];
   const ownText = names.length ? `; the player's own: ${list(quoted(names.slice(0, OWN_NAMED_MAX)))}${names.length > OWN_NAMED_MAX
