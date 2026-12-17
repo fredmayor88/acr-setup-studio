@@ -524,6 +524,7 @@
   "The dot's angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h.": "Der Winkel des Punkts zur Mittellinie ist der Driftwinkel, und sein Abstand zum Dreieck zeigt, wie schnell sich das Auto seitlich bewegt, in km/h.",
   "Sideways score: one number for the whole run.": "Driftwertung: eine einzige Zahl für die ganze Fahrt.",
   "Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds.": "Jeder Drift erhöht sie: je größer der Driftwinkel und je höher die Geschwindigkeit, desto mehr.",
+  "Only slides between the start and the finish count.": "Nur Drifts zwischen Start und Ziel zählen.",
   "A smooth slide counts in full: the angle goes up once and comes down once.": "Ein sauberer Drift zählt voll: Der Winkel steigt einmal und fällt einmal.",
   "If the angle goes up and down more than that, the slide loses part of its score.": "Wenn der Winkel öfter steigt und fällt, verliert der Drift einen Teil seiner Wertung.",
   "A slide counts when its angle is over 5° for at least 0.3 s.": "Ein Drift zählt, wenn sein Winkel mindestens 0.3 s lang über 5° liegt.",

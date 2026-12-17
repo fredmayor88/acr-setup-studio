@@ -6229,6 +6229,7 @@ function layout() {
                     tr("The dot's angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h."))),
                   h('p', {}, sentences(tr('Sideways score: one number for the whole run.'),
                     tr('Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds.'),
+                    tr('Only slides between the start and the finish count.'),
                     tr('A smooth slide counts in full: the angle goes up once and comes down once.'),
                     tr('If the angle goes up and down more than that, the slide loses part of its score.'),
                     tr('A slide counts when its angle is over 5° for at least 0.3 s.'),

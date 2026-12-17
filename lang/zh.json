@@ -524,6 +524,7 @@
   "The dot's angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h.": "圆点与中线之间的角度是侧滑角，与三角形的距离是车辆的横向移动速度，单位为 km/h。",
   "Sideways score: one number for the whole run.": "侧滑得分：整次行驶的一个总分。",
   "Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds.": "每次侧滑都会加分：侧滑角越大、速度越高，加分越多。",
+  "Only slides between the start and the finish count.": "只计算起点和终点之间的侧滑。",
   "A smooth slide counts in full: the angle goes up once and comes down once.": "流畅的侧滑计满分：角度只增大一次、减小一次。",
   "If the angle goes up and down more than that, the slide loses part of its score.": "如果角度增减的次数更多，该侧滑会失去部分得分。",
   "A slide counts when its angle is over 5° for at least 0.3 s.": "侧滑角超过 5° 且持续至少 0.3 s 才算一次侧滑。",

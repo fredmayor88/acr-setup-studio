@@ -1699,16 +1699,16 @@ export function distanceText(metres) {
   return typeof metres === 'number' && Number.isFinite(metres) ? `${(metres / 1000).toFixed(1)} km` : '';
 }
 
-/** One number for the whole run: the sum of the scores of every slide of the run (see slides: all
+/** One number for the stage: the sum of the scores of every slide of the stage (see allSlides and slides: all
  *  of them, also those the list leaves out; a slide that ends with the car stopped scores 0), so a bigger angle, a higher speed and a longer slide score
  *  more, and a slide whose angle goes up and down more than once scores less. A moment over 5 degrees
  *  that is not part of a slide (a run under 0.3 s) adds nothing. `total` is that sum, `score` the total
  *  rounded. `distance`: over the records after the first, with dt from 0 to 0.1 s (a larger one is a
  *  hole in the recording, a negative one is out too) and a speed that is a number, the sum of speed /
- *  3.6 * dt. null when under 100 m were driven. Worked out once per cols. -> { score, total, distance (m) } | null */
+ *  3.6 * dt, over the stage's records. null when under 100 m of the stage were driven. Worked out once per cols. -> { score, total, distance (m) } | null */
 export function sidewaysScore(cols) {
   if (SLIDE_SCORES.has(cols)) return SLIDE_SCORES.get(cols);
-  const distance = runLengthM(cols);
+  const distance = runLengthM(slideStage(cols).part);
   let r = null;
   if (distance >= SLIDE_MIN_M) {
     let total = 0;
@@ -1736,14 +1736,38 @@ function standsAfter(cols, to) {
   return false;
 }
 
-/** Every slide of the run, in run order: [{ from, to, score, peak, smooth, failed }] (see slides).
+/** Every slide of the stage, in run order: [{ from, to, score, peak, smooth, failed }] (see slides), from and to
+ *  counted in the run's records. Only the stage's records count (stageSpan, as the analysis takes them; the whole run
+ *  without a stage clock that rises): a slide that goes on over the finish counts up to the finish, one that began
+ *  before the start counts from the start, and the car standing after the finish does not make a slide failed.
  *  A failed slide (failed: true, see standsAfter: the car stands within 1 s of its end) has score 0, the rest of
  *  its entry stays. Worked out once per cols; slides and sidewaysScore both read it, and so does the analysis
  *  (js/analysis/groups/motion.js, each record's slide score). The array is shared: do not change it. */
 export function allSlides(cols) {
   let all = SLIDE_ALL.get(cols);
   if (all) return all;
-  all = [];
+  const { part, from: at } = slideStage(cols);
+  all = at ? slidesIn(part).map(s => ({ ...s, from: s.from + at, to: s.to + at })) : slidesIn(part);
+  SLIDE_ALL.set(cols, all);
+  return all;
+}
+
+/** The records the slides count: the stage's (stageSpan), as columns of their own (stagePart; the run's own columns when
+ *  the stage is all of them, or the run has no stage clock that rises), and the index of their first record in the
+ *  run. Worked out once per cols. -> { part, from } */
+function slideStage(cols) {
+  let st = SLIDE_STAGES.get(cols);
+  if (st) return st;
+  const span = stageSpan(cols);
+  st = !span || (span.from === 0 && span.to === cols.n - 1) ? { part: cols, from: 0 } : { part: stagePart(cols, span.from, span.to), from: span.from };
+  SLIDE_STAGES.set(cols, st);
+  return st;
+}
+const SLIDE_STAGES = new WeakMap(); // cols -> slideStage
+
+/** allSlides on the records of `cols` alone, from and to counted in them. */
+function slidesIn(cols) {
+  const all = [];
   const sp = slidePoints(cols), count = sp.side.length, T = cols.t;
   const first = new Int32Array(count).fill(-1), last = new Int32Array(count).fill(-1);
   for (let i = 0; i < cols.n; i++) {
@@ -1769,11 +1793,10 @@ export function allSlides(cols) {
     }
     a = b;
   }
-  SLIDE_ALL.set(cols, all);
   return all;
 }
 
-/** The parts of the run where the car slid the most, best first, at most `most`:
+/** The parts of the stage where the car slid the most, best first, at most `most`:
  *  [{ from, to, score, peak, smooth, failed }]. A slide is a run of neighbouring pieces of slidePoints whose slide angle
  *  atan2(|side|, |ahead|) is over 5 degrees (SLIDE_COUNT_DEG), at least 6 pieces (0.3 s) long. from: the first record
  *  of its first piece, to: the last record of its last piece (a record belongs to the piece slidePoints

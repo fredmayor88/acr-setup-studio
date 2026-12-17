@@ -524,6 +524,7 @@
   "The dot's angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h.": "El ángulo del punto respecto a la línea central es el ángulo de derrape, y su distancia al triángulo es la velocidad lateral del coche, en km/h.",
   "Sideways score: one number for the whole run.": "Puntuación: un solo número para toda la pasada.",
   "Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds.": "Cada derrape suma: cuanto mayor es el ángulo de derrape y más alta la velocidad, más suma.",
+  "Only slides between the start and the finish count.": "Solo cuentan los derrapes entre la salida y la meta.",
   "A smooth slide counts in full: the angle goes up once and comes down once.": "Un derrape limpio cuenta entero: el ángulo sube una vez y baja una vez.",
   "If the angle goes up and down more than that, the slide loses part of its score.": "Si el ángulo sube y baja más veces, el derrape pierde parte de su puntuación.",
   "A slide counts when its angle is over 5° for at least 0.3 s.": "Un derrape cuenta cuando su ángulo supera los 5° durante al menos 0.3 s.",

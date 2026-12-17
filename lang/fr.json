@@ -524,6 +524,7 @@
   "The dot's angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h.": "L'angle du point par rapport à la ligne centrale est l'angle de dérive, et sa distance au triangle est la vitesse latérale de la voiture, en km/h.",
   "Sideways score: one number for the whole run.": "Score de glisse : un seul nombre pour tout le passage.",
   "Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds.": "Chaque glisse l'augmente : plus l'angle de dérive est grand et plus la vitesse est élevée, plus elle ajoute de points.",
+  "Only slides between the start and the finish count.": "Seules les glisses entre le départ et l'arrivée comptent.",
   "A smooth slide counts in full: the angle goes up once and comes down once.": "Une glisse propre compte en entier : l'angle monte une fois et redescend une fois.",
   "If the angle goes up and down more than that, the slide loses part of its score.": "Si l'angle monte et descend plus que cela, la glisse perd une partie de son score.",
   "A slide counts when its angle is over 5° for at least 0.3 s.": "Une glisse compte quand son angle dépasse 5° pendant au moins 0.3 s.",

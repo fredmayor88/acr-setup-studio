@@ -2,7 +2,7 @@
 // the analysis (js/analysis/run.js), and the slides counted on the stage alone. Made-up runs only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stageSpan } from '../js/setups/telemetry.js';
+import { allSlides, mapLine, mapSlides, runLengthM, sidewaysScore, slides, stageSpan } from '../js/setups/telemetry.js';
 import { openRun } from '../js/analysis/run.js';
 import { decodeRun } from '../js/setups/runfile.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
@@ -72,4 +72,72 @@ test('stageSpan: the analysis\'s run reads the same stage', () => {
   const run = openRun({ name: made.name, bytes: made.bytes, carData: allCarData(), setups: {} });
   const span = stageSpan(cols);
   assert.deepEqual([span.from, span.to], [run.fileFrom, run.fileTo]);
+});
+
+test('slides count the stage only: one going on over the finish up to the finish, one begun before the start from the start; none after', () => {
+  // 120 pieces (6 s): slides at pieces 10 to 30 (over the start at piece 20), 70 to 90 (over the finish at piece 80)
+  // and 100 to 110 (after it); the clock runs from record 400 to 1599 and stands 2 s on its final time
+  const base = slideRun(angles(120, [10, 30, 30], [70, 90, 30], [100, 110, 30]));
+  const S = new Int32Array(base.n);
+  clockRun(S, 0, 400, 1599);
+  for (let i = 1600; i < base.n; i++) S[i] = S[1599];
+  const c = { ...base, stageMs: S }, sp = stageSpan(c);
+  assert.equal(sp.from, 399);
+  const all = allSlides(c);
+  assert.equal(all.length, 2);
+  assert.equal(all[0].from, sp.from, 'from the start');
+  assert.equal(all[1].to, sp.to, 'up to the finish');
+  // the whole run (no clock) has the three slides, each longer
+  const whole = allSlides(base);
+  assert.equal(whole.length, 3);
+  assert.ok(whole[0].score > all[0].score && whole[1].score > all[1].score);
+  const score = sidewaysScore(c);
+  assert.equal(score.total, all[0].score + all[1].score);
+  assert.equal(score.distance, runLengthM({ ...c, n: sp.to - sp.from + 1, t: c.t.subarray(sp.from, sp.to + 1), speedKmh: c.speedKmh.subarray(sp.from, sp.to + 1) }),
+    'the distance of the stage');
+  // the list and the map's band read the same slides
+  assert.deepEqual(slides(c, Infinity).map(s => s.from).sort((a, b) => a - b), all.map(s => s.from));
+  const rec = mapLine(c).record, band = mapSlides(c);
+  for (let j = 0; j < rec.length; j++) if (rec[j] < sp.from || rec[j] > sp.to) assert.equal(band[j], 0, `record ${rec[j]}`);
+});
+
+test('slides: the car standing after the finish does not make the slide over the finish failed; under 100 m of stage: no score', () => {
+  const base = slideRun(angles(160, [70, 90, 30]));
+  // standing (2 km/h) from piece 92 for 0.25 s, after the finish at piece 80
+  for (let i = 92 * 20; i < 97 * 20; i++) base.speedKmh[i] = 2;
+  assert.ok(allSlides(base)[0].failed, 'the whole run: failed');
+  const S = new Int32Array(base.n);
+  clockRun(S, 0, 400, 1599);
+  for (let i = 1600; i < base.n; i++) S[i] = S[1599];
+  const c = { ...base, stageMs: S }, [s] = allSlides(c);
+  assert.equal(s.failed, false);
+  assert.ok(s.score > 0);
+  // the stage is 3 s and the whole run 8 s: at 130 km/h the stage is 108 m, at 100 km/h 83 m (no score), while the whole
+  // run is 222 m
+  const slow = { ...slideRun(angles(160, [70, 90, 30]), 130), stageMs: S };
+  assert.ok(sidewaysScore(slow).distance < 120 && sidewaysScore(slow).distance >= 100, `${sidewaysScore(slow).distance} m`);
+  const slower = { ...slideRun(angles(160, [70, 90, 30]), 100), stageMs: S };
+  assert.equal(sidewaysScore(slower), null, 'under 100 m of stage');
+  assert.ok(runLengthM(slower) >= 100, 'the whole run is longer');
+});
+
+test('slides: of two attempts, the one that counts; the analysis\'s run reads the same stage and the same slides', () => {
+  const base = slideRun(angles(120, [10, 25, 30], [60, 75, 30]));
+  // a first attempt from 100 to 599 with the first slide, a restart, and a second from 800 to the end that rises more
+  const S = new Int32Array(base.n);
+  clockRun(S, 0, 100, 599);
+  clockRun(S, 600, 800, base.n - 1);
+  const c = { ...base, stageMs: S }, sp = stageSpan(c);
+  assert.deepEqual([sp.k, sp.from, sp.to], [1, 799, base.n - 1]);
+  const all = allSlides(c);
+  assert.equal(all.length, 1);
+  assert.ok(all[0].from >= 1190 && all[0].to <= 1540, `the second slide only: ${all[0].from} to ${all[0].to}`);
+  // a made-up run through the analysis: the same records, the same total
+  const made = madeRun(), cols = decodeRun(made.bytes).cols;
+  const run = openRun({ name: made.name, bytes: made.bytes, carData: allCarData(), setups: {} });
+  const span = stageSpan(cols);
+  assert.deepEqual([span.from, span.to], [run.fileFrom, run.fileTo]);
+  const total = allSlides(run.cols).reduce((a, s) => a + s.score, 0);
+  assert.equal(total, sidewaysScore(cols)?.total ?? total);
+  assert.deepEqual(allSlides(run.cols).map(s => [s.from + run.fileFrom, s.to + run.fileFrom, s.score]), allSlides(cols).map(s => [s.from, s.to, s.score]));
 });
