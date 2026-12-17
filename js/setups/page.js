@@ -3200,7 +3200,7 @@ function closeBoxHelps() {
 /** A run onto the page: { cols, run: { track, started }, setup: a run file's setup or null }. Starts paused, at its
  *  start. `choose`: a run file just opened, whose setup is put on screen (selectRunSetup) before the run is built.
  *  `kept`: the run this tab kept, shown again after a reload (the setup check's box is not scrolled to). */
-function useReplay({ cols, run, setup = null }, { choose = false, kept = false } = {}) {
+function useReplay({ cols, run, setup = null }, { choose = false, kept = false, file = null } = {}) {
   cols = readyColumns(cols); // the one place a run's columns are made ready for the page (telemetry.js), before anything reads them
   hideChartTip(); // drive round 163: the tooltips and the help box of the panel do not outlive the run they were shown for
   DF.error = '';
@@ -3212,6 +3212,9 @@ function useReplay({ cols, run, setup = null }, { choose = false, kept = false }
   RP.viewPointer = null; // drive round 157: the pointer over the view and the snap point on a track, from before
   RP.trackSnap = null;
   S.replay = { cols, run, setup, replay: null, marks: [], hits: null, check: null, states: null, time: cols.t[0] ?? 0, playing: false, dir: 1, speed: replaySpeed() };
+  // task 42: the name of the file the run came from (null: recorded, a demo, or kept in the browser, which keeps no file's name;
+  // runFileLine)
+  S.replay.file = fileNameOnly(file);
   S.replay.lengthM = runLengthM(cols); // the length shown in the player's row, once per run
   S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) }; // the game's stage clock (null: the run has none), once per run
   S.errors = {}; // the setup is locked now: a field's unfinished text is dropped, and the field shows the setup's value
@@ -3593,7 +3596,7 @@ async function openRunFile() {
   if (!dir) {
     const [file] = await pickFiles(RUN_FILE_EXT, false);
     if (!file) return;
-    await openRunBytes(() => file.arrayBuffer());
+    await openRunBytes(() => file.arrayBuffer(), file.name);
     return;
   }
   const status = h('p', { class: 'hint', role: 'status' }, tr('Loading…'));
@@ -3638,7 +3641,7 @@ async function openRunFile() {
   };
   const buttons = files.map(f => h('button', { type: 'button', onclick: () => {
     dlg.close();
-    openRunBytes(onProgress => companion.readRun(f.name, { onProgress }));
+    openRunBytes(onProgress => companion.readRun(f.name, { onProgress }), f.name);
   } }, h('span', { class: 't' }, f.name.toLowerCase().endsWith(RUN_FILE_EXT) ? f.name.slice(0, -RUN_FILE_EXT.length) : f.name),
   h('span', { class: 's' }, when(f.modified))));
   // the focus stays where it is (on the heading, or where the player moved it): Enter as the list arrives must not open a run
@@ -3647,9 +3650,9 @@ async function openRunFile() {
 
 /** Put a run file's bytes on the page, the same for a picked file and one from the app's runs folder. read(onProgress)
  *  gives a promise of the bytes; onProgress(received, total) is called while they arrive, where the source can say so,
- *  and shows the share on the line. A newer load, a restore or Close makes this one stale (replayRun): it then applies
- *  nothing and says nothing. */
-async function openRunBytes(read) {
+ *  and shows the share on the line. `file`: the file's name, shown with the run (runFileLine). A newer load, a restore or
+ *  Close makes this one stale (replayRun): it then applies nothing and says nothing. */
+async function openRunBytes(read, file = null) {
   const run = ++replayRun;
   abortDemo(); // a demo still being fetched is not wanted now (a cancelled picker or a closed dialog leaves it)
   listRun++; // a list still being made is not wanted now
@@ -3681,7 +3684,7 @@ async function openRunBytes(read) {
       return;
     }
     taken = true;
-    useReplay({ cols: decoded.cols, run: { track: decoded.track, started: decoded.started, app: decoded.app }, setup: decoded.setup }, { choose: true });
+    useReplay({ cols: decoded.cols, run: { track: decoded.track, started: decoded.started, app: decoded.app }, setup: decoded.setup }, { choose: true, file });
     keepReplay();
     trackEvent('setups-replay-open-file');
   } catch (e) {
@@ -3811,6 +3814,8 @@ function saveRun() {
         dlg.close();
         if (S.replay !== R) return; // closed or replaced meanwhile: nothing to say on this page
         DF.saved = done.name;
+        R.file = fileNameOnly(done.name) ?? R.file; // task 42: the run's file is now the one written, under the name the app answered
+        showRunFile();
         showSaveError();
       } catch (e) {
         if (e?.code === 'bad-name') return say(err, tr('This name cannot be used as a file name.'), true);
@@ -4140,6 +4145,8 @@ function renderReplayBar() {
       // drive round 154: the checkboxes of the marks, the last in the bar's flow: in its bottom right corner, directly left
       // of the round ? (app.css), with the help box open or closed
       h('div', { class: 'replaychecks', id: 'replaychecks' },
+        // task 42: the run file's name at the row's left end, when the run came from a file
+        runFileLine(R),
         // drive round 157: Stops the red marks (bump), Air the blue ones (air), each on its own
         markBox('stopsbox', STOPS_KEY, localStorage.getItem(STOPS_KEY) === 'shown', tr('Stops'),
           sentences(tr('Red: a wheel is on its bump stop.'), tr('Shown on the timeline and on the tracks of the wheels.')), 'bump'),
@@ -4158,6 +4165,69 @@ function renderReplayBar() {
   // without scrolling: the setup check's box may just have been scrolled into view (showSetupAlert)
   if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
   sizeView(); // the panel's height changed with the row
+}
+
+// ------------------------------------------------------------------ task 42: the loaded run's file name
+
+/** A file's name without any folder (a name with a path is cut to its last part); null for none. */
+function fileNameOnly(name) {
+  return (typeof name === 'string' && name.split(/[\\/]/).pop()) || null;
+}
+
+// how long the check mark shows after a copy that worked (ms)
+const COPIED_MS = 1500;
+// a press that moves further than this before it is let go is a drag (a selection), not a click that copies (px)
+const COPY_DRAG_PX = 4;
+let copiedTimer = 0;
+
+/**
+ * The line with the run file's name, at the left end of the row of the marks' checkboxes (the panel's bottom line):
+ * null when the run did not come from a file (recorded and not saved, a demo run). One click on the name, or Enter or
+ * Space on it, selects it whole and copies it (copyRunFile); a drag that starts on it copies nothing. Cut with an
+ * ellipsis at its end on screen when it does not fit (app.css .runfilename); the copy is always the whole name.
+ */
+function runFileLine(R) {
+  const name = R?.file;
+  if (!name) return null;
+  const label = tr('Copy the file name');
+  const check = h('span', { class: 'runfilecheck', id: 'runfilecheck', 'aria-hidden': 'true', hidden: true, html: COPIED_ICON });
+  let down = null;
+  const text = h('span', { class: 'runfilename', id: 'runfilename', role: 'button', tabindex: '0', title: label, 'aria-label': `${label}: ${name}`,
+    onpointerdown: e => { down = [e.clientX, e.clientY]; },
+    onclick: e => {
+      const moved = down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > COPY_DRAG_PX;
+      down = null;
+      if (!moved) copyRunFile(name, text, check);
+    },
+    onkeydown: e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      copyRunFile(name, text, check);
+    } }, name);
+  return h('div', { class: 'runfile', id: 'runfile' }, text, check);
+}
+
+/** Select the name whole, then put it on the clipboard; after a copy that worked, the check mark for COPIED_MS. When the
+ *  clipboard refuses (or there is none), the name stays selected, for Ctrl+C, and no check mark shows. */
+async function copyRunFile(name, text, check) {
+  window.getSelection?.()?.selectAllChildren(text);
+  try {
+    await navigator.clipboard.writeText(name);
+  } catch {
+    return;
+  }
+  check.hidden = false;
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => { check.hidden = true; }, COPIED_MS);
+}
+
+/** The file name's line again, in place (after a save gave the run a file, or another name). */
+function showRunFile() {
+  const row = document.getElementById('replaychecks');
+  if (!row) return;
+  document.getElementById('runfile')?.remove();
+  const line = runFileLine(S.replay);
+  if (line) row.prepend(line);
 }
 
 /** A step button: one sample each press, repeated while it is held. */
@@ -6483,6 +6553,8 @@ function renderStatus() {
 const ICON = d => `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
 const TRASH_ICON = ICON('<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.5 6.5v4M9.5 6.5v4"/>');
 const PENCIL_ICON = ICON('<path d="M10.5 2.5l3 3-8 8-3.5.5.5-3.5zM9 4l3 3"/>');
+// task 42: the check mark after the run file's name, for a moment after it was copied
+const COPIED_ICON = ICON('<path d="M3 8.5l3 3 7-7"/>');
 
 function renderList() {
   const el = $('#list');

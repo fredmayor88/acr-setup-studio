@@ -1336,6 +1336,7 @@ test('in another language: the timeline\'s help panel, its sentences joined as J
   scoped(body('renderReplayBar'), {
     $: sel => (sel === '#replaybar' ? bar : null), h: hListening, COMPANION: false, REPLAY_SPEEDS: [1], RP: { help: true }, RL: {},
     S: { data: {}, game: { replay: {} }, comp: {}, replay: R }, replayLines: () => [], distanceText: () => '', document: { activeElement: null },
+    runFileLine: r => (r?.file ? { tag: 'div', attrs: { class: 'runfile', id: 'runfile' }, kids: [r.file] } : null),
     localStorage: { getItem: () => null }, // drive round 154: the bar's checkboxes read their keys
   }, 'renderReplayBar()');
   const [panel] = find({ kids: bar.kids }, n => n.attrs?.id === 'replay-help');
@@ -4671,6 +4672,7 @@ function markBar(kept, { help = false } = {}) {
   scoped(`${keys}${body('shownMarkKinds')}\n${body('setMarksShown')}\n${body('renderReplayBar')}`, {
     $: sel => (sel === '#replaybar' ? bar : null), h: hListening, COMPANION: false, REPLAY_SPEEDS: [1], RP, RL: {},
     S: { data: {}, game: { replay: {} }, comp: {}, replay: R }, replayLines: () => [], distanceText: () => '', document: { activeElement: null },
+    runFileLine: r => (r?.file ? { tag: 'div', attrs: { class: 'runfile', id: 'runfile' }, kids: [r.file] } : null),
     localStorage, wheelStates: (...a) => { calls.push(['wheelStates', ...a]); return 'states'; },
     drawTimeline: () => calls.push(['drawTimeline']), sizeView: () => calls.push(['sizeView']),
   }, 'renderReplayBar()');
@@ -5036,6 +5038,7 @@ test('round 162 (0.5%): the lists hold eight speeds, speedText writes each, the 
   scoped(body('renderReplayBar'), {
     $: sel => (sel === '#replaybar' ? bar : null), h: hListening, COMPANION: false, REPLAY_SPEEDS: SIM_SPEEDS, speedText, RP: { help: true }, RL: {},
     S: { data: {}, game: { replay: {} }, comp: {}, replay: R }, replayLines: () => [], distanceText: () => '', document: { activeElement: null },
+    runFileLine: r => (r?.file ? { tag: 'div', attrs: { class: 'runfile', id: 'runfile' }, kids: [r.file] } : null),
     localStorage: { getItem: () => null },
   }, 'renderReplayBar()');
   const [sel] = find({ kids: bar.kids }, n => n.attrs?.id === 'replay-speed');

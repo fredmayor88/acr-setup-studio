@@ -935,6 +935,16 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
    23 px over the bar's bottom edge, as the ?'s is (bottom 10 px, 26 px high). The labels look as the 3D view's options do */
 .replaychecks{display:flex;justify-content:flex-end;align-items:center;height:20px;white-space:nowrap}
 .replaychecks .exag{font-size:11.5px;color:var(--muted-text);margin-left:8px;display:flex;align-items:center;gap:4px}
+/* task 42: the loaded run's file name at the row's left end, the panel's bottom line (page.js runFileLine): quiet, one
+   line; the checkboxes keep their width and the name gives way, cut with an ellipsis at its end. A click copies it */
+.replaychecks .exag{flex:none}
+.runfile{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto;margin-right:auto;padding-right:10px}
+.runfilename{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--muted-text);
+  user-select:all;-webkit-user-select:all;cursor:copy;border-radius:2px}
+.runfilename:hover{color:var(--fg)}
+.runfilename:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.runfilecheck{flex:none;display:flex;color:var(--accent-text)}
+.runfilecheck[hidden]{display:none}
 /* drive round 165: a small bar in the colour of each kind of mark (the timeline's, the help's swatches), not strong */
 .markbar{flex:none;width:3px;height:10px;border-radius:1px;opacity:.7}
 .markbar.bump{background:var(--warn)}
