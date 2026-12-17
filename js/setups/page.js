@@ -20,7 +20,7 @@ import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
 import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
 import { Corner } from './kinematics.js';
 import { changed, check, decimals, format, isNumeric, options, parse, problems, rangeTip, settle, step } from './model.js';
-import { addSetup, carSetups, listSetups, moveSetup, parseSave, removeSetup, renameSetup, sameNamed, serializeSave } from './savefile.js';
+import { carSetups, listSetups, moveSetup, parseSave, removeSetup, renameSetup, sameNamed, saveWithSetup, serializeSave } from './savefile.js';
 import { CompanionError, connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
@@ -402,16 +402,8 @@ async function saveToGame({ name, track, surface, replace }, msg) {
  * new setup's time, which with its name is how the page finds it again (showSaved).
  */
 function withSetup(base, template, { name, track, surface, params, replace }, now = new Date()) {
-  const versions = listSetups(base).map(s => s.version).filter(v => /^\d+\.\d+/.test(v));
-  const version = versions.sort(cmpVersion).pop() ?? `${S.data.gameVersion}.0.0`;
-  // settings the game writes that the page does not edit (an engine map): from a setup of
-  // this car in the file, else the game default's for that surface
-  const unedited = (S.data.setups.find(d => d.surface === surface) ?? S.data.setups[0]).unedited;
-  const next = addSetup(base, params, S.current.values,
-    { name, track, surface: surface || null, carId: S.data.saveId, version, template, unedited, replace }, now);
-  const bytes = serializeSave(next);
-  parseSave(bytes); // never hand over something this reader could not read back
-  return bytes;
+  // built where the analysis' save_setup builds its file too (savefile.js), so both give the game the same bytes
+  return saveWithSetup(base, S.data, S.current.values, { name, track, surface, params, template, replace }, now);
 }
 
 /** A stage's name in the game (from the game's stage list), or its id when the list lacks it. */
@@ -527,12 +519,6 @@ function defaultSaveName() {
   const d = S.current.kind === 'default' ? S.data.setups.find(x => x.name === S.current.key) : null;
   const name = d ? `${d.surface} ${d.preset}` : S.current.name;
   return name.slice(0, SAVE_NAME_MAX).trim();
-}
-
-function cmpVersion(a, b) {
-  const x = a.split('.').map(Number), y = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
-  return 0;
 }
 
 function say(el, text, bad) { el.textContent = text; el.classList.toggle('bad', !!bad); }

@@ -252,6 +252,34 @@ export function addSetup(save, params, values, meta, now = new Date()) {
   return next;
 }
 
+/** Two game versions as the save writes them ('0.7.1.0'), compared number by number: < 0, 0 or > 0. */
+export function cmpVersion(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+
+/**
+ * The parsed save file `base` with a setup of the car added, as the bytes to write: the Setups page's save and the
+ * analysis' save_setup both build it here, so the game gets the same file from either. `data`: the car's
+ * setups-data/<slug>.json; `values`: one per axle (param ids); `params`: the car's settings (their corners say what to
+ * write); `template`: the save setup it started from, if any (else addSetup copies the car's newest); `replace`: a save
+ * setup of `base` the new one takes the place of. The version is the newest the file holds (else the data's game
+ * version), and the settings the game writes that the page does not edit come from the car's default setup of that
+ * surface (else its first). `now`: the new setup's time, which with its name is how a setup is found again. The bytes
+ * are read back before they are given: never hand over something this reader could not read.
+ */
+export function saveWithSetup(base, data, values, { name, track, surface, params, template, replace }, now = new Date()) {
+  const versions = listSetups(base).map(s => s.version).filter(v => /^\d+\.\d+/.test(v));
+  const version = versions.sort(cmpVersion).pop() ?? `${data.gameVersion}.0.0`;
+  const unedited = (data.setups.find(d => d.surface === surface) ?? data.setups[0]).unedited;
+  const next = addSetup(base, params, values,
+    { name, track, surface: surface || null, carId: data.saveId, version, template, unedited, replace }, now);
+  const bytes = serializeSave(next);
+  parseSave(bytes);
+  return bytes;
+}
+
 /**
  * The save with the save setup `setup` taken out of its car's list and put next to `before` (just above it) or `after`
  * (just below it), another setup of the same car's list: the order the game lists them in. Every setup keeps its bytes;

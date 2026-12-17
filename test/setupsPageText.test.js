@@ -3586,10 +3586,10 @@ test('drive round 140: a save with the line showing leaves one setup of that nam
   const go = async replace => {
     const S = { data, comp: {}, saved: '', mine: [], current: { kind: 'default', values: { ...gravel.values, [toe]: 0.0007 } } };
     let out = null;
-    const fn = run(['S', 'saveThrough', 'companion', 'parseSave', 'serializeSave', 'listSetups', 'addSetup', 'sameNamed', 'cmpVersion',
+    const fn = run(['S', 'saveThrough', 'companion', 'parseSave', 'saveWithSetup', 'sameNamed',
       'useSave', 'showSaved', 'trackEvent', 'renderAll', 'renderStatus', 'loseCompanion', 'say', 'refusalText', 'SAVE_FILE'],
-    [S, async (_, change) => { out = change(file); return { bytes: out, etag: 'e' }; }, {}, sf.parseSave, sf.serializeSave, sf.listSetups,
-      sf.addSetup, sf.sameNamed, (x, y) => x.localeCompare(y), () => {}, () => {}, () => {}, () => {}, () => {}, async () => {}, () => {},
+    [S, async (_, change) => { out = change(file); return { bytes: out, etag: 'e' }; }, {}, sf.parseSave, sf.saveWithSetup,
+      sf.sameNamed, () => {}, () => {}, () => {}, () => {}, () => {}, async () => {}, () => {},
       refusalText, 'f.sav'],
     `let compRun = 0;\n${body('saveDirect')}\n${body('withSetup')}\n${body('templateIn')}\nreturn saveDirect;`);
     assert.equal(await fn({ name: 'Mine', track: 'Hafren', surface: 'Gravel', params: data.params, replace }, {}), true);
@@ -3622,11 +3622,11 @@ test('task 49: after a save the page shows the setup just saved, found by its ti
     S.mine = sf.carSetups(S.save, data.saveId, []);
     let out = null;
     const remembered = [];
-    const fn = run(['S', 'Date', 'saveThrough', 'companion', 'parseSave', 'serializeSave', 'listSetups', 'addSetup', 'sameNamed', 'cmpVersion',
+    const fn = run(['S', 'Date', 'saveThrough', 'companion', 'parseSave', 'listSetups', 'saveWithSetup', 'sameNamed',
       'carSetups', 'saveSetupValues', 'paramsFor', 'compoundFor', 'rememberCurrent', 'shareGearing', 'trackEvent', 'renderAll', 'renderStatus',
       'loseCompanion', 'say', 'refusalText', 'SAVE_FILE'],
-    [S, Clock, async (_, change) => { out = change(file); return { bytes: out, etag: 'e' }; }, {}, sf.parseSave, sf.serializeSave, sf.listSetups,
-      sf.addSetup, sf.sameNamed, (x, y) => x.localeCompare(y), sf.carSetups, (_, __, s) => ({ [toe]: Number(s.raw['Wheels.FrontLeft.Toe']) }),
+    [S, Clock, async (_, change) => { out = change(file); return { bytes: out, etag: 'e' }; }, {}, sf.parseSave, sf.listSetups,
+      sf.saveWithSetup, sf.sameNamed, sf.carSetups, (_, __, s) => ({ [toe]: Number(s.raw['Wheels.FrontLeft.Toe']) }),
       () => [], () => 'c', () => remembered.push(S.current.key), () => {}, () => {}, () => {}, () => {}, async () => {}, () => {},
       refusalText, 'f.sav'],
     `let compRun = 0;\n${['saveDirect', 'withSetup', 'templateIn', 'useSave', 'showSaved', 'setupOf'].map(body).join('\n')}\nreturn saveDirect;`);
@@ -3822,7 +3822,9 @@ test('drive round 130: the page reads a saved setup\'s surface in one place (use
   // task 5: through savefile.js carSetups, which the analysis uses too
   assert.match(body('useSave'), /\n {2}S\.mine = carSetups\(S\.save, S\.data\.saveId, S\.stages\);\n/);
   assert.match(readFileSync(new URL('../js/setups/savefile.js', import.meta.url), 'utf8'), /surface: setupSurface\(s, stages\)/);
-  assert.match(body('withSetup'), /surface: surface \|\| null/);
+  // the page's save is built in savefile.js saveWithSetup, which the analysis' save_setup calls too
+  assert.match(body('withSetup'), /saveWithSetup\(base, S\.data, S\.current\.values, \{ name, track, surface, params, template, replace \}, now\)/);
+  assert.match(readFileSync(new URL('../js/setups/savefile.js', import.meta.url), 'utf8'), /surface: surface \|\| null/);
   assert.match(body('pick'), /compoundFor\(own\.surface\)|S\.compound = /);
 });
 
