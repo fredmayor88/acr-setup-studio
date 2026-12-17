@@ -45,7 +45,18 @@
 //     ('surface') the numbers stand without a judgement. The limiter's cut the same.
 //   - a downshift: from, to, at, rpmBefore (the last record in the old gear), peakRpm (the most within PEAK_AFTER_S after
 //     the clutch closes in the new gear, closing within BACK_MOST_S), overLimit_pct (when the peak passes OVER_LIMIT of
-//     the limit), or notJudged.
+//     the limit), or notJudged. Then, measured the same way on every road: clutchStart (the last record under
+//     CLUTCH_START before the clutch is closed), revsAtClutch_rpm (there), revsNeeded_rpm (the new gear's ratio and the
+//     driven wheels' rolling radius as the run shows them, axlesOf, at the speed there), revsMatch_pct, neededOverLimit
+//     (over NEED_OVER of the limit: no throttle could match), throttlePeak_pct (the most from the old gear left to the
+//     clutch closed), throttleLead_s (from the throttle at BLIP to the clutch's start), and the driven wheels' slip as the
+//     clutch closes (clutchSlip): brake, drivenSlipBefore_pct, slipFromShift_pct, slipStart_s, slipLength_s, and effect
+//     (slipEffect: 'drivenWheelsSlipped', 'none' or 'unclear') or effectNotJudged (a REASONS key; front-wheel drive:
+//     'frontDrive', the limits were checked on too few of its downshifts). The limits (tools/check_analysis.mjs C32):
+//     on moments without a gear change, braking or lifting, the same test gives 'drivenWheelsSlipped' rarely, and
+//     the driven wheels' force along over their load falls more after one than after 'none'. braking (begun with the
+//     brake at BRAKING or more, brakingOf): the pedal from the clutch opening to it closed again, else null. Nothing on
+//     the driver's timing, and nothing on whether the shift started a slide.
 //   - tooHighGear (naturally aspirated cars with their own curve, no engine map, the setup's gears matching the run's
 //     revs and wheel speeds, on a dry road and ground known to be tarmac; else { why }): stretches of STRETCH_S or more at full throttle, clutch closed, no brake, driven slip
 //     under DRIVEN_SLIP, faster than STRETCH_KMH, in gear 2 or higher, where the next lower gear would push LOW_GEAR_MORE
@@ -57,9 +68,10 @@
 //     ratios, gear 1 first, or null), gearsWhy, atLimiter: the pairs [from, to] whose next gear the curve puts
 //     AT_LIMITER_WEAKER or weaker at the limit }.
 // shiftsAnswer(run, { road?, most? }) -> the shifts tool's answer: without road it opens with what to ask the player
-//   (ask); the summary per pair of gears (first how many of its upshifts are judged, of how many), then the upshifts, the
-//   downshifts and the stretches in too high a gear, the clearest first, at most `most` (MOST_SHIFTS) in all: a longer
-//   list is thinned kind by kind in turn, as events.js does.
+//   (ask); the summary per pair of gears (first how many of its upshifts are judged, or of its downshifts have an effect,
+//   of how many) and the brake pedal through the downshifts begun under braking, then the upshifts, the downshifts and the
+//   stretches in too high a gear, the clearest first (downshifts: the largest slip), at most `most` (MOST_SHIFTS) in all:
+//   a longer list is thinned kind by kind in turn, as events.js does.
 
 import { AnalysisError } from './errors.js';
 import { GAP_S, distanceOf, holesWhy, timeOf } from './along.js';
@@ -103,6 +115,27 @@ export const AT_LIMITER_WEAKER = 0.91; // the next gear pushes this share or les
 export const RATIO_MATCH = 0.01; // the setup's gears fit the run: each driven gear's measured ratio within this share of it
 export const RATIO_LEAST_S = 0.5; // ... measured over this many seconds of a gear or more (s)
 export const MOST_SHIFTS = 60; // shiftsAnswer: at most this many items in its lists unless asked otherwise
+// a downshift's slip (the driven wheels against the others as the clutch closes)
+export const CLUTCH_START = 0.02; // the clutch begins to close: the last record under this before it is closed (0 to 1)
+export const SLIP_AFTER_S = 0.4; // the shift's slip: from the clutch's start to this long after it is closed (s)
+export const NO_EFFECT = 0.05; // no slip from the shift: the slip changed by less than this (5 points)
+export const SLIPPED = 0.15, SLIPPED_BRAKE = 0.3; // the driven wheels slipped: by this or more (with the brake on: SLIPPED_BRAKE) ...
+export const ONSET_S = 0.1; // ... starting (at NO_EFFECT) within this after the clutch's start (s) ...
+export const LEAST_S = 0.05; // ... and at NO_EFFECT or more for this long or longer (s)
+export const SLIPPING_BEFORE = 0.15; // not known: the driven wheels slipped this much or more before the shift (either way)
+export const AHEAD_AT_CLUTCH = 0.1; // not known: the driven wheels this far beyond the others, the shift's way, at the clutch's start
+export const UNLOADED = 0.15; // not known: a driven wheel under this share of its normal load (the median above UNLOADED_KMH) ...
+export const UNLOADED_NEAR_S = 0.05; // ... within this of the worst slip, or all driven wheels so at once in the time looked at (s)
+export const UNLOADED_KMH = 20; // the normal load: each wheel's median above this (km/h)
+export const RATIO_LEAST = 100; // a gear's ratio from the run: at least this many records of it, clutch closed, slip under RATIO_SLIP
+export const RATIO_SLIP = 0.05; // ... every driven wheel's slip ratio under this either way ...
+export const RATIO_WHEEL_RAD_S = 15; // ... the driven wheels turning faster than this (rad/s)
+export const RADIUS_KMH = 36; // the driven wheels' rolling radius from the run: records as for the ratios, faster than this (km/h)
+export const NEED_OVER = 1.02; // the new gear needs more revs than the limit: over this share of it (the speed and radius are 1 to 2 % off)
+export const BLIP = 0.6; // the throttle's lead: from the throttle at this or more (0 to 1) to the clutch's start
+export const BRAKING = 0.1; // a downshift begun under braking: the brake pedal's median over BRAKING_S before the clutch opens at this or more
+export const BRAKING_S = 0.1; // (s)
+export const OPEN_LOOK_S = 0.6; // the clutch opens: the last record closed, looked for this far back from the gear change (s)
 
 const RPM = 60 / (2 * Math.PI);
 const NEUTRAL = 1; // the game's gear 1 is neutral, 0 reverse, 2 first
@@ -132,6 +165,16 @@ export const REASONS = Object.freeze({
     + 'took, so whether the shift was early is not known.',
   unsteady: `The push was not steady: with the times measured moved by ${MOVE_S} s, the push after falls on the other side of `
     + `${EARLY_PCT} or ${LATE_PCT} % of before.`,
+  // a downshift's effect not judged (effectNotJudged)
+  unloaded: `A driven wheel was in the air or nearly unloaded (under ${UNLOADED * 100} % of its normal load) near the shift's slip, so `
+    + 'whether the shift made the wheels slip is not known.',
+  slipping: `The driven wheels were already slipping (${SLIPPING_BEFORE * 100} % or more) before the shift, so its own slip is not known.`,
+  slippingAtClutch: `The driven wheels were already ${AHEAD_AT_CLUTCH * 100} points or more beyond the other wheels as the clutch began to `
+    + 'close, so the shift\'s own slip is not known.',
+  gearRatio: `The new gear was not driven long enough in this run (${RATIO_LEAST} records with the clutch closed and no slip) to know `
+    + 'its ratio, so the revs it needed and the shift\'s effect are not known.',
+  frontDrive: 'Front-wheel drive: too few downshifts of front-wheel-drive cars could be checked (11) to know whether the limits hold '
+    + 'there, so the numbers are given without an effect.',
 });
 
 export const ASK_ROAD = 'Ask the player whether the road was dry, wet or snowy, then call again with road.';
@@ -390,21 +433,165 @@ function limiterCut(run, lift, L) {
   return false;
 }
 
+/** The median of the finite values f(k) for the records a..b (both included); NaN for none. */
+function finiteMedian(a, b, f) {
+  const v = [];
+  for (let k = a; k <= b; k++) { const x = f(k); if (Number.isFinite(x)) v.push(x); }
+  if (!v.length) return Number.NaN;
+  v.sort((x, y) => x - y);
+  return v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+}
+
+/** The run's per-record helpers for a downshift's slip, worked out once: the driven and the other wheels (none with
+ *  four-wheel drive), the driven wheels' mean slip ratio (sd) and the others' (su, null with four-wheel drive), the
+ *  driven wheels' force along the wheel over their load (mu), each wheel's normal load (the median above UNLOADED_KMH,
+ *  N), each forward gear's ratio as the run shows it (the engine's turning over the driven wheels' mean, clutch closed,
+ *  every driven slip under RATIO_SLIP, the driven wheels faster than RATIO_WHEEL_RAD_S; RATIO_LEAST records or more; by
+ *  the gear as the dashboard shows it) and the driven wheels' rolling radius (the speed times one plus their slip over
+ *  their turning, the same records faster than RADIUS_KMH; m). */
+export function axlesOf(run) {
+  return run.memo('shifts:axles', () => {
+    const { n, fx, wheelLoad: L, wheelAngularSpeed: W, clutch, gear: G, rpms, speedKmh: V } = run.cols, wheels = drivenWheels(run.car?.data);
+    const others = [0, 1, 2, 3].filter(w => !wheels.includes(w)), S = wheelSlipRatio(run.cols);
+    const out = { wheels, others, front: wheels.length === 2 && wheels.every(w => w < 2), known: false };
+    if (!fx || !S || !W || !L || !wheels.length) return out;
+    const sd = new Float64Array(n), su = others.length ? new Float64Array(n) : null, mu = new Float64Array(n), wd = new Float64Array(n);
+    const ok = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      let s = 0, f = 0, z = 0, w = 0, slipOk = true;
+      for (const k of wheels) { s += S[i * 4 + k]; f += fx[i * 4 + k]; z += L[i * 4 + k]; w += W[i * 4 + k]; if (!(Math.abs(S[i * 4 + k]) < RATIO_SLIP)) slipOk = false; }
+      sd[i] = s / wheels.length; mu[i] = f / Math.max(z, 1); wd[i] = w / wheels.length;
+      if (su) { let o = 0; for (const k of others) o += S[i * 4 + k]; su[i] = o / others.length; }
+      ok[i] = clutch[i] >= CLUTCH_CLOSED && slipOk && wd[i] > RATIO_WHEEL_RAD_S && G[i] >= 2 ? 1 : 0;
+    }
+    const normal = [0, 1, 2, 3].map(k => finiteMedian(0, n - 1, i => (V[i] > UNLOADED_KMH ? L[i * 4 + k] : Number.NaN)));
+    const byGear = new Map();
+    for (let i = 0; i < n; i++) {
+      if (!ok[i]) continue;
+      const g = G[i] - NEUTRAL;
+      if (!byGear.has(g)) byGear.set(g, []);
+      byGear.get(g).push(rpms[i] / RPM / wd[i]);
+    }
+    const ratio = new Map();
+    for (const [g, v] of byGear) if (v.length > RATIO_LEAST) ratio.set(g, finiteMedian(0, v.length - 1, k => v[k]));
+    const radius = finiteMedian(0, n - 1, i => (ok[i] && V[i] > RADIUS_KMH ? V[i] / 3.6 * (1 + sd[i]) / wd[i] : Number.NaN));
+    return { ...out, known: true, sd, su, mu, normal, ratio, radius };
+  });
+}
+
+/** The driven wheels' slip as a clutch closes (see the top of this file): the gear left at record i, the clutch's start
+ *  k0 and its closing k, the way the revs pull the wheels (way: -1 slower, the revs under what the gear needs, +1
+ *  faster). -> { before (the driven wheels' median slip from BEFORE_S[0] to BEFORE_S[1] before i), ahead (at k0, the
+ *  driven wheels beyond the others the shift's way), caused (the largest change, the shift's way, of the driven wheels'
+ *  slip less the others', from k0 to SLIP_AFTER_S after k), start (s from k0 to caused first at NO_EFFECT, or null),
+ *  length (s at NO_EFFECT or more), worst (its record), braked (the brake at BRAKE_ON or more at k0 or at worst),
+ *  unloaded, muBefore, muLowest (the driven wheels' force along over load: the median before, the least after) } or
+ *  { why: 'end' | 'hole' }. Shared with the check of the limits (tools/check_analysis.mjs). */
+export function clutchSlip(run, i, k0, k, way) {
+  const { n, t: T, brake, wheelLoad: L } = run.cols, ax = axlesOf(run), { sd, su, mu, wheels, normal } = ax;
+  const preFrom = recordAt(T, T[i] - BEFORE_S[0]), preTo = recordAt(T, T[i] - BEFORE_S[1] + 1e-9) - 1;
+  const postTo = recordAt(T, T[k] + SLIP_AFTER_S + 1e-9, k) - 1;
+  if (T[i] - BEFORE_S[0] < T[0] - 1e-9 || preTo < preFrom || T[n - 1] < T[k] + SLIP_AFTER_S - 1e-9) return { why: 'end' };
+  if (holeIn(T, preFrom, postTo)) return { why: 'hole' };
+  const before = finiteMedian(preFrom, preTo, q => sd[q]);
+  const less = q => (su ? su[q] : 0);
+  const ahead = way * (sd[k0] - less(k0));
+  let worst = k0, caused = -Infinity, start = null, length = 0;
+  for (let q = k0; q <= postTo; q++) {
+    if (Number.isFinite(sd[q]) && !(way * sd[worst] >= way * sd[q])) worst = q;
+    const rel = way * (sd[q] - sd[k0]) - way * (less(q) - less(k0));
+    if (rel > caused) caused = rel;
+    if (rel >= NO_EFFECT) {
+      if (start === null) start = T[q] - T[k0];
+      length += q + 1 < n && T[q + 1] - T[q] <= GAP_S + 1e-9 ? T[q + 1] - T[q] : 0;
+    }
+  }
+  // in the air or unloaded: a driven wheel near the worst slip, every driven wheel at once, or all four nearly
+  const share = (q, w) => L[q * 4 + w] / Math.max(normal[w], 1);
+  let unloaded = false;
+  for (let q = i; q <= postTo && !unloaded; q++) {
+    if (wheels.every(w => share(q, w) < UNLOADED) || [0, 1, 2, 3].every(w => share(q, w) < 0.05)) unloaded = true;
+  }
+  for (let q = recordAt(T, T[worst] - UNLOADED_NEAR_S - 1e-9); q < n && T[q] <= T[worst] + UNLOADED_NEAR_S + 1e-9 && !unloaded; q++) {
+    if (wheels.some(w => share(q, w) < UNLOADED)) unloaded = true;
+  }
+  let muLowest = Infinity;
+  for (let q = k0; q <= postTo; q++) if (mu[q] < muLowest) muLowest = mu[q];
+  return { before, ahead, caused, start, length, worst, braked: brake[k0] >= BRAKE_ON || brake[worst] >= BRAKE_ON, unloaded,
+    muBefore: finiteMedian(preFrom, preTo, q => mu[q]), muLowest };
+}
+
+/** The effect a clutchSlip gives: { effect, effectNotJudged } (see the top of this file). */
+export function slipEffect(m) {
+  if (m.why) return { effect: null, effectNotJudged: m.why };
+  if (m.unloaded) return { effect: null, effectNotJudged: 'unloaded' };
+  if (!(Math.abs(m.before) < SLIPPING_BEFORE)) return { effect: null, effectNotJudged: 'slipping' };
+  if (!(m.ahead < AHEAD_AT_CLUTCH)) return { effect: null, effectNotJudged: 'slippingAtClutch' };
+  if (m.caused < NO_EFFECT) return { effect: 'none', effectNotJudged: null };
+  const least = m.braked ? SLIPPED_BRAKE : SLIPPED;
+  if (m.caused >= least && m.start !== null && m.start <= ONSET_S + 1e-9 && m.length >= LEAST_S - 1e-9) return { effect: 'drivenWheelsSlipped', effectNotJudged: null };
+  return { effect: 'unclear', effectNotJudged: null };
+}
+
+/** The brake pedal through a downshift begun under braking (see the top of this file), or null: from a, the last record
+ *  with the clutch closed before the gear change at i, to k, the clutch closed again in the new gear. */
+function brakingOf(run, i, k) {
+  const { t: T, clutch, brake } = run.cols;
+  let a = Math.max(0, i - 1);
+  while (a > 0 && !(clutch[a] >= CLUTCH_CLOSED) && T[i] - T[a] < OPEN_LOOK_S) a--;
+  const before = finiteMedian(recordAt(T, T[a] - BRAKING_S + 1e-9), a, q => brake[q]);
+  if (!(before >= BRAKING)) return null;
+  let low = a;
+  for (let q = a; q <= k; q++) if (brake[q] < brake[low]) low = q;
+  let high = low, under = 0, off = null;
+  for (let q = low; q <= k; q++) if (brake[q] > brake[high]) high = q;
+  for (let q = a; q <= k; q++) {
+    if (brake[q] < before / 2 && q < k) under += T[q + 1] - T[q] <= GAP_S + 1e-9 ? T[q + 1] - T[q] : 0;
+    if (brake[q] < BRAKE_ON) { if (off === null) off = q; } else off = null;
+  }
+  return { brakeBefore_pct: 100 * before, brakeLowest_pct: 100 * brake[low], brakeHighest_pct: 100 * brake[high], brakeAfter_pct: 100 * brake[k],
+    brakeUnderHalf_s: under, brakeReleased: off !== null };
+}
+
 /** One downshift (see the top of this file). */
 function downshiftOf(run, e, car) {
-  const { n, t: T, clutch, rpms } = run.cols, i = e.from, j = e.to;
-  const out = { kind: 'downshift', from: e.fromGear, to: e.toGear, at: i, rpmBefore: rpms[Math.max(0, i - 1)], peakRpm: null, overLimit_pct: null, notJudged: null };
+  const { n, t: T, clutch, rpms, gas, speedKmh: V } = run.cols, i = e.from, j = e.to, ax = axlesOf(run);
+  const out = { kind: 'downshift', from: e.fromGear, to: e.toGear, at: i, rpmBefore: rpms[Math.max(0, i - 1)], peakRpm: null, overLimit_pct: null, notJudged: null,
+    clutchStart: null, revsAtClutch_rpm: null, revsNeeded_rpm: null, revsMatch_pct: null, neededOverLimit: null, throttlePeak_pct: null, throttleLead_s: null,
+    brake: null, drivenSlipBefore_pct: null, slipFromShift_pct: null, slipStart_s: null, slipLength_s: null, effect: null, effectNotJudged: null, braking: null };
   let c = j;
   while (c < n && !(clutch[c] >= CLUTCH_CLOSED) && T[c] - T[j] <= BACK_MOST_S + 1e-9) c++;
-  if (c >= n) return { ...out, notJudged: 'end' };
-  if (!(clutch[c] >= CLUTCH_CLOSED) || T[c] - T[j] > BACK_MOST_S + 1e-9) return { ...out, notJudged: T[n - 1] < T[j] + BACK_MOST_S ? 'end' : 'clutch' };
-  const last = recordAt(T, T[c] + PEAK_AFTER_S + 1e-9, c) - 1;
-  if (T[n - 1] < T[c] + PEAK_AFTER_S - 1e-9) return { ...out, notJudged: 'end' };
-  if (holeIn(T, j, last)) return { ...out, notJudged: 'hole' };
-  let peak = 0;
-  for (let k = j; k <= last; k++) peak = Math.max(peak, rpms[k]);
-  const L = car.limit_rpm;
-  return { ...out, peakRpm: peak, overLimit_pct: L && peak > OVER_LIMIT * L ? 100 * (peak / L - 1) : null };
+  if (c >= n) return { ...out, notJudged: 'end', effectNotJudged: 'end' };
+  if (!(clutch[c] >= CLUTCH_CLOSED) || T[c] - T[j] > BACK_MOST_S + 1e-9) {
+    const why = T[n - 1] < T[j] + BACK_MOST_S ? 'end' : 'clutch';
+    return { ...out, notJudged: why, effectNotJudged: why };
+  }
+  // the peak revs after the clutch closes, against the limit
+  const last = recordAt(T, T[c] + PEAK_AFTER_S + 1e-9, c) - 1, L = car.limit_rpm;
+  const peaked = T[n - 1] < T[c] + PEAK_AFTER_S - 1e-9 ? { notJudged: 'end' } : holeIn(T, j, last) ? { notJudged: 'hole' } : (() => {
+    let peak = 0;
+    for (let q = j; q <= last; q++) peak = Math.max(peak, rpms[q]);
+    return { peakRpm: peak, overLimit_pct: L && peak > OVER_LIMIT * L ? 100 * (peak / L - 1) : null };
+  })();
+  // the revs as the clutch began to close, against what the new gear needed at that speed
+  let k0 = c;
+  while (k0 > j && clutch[k0] >= CLUTCH_START) k0--;
+  let top = 0, lead = i;
+  for (let q = i; q <= c; q++) top = Math.max(top, gas[q]);
+  while (lead < c && !(gas[lead] >= BLIP)) lead++;
+  const ratio = ax.known ? ax.ratio.get(e.toGear) : undefined;
+  const need = ratio !== undefined && ax.radius > 0 ? V[k0] / 3.6 / ax.radius * ratio * RPM : null;
+  const revs = { clutchStart: k0, revsAtClutch_rpm: rpms[k0], revsNeeded_rpm: need, revsMatch_pct: need ? 100 * rpms[k0] / need : null,
+    neededOverLimit: need && L ? need > NEED_OVER * L : null, throttlePeak_pct: 100 * top, throttleLead_s: gas[lead] >= BLIP ? T[k0] - T[lead] : null,
+    braking: brakingOf(run, i, c) };
+  const done = { ...out, ...peaked, ...revs };
+  if (!ax.known) return { ...done, effectNotJudged: 'tyres' };
+  if (need === null) return { ...done, effectNotJudged: 'gearRatio' };
+  const m = clutchSlip(run, i, k0, c, need > rpms[k0] ? -1 : 1);
+  if (m.why) return { ...done, effectNotJudged: m.why };
+  const judged = slipEffect(m);
+  return { ...done, brake: m.braked, drivenSlipBefore_pct: 100 * m.before, slipFromShift_pct: 100 * m.caused, slipStart_s: m.start, slipLength_s: m.length,
+    ...(judged.effect && ax.front ? { effect: null, effectNotJudged: 'frontDrive' } : judged) };
 }
 
 /** The stretches in too high a gear (see the top of this file), or { why }. */
@@ -464,6 +651,11 @@ export function shifts(run, { road = null } = {}) {
 // ------------------------------------------------------------------ the answer
 
 const pair = (a, b) => `${a}>${b}`;
+export const HEEL_AND_TOE = 'On heel and toe: revsMatch_pct (the revs as the clutch began to close against what the new gear needed), '
+  + 'throttlePeak_pct and throttleLead_s (the throttle before the clutch closed), slipFromShift_pct with effect, and the brake fields bear on '
+  + 'it. They cannot tell whether a shift started a slide, nor the brake pressure, which the game does not send.';
+export const BRAKE_TEXT = 'The brake fields are the pedal, the driver\'s; the brake pressure is not recorded. A pedal held steady through the '
+  + 'shift keeps the same braking. ABS and traction control are sent as 0 by this game version, so whether they acted is not recorded.';
 const JUDGEMENTS = ['early', 'late', 'right at the limiter', 'no clear difference'];
 
 /** How clear an item is, for the order of the lists: larger first. */
@@ -474,7 +666,8 @@ function clearness(x) {
     if (x.judgement) return 200 + Math.abs(x.pushAfter_pct - 100);
     return x.pushAfter_pct !== null ? 100 + Math.abs(x.pushAfter_pct - 100) : 0;
   }
-  if (x.kind === 'downshift') return x.overLimit_pct !== null ? 1000 + x.overLimit_pct : x.peakRpm !== null ? x.peakRpm / 1e5 : 0;
+  // the largest slip first
+  if (x.kind === 'downshift') return x.slipFromShift_pct !== null ? 2000 + x.slipFromShift_pct : x.overLimit_pct !== null ? 1000 + x.overLimit_pct : x.peakRpm !== null ? x.peakRpm / 1e5 : 0;
   return 1000 + x.harder_pct + (x.seconds ?? 0);
 }
 
@@ -513,13 +706,25 @@ export function shiftsAnswer(run, request = {}) {
   const downPairs = new Map();
   for (const d of s.downshifts) {
     const k = pair(d.from, d.to);
-    if (!downPairs.has(k)) downPairs.set(k, { gears: k, count: 0, overLimit: 0, notJudged: {} });
-    const p = downPairs.get(k);
-    p.count++;
-    if (d.overLimit_pct !== null) p.overLimit++;
-    if (d.notJudged) p.notJudged[d.notJudged] = (p.notJudged[d.notJudged] ?? 0) + 1;
+    if (!downPairs.has(k)) downPairs.set(k, { gears: k, list: [] });
+    downPairs.get(k).list.push(d);
   }
-  const downSummary = [...downPairs.values()].sort((a, b) => b.gears.localeCompare(a.gears));
+  const downSummary = [...downPairs.values()].sort((a, b) => b.gears.localeCompare(a.gears)).map(({ gears, list }) => {
+    const notKnown = {};
+    for (const d of list) if (!d.effect) notKnown[d.effectNotJudged] = (notKnown[d.effectNotJudged] ?? 0) + 1;
+    const match = list.filter(d => d.revsMatch_pct !== null).map(d => d.revsMatch_pct).sort((a, b) => a - b);
+    return { gears, judged: `${list.filter(d => d.effect).length} of ${list.length}`, count: list.length,
+      slipped: list.filter(d => d.effect === 'drivenWheelsSlipped').length, noSlip: list.filter(d => d.effect === 'none').length,
+      unclear: list.filter(d => d.effect === 'unclear').length, notKnown,
+      medianRevsMatch_pct: match.length ? fixed(match.length % 2 ? match[match.length >> 1] : (match[match.length / 2 - 1] + match[match.length / 2]) / 2, 0) : null,
+      neededOverLimit: list.filter(d => d.neededOverLimit).length, overLimit: list.filter(d => d.overLimit_pct !== null).length };
+  });
+  // the brake pedal through the downshifts begun under braking; the medians over those whose pedal was not released
+  const braked = s.downshifts.filter(d => d.braking), held = braked.filter(d => !d.braking.brakeReleased);
+  const mid = v => { v.sort((a, b) => a - b); return v.length ? fixed(v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2, 0) : null; };
+  const brakePart = { underBraking: `${braked.length} of ${s.downshifts.length}`, released: braked.length - held.length,
+    medianFall_pct: mid(held.map(d => d.braking.brakeBefore_pct - d.braking.brakeLowest_pct)),
+    medianLowestToHighest_pct: mid(held.map(d => d.braking.brakeHighest_pct - d.braking.brakeLowest_pct)) };
 
   // the lists, the clearest first, thinned kind by kind in turn
   const stretches = s.tooHighGear.stretches ?? [];
@@ -529,11 +734,16 @@ export function shiftsAnswer(run, request = {}) {
   for (let r = 0, kept = 0; kept < Math.min(most, total); r++) lists.forEach((l, k) => { if (r < l.length && kept < most) { keep[k]++; kept++; } });
   const [ups, downs, highs] = lists.map((l, k) => l.slice(0, keep[k]));
 
-  const used = new Set([...s.upshifts, ...s.downshifts].map(x => x.notJudged).filter(Boolean));
+  const used = new Set([...s.upshifts, ...s.downshifts].map(x => x.notJudged).concat(s.downshifts.map(d => d.effectNotJudged)).filter(Boolean));
   const notes = ['A single early or late shift costs a few hundredths of a second. The judgement looks only at the push just before and '
     + 'just after the shift, and a driver can have reasons for a shift (a corner right ahead, one gear change less).',
+  'An early or late shift can be the driver\'s choice, for example an early one on a slippery road for less push: ask the player before '
+    + 'calling it a mistake.',
   `${s.upshifts.filter(u => u.judgement).length} of the ${s.upshifts.length} upshifts are judged. A shift that is not judged may have been early, `
-    + 'late or right: the records do not tell which.'];
+    + 'late or right: the records do not tell which.',
+  `${s.downshifts.filter(d => d.effect).length} of the ${s.downshifts.length} downshifts have an effect. One without may have made the driven `
+    + 'wheels slip or not: the records do not tell which.',
+  HEEL_AND_TOE];
   if (total > most) {
     notes.push(`This run has ${s.upshifts.length} upshifts, ${s.downshifts.length} downshifts and ${stretches.length} stretches in too high a gear; `
       + `the ${most} clearest are listed, kind by kind in turn.`);
@@ -564,13 +774,21 @@ export function shiftsAnswer(run, request = {}) {
   const up = u => ({ gears: pair(u.from, u.to), ...placed(u.at), liftRpm: fixed(u.liftRpm, 0), pushAfter_pct: fixed(u.pushAfter_pct, 1),
     noDrive_s: fixed(u.noDrive_s, 2), judgement: u.judgement, ...(u.notJudged ? { notJudged: u.notJudged } : {}) });
   const down = d => ({ gears: pair(d.from, d.to), ...placed(d.at), rpmBefore: fixed(d.rpmBefore, 0), peakRpm: fixed(d.peakRpm, 0),
-    overLimit_pct: fixed(d.overLimit_pct, 1), ...(d.notJudged ? { notJudged: d.notJudged } : {}) });
+    overLimit_pct: fixed(d.overLimit_pct, 1), ...(d.notJudged ? { notJudged: d.notJudged } : {}),
+    revsAtClutch_rpm: fixed(d.revsAtClutch_rpm, 0), revsNeeded_rpm: fixed(d.revsNeeded_rpm, 0), revsMatch_pct: fixed(d.revsMatch_pct, 0),
+    ...(d.neededOverLimit ? { neededOverLimit: true } : {}), throttlePeak_pct: fixed(d.throttlePeak_pct, 0), throttleLead_s: fixed(d.throttleLead_s, 3),
+    brake: d.brake, drivenSlipBefore_pct: fixed(d.drivenSlipBefore_pct, 0), slipFromShift_pct: fixed(d.slipFromShift_pct, 0),
+    slipStart_s: fixed(d.slipStart_s, 3), slipLength_s: fixed(d.slipLength_s, 2), effect: d.effect, ...(d.effectNotJudged ? { effectNotJudged: d.effectNotJudged } : {}),
+    ...(d.braking ? { brakeBefore_pct: fixed(d.braking.brakeBefore_pct, 0), brakeLowest_pct: fixed(d.braking.brakeLowest_pct, 0),
+      brakeHighest_pct: fixed(d.braking.brakeHighest_pct, 0), brakeAfter_pct: fixed(d.braking.brakeAfter_pct, 0),
+      brakeUnderHalf_s: fixed(d.braking.brakeUnderHalf_s, 2), ...(d.braking.brakeReleased ? { brakeReleased: true } : {}) } : {}) });
   const high = x => ({ gear: x.gear, lowerGear: x.gear - 1, ...placed(x.from), timeTo: fixed(Tm[x.to], 3), seconds: fixed(x.seconds, 2),
     rpmFrom: fixed(x.rpmFrom, 0), rpmTo: fixed(x.rpmTo, 0), harder_pct: Math.round(x.harder_pct / 5) * 5 });
 
   return {
     ...(road === null ? { ask: ASK_ROAD } : {}), run: run.name, road, car: carPart,
-    summary: { upshifts: summary, downshifts: downSummary, tooHighGear: s.tooHighGear.why ? null : stretches.length },
+    summary: { upshifts: summary, downshifts: downSummary, brakeInDownshifts: { ...brakePart, text: BRAKE_TEXT },
+      tooHighGear: s.tooHighGear.why ? null : stretches.length },
     upshifts: ups.map(up), downshifts: downs.map(down),
     tooHighGear: s.tooHighGear.why ? { notKnown: s.tooHighGear.why } : highs.map(high),
     ...(used.size ? { reasons: Object.fromEntries([...used].map(k => [k, k === 'surface' && road !== 'dry' ? roadWhy(road) : REASONS[k]])) } : {}),
@@ -582,14 +800,38 @@ export function shiftsAnswer(run, request = {}) {
         + `right at the limiter: the revs reached ${AT_LIMIT * 100} % of the limit within ${AT_LIMIT_S} s before the lift and then fell by more than `
         + `${LIMITER_FALL * 100} % (the limiter cut the push), on a pair in car.shiftAtLimiter; the limiter's cut spoils the push before, so `
         + 'pushAfter_pct is null.',
-      downshift: `overLimit_pct: the most revs within ${PEAK_AFTER_S} s after the clutch closes, over the limit, when they pass it by more than ${Math.round((OVER_LIMIT - 1) * 100)} %.`,
+      downshift: `overLimit_pct: the most revs within ${PEAK_AFTER_S} s after the clutch closes, over the limit, when they pass it by more than ${Math.round((OVER_LIMIT - 1) * 100)} %. `
+        + `revsAtClutch_rpm: the revs at the last record before the clutch begins to close (under ${CLUTCH_START}); revsNeeded_rpm: the revs the `
+        + 'new gear turns the engine at that speed, by its ratio and the driven wheels\' rolling radius as this run shows them; revsMatch_pct: '
+        + `the first in % of the second. neededOverLimit: the new gear needs more than ${Math.round((NEED_OVER - 1) * 100)} % over the limit at `
+        + 'that speed, so no throttle could have matched the revs.',
+      downshiftEffect: `slipFromShift_pct: from the clutch's start to ${SLIP_AFTER_S} s after it is closed, the largest change of the driven `
+        + `wheels' slip less the other wheels'${axlesOf(run).others.length ? '' : ' (four-wheel drive: the wheels\' slip alone)'}, the way the revs `
+        + `pull them: slower when revsMatch_pct is under 100, faster over it. effect: drivenWheelsSlipped at ${SLIPPED * 100} points or more `
+        + `(${SLIPPED_BRAKE * 100} with brake true, as the brake alone moves the slip that much), starting within ${ONSET_S} s of the clutch's start `
+        + `and lasting ${LEAST_S} s or more: the driven wheels slowed or sped up sharply as the clutch closed; none: under ${NO_EFFECT * 100} `
+        + 'points; unclear: in between. Whether the shift started a slide is not known: the car\'s angle grows after such a shift no more often '
+        + 'than at other moments.',
+      brakeInDownshift: `For a downshift begun with the brake pedal at ${BRAKING * 100} % or more (its median over the ${BRAKING_S} s before the `
+        + 'clutch opens), from the clutch opening to it closed again in the new gear: brakeBefore_pct, brakeLowest_pct, brakeHighest_pct after '
+        + `the lowest, brakeAfter_pct with the clutch closed again, brakeUnderHalf_s under half of before; brakeReleased: the pedal went under `
+        + `${BRAKE_ON * 100} % and stayed there, braking done. No grade: how steady is steady enough is not in the data.`,
       tooHighGear: `At full throttle for ${STRETCH_S} s or more without wheelspin, where the next lower gear would push ${Math.round((LOW_GEAR_MORE - 1) * 100)} % `
         + `harder or more by the torque curve and the setup's gears, stay ${LOW_GEAR_ROOM_RPM} rpm or more under the limit, and need no more grip `
         + 'than the run used at full throttle.',
     },
     units: { time: 's from the stage\'s start', timeTo: 's from the stage\'s start', distance: 'm from the stage\'s start', x: 'm', y: 'm', seconds: 's',
       liftRpm: 'rpm', rpmBefore: 'rpm', peakRpm: 'rpm', rpmFrom: 'rpm', rpmTo: 'rpm', limit_rpm: 'rpm', noDrive_s: 's',
-      pushAfter_pct: '%: after over before', overLimit_pct: '% over the limit', harder_pct: '%, rounded to 5', gears: 'from>to, as the dashboard shows them' },
+      pushAfter_pct: '%: after over before', overLimit_pct: '% over the limit', harder_pct: '%, rounded to 5', gears: 'from>to, as the dashboard shows them',
+      revsAtClutch_rpm: 'rpm', revsNeeded_rpm: 'rpm', revsMatch_pct: '%: revsAtClutch_rpm in % of revsNeeded_rpm', throttlePeak_pct: '%, the most '
+        + 'from the old gear left to the clutch closed', throttleLead_s: `s from the throttle at ${BLIP * 100} % to the clutch's start (negative: `
+        + 'after it; null: never)', brake: `true: the brake at ${BRAKE_ON * 100} % or more at the clutch's start or at the worst slip`,
+      drivenSlipBefore_pct: `%, the driven wheels' median slip from ${BEFORE_S[0]} to ${BEFORE_S[1]} s before the gear change`,
+      slipFromShift_pct: 'points of slip ratio, the way the revs pull the wheels', slipStart_s: 's after the clutch\'s start',
+      slipLength_s: `s at ${NO_EFFECT * 100} points or more`, brakeBefore_pct: '% of the pedal', brakeLowest_pct: '% of the pedal',
+      brakeHighest_pct: '% of the pedal', brakeAfter_pct: '% of the pedal', brakeUnderHalf_s: 's',
+      medianFall_pct: 'points of the pedal, before less lowest, over the downshifts under braking not released',
+      medianLowestToHighest_pct: 'points of the pedal, highest after the lowest less lowest, the same downshifts' },
     note: notes.join(' '),
   };
 }

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openRun } from '../js/analysis/run.js';
 import { AnalysisError } from '../js/analysis/errors.js';
-import { AFTER_S, ASK_ROAD, AT_LIMITER_WEAKER, MOST_SHIFTS, REASONS, shifts, shiftsAnswer } from '../js/analysis/shifts.js';
+import { AFTER_S, ASK_ROAD, AT_LIMITER_WEAKER, BRAKE_TEXT, HEEL_AND_TOE, MOST_SHIFTS, REASONS, axlesOf, shifts, shiftsAnswer } from '../js/analysis/shifts.js';
 import { timeOf } from '../js/analysis/along.js';
 import { allCarData, cutCols, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
@@ -296,6 +296,166 @@ test('a downshift: the most revs within 0.5 s after the clutch closes, over the 
   const open_ = downAt(down(9000, false), 8);
   assert.equal(open_.notJudged, 'clutch');
   assert.equal(open_.peakRpm, null);
+});
+
+/** A downshift from 3rd gear to `to` (dashboard) at `at` s, in the made-up run's corner at 72 km/h: 0.1 s in neutral,
+ *  0.05 s in the new gear with the clutch open, 0.05 s closing (0.5), then closed; the old gear back 1.5 s after. The revs
+ *  of 2nd and 3rd gear follow the driven wheels by `ratios`, so the run shows them; with the clutch open the revs are
+ *  `match` of what the new gear needs. The driven wheels' slip ratio is `slip` from `slipFrom` s after `at` for
+ *  `slipFor` s, else `before` (to at) and 0. each(cols, i, t) changes a record after. A second downshift in the same run
+ *  takes revs: false, so the first one's revs stay. */
+function downshift(cols, { at = 10, to = 2, ratios = { 2: 12, 3: 9 }, match = 0.6, slip = 0, slipFrom = 0.2, slipFor = 0.2, before = 0, brake = 0,
+  driven = [2, 3], revs = true, each = () => {} } = {}) {
+  const wd = i => driven.reduce((sum, w) => sum + cols.wheelAngularSpeed[i * 4 + w], 0) / driven.length;
+  if (revs) for (let i = 0; i < cols.n; i++) { const g = cols.gear[i] - 1; if (ratios[g]) cols.rpms[i] = wd(i) * RPM * ratios[g]; }
+  during(cols, at - 1, at + 1.5, (i, t) => {
+    const s = t < at ? 'old' : t < at + 0.1 ? 'neutral' : t < at + 0.15 ? 'open' : t < at + 0.2 ? 'closing' : 'new';
+    cols.gear[i] = { old: 3, neutral: 0, open: to, closing: to, new: to }[s] + 1;
+    cols.clutch[i] = { old: 1, neutral: 0, open: 0, closing: 0.5, new: 1 }[s];
+    cols.gas[i] = 0;
+    cols.brake[i] = brake;
+    cols.rpms[i] = s === 'old' ? wd(i) * RPM * ratios[3] : s === 'new' ? wd(i) * RPM * (ratios[to] ?? 1) : match * wd(i) * RPM * (ratios[to] ?? 1);
+    if (cols.slipRatio) for (const w of driven) cols.slipRatio[i * 4 + w] = t >= at + slipFrom && t < at + slipFrom + slipFor ? slip : t < at ? before : 0;
+    each(cols, i, t);
+  });
+}
+const downRun = (opts = {}, made = {}) => open(edited(made, cols => downshift(cols, opts)));
+
+test('a downshift\'s revs as the clutch began to close against what the new gear needed, and the throttle before', () => {
+  const run = downRun({ each: (cols, i, t) => { if (t >= 10.05 && t < 10.17) cols.gas[i] = 1; } }), d = downAt(run, 10);
+  assert.deepEqual([d.from, d.to], [3, 2]);
+  const c = run.cols, k0 = d.clutchStart;
+  near(c.t[k0], 10.15, 0.004, 'the clutch\'s start: the last record before it closes under 0.02');
+  assert.ok(c.clutch[k0] < 0.02 && c.clutch[k0 + 1] >= 0.02);
+  // the run's own ratio of 2nd gear and rolling radius: the revs needed are 12 times the driven wheels' turning
+  const ax = axlesOf(run);
+  near(ax.ratio.get(2), 12, 0.01, 'the ratio of 2nd gear from the run');
+  near(d.revsNeeded_rpm, ax.ratio.get(2) * c.speedKmh[k0] / 3.6 / ax.radius * RPM, 1e-6, 'revs needed');
+  near(d.revsMatch_pct, 60, 1.5, 'revs match');
+  assert.equal(d.revsAtClutch_rpm, c.rpms[k0]);
+  assert.equal(d.neededOverLimit, false);
+  near(d.throttlePeak_pct, 100, 1e-9, 'the most throttle');
+  near(d.throttleLead_s, 0.1, 0.004, 'from 60 % throttle to the clutch\'s start');
+  // no throttle: no lead
+  assert.equal(downAt(downRun(), 10).throttleLead_s, null);
+  // a gear that needs more than the limit at that speed: its own field, whatever the throttle did
+  const high = downAt(downRun({ ratios: { 2: 30, 3: 9 } }), 10);
+  assert.ok(high.revsNeeded_rpm > 1.02 * 8500, `${high.revsNeeded_rpm}`);
+  assert.equal(high.neededOverLimit, true);
+  const a = shiftsAnswer(downRun({ ratios: { 2: 30, 3: 9 } }), DRY);
+  assert.equal(a.downshifts.find(x => x.gears === '3>2').neededOverLimit, true);
+  assert.match(a.rules.downshift, /needs more than 2 % over the limit at that speed, so no throttle could have matched the revs/);
+});
+
+test('a downshift\'s effect: the driven wheels slipped, no slip or unclear, by the slip less the other wheels\', its start and length', () => {
+  const effect = opts => downAt(downRun(opts), 10);
+  const slipped = effect({ slip: -0.3 });
+  assert.equal(slipped.effect, 'drivenWheelsSlipped');
+  assert.equal(slipped.effectNotJudged, null);
+  near(slipped.slipFromShift_pct, 30, 1e-4, 'the slip from the shift');
+  near(slipped.slipStart_s, 0.05, 0.004, 'from the clutch\'s start');
+  near(slipped.slipLength_s, 0.2, 0.004, 'its length');
+  near(slipped.drivenSlipBefore_pct, 0, 1e-9, 'before');
+  assert.equal(slipped.brake, false);
+  assert.equal(effect({}).effect, 'none');
+  assert.equal(effect({ slip: -0.1 }).effect, 'unclear');
+  // with the brake on, 30 points
+  const braked = effect({ slip: -0.2, brake: 0.5 });
+  assert.deepEqual([braked.effect, braked.brake], ['unclear', true]);
+  assert.equal(effect({ slip: -0.35, brake: 0.5 }).effect, 'drivenWheelsSlipped');
+  // starting more than 0.1 s after the clutch's start, or lasting under 0.05 s: unclear
+  assert.equal(effect({ slip: -0.3, slipFrom: 0.3 }).effect, 'unclear');
+  assert.equal(effect({ slip: -0.3, slipFor: 0.03 }).effect, 'unclear');
+  // the other wheels slipping the same way: not the shift's
+  assert.equal(effect({ slip: -0.3, each: (cols, i, t) => { if (t >= 10.2 && t < 10.4) cols.slipRatio[i * 4] = cols.slipRatio[i * 4 + 1] = -0.3; } }).effect, 'none');
+  // the revs over what the gear needs: the wheels pulled faster
+  const over = effect({ match: 1.3, slip: 0.3 });
+  assert.ok(over.revsMatch_pct > 100);
+  assert.equal(over.effect, 'drivenWheelsSlipped');
+  assert.equal(effect({ match: 1.3, slip: -0.3 }).effect, 'none', 'the other way');
+});
+
+test('a downshift\'s effect is not known, with its reason', () => {
+  const why = (opts, made) => downAt(downRun(opts, made), 10).effectNotJudged;
+  assert.equal(why({ slip: -0.3, each: (cols, i, t) => { if (t >= 10.25 && t < 10.3) for (const w of [2, 3]) cols.wheelLoad[i * 4 + w] = 100; } }), 'unloaded');
+  assert.equal(why({ slip: -0.3, before: 0.2 }), 'slipping');
+  assert.equal(why({ slip: -0.3, each: (cols, i, t) => { if (t >= 10.1 && t < 10.2) for (const w of [2, 3]) cols.slipRatio[i * 4 + w] = -0.15; } }), 'slippingAtClutch');
+  // 2nd gear driven only with the driven wheels slipping 6 %: its ratio is not known
+  const first = downAt(open(edited({}, cols => {
+    downshift(cols, { slip: -0.3 });
+    for (const [a, b] of [[4, 5.6], [17, 99]]) during(cols, a, b, i => { for (const w of [2, 3]) cols.slipRatio[i * 4 + w] = 0.06; });
+    during(cols, 10.2, 11.5, i => { for (const w of [2, 3]) if (cols.slipRatio[i * 4 + w] === 0) cols.slipRatio[i * 4 + w] = 0.06; });
+  })), 10);
+  assert.deepEqual([first.effectNotJudged, first.revsNeeded_rpm, first.effect], ['gearRatio', null, null]);
+  assert.equal(why({ slip: -0.3 }, { tyres: false }), 'tyres');
+  // the clutch not closed within 1.5 s of the new gear
+  const open_ = downAt(open(edited({}, cols => { downshift(cols, { slip: -0.3 }); during(cols, 10.1, 12, i => { cols.clutch[i] = 0; }); })), 10);
+  assert.deepEqual([open_.effectNotJudged, open_.notJudged, open_.revsAtClutch_rpm], ['clutch', 'clutch', null]);
+  // a hole in the recording in the time looked at; the stage's finish before its end
+  assert.equal(downAt(open(edited({}, cols => downshift(cols, { slip: -0.3 }), [10.3, 0.15])), 10).effectNotJudged, 'hole');
+  assert.equal(downAt(downRun({ at: 17.75, slip: -0.3 }), 17.75).effectNotJudged, 'end');
+  // a front-driven car: the numbers without an effect
+  const front = downAt(downRun({ slip: -0.3, driven: [0, 1] }, { slug: 'peugeot-306-ii-maxi-1997' }), 10);
+  assert.deepEqual([front.effect, front.effectNotJudged], [null, 'frontDrive']);
+  near(front.slipFromShift_pct, 30, 1e-4, 'measured');
+  // four-wheel drive: the four wheels' slip alone
+  const four = downAt(downRun({ slip: -0.3, driven: [0, 1, 2, 3] }, { slug: 'audi-quattro-gr4-1981' }), 10);
+  assert.equal(four.effect, 'drivenWheelsSlipped');
+  near(four.slipFromShift_pct, 30, 1e-4, 'the wheels\' slip alone');
+  for (const k of ['unloaded', 'slipping', 'slippingAtClutch', 'gearRatio', 'frontDrive']) assert.match(REASONS[k], /^[A-Z].*\.$/s, k);
+});
+
+test('the brake pedal through a downshift begun under braking: before, lowest, highest after it, at the end, under half; released', () => {
+  // 80 % before, 10 % at 10.05 to 10.1 s, 90 % from 10.15 s, 85 % once the clutch is closed
+  const pedal = t => (t < 10.05 ? 0.8 : t < 10.1 ? 0.1 : t < 10.15 ? 0.5 : t < 10.2 ? 0.9 : 0.85);
+  const d = downAt(downRun({ each: (cols, i, t) => { cols.brake[i] = pedal(t); } }), 10), b = d.braking;
+  assert.deepEqual([b.brakeBefore_pct, b.brakeLowest_pct, b.brakeHighest_pct, b.brakeAfter_pct].map(x => Math.round(x)), [80, 10, 90, 85]);
+  near(b.brakeUnderHalf_s, 0.05, 0.004, 'under 40 %');
+  assert.equal(b.brakeReleased, false);
+  // the pedal let go at 10.05 s and kept off: released
+  const off = downAt(downRun({ each: (cols, i, t) => { cols.brake[i] = t < 10.05 ? 0.8 : 0; } }), 10).braking;
+  assert.equal(off.brakeReleased, true);
+  // begun without the brake: none
+  assert.equal(downAt(downRun(), 10).braking, null);
+  const a = shiftsAnswer(downRun({ each: (cols, i, t) => { cols.brake[i] = pedal(t); } }), DRY), x = a.downshifts.find(y => y.gears === '3>2');
+  assert.deepEqual([x.brakeBefore_pct, x.brakeLowest_pct, x.brakeHighest_pct, x.brakeAfter_pct], [80, 10, 90, 85]);
+  assert.equal('brakeReleased' in x, false);
+  assert.equal(a.summary.brakeInDownshifts.text, BRAKE_TEXT);
+  assert.match(BRAKE_TEXT, /the brake pressure is not recorded\. A pedal held steady through the shift keeps the same braking\./);
+  // with the made-up run's own downshift in its braking before the finish: the medians of the two
+  const all = shifts(downRun({ each: (cols, i, t) => { cols.brake[i] = pedal(t); } }), DRY).downshifts.filter(y => y.braking);
+  assert.equal(a.summary.brakeInDownshifts.underBraking, `${all.length} of ${a.summary.downshifts.reduce((sum, y) => sum + y.count, 0)}`);
+  const mid = v => Math.round((v[0] + v[1]) / 2);
+  assert.equal(all.length, 2);
+  assert.equal(a.summary.brakeInDownshifts.medianFall_pct, mid(all.map(y => y.braking.brakeBefore_pct - y.braking.brakeLowest_pct)));
+  assert.equal(a.summary.brakeInDownshifts.medianLowestToHighest_pct, mid(all.map(y => y.braking.brakeHighest_pct - y.braking.brakeLowest_pct)));
+});
+
+test('the downshifts in the answer: per pair how many have an effect, the reasons, the largest slip first; what they bear on', () => {
+  const made = edited({}, cols => {
+    downshift(cols, { at: 11.5, slip: -0.5 });
+    downshift(cols, { at: 9, slip: -0.2, revs: false });
+  });
+  const run = open(made), a = shiftsAnswer(run, DRY), s = shifts(run, DRY);
+  const p = a.summary.downshifts.find(x => x.gears === '3>2'), mine = s.downshifts.filter(d => d.from === 3 && d.to === 2);
+  assert.deepEqual(Object.keys(p).slice(0, 2), ['gears', 'judged']);
+  assert.equal(p.judged, `${mine.filter(d => d.effect).length} of ${mine.length}`);
+  assert.equal(p.slipped, 2);
+  assert.equal(p.count, 3, 'and the made-up run\'s own 3>2 before its finish');
+  near(p.medianRevsMatch_pct, 60, 1.5, 'the median revs match');
+  // the largest slip first
+  const listed = a.downshifts.filter(x => x.gears === '3>2');
+  assert.deepEqual(listed.slice(0, 2).map(x => x.slipFromShift_pct), [50, 20]);
+  assert.equal(shiftsAnswer(run, { road: 'dry', most: 1 }).downshifts.length, 0, 'the clearest upshift first, one item');
+  assert.equal(shiftsAnswer(run, { road: 'dry', most: 2 }).downshifts[0].slipFromShift_pct, 50);
+  // the note: how many have an effect, what one without may be, what bears on heel and toe, a shift made on purpose
+  assert.match(a.note, new RegExp(`${s.downshifts.filter(d => d.effect).length} of the ${s.downshifts.length} downshifts have an effect\\. One without `
+    + 'may have made the driven wheels slip or not: the records do not tell which\\.'));
+  assert.ok(a.note.includes(HEEL_AND_TOE));
+  assert.match(a.note, /An early or late shift can be the driver's choice, for example an early one on a slippery road for less push: ask the player before calling it a mistake\./);
+  assert.match(a.rules.downshiftEffect, /Whether the shift started a slide is not known/);
+  assert.doesNotMatch(JSON.stringify(a), /\bbad\b|\btiming\b|\b(soften|stiffen|raise|increase|reduce|improve)\b|works? the clutch/i);
+  for (const k of Object.keys(a.reasons)) assert.match(a.reasons[k], /^[A-Z].*\.$/s, k);
 });
 
 test('too high a gear: naturally aspirated with its own curve, the lower gear pushing 15 % harder by the curve and the setup\'s gears', () => {

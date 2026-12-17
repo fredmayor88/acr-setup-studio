@@ -166,7 +166,8 @@ export const TOOLS = [
     description: 'The gear changes of a run, judged where the records allow it. Each upshift: the revs at the lift and the push just after '
       + 'against just before (early, late, no clear difference or right at the limiter, else why it is not judged; a shift not judged may '
       + 'have been any of them). Each downshift: the '
-      + 'highest revs after it against the limit. Naturally aspirated cars: stretches at full throttle in too high a gear. Upshifts are '
+      + 'highest revs after it against the limit, the revs as the clutch began to close against what the new gear needed, the throttle '
+      + 'before, whether the driven wheels slipped as the clutch closed, and the brake pedal through it. Naturally aspirated cars: stretches at full throttle in too high a gear. Upshifts are '
       + 'judged and too high a gear is given only on a dry road, which the game does not record: ask the player first. A summary per '
       + `pair of gears first, then at most ${MOST_SHIFTS} items, the clearest first.`,
     input: object({

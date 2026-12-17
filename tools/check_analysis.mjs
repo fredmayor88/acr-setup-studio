@@ -36,7 +36,7 @@ import { encodeRun } from '../js/setups/runfile.js';
 import { stageTimes, wheelSlipRatio } from '../js/setups/telemetry.js';
 import { measuresOf } from '../js/setups/given.js';
 import { rideLabels } from '../js/setups/view3d.js';
-import { AFTER_S, AFTER_TURBO_S, AT_LIMIT, BEFORE_S, CLUTCH_CLOSED, DRIVEN_SLIP, EARLY_PCT, FULL_THROTTLE, LATE_PCT, MOVE_S, OVER_LIMIT, carOf, shifts } from '../js/analysis/shifts.js';
+import { AFTER_S, AFTER_TURBO_S, AT_LIMIT, BEFORE_S, CLUTCH_CLOSED, DRIVEN_SLIP, EARLY_PCT, FULL_THROTTLE, LATE_PCT, MOVE_S, OVER_LIMIT, SLIP_AFTER_S, axlesOf, carOf, clutchSlip, shifts, slipEffect } from '../js/analysis/shifts.js';
 
 const DEG = 180 / Math.PI, G = 9.81;
 const MOVING_KMH = 30; // the checks look at records above this speed unless they say otherwise
@@ -877,6 +877,69 @@ CHECKS.push({
   },
 });
 
+// C32: a downshift's effect (shifts.js clutchSlip, slipEffect), on two grounds that do not use the revs. (a) The null
+// test: at moments without a gear change (none within 1 s either way, the clutch closed all that time, faster than
+// 28.8 km/h, in a forward gear), every NULL_STEP_S, braking (the brake at 5 % or more within the SLIP_AFTER_S + 0.05 s
+// after) or lifting (else the throttle under 50 % some time then), the same test as if the clutch had closed there (the
+// wheels pulled slower) gives 'drivenWheelsSlipped' in under NULL_MOST of the moments it judges: per run where it judges
+// NULL_LEAST moments or more, and over all runs per drive (rear, front, four-wheel). (b) The recorded forces: the driven
+// wheels' force along the wheel over their load falls (the median before less the least after) more after the
+// downshifts with 'drivenWheelsSlipped' than after those with 'none': per run with both, and over all runs by
+// FORCE_APART or more. Limits set before the first run.
+const NULL_STEP_S = 0.05, NULL_MOST = 0.04, NULL_LEAST = 100, FORCE_APART = 0.2;
+const DOWN_TALLY = { null: {}, fall: { drivenWheelsSlipped: [], none: [] } };
+const medianList = v => { const w = v.filter(Number.isFinite).sort((x, y) => x - y); return w.length ? (w.length % 2 ? w[w.length >> 1] : (w[w.length / 2 - 1] + w[w.length / 2]) / 2) : Number.NaN; };
+CHECKS.push({
+  id: 'C32', values: ['shifts: downshift effect'],
+  limit: `at moments without a gear change, braking or lifting, 'drivenWheelsSlipped' in under ${NULL_MOST * 100} % of those judged (runs with `
+    + `${NULL_LEAST} or more); the driven wheels' force along over load falling more after 'drivenWheelsSlipped' than after 'none'`,
+  applies: run => run.why('tyres') || (!run.car?.gearing && 'the car has no gearing data') || (!axlesOf(run).known && 'the driven wheels\' values are missing'),
+  run(run) {
+    const c = run.cols, T = c.t, n = c.n, ax = axlesOf(run), drive = ax.front ? 'front' : ax.others.length ? 'rear' : 'four-wheel';
+    // (a) the null test
+    let judged = 0, slipped = 0, next = T[0];
+    const same = (i, a, b) => {
+      for (let k = i; k >= 0 && T[i] - T[k] <= a; k--) if (c.gear[k] !== c.gear[i] || !(c.clutch[k] >= CLUTCH_CLOSED)) return false;
+      for (let k = i; k < n && T[k] - T[i] <= b; k++) if (c.gear[k] !== c.gear[i] || !(c.clutch[k] >= CLUTCH_CLOSED)) return false;
+      return true;
+    };
+    for (let i = 0; i < n; i++) {
+      if (T[i] < next) continue;
+      next = T[i] + NULL_STEP_S;
+      if (c.gear[i] < 2 || !(c.speedKmh[i] > 28.8) || T[i] - T[0] < 1 || T[n - 1] - T[i] < 1 || !same(i, 1, 1)) continue;
+      let braking = false, lifting = false;
+      for (let k = i; k < n && T[k] - T[i] <= SLIP_AFTER_S + 0.05; k++) { if (c.brake[k] >= 0.05) braking = true; if (c.gas[k] < 0.5) lifting = true; }
+      if (!braking && !lifting) continue;
+      const e = slipEffect(clutchSlip(run, i, i, i, -1));
+      if (!e.effect) continue;
+      judged++;
+      if (e.effect === 'drivenWheelsSlipped') slipped++;
+    }
+    const d = DOWN_TALLY.null[drive] ??= { judged: 0, slipped: 0 };
+    d.judged += judged; d.slipped += slipped;
+    const share = judged ? slipped / judged : 0, nullOk = judged < NULL_LEAST || share < NULL_MOST;
+    // (b) the forces after the downshifts
+    const falls = { drivenWheelsSlipped: [], none: [] };
+    for (const x of shifts(run).downshifts) {
+      if (!falls[x.effect]) continue;
+      const m = clutchSlip(run, x.at, x.clutchStart, recordAfter(c, x.clutchStart), x.revsNeeded_rpm > x.revsAtClutch_rpm ? -1 : 1);
+      falls[x.effect].push(m.muBefore - m.muLowest);
+      DOWN_TALLY.fall[x.effect].push(m.muBefore - m.muLowest);
+    }
+    const a = medianList(falls.drivenWheelsSlipped), b = medianList(falls.none);
+    const forceOk = !(falls.drivenWheelsSlipped.length && falls.none.length) || a > b;
+    return { pass: nullOk && forceOk, text: `${drive} drive; null test: ${slipped} of ${judged} moments judged 'drivenWheelsSlipped' `
+      + `(${(100 * share).toFixed(1)} %); the force over load falls by a median ${Number.isFinite(a) ? a.toFixed(2) : '-'} after `
+      + `${falls.drivenWheelsSlipped.length} slipped, ${Number.isFinite(b) ? b.toFixed(2) : '-'} after ${falls.none.length} with none` };
+  },
+});
+/** The first record from k on with the clutch closed. */
+function recordAfter(c, k) {
+  let q = k;
+  while (q < c.n - 1 && !(c.clutch[q] >= CLUTCH_CLOSED)) q++;
+  return q;
+}
+
 // ------------------------------------------------------------------ the command
 
 async function main(args) {
@@ -926,6 +989,13 @@ async function main(args) {
     console.log(`C30 over all runs: ${z.upshifts} upshifts: early ${z.early} (acceleration on the same side ${z.earlySide}, beyond 3 % ${z.earlyConfirmed}, `
       + `against ${z.earlyAgainst}), late ${z.late} (same side ${z.lateSide}, beyond 3 % ${z.lateConfirmed}, against ${z.lateAgainst}), right at the limiter ${z.limiter}, no clear difference ${z.noClear}, `
       + `not judged ${z.notJudged} (for the limiter ${z.limiterNotJudged}, each with a cut); judgements holding with the windows moved ${z.windowsHeld} of ${z.judged}; the curve on the same side in ${z.curveSame} of ${z.curve}; downshifts ${z.downshifts}, over the limit ${z.overLimit}`);
+  }
+  if (checks.some(k => k.id === 'C32')) {
+    const d = DOWN_TALLY, a = medianList(d.fall.drivenWheelsSlipped), b = medianList(d.fall.none);
+    console.log(`C32 over all runs: null test ${Object.entries(d.null).map(([k, v]) => `${k} drive ${v.slipped} of ${v.judged} `
+      + `(${v.judged ? (100 * v.slipped / v.judged).toFixed(1) : '-'} %${v.judged && v.slipped / v.judged >= NULL_MOST ? ', OVER THE LIMIT' : ''})`).join(', ')}; `
+      + `the force over load falls by a median ${a.toFixed(2)} after ${d.fall.drivenWheelsSlipped.length} slipped, ${b.toFixed(2)} after `
+      + `${d.fall.none.length} with none${a - b >= FORCE_APART ? '' : ` (UNDER ${FORCE_APART} APART)`}`);
   }
   if (checks.some(k => k.id === 'C31')) {
     console.log(`C31 over all runs: stretches in too high a gear ${z.stretches}, the lower gear seen at their speeds in ${z.stretchesSeen}, `
