@@ -1,0 +1,1261 @@
+{
+ "_doc": "Measured in game by Fred Mayor: rev limiters from SimHub telemetry (max-hold over a few seconds of SimHub telemetry at the limiter, rounded to the nearest 10 rpm), per-gear top speeds from the in-game speedometer. ACR 0.6; limiters 2026-09-14 (previously read by eye, 2026-09-13); speed runs 2026-09-13, Stratos speed runs 2026-09-11, GTA Junior speed run 2026-09-14. Lancia Delta S4 and Delta S4 Evo2 Italtecnica limiters measured 2026-11-27 on ACR 0.7. Units: rpm and km/h. Since 2026-11-27 the site takes every rev limit from the game files: rev_limiters[car].game_rpm is the limiter in DA_<car>.uasset (calibration.rev_limiter) as read on ACR 0.7, the fit uses it, and the telemetry rpm stays as a cross-check (it read 0 to 60 rpm above game_rpm, never below). rev_limiters[car].measured and game_version date each limiter and name the game version it was measured on; game_v4 is the last value of the car's shift-light rev stages in DA_<car>.uasset (calibration.rev_stages) as read when the limiter was measured; it is a change detector, not the limiter. speed_runs are all on dry tarmac with gear 1 first, and may stop before top gear; gears, primary, option, rest and free_radius are the run's gearing as read from the game files by the exporter (rest is the fixed ratio below the adjustable one, 1 on most cars). A run on an averaged-axle car (ruling R51: 206 WRC, Delta Integrale, Impreza) instead stores every ratio setting by its game name in settings (Primary Gear included where the car has one), primary is the one in force, and chain is the car's stock drivetrain chain from DA_<car> (centre diff, centre->front, centre->rear, front diff, rear diff); exclude_gears lists gears left out of the fit and the tolerance check: gears that did not reach the limiter, or, where exclude_why is \"approximate\", gears whose speed was only read roughly. The Xsara run's rest is its averaged fixed chains. The fit is in the 'fit' block: see calibration.fit_factor.",
+ "rev_limiters": {
+  "alfa-romeo-gta-1300-junior-1972": {
+   "rpm": 8510,
+   "game_rpm": 8500,
+   "game_v4": 8500,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "alpine-a110-1-8-1973": {
+   "rpm": 7030,
+   "game_rpm": 7000,
+   "game_v4": 6900,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "audi-quattro-gr4-1981": {
+   "rpm": 7020,
+   "game_rpm": 7000,
+   "game_v4": 6950,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "citroen-xsara-wrc-2003": {
+   "rpm": 7560,
+   "game_rpm": 7500,
+   "game_v4": 7300,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "fiat-124-abarth-rally-16v-1974": {
+   "rpm": 8040,
+   "game_rpm": 7999,
+   "game_v4": 8000,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "fiat-131-abarth-1976": {
+   "rpm": 8020,
+   "game_rpm": 7999,
+   "game_v4": 7900,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "hyundai-i20-rally2-2021": {
+   "rpm": 7540,
+   "game_rpm": 7500,
+   "game_v4": 7300,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "lancia-037-evoluzione-2-1984": {
+   "rpm": 8510,
+   "game_rpm": 8500,
+   "game_v4": 8000,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "lancia-delta-integrale-evoluzione-1992": {
+   "rpm": 7260,
+   "game_rpm": 7250,
+   "game_v4": 7050,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "lancia-delta-s4-1986": {
+   "rpm": 9500,
+   "game_rpm": 9500,
+   "game_v4": 9000,
+   "measured": "2026-11-27",
+   "game_version": "0.7"
+  },
+  "lancia-delta-s4-evo2-italtecnica-2021": {
+   "rpm": 9500,
+   "game_rpm": 9500,
+   "game_v4": 9000,
+   "measured": "2026-11-27",
+   "game_version": "0.7"
+  },
+  "lancia-fulvia-coupe-hf-1970": {
+   "rpm": 7270,
+   "game_rpm": 7250,
+   "game_v4": 7150,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "lancia-stratos": {
+   "rpm": 8520,
+   "game_rpm": 8500,
+   "game_v4": 8000,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "mini-cooper-s-1964": {
+   "rpm": 7520,
+   "game_rpm": 7500,
+   "game_v4": 7300,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "peugeot-206-wrc-1999": {
+   "rpm": 7550,
+   "game_rpm": 7500,
+   "game_v4": 7300,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "peugeot-208-rally4": {
+   "rpm": 6780,
+   "game_rpm": 6750,
+   "game_v4": 6750,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "peugeot-306-ii-maxi-1997": {
+   "rpm": 9600,
+   "game_rpm": 9600,
+   "game_v4": 9500,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "skoda-fabia-rs-rally2-2022": {
+   "rpm": 7550,
+   "game_rpm": 7500,
+   "game_v4": 7300,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "subaru-impreza-555-s3-1993": {
+   "rpm": 6760,
+   "game_rpm": 6750,
+   "game_v4": 6500,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  },
+  "volkswagen-polo-gti-r5-2018": {
+   "rpm": 7550,
+   "game_rpm": 7500,
+   "game_v4": 7300,
+   "measured": "2026-09-14",
+   "game_version": "0.6"
+  }
+ },
+ "speed_runs": [
+  {
+   "car": "lancia-stratos",
+   "gear_set": "Gear set 1",
+   "measured": "2026-09-11",
+   "surface": "Tarmac_Dry",
+   "primary": "35//30*33//28",
+   "option": "65//17",
+   "rest": 1.0,
+   "free_radius": 0.296,
+   "gears": [
+    "42//15",
+    "39//19",
+    "34//21",
+    "33//25",
+    "30//26"
+   ],
+   "kmh": [
+    65,
+    87,
+    109,
+    134,
+    154
+   ]
+  },
+  {
+   "car": "lancia-stratos",
+   "gear_set": "Gear set 2",
+   "measured": "2026-09-11",
+   "surface": "Tarmac_Dry",
+   "primary": "35//30*33//28",
+   "option": "65//17",
+   "rest": 1.0,
+   "free_radius": 0.296,
+   "gears": [
+    "44//14",
+    "38//17",
+    "37//21",
+    "34//24",
+    "30//26"
+   ],
+   "kmh": [
+    58,
+    80,
+    101,
+    125,
+    154
+   ]
+  },
+  {
+   "car": "lancia-stratos",
+   "gear_set": "Gear set 3",
+   "measured": "2026-09-11",
+   "surface": "Tarmac_Dry",
+   "primary": "35//30*33//28",
+   "option": "65//17",
+   "rest": 1.0,
+   "free_radius": 0.296,
+   "gears": [
+    "42//13",
+    "38//17",
+    "34//21",
+    "30//25",
+    "26//29"
+   ],
+   "kmh": [
+    57,
+    80,
+    110,
+    147,
+    197
+   ]
+  },
+  {
+   "car": "peugeot-306-ii-maxi-1997",
+   "gear_set": "Gear set 4",
+   "measured": "2026-09-13",
+   "surface": "Tarmac_Dry",
+   "primary": "25//25",
+   "option": "68//12",
+   "rest": 1.0,
+   "free_radius": 0.324,
+   "gears": [
+    "31//11",
+    "26//12",
+    "26//15",
+    "23//16",
+    "21//17",
+    "23//21"
+   ],
+   "kmh": [
+    72,
+    93,
+    114,
+    138,
+    161,
+    183
+   ]
+  },
+  {
+   "car": "citroen-xsara-wrc-2003",
+   "gear_set": "Gear set 1",
+   "measured": "2026-09-13",
+   "surface": "Tarmac_Dry",
+   "primary": "25//25",
+   "option": "39//24",
+   "rest": 2.7817460317460316,
+   "free_radius": 0.324,
+   "gears": [
+    "37//12",
+    "33//14",
+    "28//15",
+    "29//19",
+    "23//18",
+    "25//23"
+   ],
+   "kmh": [
+    65,
+    85,
+    106,
+    130,
+    156,
+    183
+   ]
+  },
+  {
+   "car": "lancia-037-evoluzione-2-1984",
+   "gear_set": "Gear set 2",
+   "measured": "2026-09-13",
+   "surface": "Tarmac_Dry",
+   "primary": "25//25",
+   "option": "46//9",
+   "rest": 1.0,
+   "free_radius": 0.3295,
+   "gears": [
+    "29//12",
+    "29//17",
+    "26//19",
+    "28//24",
+    "26//26"
+   ],
+   "kmh": [
+    84,
+    118,
+    146,
+    170,
+    201
+   ]
+  },
+  {
+   "car": "peugeot-206-wrc-1999",
+   "gear_set": "Gear set 1",
+   "measured": "2026-09-13",
+   "ruling": "R51",
+   "surface": "Tarmac_Dry",
+   "settings": {
+    "Primary Gear": "21//24",
+    "Differential Ratio Front": "46//14*26//16",
+    "Differential Ratio Rear": "46//14*26//16",
+    "Center Differential Ratio": "24//24"
+   },
+   "primary": "21//24",
+   "chain": [
+    "24//24",
+    "25//25",
+    "25//25",
+    "46//14*26//16",
+    "46//14*26//16"
+   ],
+   "free_radius": 0.324,
+   "gears": [
+    "36//12",
+    "29//14",
+    "29//19",
+    "26//23",
+    "20//24"
+   ],
+   "kmh": [
+    64,
+    93,
+    127,
+    164
+   ],
+   "exclude_gears": [
+    4
+   ]
+  },
+  {
+   "car": "peugeot-206-wrc-1999",
+   "gear_set": "Gear set 3",
+   "measured": "2026-09-13",
+   "ruling": "R51",
+   "surface": "Tarmac_Dry",
+   "settings": {
+    "Primary Gear": "22//24",
+    "Differential Ratio Front": "46//14*26//16",
+    "Differential Ratio Rear": "46//14*26//16",
+    "Center Differential Ratio": "24//24"
+   },
+   "primary": "22//24",
+   "chain": [
+    "24//24",
+    "25//25",
+    "25//25",
+    "46//14*26//16",
+    "46//14*26//16"
+   ],
+   "free_radius": 0.324,
+   "gears": [
+    "39//12",
+    "34//14",
+    "29//15",
+    "28//18",
+    "28//22",
+    "20//19"
+   ],
+   "kmh": [
+    57,
+    75,
+    96,
+    119,
+    143
+   ]
+  },
+  {
+   "car": "peugeot-206-wrc-1999",
+   "gear_set": "Gear set 3",
+   "measured": "2026-09-13",
+   "ruling": "R51",
+   "surface": "Tarmac_Dry",
+   "settings": {
+    "Primary Gear": "22//24",
+    "Differential Ratio Front": "46//14*26//16",
+    "Differential Ratio Rear": "46//14*26//16",
+    "Center Differential Ratio": "31//21"
+   },
+   "primary": "22//24",
+   "chain": [
+    "24//24",
+    "25//25",
+    "25//25",
+    "46//14*26//16",
+    "46//14*26//16"
+   ],
+   "free_radius": 0.324,
+   "gears": [
+    "39//12",
+    "34//14",
+    "29//15",
+    "28//18",
+    "28//22",
+    "20//19"
+   ],
+   "kmh": [
+    38,
+    52,
+    65,
+    80,
+    98,
+    119
+   ]
+  },
+  {
+   "car": "peugeot-206-wrc-1999",
+   "gear_set": "Gear set 3",
+   "measured": "2026-09-13",
+   "ruling": "R51",
+   "surface": "Tarmac_Dry",
+   "settings": {
+    "Primary Gear": "22//24",
+    "Differential Ratio Front": "43//13*21//13",
+    "Differential Ratio Rear": "40//18*26//16",
+    "Center Differential Ratio": "24//24"
+   },
+   "primary": "22//24",
+   "chain": [
+    "24//24",
+    "25//25",
+    "25//25",
+    "46//14*26//16",
+    "46//14*26//16"
+   ],
+   "free_radius": 0.324,
+   "gears": [
+    "39//12",
+    "34//14",
+    "29//15",
+    "28//18",
+    "28//22",
+    "20//19"
+   ],
+   "kmh": [
+    68,
+    89,
+    114,
+    142
+   ]
+  },
+  {
+   "car": "lancia-delta-integrale-evoluzione-1992",
+   "gear_set": "Gear set 1",
+   "measured": "2026-09-13",
+   "ruling": "R51",
+   "surface": "Tarmac_Dry",
+   "settings": {
+    "Center Differential Ratio": "55//12",
+    "Center Ratio to Rear": "13//34",
+    "Differential Ratio Rear": "34//14"
+   },
+   "primary": "25//25",
+   "chain": [
+    "51//13",
+    "25//25",
+    "13//34",
+    "25//25",
+    "30//12"
+   ],
+   "free_radius": 0.31,
+   "gears": [
+    "35//11",
+    "32//13",
+    "30//16",
+    "28//19",
+    "26//21",
+    "24//23"
+   ],
+   "kmh": [
+    60,
+    77,
+    100,
+    128,
+    152,
+    180
+   ]
+  },
+  {
+   "car": "lancia-delta-integrale-evoluzione-1992",
+   "gear_set": "Gear set 1",
+   "measured": "2026-09-13",
+   "ruling": "R51",
+   "surface": "Tarmac_Dry",
+   "settings": {
+    "Center Differential Ratio": "55//12",
+    "Center Ratio to Rear": "17//38",
+    "Differential Ratio Rear": "34//13"
+   },
+   "primary": "25//25",
+   "chain": [
+    "51//13",
+    "25//25",
+    "13//34",
+    "25//25",
+    "30//12"
+   ],
+   "free_radius": 0.31,
+   "gears": [
+    "35//11",
+    "32//13",
+    "30//16",
+    "28//19",
+    "26//21",
+    "24//23"
+   ],
+   "kmh": [
+    53,
+    69,
+    90,
+    113,
+    135,
+    160
+   ]
+  },
+  {
+   "car": "subaru-impreza-555-s3-1993",
+   "gear_set": "Gear set 1",
+   "measured": "2026-09-13",
+   "ruling": "R51",
+   "surface": "Tarmac_Dry",
+   "settings": {
+    "Differential Ratio Front": "36//7",
+    "Center Ratio to Rear": "31//31",
+    "Differential Ratio Rear": "31//9"
+   },
+   "primary": "25//25",
+   "chain": [
+    "25//25",
+    "25//25",
+    "31//31",
+    "35//9",
+    "35//9"
+   ],
+   "free_radius": 0.324,
+   "gears": [
+    "38//13",
+    "34//16",
+    "33//19",
+    "29//20",
+    "27//22",
+    "24//23"
+   ],
+   "kmh": [
+    65,
+    89,
+    109,
+    131,
+    155
+   ]
+  },
+  {
+   "car": "subaru-impreza-555-s3-1993",
+   "gear_set": "Gear set 1",
+   "measured": "2026-09-13",
+   "ruling": "R51",
+   "surface": "Tarmac_Dry",
+   "settings": {
+    "Differential Ratio Front": "31//9",
+    "Center Ratio to Rear": "22//28",
+    "Differential Ratio Rear": "48//11"
+   },
+   "primary": "25//25",
+   "chain": [
+    "25//25",
+    "25//25",
+    "31//31",
+    "35//9",
+    "35//9"
+   ],
+   "free_radius": 0.324,
+   "gears": [
+    "38//13",
+    "34//16",
+    "33//19",
+    "29//20",
+    "27//22",
+    "24//23"
+   ],
+   "kmh": [
+    81,
+    110,
+    136,
+    164
+   ]
+  },
+  {
+   "car": "alfa-romeo-gta-1300-junior-1972",
+   "gear_set": "Gear set 1",
+   "measured": "2026-09-14",
+   "surface": "Tarmac_Dry",
+   "primary": "30//23",
+   "option": "43//9",
+   "rest": 1.0,
+   "free_radius": 0.2655,
+   "gears": [
+    "38//15",
+    "32//21",
+    "27//26",
+    "23//30",
+    "20//33"
+   ],
+   "kmh": [
+    54,
+    88,
+    128,
+    174
+   ],
+   "exclude_gears": [
+    4
+   ],
+   "exclude_why": "approximate"
+  }
+ ],
+ "fit": {
+  "loaded_radius_factor": 0.9812,
+  "formula": "implied factor per gear = measured_kmh / (limiter_rpm * 2 * pi * free_radius * 0.06 / (gear * primary * below)); limiter_rpm = the rev limiter in the game files; below = rest * option, or on a run that stores its settings, the stock chain with the settings in their slots, centre diff * (centre->front * front diff + centre->rear * rear diff) / 2 (ruling R51); factor = mean over gears 2+ of every run, excluded gears skipped, each gear weighted equally, rounded to 4 decimals. Gear 1 is excluded: its top speed is the least precise reading.",
+  "runs": [
+   {
+    "car": "lancia-stratos",
+    "gear_set": "Gear set 1",
+    "limiter_rpm": 8500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 65,
+      "predicted": 63.2,
+      "error_pct": -2.73,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 87,
+      "predicted": 86.2,
+      "error_pct": -0.87,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 109,
+      "predicted": 109.3,
+      "error_pct": 0.31,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 134,
+      "predicted": 134.1,
+      "error_pct": 0.08,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 154,
+      "predicted": 153.4,
+      "error_pct": -0.38,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "lancia-stratos",
+    "gear_set": "Gear set 2",
+    "limiter_rpm": 8500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 58,
+      "predicted": 56.3,
+      "error_pct": -2.89,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 80,
+      "predicted": 79.2,
+      "error_pct": -1.01,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 101,
+      "predicted": 100.5,
+      "error_pct": -0.52,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 125,
+      "predicted": 125.0,
+      "error_pct": -0.03,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 154,
+      "predicted": 153.4,
+      "error_pct": -0.38,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "lancia-stratos",
+    "gear_set": "Gear set 3",
+    "limiter_rpm": 8500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 57,
+      "predicted": 54.8,
+      "error_pct": -3.87,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 80,
+      "predicted": 79.2,
+      "error_pct": -1.01,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 110,
+      "predicted": 109.3,
+      "error_pct": -0.6,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 147,
+      "predicted": 147.5,
+      "error_pct": 0.35,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 197,
+      "predicted": 197.4,
+      "error_pct": 0.23,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "peugeot-306-ii-maxi-1997",
+    "gear_set": "Gear set 4",
+    "limiter_rpm": 9600,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 72,
+      "predicted": 72.0,
+      "error_pct": 0.06,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 93,
+      "predicted": 93.7,
+      "error_pct": 0.76,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 114,
+      "predicted": 117.1,
+      "error_pct": 2.75,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 138,
+      "predicted": 141.2,
+      "error_pct": 2.35,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 161,
+      "predicted": 164.4,
+      "error_pct": 2.09,
+      "fitted": true
+     },
+     {
+      "gear": 6,
+      "measured": 183,
+      "predicted": 185.4,
+      "error_pct": 1.3,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "citroen-xsara-wrc-2003",
+    "gear_set": "Gear set 1",
+    "limiter_rpm": 7500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 65,
+      "predicted": 64.5,
+      "error_pct": -0.78,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 85,
+      "predicted": 84.4,
+      "error_pct": -0.75,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 106,
+      "predicted": 106.5,
+      "error_pct": 0.5,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 130,
+      "predicted": 130.3,
+      "error_pct": 0.22,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 156,
+      "predicted": 155.6,
+      "error_pct": -0.24,
+      "fitted": true
+     },
+     {
+      "gear": 6,
+      "measured": 183,
+      "predicted": 182.9,
+      "error_pct": -0.03,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "lancia-037-evoluzione-2-1984",
+    "gear_set": "Gear set 2",
+    "limiter_rpm": 8500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 84,
+      "predicted": 83.9,
+      "error_pct": -0.15,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 118,
+      "predicted": 118.8,
+      "error_pct": 0.7,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 146,
+      "predicted": 148.1,
+      "error_pct": 1.46,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 170,
+      "predicted": 173.7,
+      "error_pct": 2.2,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 201,
+      "predicted": 202.7,
+      "error_pct": 0.84,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "peugeot-206-wrc-1999",
+    "gear_set": "Gear set 1",
+    "limiter_rpm": 7500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 64,
+      "predicted": 64.1,
+      "error_pct": 0.21,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 93,
+      "predicted": 92.9,
+      "error_pct": -0.13,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 127,
+      "predicted": 126.1,
+      "error_pct": -0.74,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 164,
+      "predicted": 170.2,
+      "error_pct": 3.78,
+      "fitted": false,
+      "excluded": true
+     }
+    ]
+   },
+   {
+    "car": "peugeot-206-wrc-1999",
+    "gear_set": "Gear set 3",
+    "limiter_rpm": 7500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 57,
+      "predicted": 56.5,
+      "error_pct": -0.86,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 75,
+      "predicted": 75.6,
+      "error_pct": 0.83,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 96,
+      "predicted": 95.0,
+      "error_pct": -1.05,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 119,
+      "predicted": 118.1,
+      "error_pct": -0.79,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 143,
+      "predicted": 144.3,
+      "error_pct": 0.91,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "peugeot-206-wrc-1999",
+    "gear_set": "Gear set 3",
+    "limiter_rpm": 7500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 38,
+      "predicted": 38.3,
+      "error_pct": 0.74,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 52,
+      "predicted": 51.2,
+      "error_pct": -1.48,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 65,
+      "predicted": 64.4,
+      "error_pct": -1.0,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 80,
+      "predicted": 80.0,
+      "error_pct": -0.03,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 98,
+      "predicted": 97.8,
+      "error_pct": -0.25,
+      "fitted": true
+     },
+     {
+      "gear": 6,
+      "measured": 119,
+      "predicted": 118.2,
+      "error_pct": -0.68,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "peugeot-206-wrc-1999",
+    "gear_set": "Gear set 3",
+    "limiter_rpm": 7500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 68,
+      "predicted": 67.4,
+      "error_pct": -0.9,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 89,
+      "predicted": 90.2,
+      "error_pct": 1.33,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 114,
+      "predicted": 113.3,
+      "error_pct": -0.63,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 142,
+      "predicted": 140.8,
+      "error_pct": -0.85,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "lancia-delta-integrale-evoluzione-1992",
+    "gear_set": "Gear set 1",
+    "limiter_rpm": 7250,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 60,
+      "predicted": 59.1,
+      "error_pct": -1.47,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 77,
+      "predicted": 76.4,
+      "error_pct": -0.76,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 100,
+      "predicted": 100.3,
+      "error_pct": 0.32,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 128,
+      "predicted": 127.6,
+      "error_pct": -0.28,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 152,
+      "predicted": 151.9,
+      "error_pct": -0.05,
+      "fitted": true
+     },
+     {
+      "gear": 6,
+      "measured": 180,
+      "predicted": 180.3,
+      "error_pct": 0.15,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "lancia-delta-integrale-evoluzione-1992",
+    "gear_set": "Gear set 1",
+    "limiter_rpm": 7250,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 53,
+      "predicted": 52.5,
+      "error_pct": -0.87,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 69,
+      "predicted": 67.9,
+      "error_pct": -1.57,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 90,
+      "predicted": 89.2,
+      "error_pct": -0.93,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 113,
+      "predicted": 113.4,
+      "error_pct": 0.39,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 135,
+      "predicted": 135.0,
+      "error_pct": 0.02,
+      "fitted": true
+     },
+     {
+      "gear": 6,
+      "measured": 160,
+      "predicted": 160.2,
+      "error_pct": 0.13,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "subaru-impreza-555-s3-1993",
+    "gear_set": "Gear set 1",
+    "limiter_rpm": 6750,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 65,
+      "predicted": 64.5,
+      "error_pct": -0.84,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 89,
+      "predicted": 88.7,
+      "error_pct": -0.38,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 109,
+      "predicted": 108.5,
+      "error_pct": -0.48,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 131,
+      "predicted": 129.9,
+      "error_pct": -0.81,
+      "fitted": true
+     },
+     {
+      "gear": 5,
+      "measured": 155,
+      "predicted": 153.5,
+      "error_pct": -0.95,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "subaru-impreza-555-s3-1993",
+    "gear_set": "Gear set 1",
+    "limiter_rpm": 6750,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 81,
+      "predicted": 80.5,
+      "error_pct": -0.58,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 110,
+      "predicted": 110.8,
+      "error_pct": 0.71,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 136,
+      "predicted": 135.5,
+      "error_pct": -0.34,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 164,
+      "predicted": 162.3,
+      "error_pct": -1.01,
+      "fitted": true
+     }
+    ]
+   },
+   {
+    "car": "alfa-romeo-gta-1300-junior-1972",
+    "gear_set": "Gear set 1",
+    "limiter_rpm": 8500,
+    "gears": [
+     {
+      "gear": 1,
+      "measured": 54,
+      "predicted": 52.9,
+      "error_pct": -2.08,
+      "fitted": false
+     },
+     {
+      "gear": 2,
+      "measured": 88,
+      "predicted": 87.9,
+      "error_pct": -0.11,
+      "fitted": true
+     },
+     {
+      "gear": 3,
+      "measured": 128,
+      "predicted": 129.0,
+      "error_pct": 0.77,
+      "fitted": true
+     },
+     {
+      "gear": 4,
+      "measured": 174,
+      "predicted": 174.7,
+      "error_pct": 0.41,
+      "fitted": false,
+      "excluded": true
+     }
+    ]
+   }
+  ]
+ }
+}
