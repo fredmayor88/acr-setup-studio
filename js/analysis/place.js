@@ -5,18 +5,21 @@
 //   (telemetry.js contactMiddle, the page's map), x = minus the game's x and y = the game's z, so the picture is the right
 //   way round (a bend to the left turns left, as the game's yaw rate says; checked on the recorded runs). NaN where a
 //   record has no place it can be trusted with:
-//   - a contact point at exactly 0, 0, 0 (one wheel of one record in the 26 recorded runs, 477 m from the car);
+//   - a contact point at exactly 0, 0, 0 that is still there: the game sends one now and then (4 records in 35 recorded
+//     runs), and the run is opened with them filled from the records around them (telemetry.js readyColumns), so only
+//     one it could not fill (at the run's ends, across a hole or a jump) reaches here;
 //   - a record further from the last trusted one than its speed allows plus JUMP_M, unless the records after it go on
 //     from it (PIECE_RECORDS of them in a row, each close to the one before): then the car was put somewhere else (the
 //     game resets it, as in one recorded run, 2 m back) and a new piece of path begins there.
 //   piece: which piece of path the record belongs to, from 0; -1 for a record without a place. A path never joins two
 //   pieces (the corners are found within one piece).
 
-import { placeAt } from '../setups/telemetry.js';
+import { JUMP_M, placeAt } from '../setups/telemetry.js';
 
 export { placeAt }; // the middle of the four contact points from above: telemetry.js, where the stage's finish reads it too
-
-export const JUMP_M = 1; // a record further than its speed allows plus this from the last trusted one is not trusted (m); in the 26 recorded runs only a reset and the one contact point at 0, 0, 0 pass it
+// a record further than its speed allows plus JUMP_M from the last trusted one is not trusted (m): telemetry.js, where a
+// contact point at 0, 0, 0 is filled only within it too
+export { JUMP_M };
 export const PIECE_RECORDS = 30; // this many records in a row, each close to the one before, after a record that is not trusted: the car was put there (0.09 s at 333 a second)
 
 /** Where each record lies on the ground, seen from above (see the top of this file). */

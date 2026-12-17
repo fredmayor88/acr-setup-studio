@@ -33,7 +33,7 @@ import { drivenWheels } from '../js/analysis/groups/drivetrain.js';
 import { damperWithSpring } from '../js/analysis/groups/suspension.js';
 import { FITS_FROM, FITS_TO, GATE_S, LIMIT_FROM, LIMIT_KMH, LIMIT_LOAD_N, LIMIT_TO, ROAD_TYRE, forceLoadReference, gripUsed, limitReached, tyreCheck,
   unusedGrip, unusedGripPlaces } from '../js/analysis/grip.js';
-import { TRAVEL_HOLE_S } from '../js/setups/telemetry.js';
+import { TRAVEL_HOLE_S, contactAtZero, sentColumns } from '../js/setups/telemetry.js';
 import { allCarData, cutCols } from '../testlib/analysisRun.js';
 import { CHECK_S, compareRuns } from '../js/analysis/compare.js';
 import { encodeRun } from '../js/setups/runfile.js';
@@ -89,11 +89,19 @@ CHECKS.push({
   applies: () => null,
   run(run) {
     const c = run.cols, X = values(run, 'motion.positionX'), Y = values(run, 'motion.positionY');
-    let placed = 0, right = 0, zero = 0, zeroPlaced = 0;
+    // zero: the records with a point at 0, 0, 0 as the file holds them (the run's are filled where they can be: telemetry.js
+    // readyColumns), so this still tells how often the game sends them; filled: those the run holds filled; zeroPlaced: a
+    // record whose point is still 0, 0, 0 in the run and has a place all the same
+    const sent = sentColumns(c).tyreContactPoint;
+    let placed = 0, right = 0, zero = 0, filled = 0, zeroPlaced = 0;
     for (let i = 0; i < c.n; i++) {
       for (let w = 0; w < 4; w++) {
-        const o = i * 12 + w * 3, P = c.tyreContactPoint;
-        if (P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0) { zero++; if (!Number.isNaN(X[i])) zeroPlaced++; break; }
+        const o = i * 12 + w * 3;
+        if (sent[o] === 0 && sent[o + 1] === 0 && sent[o + 2] === 0) {
+          zero++;
+          if (contactAtZero(c.tyreContactPoint, i, w)) { if (!Number.isNaN(X[i])) zeroPlaced++; } else filled++;
+          break;
+        }
       }
       if (Number.isNaN(X[i])) continue;
       placed++;
@@ -120,7 +128,7 @@ CHECKS.push({
     const speedM = D[run.to] - D[run.from], lengthOff = along / speedM - 1;
     const pass = right === placed && sided === list.length && Math.abs(lengthOff) <= 0.01 && zeroPlaced === 0;
     return { pass, text: `left of forward ${right}/${placed}; corners with the yaw's side ${sided}/${list.length}; length ${along.toFixed(1)} m `
-      + `against ${speedM.toFixed(1)} m (${(100 * lengthOff).toFixed(2)} %); records with a contact point at 0,0,0: ${zero}, placed ${zeroPlaced}` };
+      + `against ${speedM.toFixed(1)} m (${(100 * lengthOff).toFixed(2)} %); records with a contact point at 0,0,0 in the file: ${zero}, filled ${filled}, left at 0,0,0 and placed ${zeroPlaced}` };
   },
 });
 

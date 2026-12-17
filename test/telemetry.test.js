@@ -4053,3 +4053,51 @@ test('readyColumns: the map\'s line, the place, the direction of travel and each
   const along = wheelAlong(ready);
   assert.ok(Math.abs(along[15 * 4 + 1] - 10) < 0.05 && Math.abs(along[25 * 4 + 1] - 10) < 0.05);
 });
+
+test('readyColumns: two real points further apart than the speed covers plus JUMP_M (the car put somewhere else) are not joined', async () => {
+  const { readyColumns, contactAtZero, JUMP_M } = await import('../js/setups/telemetry.js');
+  assert.equal(JUMP_M, 1);
+  // record 20's front right point at 0, 0, 0, and the car 200 m further on from record 21
+  const { cols } = zeroRun({ zero: [[20, 1]] });
+  for (let i = 21; i < cols.n; i++) for (let w = 0; w < 4; w++) cols.tyreContactPoint[i * 12 + w * 3 + 2] += 200;
+  assert.equal(readyColumns(cols), cols, 'not filled');
+  assert.ok(contactAtZero(cols.tyreContactPoint, 20, 1));
+  // within what the speed covers plus 1 m: filled
+  const near = zeroRun({ zero: [[20, 1]] });
+  for (let i = 21; i < near.cols.n; i++) for (let w = 0; w < 4; w++) near.cols.tyreContactPoint[i * 12 + w * 3 + 2] += 0.9;
+  assert.equal(contactAtZero(readyColumns(near.cols).tyreContactPoint, 20, 1), false);
+  // the analysis' places use the same limit
+  const place = await import('../js/analysis/place.js');
+  assert.equal(place.JUMP_M, JUMP_M);
+});
+
+test('stagePart of columns made ready keeps the same part of what the game sent', async () => {
+  const { readyColumns, sentColumns, stagePart, contactAtZero } = await import('../js/setups/telemetry.js');
+  const { cols } = zeroRun({ zero: [[20, 1]] });
+  const part = stagePart(readyColumns(cols), 10, 30);
+  assert.equal(contactAtZero(part.tyreContactPoint, 10, 1), false, 'the part reads the filled point');
+  assert.ok(contactAtZero(sentColumns(part).tyreContactPoint, 10, 1), 'and knows the one sent');
+  assert.equal(sentColumns(part).n, 21);
+  const plain = stagePart(cols, 10, 30);
+  assert.equal(sentColumns(plain), plain);
+});
+
+test('the run list: an overview sample with one wheel\'s point at 0, 0, 0 cuts nothing; a real jump still cuts', () => {
+  const zeroAt = (s, k, wheels) => { for (const w of wheels) s.overview.tyreContactPoint.fill(0, k * 12 + w * 3, k * 12 + w * 3 + 3); return s; };
+  // one stretch of 60 s, sample 40's front right point at 0, 0, 0: one run, as without it
+  const one = zeroAt(stretch({ id: 1, records: 20001, first: 5e6, at: [1500, 300, -700] }), 40, [1]);
+  const list = runs([one], false, one.lastTime, CLOCK_NOW);
+  assert.equal(list.length, 1);
+  assert.deepEqual(list[0].parts, [{ stretch: 1, from: one.firstTime, to: one.lastTime }]);
+  // the last sample of a stretch at 0, 0, 0 for one wheel: the next stretch still follows it
+  const a = stretch({ id: 1, records: 2001, first: 1e6, packet: 100, speed: 60, at: [1500, 300, -700] });
+  const b = stretch({ id: 2, records: 3001, first: a.lastTime + 15e6, packet: lastPacket(a) + 11811, at: on(endOf(a), 0.05), speed: 60 });
+  zeroAt(a, a.overview.n - 1, [3]);
+  assert.deepEqual(runs([a, b], false, b.lastTime, CLOCK_NOW).map(ids), [[1, 2]]);
+  // a real jump of 300 m inside the stretch still cuts it, with or without such a sample
+  const jumped = zeroAt(stretch({ id: 3, records: 20001, first: 5e6, at: [1500, 300, -700], jump: { at: 100, by: [300, 0, 0] } }), 40, [1]);
+  assert.equal(runs([jumped], false, jumped.lastTime, CLOCK_NOW).length, 2);
+  // all four wheels at 0, 0, 0: as before, a jump to the origin
+  const all = zeroAt(stretch({ id: 4, records: 20001, first: 5e6, at: [1500, 300, -700] }), 40, [0, 1, 2, 3]);
+  assert.ok(runs([all], false, all.lastTime, CLOCK_NOW).length > 1);
+});

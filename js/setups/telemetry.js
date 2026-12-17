@@ -343,6 +343,12 @@ export function contactAtZero(P, i, w) {
   return P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0;
 }
 
+/** How far beyond what its speed covers the car may be from one record to another and still be on the same path (m): further
+ *  than that it was put somewhere else (the game resets it). The run analysis' places (js/analysis/place.js) and the filling
+ *  of a contact point at 0, 0, 0 (readyColumns) both use it; in the recorded runs only a reset and the points at 0, 0, 0
+ *  pass it. */
+export const JUMP_M = 1;
+
 // a contact point that can be used: finite, and not the 0, 0, 0 the game sends now and then
 const realContact = (P, i, w) => !contactAtZero(P, i, w)
   && Number.isFinite(P[i * 12 + w * 3]) && Number.isFinite(P[i * 12 + w * 3 + 1]) && Number.isFinite(P[i * 12 + w * 3 + 2]);
@@ -355,7 +361,9 @@ const SENT = new WeakMap(); // columns made ready -> the columns as the game sen
  * not 0, 0, 0) on the records just before and just after it, on the straight line between them by time: one such record
  * between them lies halfway by time, and a few in a row each at its own time. Only when both of those records are in the
  * run and lie at most TRAVEL_HOLE_S apart, by the time and by the packet numbers (two parts joined keep t going by one
- * step, but their packet numbers jump over the pause). At the run's start or end, or across a longer time, the point stays
+ * step, but their packet numbers jump over the pause), and no further apart than the faster of the two records' speeds
+ * covers in that time plus JUMP_M (further: the car was put somewhere else there). At the run's start or end, across a
+ * longer time, or across such a jump, the point stays
  * as it was sent: no path is made up there, and the guards of the places that read it (contactAtZero) still apply.
  * -> the same object when nothing is filled; else a new columns object with a tyreContactPoint of its own, every other
  * column shared. sentColumns gives the columns as the game sent them back (runfile.js encodeRun saves those).
@@ -363,7 +371,7 @@ const SENT = new WeakMap(); // columns made ready -> the columns as the game sen
 export function readyColumns(cols) {
   const P = cols?.tyreContactPoint;
   if (!P || SENT.has(cols)) return cols;
-  const n = cols.n, T = cols.t, id = cols.packetId, step = cols.step;
+  const n = cols.n, T = cols.t, id = cols.packetId, step = cols.step, V = cols.speedKmh;
   let Q = null;
   for (let w = 0; w < 4; w++) {
     for (let i = 0; i < n; i++) {
@@ -376,6 +384,9 @@ export function readyColumns(cols) {
       const span = T[b] - T[a];
       if (!(span > 0 && span <= TRAVEL_HOLE_S + 1e-9)) continue;
       if (id && (id[b] < id[a] || (id[b] - id[a]) * step > TRAVEL_HOLE_S + 1e-9)) continue;
+      const pa = a * 12 + w * 3, pb = b * 12 + w * 3;
+      const reach = Math.max(V?.[a] || 0, V?.[b] || 0) / 3.6 * span + JUMP_M;
+      if (Math.hypot(P[pb] - P[pa], P[pb + 1] - P[pa + 1], P[pb + 2] - P[pa + 2]) > reach) continue;
       Q ??= P.slice();
       for (let k = a + 1; k < b; k++) {
         const f = (T[k] - T[a]) / span;
@@ -481,6 +492,8 @@ export function stagePart(cols, from, to) {
     const w = v.length / cols.n;
     out[k] = v.subarray(from * w, (from + n) * w);
   }
+  // a part of columns made ready (readyColumns) keeps the same part of what the game sent (sentColumns)
+  if (SENT.has(cols)) SENT.set(out, stagePart(SENT.get(cols), from, to));
   return out;
 }
 
@@ -490,10 +503,13 @@ const JOIN_M = 5; // a jump of more than this beyond what the speed covers is a 
 const MOVING_KMH = 5, MOVING_S = 5; // a run is listed with at least MOVING_S seconds above MOVING_KMH
 
 const fromBase64 = s => Uint8Array.from(atob(s || ''), ch => ch.charCodeAt(0));
-/** The middle of the four contact points of overview sample k (world, m). */
+/** The middle of the contact points of overview sample k (world, m): of the wheels whose point is not exactly 0, 0, 0 (the
+ *  game sends that now and then for one wheel; the overview is not filled, readyColumns), all four when none is left. */
 const middle = (ov, k) => {
   const P = ov.tyreContactPoint, c = [0, 0, 0];
-  for (let w = 0; w < 4; w++) for (let q = 0; q < 3; q++) c[q] += P[k * 12 + w * 3 + q] / 4;
+  let wheels = [0, 1, 2, 3].filter(w => !contactAtZero(P, k, w));
+  if (!wheels.length) wheels = [0, 1, 2, 3];
+  for (const w of wheels) for (let q = 0; q < 3; q++) c[q] += P[k * 12 + w * 3 + q] / wheels.length;
   return c;
 };
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
