@@ -13,7 +13,7 @@ import { answer } from '../js/analysis/tools.js';
 import { slideShares, tyreRadiusCheck } from '../js/analysis/slide.js';
 import { GAP_S, holesWhy } from '../js/analysis/along.js';
 import { EVENT_KINDS, events } from '../js/analysis/events.js';
-import { ASK_ROAD, FITS_FROM, FITS_TO, GATE_S, NOTE_BY_FORCE_MOST, OWN_UNDER, forceLoadReference, HALF_LEAST_S, LIMIT_S, NOTE_MOST, PLACE_S, ROADS, SPREAD_MOST_PCT, gripUsed, limitReached, tyreCheck, unusedGrip } from '../js/analysis/grip.js';
+import { ASK_ROAD, FITS_FROM, FITS_TO, GATE_S, NOTE_BY_FORCE_MOST, OWN_UNDER, forceLoadReference, HALF_LEAST_S, LIMIT_S, NOTE_MOST, PLACE_S, PLACE_SLIDE, PLACE_SLIDE_GRAVEL, placeSlide, ROADS, SPREAD_MOST_PCT, gripUsed, limitReached, tyreCheck, unusedGrip } from '../js/analysis/grip.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
 
@@ -251,6 +251,41 @@ test('a place is 0.5 s or more above 30 km/h, throttle under 95 %, both axles\' 
   assert.equal(gentle.onStraights.length, 0);
   assert.equal(gentle.inCorners[0].kind, 'corner');
   assert.equal(gentle.inCorners[0].corner, 1);
+});
+
+test('with gravel tyres a place stays under 0.25 of the limit slip, with tarmac tyres under 0.30', () => {
+  assert.equal(PLACE_SLIDE, 0.3);
+  assert.equal(PLACE_SLIDE_GRAVEL, 0.25);
+  for (const t of ['GravelSoft', 'GravelMedium', 'GravelHard']) assert.equal(placeSlide(t), 0.25, t);
+  for (const t of ['TarmacSoft', 'TarmacMedium', 'TarmacHard', 'TarmacWet']) assert.equal(placeSlide(t), 0.3, t);
+  // from 7.0 to 8.0 s, 30 % throttle and every tyre at `share` of these tyres' limit slip angle; the wheels turn as on
+  // the tyres' radius
+  const run = (tyre, share) => {
+    const comp = carData['lancia-stratos'].game.car.compounds[tyre];
+    return open(editedFile({ step: 0.01 }, flatOut(cols => {
+      each(cols, 7.0, 8.0, i => {
+        cols.gas[i] = 0.3;
+        for (let k = 0; k < 4; k++) {
+          const j = i * 4 + k, lim = comp[k < 2 ? 'front' : 'rear'].tyre.grip.limitAngle / DEG;
+          cols.slipAngle[j] = -Math.atan(share * Math.tan(lim)); cols.slipRatio[j] = 0;
+        }
+      });
+      for (let j = 0; j < cols.wheelAngularSpeed.length; j++) cols.wheelAngularSpeed[j] *= 0.296 / comp[j % 4 < 2 ? 'front' : 'rear'].tyre.radius;
+    })));
+  };
+  const places = (tyre, share) => {
+    const a = unusedGrip(run(tyre, share), { road: 'dry', tyre });
+    assert.equal(a.known, true, a.why);
+    return allPlaces(a).length;
+  };
+  assert.equal(places('TarmacMedium', 0.27), 1, 'tarmac at 0.27');
+  assert.equal(places('GravelSoft', 0.27), 0, 'gravel at 0.27');
+  assert.equal(places('GravelSoft', 0.23), 1, 'gravel at 0.23');
+  const gravel = unusedGrip(run('GravelSoft', 0.23), { road: 'dry', tyre: 'GravelSoft' });
+  assert.ok(gravel.note.includes('both axles under 0.25 of their limit slip (0.30 with tarmac tyres: gravel tyres give their most force at '
+    + 'about 0.8 of their limit slip)'), gravel.note);
+  assert.ok(gravel.note.length <= NOTE_MOST, `${gravel.note.length}`);
+  assert.ok(unusedGrip(run('TarmacMedium', 0.27), DRY).note.includes('both axles under 0.30 of their limit slip and each axle'));
 });
 
 test('a record with an axle off the road (no tyre of it loaded) ends a place', () => {

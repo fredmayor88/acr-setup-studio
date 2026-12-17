@@ -41,8 +41,10 @@
 //
 // A place with unused grip (unusedGrip), one rule: at least PLACE_S (0.5 s) of records in a row inside the stage, each
 // above PLACE_KMH (30 km/h), with the throttle under PLACE_THROTTLE (95 %), both axles' slide share under PLACE_SLIDE
-// (0.30) and each axle with a loaded tyre (a jump or rough ground ends a place). A step of more than TRAVEL_HOLE_S
-// (0.05 s) between two records ends a place (a hole in the recording), and the record before it stands for no time. Each
+// (0.30; with gravel tyres PLACE_SLIDE_GRAVEL, 0.25: their force is at its most at about 0.75 to 0.83 of the data's limit
+// slip, so 0.30 x 0.78 is as near the limit; set before it was run, on the five gravel runs C25 holds with it, and failed
+// on one with 0.30) and each axle with a loaded tyre (a jump or rough ground ends a place). A step of more than
+// TRAVEL_HOLE_S (0.05 s) between two records ends a place (a hole in the recording), and the record before it stands for no time. Each
 // record stands for the time up to the next one. Places are ordered by the sum over their records of (1 - the larger
 // axle's slide share) x its seconds, the most first. A place is on a straight (kind 'straight') when none
 // of its records lies in a corner and the path is near straight on all through it: its curvature over 20 m under the one
@@ -126,6 +128,11 @@ export const PLACE_S = 0.5; // a place: at least this long (s)
 export const PLACE_KMH = 30; // ... above this speed (km/h)
 export const PLACE_THROTTLE = 0.95; // ... with the throttle under this (0 to 1)
 export const PLACE_SLIDE = 0.3; // ... and both axles' slide share under this
+export const PLACE_SLIDE_GRAVEL = 0.25; // ... with gravel tyres: under this
+/** The slide share a place stays under, for the tyres named. */
+export function placeSlide(tyre) {
+  return tyre.startsWith('Gravel') ? PLACE_SLIDE_GRAVEL : PLACE_SLIDE;
+}
 export const LIMIT_FROM = 0.8; // at the limit: a tyre's slide share over this
 export const LIMIT_TO = 1.5; // ... and under this
 export const LIMIT_LOAD_N = 1200; // ... with over this load on it (N)
@@ -161,8 +168,9 @@ export const NOTE_MOST = 1200; // unusedGrip's note: at most this many character
 export const NOTE_BY_FORCE_MOST = 1500; // ... and on a wet road or snow
 const NAMED = (road, tyre) => `Worked out for a ${road} road and the ${tyre} tyres the player named: the game records neither the `
   + 'road\'s surface nor which tyres were fitted.';
-const PLACE_RULE = `A place is ${PLACE_S} s or more above ${PLACE_KMH} km/h with the throttle under ${PLACE_THROTTLE * 100} %, both axles under `
-  + `${PLACE_SLIDE.toFixed(2)} of their limit slip and each axle on the road, up to the stage's finish; outside every corner with the path `
+const PLACE_RULE = tyre => `A place is ${PLACE_S} s or more above ${PLACE_KMH} km/h with the throttle under ${PLACE_THROTTLE * 100} %, both axles `
+  + `under ${placeSlide(tyre).toFixed(2)} of their limit slip${tyre.startsWith('Gravel') ? ` (${PLACE_SLIDE.toFixed(2)} with tarmac tyres: gravel tyres give `
+    + 'their most force at about 0.8 of their limit slip)' : ''} and each axle on the road, up to the stage's finish; outside every corner with the path `
   + 'straight (a radius over 1000 m) all through it, it is on a straight.';
 const STRAIGHTS = 'On a straight with the brake off, the tyres stay far from their limit even at full throttle, so what is left there is '
   + 'throttle, not grip.';
@@ -585,7 +593,8 @@ function placeBase(run) {
 function placesOf(run, tyre) {
   return run.memo(`grip:places:${tyre}`, () => {
     const shares = slideShares(run, tyre).axle, base = placeBase(run);
-    return placesBy(run, i => shares[i * 2] < PLACE_SLIDE && shares[i * 2 + 1] < PLACE_SLIDE && base(i),
+    const under = placeSlide(tyre);
+    return placesBy(run, i => shares[i * 2] < under && shares[i * 2 + 1] < under && base(i),
       i => Math.max(shares[i * 2], shares[i * 2 + 1]));
   });
 }
@@ -692,7 +701,7 @@ export function unusedGrip(run, request = {}) {
       tyreCheck: checkAnswer(check), units: UNITS_BY_FORCE, note, ...(stage ? { stage } : {}),
     };
   }
-  const note = [NAMED(road, tyre), PLACE_RULE, OTHER_REASONS, STRAIGHTS, check.text, TESTED_ON].join(' ');
+  const note = [NAMED(road, tyre), PLACE_RULE(tyre), OTHER_REASONS, STRAIGHTS, check.text, TESTED_ON].join(' ');
   const limit = Object.fromEntries(Object.entries(limitAnswer(lim)).map(([ax, l], a) => [ax, { ...l, seconds: fixed(l.seconds, 2),
     ...(lim[a].why ? { noGripUsed: `${capital(lim[a].why)}.` } : {}) }]));
   return {
@@ -743,7 +752,8 @@ const UNITS = Object.freeze({
   spreadPct: `% width of force over load around the most the tyres gave, over the middle 80 % of the moments at the limit; ${SPREAD_MOST_PCT} % or more `
     + 'gives no grip used',
   noGripUsed: 'why the axle has no grip used',
-  rule: 'how the places were found: "slide-share" on a dry road, by the share of the limit slip; "share-of-highest-force" on a wet or '
+  rule: `how the places were found: "slide-share" on a dry road, both axles under ${PLACE_SLIDE.toFixed(2)} of their limit slip (${PLACE_SLIDE_GRAVEL.toFixed(2)} `
+    + 'with gravel tyres); "share-of-highest-force" on a wet or '
     + 'snowy road, by the share of the highest force over load this run reached',
   tyreCheck: `the named tyres checked by the run's forces: forces "fits", or "not-checked" when no axle had ${CHECK_LEAST_S} s at slip angles of `
     + `${CHECK_FROM_DEG} to ${CHECK_TO_DEG} degrees; ratio per axle with ${CHECK_LEAST_S} s or more: how fast the tyres' force grew with the slip angle there, `
