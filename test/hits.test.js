@@ -257,3 +257,15 @@ test('hits.js says what 0.90 steady is: a choice, about 26 degrees between the p
   assert.equal(STEADY, 0.9);
   assert.match(src, /It is a choice made on the recorded runs, not a tested limit: at 0\.90 the pushes are on average about 26 degrees\n\/\/ off their mean\./);
 });
+
+test('hitForceText: the hit\'s force as the panel\'s loads write it, kg or kN, no more than 3 significant digits', async () => {
+  const { hitForceText } = await import('../js/setups/hits.js');
+  assert.equal(hitForceText(57500, false), '5860 kg', '57500 N weighs 5861 kg');
+  assert.equal(hitForceText(57500, true), '57.5 kN');
+  assert.equal(hitForceText(157300, true), '157 kN');
+  assert.equal(hitForceText(5863, true), '5.86 kN');
+  assert.equal(hitForceText(4840, true), '4.84 kN');
+  assert.equal(hitForceText(483, true), '0.48 kN', 'at most two decimals, as the panel');
+  assert.equal(hitForceText(483, false), '49 kg', 'whole kg, as the panel');
+  assert.equal(hitForceText(1234567, false), '126000 kg');
+});

@@ -29,7 +29,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlipAround,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptRunsText, MAP_PUSH_GAP, mapPush, clockText,
   END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark, readyColumns, sentColumns } from './telemetry.js';
-import { arrowHitAt, bodyHits } from './hits.js';
+import { arrowHitAt, bodyHits, hitForceText } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
@@ -2747,10 +2747,14 @@ function showHelp(on) {
         tr('A track is pink where the bump stop of its wheel is fully pressed in.'), tr('Both tracks are yellow where the body of the car hits something.'),
         tr('The timeline marks the same places.'), tr('The checkboxes under the timeline show or hide these colours.'))),
       h('p', {}, sentences(tr('Click a track to jump to that place.'), tr('A dot on the track shows the place.'))),
-      h('p', {}, sentences(tr("Yellow arrow: the car's total acceleration, from braking or speeding up together with cornering."),
+      h('p', {}, sentences(tr("The arrow with the g number: the car's total acceleration, from braking or speeding up together with cornering."),
         tr('It points the way the tyres push the car.'), tr('The number at its tip is its size in g.'))),
       h('p', {}, sentences(tr('Blue arrow: the direction the car moves in.'),
         tr('The number at its tip is the slide angle: the angle between where the car points and where it moves.'))),
+      h('p', {}, sentences(tr('Yellow arrow pointing into the car: a hit on the body.'),
+        tr("It shows the direction of the push, and it is longer when the hit changed the car's speed more."),
+        tr('The number next to it is the force of the hit, spread evenly over the time the hit lasts.'),
+        tr('Sliding along a wall also pushes the car backwards, so the arrow then comes from the side and the front.'))),
     ] : []),
     // the floor, the same in both modes (drive round 113)
     h('p', {}, sentences(tr("The shape of the floor under the car is approximated from the game's data."),
@@ -4127,7 +4131,7 @@ function renderReplayBar() {
         h('p', {}, h('span', { class: 'swatch end' }), sentences(tr('Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here.'),
           tr('It cannot push back any harder.'))),
         h('p', {}, h('span', { class: 'swatch hit' }), sentences(tr('Above the bottom row: the body of the car hits something, the ground or an obstacle.'),
-          tr('The page finds it from a push up on the car that does not come through the tyres.'))),
+          tr('The page finds it from a push on the car that does not come through the tyres.'))),
         h('p', {}, tr('The Bottoming out and Body hits checkboxes turn these marks off.')),
         h('p', {}, h('span', { class: 'swatch slide' }), sentences(tr('Orange: the best slides of the stage, the same as on the map.'),
           tr('The Slides checkbox on the map turns them on.'))),
@@ -4146,7 +4150,7 @@ function renderReplayBar() {
             tr('Shown on the timeline and on the tracks of the wheels.')), 'end'),
         markBox('hitsbox', HITS_KEY, localStorage.getItem(HITS_KEY) !== 'hidden', tr('Body hits'),
           sentences(tr('Yellow: the body of the car hits something, the ground or an obstacle.'),
-            tr('The page finds it from a push up on the car that does not come through the tyres.'),
+            tr('The page finds it from a push on the car that does not come through the tyres.'),
             tr('Shown on the timeline and on the tracks of the wheels.')), 'hit')));
 
     updateReplayControls();
@@ -4866,7 +4870,9 @@ function drawMoment() {
   // the newest hit on the body as an arrow, while Body hits is ticked (hits.js arrowHitAt: only one with a direction, for
   // ARROW_MIN_S or its length from its start, by the time shown alone)
   const knock = shownMarkKinds().includes('hit') ? arrowHitAt(R.hits, R.time) : null;
-  const hit = knock ? { from: knock.direction.unit, kmh: knock.speedChange * 3.6 } : null;
+  // its number: the hit's force spread evenly over its time, in the units of the kN checkbox (as the panel's loads)
+  const hit = knock ? { from: knock.direction.unit, kmh: knock.speedChange * 3.6,
+    text: hitForceText(knock.meanForce, !!document.getElementById('units')?.checked) } : null;
   view.set({ car: S.game, axles, pose: mo.pose, steer, under, ground: road, travel: motion, accel: g, arrows, hit, brake: R.cols.brake[mo.index], spin, ...(rideGround ? { rideGround } : {}) });
   // the weight bars: the shares on the front tyres and on the left tyres, averaged over WEIGHT_WINDOW_S around the record
   // drawn, from the recorded loads (the Tyre column keeps the moment's own)
@@ -6093,7 +6099,7 @@ function layout() {
                     h('input', { type: 'checkbox', id: 'float',
                       onchange: e => setFloat(e.target.checked) }), tr('Float')),
                   h('label', { class: 'exag', title: tr('Shows the forces in kilonewtons instead of kilograms.') },
-                    h('input', { type: 'checkbox', id: 'units', onchange: () => drawReadout(...lastReadout) }), 'kN'),
+                    h('input', { type: 'checkbox', id: 'units', onchange: () => { drawReadout(...lastReadout); RP.dirty = true; } }), 'kN'),
                   h('label', { class: 'exag', id: 'dampbox', hidden: true, title: tr('Leaves the dampers out, to see the springs alone.') },
                     h('input', { type: 'checkbox', id: 'nodamp', onchange: e => {
                       if (SIM.sim) { SIM.sim.dampers = !e.target.checked; SIM.dirty = true; }
@@ -6257,7 +6263,7 @@ function layout() {
                   // round 117: the two arrows on the ground (the direction of travel and the g) and their labels, while a run
                   // is played; off at first
                   h('label', { class: 'exag', id: 'arrowswrap', hidden: true,
-                    title: tr("Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (yellow).") },
+                    title: tr("Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (with the g number).") },
                     h('input', { type: 'checkbox', id: 'arrowsbox', checked: localStorage.getItem(ARROWS_KEY) === 'shown',
                       onchange: e => {
                         localStorage.setItem(ARROWS_KEY, e.target.checked ? 'shown' : 'hidden');

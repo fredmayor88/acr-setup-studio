@@ -1116,7 +1116,7 @@ test('drive round 117: an Arrows checkbox right after Road, hidden outside a rep
   assert.equal(label.tag, 'label');
   // drive round 154: with the title that says what it does
   assert.deepEqual(label.attrs, { class: 'exag', id: 'arrowswrap', hidden: true,
-    title: "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (yellow)." }, 'hidden at first');
+    title: "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (with the g number)." }, 'hidden at first');
   assert.equal(text(label), 'Arrows');
   assert.equal(box.attrs.type, 'checkbox');
   assert.equal(box.attrs.id, 'arrowsbox');
@@ -1346,7 +1346,7 @@ test('in another language: the timeline\'s help panel, its sentences joined as J
     '<p><span.swatch.air></span>上端：浮いている。</p>', '<p><span.swatch.bump></span>下端：バンプストップ。</p>',
     '<p>The Stops and Air checkboxes turn these two on.</p>', // drive round 157 (C)
     '<p><span.swatch.end></span>Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.</p>',
-    '<p><span.swatch.hit></span>Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.</p>',
+    '<p><span.swatch.hit></span>Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push on the car that does not come through the tyres.</p>',
     '<p>The Bottoming out and Body hits checkboxes turn these marks off.</p>',
     '<p><span.swatch.slide></span>オレンジ：ベストスライド。マップで表示。</p>', '<p>スクロールでズーム。Shift+スクロールで移動。</p>']);
 }));
@@ -4683,7 +4683,7 @@ const MARK_TITLES = {
   stopsbox: 'Red: a wheel is on its bump stop. Shown on the timeline and on the tracks of the wheels.',
   airbox: 'Blue: a wheel is in the air. Shown on the timeline and on the tracks of the wheels.',
   bottombox: 'Pink: the bump stop of a wheel is fully pressed in. It cannot push back any harder. Shown on the timeline and on the tracks of the wheels.',
-  hitsbox: 'Yellow: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres. Shown on the timeline and on the tracks of the wheels.',
+  hitsbox: 'Yellow: the body of the car hits something, the ground or an obstacle. The page finds it from a push on the car that does not come through the tyres. Shown on the timeline and on the tracks of the wheels.',
 };
 
 test('drive round 154 (B): a row of three checkboxes, the last thing in the replay bar\'s flow after the help box: Stops, air off at first, Bottoming out and Body hits on, each a label.exag with its title', () => {
@@ -4818,7 +4818,7 @@ test('drive round 154 (C): every checkbox of the 3D view\'s panel and of the rep
     ggwhole: 'Adds the whole stage to the chart, faint.',
     slidewhole: 'Adds the whole stage to the chart, faint.',
     roadbox: 'The ground under and beside the car, with the tracks of the wheels.',
-    arrowsbox: 'Two arrows on the ground: the direction the car moves in (blue) and the car\'s total acceleration (yellow).',
+    arrowsbox: 'Two arrows on the ground: the direction the car moves in (blue) and the car\'s total acceleration (with the g number).',
     ridebox: 'The ride height at each axle at the moment shown, measured square to the ground under the car.',
     weld: 'Keeps the wheels on the ground. Unticked, the car can be lifted off the ground and dropped.',
     tyres: 'Shows or hides the tyres. The rims and the brake discs stay.',
@@ -4838,7 +4838,7 @@ test('in another language: the new marks\' lines of both help panels and the che
   'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here.': '下端：ストロークなし。',
   'It cannot push back any harder.': '限界まで。',
   'Above the bottom row: the body of the car hits something, the ground or an obstacle.': '下端の上：衝撃。',
-  'The page finds it from a push up on the car that does not come through the tyres.': '判定。',
+  'The page finds it from a push on the car that does not come through the tyres.': '判定。',
   'The Bottoming out and Body hits checkboxes turn these marks off.': '非表示にできます。',
   'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop.': '青と赤。',
   'A track is pink where the bump stop of its wheel is fully pressed in.': 'ピンク。',

@@ -257,6 +257,16 @@ export function hitsFromForces(cols, P) {
 }
 
 /**
+ * A hit's force as the replay's arrow writes it, as the panel's loads: `inKN` (the kN checkbox) in kN with at most two
+ * decimals, else as the mass that weighs as much, in whole kg; either way no more than 3 significant digits ("5860 kg",
+ * "57.5 kN"). N: the force (the hit's meanForce).
+ */
+export function hitForceText(N, inKN) {
+  const v = inKN ? N / 1000 : N / G, three = Number(v.toPrecision(3));
+  return inKN ? `${Number(three.toFixed(2))} kN` : `${Math.round(three)} kg`;
+}
+
+/**
  * The hit whose arrow the replay shows at `time` (s, the recording's time shown): the newest hit whose mark has begun
  * (its `from`, where a press or a drag on the mark puts the time: telemetry.js snapToMark), while `time` is within
  * ARROW_MIN_S or the mark's length (to - from), whichever is longer, of its `from`, and only when it has a direction

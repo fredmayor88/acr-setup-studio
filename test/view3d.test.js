@@ -2836,5 +2836,57 @@ test('the hit arrow only with a pose, a hit, collision boxes and usable values; 
   const src = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
   assert.match(src, /bodyhit: col\('--gforce'\)/, 'the yellow of the hit marks (page.js fills them with --gforce)');
   const doc = src.slice(src.indexOf('The scene as line segments'), src.indexOf('export function buildScene'));
-  assert.match(doc, /scene\.hit {4}\{ from: \[x, y, z\], kmh \} \| null/);
+  assert.match(doc, /scene\.hit {4}\{ from: \[x, y, z\], kmh, text \} \| null/);
+});
+
+test('the hit arrow\'s number: near the head, on the shaft a little behind it, placed with the body; none without a text', () => {
+  const { hitLabel, hitArrowSegs, hitArrowLength, HIT_LABEL_BACK } = view3d;
+  const hit = { from: [1, 0, 0], kmh: 23, text: '5860 kg' };
+  const sc = { ...scene, pose: IDENTITY, hit };
+  const lab = hitLabel(sc), [arrow] = hitArrowSegs(sc);
+  assert.equal(lab.text, '5860 kg');
+  near(lab.tip, arrow.b, 1e-12, 'the tip');
+  // 0.2 m of head and HIT_LABEL_BACK behind the tip, along the shaft, so near the head and not at the far tail
+  const P = bodyAt(scene), back = 0.2 + HIT_LABEL_BACK;
+  near(sub(lab.at, lab.tip), [back, 0, 0], 1e-9, 'behind the head');
+  assert.ok(back < hitArrowLength(23));
+  // a short arrow (its head half of it): behind its head all the same, never past its tail
+  const short = hitLabel({ ...sc, hit: { ...hit, kmh: 0.2 } }), len = hitArrowLength(0.2);
+  near(sub(short.at, short.tip), [Math.min(len, len / 2 + HIT_LABEL_BACK), 0, 0], 1e-9, 'a short arrow');
+  assert.ok(Math.abs(lab.mid[0] - P(0, 0, 0)[0]) < 1, 'the car\'s middle');
+  for (const none of [{ ...sc, hit: { ...hit, text: '' } }, { ...sc, hit: { from: [1, 0, 0], kmh: 23 } }, { ...scene, hit }, { ...sc, hit: null }]) {
+    assert.equal(hitLabel(none), null);
+  }
+});
+
+test('hitLabelSpot: beside the shaft on the side away from the car, clear of the arrow, inside the view', () => {
+  const { hitLabelSpot, HIT_LABEL_GAP, HIT_LABEL_H } = view3d;
+  const W = 800, H = 450, w = 50;
+  // a level shaft going right from the tip at 400, 200, the car's middle below: the text above the shaft
+  let s = hitLabelSpot([440, 200], [400, 200], [300, 300], w, W, H);
+  within(s.x, 440, 1e-9, 'beside the point behind the head');
+  within(s.y - 4, 200 - HIT_LABEL_GAP - HIT_LABEL_H / 2, 1e-9, 'above the shaft, clear of it');
+  // the car's middle above: the text below
+  s = hitLabelSpot([440, 200], [400, 200], [300, 100], w, W, H);
+  assert.ok(s.y - 4 > 200 + HIT_LABEL_GAP, 'below the shaft');
+  // an upright shaft, the car to the left: the text to the right, its whole width clear of the shaft
+  s = hitLabelSpot([400, 160], [400, 200], [300, 200], w, W, H);
+  within(s.x, 400 + HIT_LABEL_GAP + w / 2, 1e-9, 'right of the shaft');
+  // the arrow pointing at the camera: away from the car's middle
+  s = hitLabelSpot([400, 200], [400.5, 200], [400, 300], w, W, H);
+  assert.ok(s.y - 4 < 200 - HIT_LABEL_GAP, 'above, away from the car below');
+  // the head near or past the view's edge: the text held inside the view
+  for (const [at, tip] of [[[795, 5], [790, 10]], [[-30, 500], [-20, 490]], [[2, 448], [0, 440]]]) {
+    s = hitLabelSpot(at, tip, [400, 225], w, W, H);
+    assert.ok(s.x - w / 2 >= 4 - 1e-9 && s.x + w / 2 <= W - 4 + 1e-9, `inside left and right: ${s.x}`);
+    assert.ok(s.y - 4 - HIT_LABEL_H / 2 >= 4 - 1e-9 && s.y - 4 + HIT_LABEL_H / 2 <= H - 4 + 1e-9, `inside top and bottom: ${s.y}`);
+  }
+});
+
+test('the hit arrow\'s number is drawn like the g arrow\'s: the same font and backdrop, in the hit\'s yellow', () => {
+  const src = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
+  const part = src.slice(src.indexOf('const knock = hitLabel(this.scene);'), src.indexOf("if (this.mode === 'push') this.drawHandles"));
+  assert.match(part, /ctx\.strokeStyle = colours\.pill;\s*ctx\.strokeText\(knock\.text, spot\.x, spot\.y\);\s*ctx\.fillStyle = colours\.bodyhit;\s*ctx\.fillText\(knock\.text, spot\.x, spot\.y\);/);
+  assert.match(part, /ctx\.lineWidth = 3;/);
+  assert.ok(src.indexOf('const pull = accelLabel(this.scene);') < src.indexOf('const knock = hitLabel(this.scene);'), 'after the g label, in its font');
 });

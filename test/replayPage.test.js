@@ -7,7 +7,7 @@ import * as i18n from '../js/i18n.js';
 import { charUnits } from '../js/svg.js';
 import { playKey, clickUndo, fastDoubleClick } from '../js/setups/telemetry.js';
 import * as T from '../js/setups/telemetry.js';
-import { arrowHitAt } from '../js/setups/hits.js';
+import { arrowHitAt, hitForceText } from '../js/setups/hits.js';
 
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
 const tele = readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8');
@@ -1086,7 +1086,8 @@ test('drive round 12: --gforce is in every theme block that has --brake; the REA
   for (const block of css.split('}')) if (block.includes('--brake:#')) assert.ok(block.includes('--gforce:#'), block.slice(0, 60));
   // the g arrow's own colour (the owner's wish of 17 December), light and dark, in the same blocks
   assert.equal([...css.matchAll(/--garrow:#[0-9A-Fa-f]{6};/g)].length, brake);
-  assert.ok(css.includes('--garrow:#6B46C1;') && css.includes('--garrow:#B79CFF;'));
+  // near-black on the light theme, near-white on the dark one (the owner's choice to try, 17 December)
+  assert.ok(css.includes('--garrow:#212529;') && css.includes('--garrow:#F5F2EB;'));
   for (const block of css.split('}')) if (block.includes('--brake:#')) assert.ok(block.includes('--garrow:#'), block.slice(0, 60));
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('and unticking **Colours** on the map turns that off'));
@@ -3289,7 +3290,7 @@ test('drive round 84b and its follow-up 1 (round 89: in two rows; round 97: Angl
   assert.match(row, /^h\('div', \{ class: 'viewrow' \},\s*\.\.\.\['three', 'front', 'side', 'top'\]\.map\(v => h\('button', [^\n]*\n\s*\{ three: '3D', front: 'Front', side: 'Side', top: 'Top' \}\[v\]\)\)\),\s*(?:\/\/[^\n]*\s*)*h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s/);
   // each in a label.exag, its input, handler and ids as before (Float: its new name and title; Dampers off
   // still hidden at first), and Dampers off the last item of the row
-  assert.match(row, /h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s*onchange: e => setFloat\(e\.target\.checked\) \}\), 'Float'\),\s*h\('label', \{ class: 'exag', title: 'Shows the forces in kilonewtons instead of kilograms\.' \},\s*h\('input', \{ type: 'checkbox', id: 'units', onchange: \(\) => drawReadout\(\.\.\.lastReadout\) \}\), 'kN'\),\s*h\('label', \{ class: 'exag', id: 'dampbox', hidden: true, title: 'Leaves the dampers out, to see the springs alone\.' \},\s*h\('input', \{ type: 'checkbox', id: 'nodamp', onchange: e => \{\s*if \(SIM\.sim\) \{ SIM\.sim\.dampers = !e\.target\.checked; SIM\.dirty = true; \}\s*\} \}\), 'Dampers off'\)\),\s*\/\/ Spring only[^\n]*\s*h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension\.' \},\s*h\('input', \{ type: 'checkbox', id: 'springonly', checked: localStorage\.getItem\(SPRINGONLY_KEY\) === 'shown',\s*onchange: e => setSpringOnly\(e\.target\.checked\) \}\), 'Spring only'\)\),\s*\/\/ the map of the line/);
+  assert.match(row, /h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Keep the 3D view at the top of the window while the page scrolls' \},\s*h\('input', \{ type: 'checkbox', id: 'float',\s*onchange: e => setFloat\(e\.target\.checked\) \}\), 'Float'\),\s*h\('label', \{ class: 'exag', title: 'Shows the forces in kilonewtons instead of kilograms\.' \},\s*h\('input', \{ type: 'checkbox', id: 'units', onchange: \(\) => \{ drawReadout\(\.\.\.lastReadout\); RP\.dirty = true; \} \}\), 'kN'\),\s*h\('label', \{ class: 'exag', id: 'dampbox', hidden: true, title: 'Leaves the dampers out, to see the springs alone\.' \},\s*h\('input', \{ type: 'checkbox', id: 'nodamp', onchange: e => \{\s*if \(SIM\.sim\) \{ SIM\.sim\.dampers = !e\.target\.checked; SIM\.dirty = true; \}\s*\} \}\), 'Dampers off'\)\),\s*\/\/ Spring only[^\n]*\s*h\('div', \{ class: 'viewrow' \},\s*h\('label', \{ class: 'exag', title: 'Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension\.' \},\s*h\('input', \{ type: 'checkbox', id: 'springonly', checked: localStorage\.getItem\(SPRINGONLY_KEY\) === 'shown',\s*onchange: e => setSpringOnly\(e\.target\.checked\) \}\), 'Spring only'\)\),\s*\/\/ the map of the line/);
   const opts = l.slice(l.indexOf("class: 'viewctl viewopts'"), l.indexOf("id: 'viewempty'"));
   for (const t of ["id: 'float'", "id: 'units'", "id: 'springonly'", "id: 'dampbox'", "id: 'nodamp'", "'Float'", "'kN'", "'Spring only'", "'Dampers off'"]) assert.ok(!opts.includes(t), `${t}: not in the options row`);
   for (const id of ['float', 'units', 'springonly', 'dampbox', 'nodamp']) assert.equal(src.split(`id: '${id}'`).length, 2, `one ${id}`);
@@ -3427,7 +3428,7 @@ test('drive round 52 (round 102): the 3D view\'s help has no pedals paragraph (t
   // drive round 154: with the two new colours and the checkboxes
   const ground = "h('p', {}, 'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.'),";
   // drive round 157: the paragraph of a click on a track between them
-  assert.ok(sh.includes(ground + "\n      h('p', {}, 'Click a track to jump to that place. A dot on the track shows the place.'),\n      h('p', {}, 'Yellow arrow:"), 'the ground lines paragraph, the click on a track, then the yellow arrow\'s');
+  assert.ok(sh.includes(ground + "\n      h('p', {}, 'Click a track to jump to that place. A dot on the track shows the place.'),\n      h('p', {}, 'The arrow with the g number:"), 'the ground lines paragraph, the click on a track, then the g arrow\'s');
   assert.ok(!srcShown.includes('The two bars next to the car are the pedals'));
   assert.ok(srcShown.includes("'A full bar is a pedal pressed all the way.'") || src.includes("tr('A full bar is a pedal pressed all the way.')"), 'the panel\'s sentence stays');
   // the colour: in every block that sets --brake, green, light and dark
@@ -4440,8 +4441,12 @@ const VIEW_HELP_RUN = [
   'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.',
   // drive round 157: a click on a track
   'Click a track to jump to that place. A dot on the track shows the place.',
-  'Yellow arrow: the car\'s total acceleration, from braking or speeding up together with cornering. It points the way the tyres push the car. The number at its tip is its size in g.',
+  'The arrow with the g number: the car\'s total acceleration, from braking or speeding up together with cornering. It points the way the tyres push the car. The number at its tip is its size in g.',
   'Blue arrow: the direction the car moves in. The number at its tip is the slide angle: the angle between where the car points and where it moves.',
+  // task 39 (fix round 2): the hit arrow
+  'Yellow arrow pointing into the car: a hit on the body. It shows the direction of the push, and it is longer when the hit changed the car\'s speed more. '
+    + 'The number next to it is the force of the hit, spread evenly over the time the hit lasts. Sliding along a wall also pushes the car backwards, so the '
+    + 'arrow then comes from the side and the front.',
   VIEW_HELP_FLOOR,
   VIEW_HELP_REST[4],
 ];
@@ -4526,7 +4531,7 @@ test('drive round 84c: the timeline\'s help is its six lines (drive round 154: t
     // drive round 154: the two new marks, each after the line of the checkbox that shows it
     ['', 'The Stops and Air checkboxes turn these two on.'], // drive round 157 (C): two checkboxes
     ['end', 'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.'],
-    ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.'],
+    ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push on the car that does not come through the tyres.'],
     ['', 'The Bottoming out and Body hits checkboxes turn these marks off.'],
     ['slide', 'Orange: the best slides of the stage, the same as on the map. The Slides checkbox on the map turns them on.'],
     ['', 'Scroll over the timeline to zoom in and out. Shift and scroll moves it, and so does a drag with the right mouse button.'],
@@ -7776,17 +7781,24 @@ test('drive round 154 (B): the three keys, and shownMarkKinds: Stops, air only w
 });
 
 test('the hit arrow: drawMoment hands the view the newest hit with a direction at the time shown, only while Body hits is ticked', () => {
-  const lines = body('drawMoment').match(/\n {2}const knock = [^\n]*\n {2}const hit = [^\n]*\n/)?.[0];
-  assert.ok(lines, 'the two lines');
+  const lines = body('drawMoment').match(/\n {2}const knock = [^\n]*\n(?: {2}\/\/[^\n]*\n)? {2}const hit = [^\n]*\n {4}text: [^\n]*\n/)?.[0];
+  assert.ok(lines, 'the lines');
   assert.match(body('drawMoment'), /view\.set\(\{ [^\n]*\bhit, /);
-  const hitAt = (kinds, R) => pageFunction('shownMarkKinds', 'arrowHitAt', 'R', `${lines}\nreturn hit;`)(() => kinds, arrowHitAt, R);
-  const hit = { from: 10, to: 10.04, speedChange: 2, direction: { unit: [0, -1, 0], angle: 0, up: 90 } };
+  let kn = false;
+  const document = { getElementById: id => (id === 'units' ? { checked: kn } : null) };
+  const hitAt = (kinds, R) => pageFunction('shownMarkKinds', 'arrowHitAt', 'hitForceText', 'document', 'R', `${lines}\nreturn hit;`)(() => kinds, arrowHitAt, hitForceText, document, R);
+  const hit = { from: 10, to: 10.04, speedChange: 2, meanForce: 57500, direction: { unit: [0, -1, 0], angle: 0, up: 90 } };
   const R = { hits: [hit], time: 10.1 };
-  assert.deepEqual(hitAt(['end', 'hit'], R), { from: [0, -1, 0], kmh: 7.2 });
+  // its number, the hit's force spread evenly over its time, in the kN checkbox's units
+  assert.deepEqual(hitAt(['end', 'hit'], R), { from: [0, -1, 0], kmh: 7.2, text: '5860 kg' });
+  kn = true;
+  assert.deepEqual(hitAt(['end', 'hit'], R), { from: [0, -1, 0], kmh: 7.2, text: '57.5 kN' });
+  // a change of the checkbox draws the moment again at once, also while paused
+  assert.match(src, /id: 'units', onchange: \(\) => \{ drawReadout\(\.\.\.lastReadout\); RP\.dirty = true; \}/);
   assert.equal(hitAt(['end'], R), null, 'Body hits unticked');
   assert.equal(hitAt(['end', 'hit'], { ...R, time: 10.31 }), null, 'after 0.3 s');
   assert.equal(hitAt(['end', 'hit'], { ...R, time: 9.9 }), null, 'before it');
-  assert.match(src, /import \{ arrowHitAt, bodyHits \} from '\.\/hits\.js';/);
+  assert.match(src, /import \{ arrowHitAt, bodyHits, hitForceText \} from '\.\/hits\.js';/);
 });
 
 test('drive round 154 (B): rebuildReplay hands runMarks the replay\'s travel, the axles, the body hits (worked out once per run) and the setup\'s rods, and makes the states of the shown kinds', () => {
@@ -7997,7 +8009,7 @@ test('drive round 154 (B): the timeline\'s help and the 3D view\'s say the new m
     ['bump', 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'],
     ['', 'The Stops and Air checkboxes turn these two on.'], // drive round 157 (C): two checkboxes
     ['end', 'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.'],
-    ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.'],
+    ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push on the car that does not come through the tyres.'],
   ]);
   assert.deepEqual(lines[7], ['', 'The Bottoming out and Body hits checkboxes turn these marks off.']);
   assert.deepEqual(lines[8][0], 'slide');
@@ -9201,7 +9213,7 @@ test('drive round 163: one source of the sentences: the help panel\'s lines are 
   assert.ok(!/average/i.test(shown(body('readoutTexts'))));
 });
 
-const KEYS164 = 737; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old run save and the nine of the new one; task 8 (S3): the four texts of the runs folder's list, and (fix round 1) the app's failure to hand over a file; and the two of the note beside the language switcher; task 2 of the MCP plan: less the sentence of the spin's floor of 20 km/h; and the sentence that only the slides between the start and the finish count
+const KEYS164 = 741; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old run save and the nine of the new one; task 8 (S3): the four texts of the runs folder's list, and (fix round 1) the app's failure to hand over a file; and the two of the note beside the language switcher; task 2 of the MCP plan: less the sentence of the spin's floor of 20 km/h; and the sentence that only the slides between the start and the finish count; task 39 (fix round 2): the hit arrow's four sentences
 test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');

@@ -379,6 +379,22 @@ export class View3D {
         ctx.textAlign = 'start';
       }
     }
+    // the hit arrow's number, beside the shaft near its head, in the hit's yellow, the same way; inside the view
+    const knock = hitLabel(this.scene);
+    if (knock) {
+      const a = this.project(knock.at, W, H), t = this.project(knock.tip, W, H), m = this.project(knock.mid, W, H);
+      if (a && t) {
+        const spot = hitLabelSpot(a, t, m ?? a, ctx.measureText(knock.text).width, W, H);
+        ctx.textAlign = 'center';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = colours.pill;
+        ctx.strokeText(knock.text, spot.x, spot.y);
+        ctx.fillStyle = colours.bodyhit;
+        ctx.fillText(knock.text, spot.x, spot.y);
+        ctx.textAlign = 'start';
+      }
+    }
     if (this.mode === 'push') this.drawHandles(ctx, W, H, colours);
     if (this.overlay) { ctx.save(); this.overlay(ctx, W, H); ctx.restore(); }
   }
@@ -756,12 +772,13 @@ const polyline = (pts, kind, width) => pts.slice(1).map((b, i) => ({ a: pts[i], 
  *                (travelLabel).
  *   scene.arrows true: the two arrows above (scene.travel and scene.accel) and their labels are drawn; false or
  *                missing: neither arrow nor label (drive round 117: the Arrows checkbox, off at first).
- *   scene.hit    { from: [x, y, z], kmh } | null: with a pose and the car's collision boxes, a hit on the body (hits.js):
+ *   scene.hit    { from: [x, y, z], kmh, text } | null: with a pose and the car's collision boxes, a hit on the body (hits.js):
  *                from, a unit vector in the body frame towards the side the push came from; kmh, the speed change it
  *                gave the car. An arrow pointing into the car, its tip on the box around the collision boxes where the
  *                line from the box's middle along `from` leaves it (so a push from below ends under the car), its length
  *                hitArrowLength(kmh), placed with the body; `--gforce` coloured, as the hit marks, on an edge of the
- *                view's background (hitArrowSegs). Not tied to the Arrows checkbox.
+ *                view's background (hitArrowSegs). Not tied to the Arrows checkbox. text (optional): its number, drawn
+ *                beside the shaft near the head, like the g arrow's (hitLabel, hitLabelSpot).
  * And for the car's floor and its ride heights (drive round 121), at rest, in press and lift and in a replay:
  *   scene.car.floorLanes [{ x, profile: [{ z, y }] }] | null: the floor, five lanes between the wheels (derived.js
  *                floorLanes, drive round 129; the page gives every car them), each drawn as a line along the car at its
@@ -1145,6 +1162,8 @@ export function travelLabel(scene) {
 export const HIT_ARROW_M = 0.31; // m per square root of km/h
 export const HIT_ARROW_MIN_M = 0.35, HIT_ARROW_MAX_M = 1.6; // m
 const HIT_HEAD = 0.2, HIT_WIDTH = 2.5, HIT_EDGE = 6; // m; px: the line, and the background's edge under it
+// the hit arrow's number: on the shaft this far behind the head (m), this far beside it (px), its text this high (px)
+export const HIT_LABEL_BACK = 0.12, HIT_LABEL_GAP = 6, HIT_LABEL_H = 12;
 
 /** The hit arrow's length (m) for a speed change of kmh: HIT_ARROW_M × its square root, held within HIT_ARROW_MIN_M and
  *  HIT_ARROW_MAX_M. */
@@ -1162,10 +1181,27 @@ export function hitArrowLength(kmh) {
  * usable `from` or `kmh`.
  */
 export function hitArrowSegs(scene) {
+  const shape = hitArrowShape(scene);
+  if (!shape) return [];
+  const { u, tip, tail, head, at } = shape;
+  const [p, q] = across(u), c = Math.cos(TRAVEL_HEAD_ANGLE), s = Math.sin(TRAVEL_HEAD_ANGLE);
+  const ends = [p, q, p.map(x => -x), q.map(x => -x)].map(w => tip.map((t, k) => t + head * (c * u[k] + s * w[k])));
+  const strokes = ends.map(e => ({ a: at(tip), b: at(e) }));
+  return [{ a: at(tail), b: at(tip), kind: 'backdrop', width: HIT_EDGE, core: [
+    ...strokes.map(st => ({ ...st, kind: 'backdrop', width: HIT_EDGE })),
+    { a: at(tail), b: at(tip), kind: 'bodyhit', width: HIT_WIDTH },
+    ...strokes.map(st => ({ ...st, kind: 'bodyhit', width: HIT_WIDTH })),
+  ] }];
+}
+
+/** The hit arrow's shape in the body frame (see hitArrowSegs): { u (unit, towards the side the push came from), mid (the
+ *  middle of the box round the collision boxes), tip, tail, len, head (m), at (a body-frame point placed with the body) }
+ *  | null without a pose, scene.hit, collision boxes, or a usable `from` or `kmh`. */
+function hitArrowShape(scene) {
   const hit = scene.hit, boxes = scene.car?.boxes;
-  if (!scene.pose || !hit || !boxes?.length || !Number.isFinite(hit.kmh)) return [];
+  if (!scene.pose || !hit || !boxes?.length || !Number.isFinite(hit.kmh)) return null;
   const l = Math.hypot(...(hit.from ?? []));
-  if (!(l > 0)) return [];
+  if (!(l > 0)) return null;
   const u = hit.from.map(x => x / l);
   // the box around the collision boxes, and where the line from its middle along u leaves it
   const lo = [0, 1, 2].map(k => Math.min(...boxes.map(b => b.centre[k] - b.half[k])));
@@ -1175,15 +1211,49 @@ export function hitArrowSegs(scene) {
   for (let k = 0; k < 3; k++) if (Math.abs(u[k]) > 1e-12) reach = Math.min(reach, (hi[k] - lo[k]) / 2 / Math.abs(u[k]));
   const len = hitArrowLength(hit.kmh), head = len < 2 * HIT_HEAD ? len / 2 : HIT_HEAD;
   const tip = mid.map((m, k) => m + reach * u[k]), tail = tip.map((t, k) => t + len * u[k]);
-  const [p, q] = across(u), c = Math.cos(TRAVEL_HEAD_ANGLE), s = Math.sin(TRAVEL_HEAD_ANGLE);
-  const ends = [p, q, p.map(x => -x), q.map(x => -x)].map(w => tip.map((t, k) => t + head * (c * u[k] + s * w[k])));
-  const P = bodyPoint(scene), at = x => P(x[0], x[1], x[2]);
-  const strokes = ends.map(e => ({ a: at(tip), b: at(e) }));
-  return [{ a: at(tail), b: at(tip), kind: 'backdrop', width: HIT_EDGE, core: [
-    ...strokes.map(st => ({ ...st, kind: 'backdrop', width: HIT_EDGE })),
-    { a: at(tail), b: at(tip), kind: 'bodyhit', width: HIT_WIDTH },
-    ...strokes.map(st => ({ ...st, kind: 'bodyhit', width: HIT_WIDTH })),
-  ] }];
+  const P = bodyPoint(scene);
+  return { u, mid, tip, tail, len, head, at: x => P(x[0], x[1], x[2]) };
+}
+
+/**
+ * The hit arrow's number (scene.hit.text, the page's: the hit's force in the units of the kN checkbox), placed near the
+ * arrow's head, not at its tail (a hard hit's tail can be far away or out of the view): { text, at, tip, mid } with `at`
+ * on the shaft HIT_LABEL_BACK behind the head (on a short arrow, at its tail), `tip` the arrow's tip and `mid` the middle
+ * of the box round the collision boxes, all placed with the body; hitLabelSpot puts the text beside `at` on the screen.
+ * null without the arrow or a text.
+ */
+export function hitLabel(scene) {
+  const shape = hitArrowShape(scene), text = scene.hit?.text;
+  if (!shape || typeof text !== 'string' || !text) return null;
+  const { u, tip, mid, len, head, at } = shape, back = Math.min(len, head + HIT_LABEL_BACK);
+  return { text, at: at(tip.map((t, k) => t + back * u[k])), tip: at(tip), mid: at(mid) };
+}
+
+/**
+ * Where hitLabel's text goes on the screen (px): beside the shaft at `at` (a and the other points projected: [x, y]),
+ * on the side away from the car's middle, HIT_LABEL_GAP clear of the shaft, so it lies neither on the arrow nor on the car
+ * more than it must; along the shaft when the arrow points at the camera (shaft under 2 px long on the screen). w: the
+ * text's width; the text is HIT_LABEL_H high. Held inside the view (4 px from its edges). -> { x, y }: the text's centre
+ * line and its baseline, for fillText with textAlign 'center'.
+ */
+export function hitLabelSpot(at, tip, mid, w, W, H) {
+  let dx = at[0] - tip[0], dy = at[1] - tip[1];
+  const dl = Math.hypot(dx, dy);
+  let nx, ny;
+  if (dl >= 2) {
+    dx /= dl; dy /= dl;
+    nx = -dy; ny = dx; // at right angles to the shaft, away from the car's middle
+    if (nx * (at[0] - mid[0]) + ny * (at[1] - mid[1]) < 0) { nx = -nx; ny = -ny; }
+  } else {
+    const ml = Math.hypot(at[0] - mid[0], at[1] - mid[1]);
+    [nx, ny] = ml >= 1 ? [(at[0] - mid[0]) / ml, (at[1] - mid[1]) / ml] : [1, 0];
+  }
+  // from the shaft to the box round the text along n: half its extent that way, and the gap
+  const off = HIT_LABEL_GAP + Math.abs(nx) * w / 2 + Math.abs(ny) * HIT_LABEL_H / 2;
+  const cx = at[0] + nx * off, cy = at[1] + ny * off;
+  const x = Math.max(4 + w / 2, Math.min(W - 4 - w / 2, cx));
+  const y = Math.max(4 + HIT_LABEL_H / 2, Math.min(H - 4 - HIT_LABEL_H / 2, cy));
+  return { x, y: y + 4 };
 }
 
 /** Two unit vectors at right angles to n (a unit vector). */
