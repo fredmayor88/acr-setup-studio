@@ -5414,7 +5414,7 @@ function jumpToSlide(t) {
 // its bump end with the stops' zones shaded and a thin mark at rest, as the main panel's standing bars (standingBar). It
 // is cut into rows one dot high, and in each row the dots are piled outward from the bar's middle line, as many as the
 // time the wheel spent at that height (travelTimes, travelDots): one dot is the same time in the four bars of a layer,
-// each layer with its own unit (fix 1: the part played fills its bars as the whole run does). Built like the G chart: the whole stage faint, the part played since the last clear bright, the line of each
+// each layer with its own unit (the part played fills its bars as the whole stage does). Built like the G chart: the whole stage faint, the part played since the last clear bright, the line of each
 // wheel now over them, the same marking of pieces (ggSpan); the bars and their words on a third offscreen canvas, so a
 // frame draws three images and four lines. Only while a run is loaded; without one its box and tab stay hidden and
 // nothing of it is worked out.

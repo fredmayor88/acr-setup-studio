@@ -901,7 +901,7 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
 .readout.offsetup .readsvg{opacity:.55;filter:grayscale(1)}
 .readout.offsetup .rtrail{opacity:.55;filter:grayscale(1)}
 /* round 100: the weight trail's two checkboxes (page.js readoutParts), in a foreignObject of the drawing in the room over
-   the car (16 px high, the car's width), in the look of the charts' Whole run (.ggbar), a little smaller, centred.
+   the car (16 px high, the car's width), in the look of the charts' Whole stage (.ggbar), a little smaller, centred.
    They are the only parts of the drawing that take the pointer (the box lets it through to the 3D view) */
 .readsvg .readchecks{display:flex;justify-content:center;align-items:center;gap:10px;height:100%;font-size:11px;line-height:16px;
   color:var(--muted-text);white-space:nowrap}

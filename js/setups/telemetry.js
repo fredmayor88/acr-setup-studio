@@ -1548,19 +1548,23 @@ export function ggPieceStarts(cols) {
 /**
  * Round 100: where the weight dot of the graphical panel stands at each of ggPoints' pieces (ggPieceStarts' records): the
  * front share and the left share by the dot's own rule (frontShareAround, leftShareAround over `windowS` seconds, from the
- * recorded loads) at the middle of the piece's records in the stage (stageRecords), of an even number the earlier of the
- * two in the middle. A share that is null (the car in the air), or a piece without a record in the stage, is NaN. Nothing is kept: the page keeps it once per run.
+ * recorded loads of the stage's records only) at the middle of the piece's records in the stage (stageRecords), of an even
+ * number the earlier of the two in the middle. A share that is null (the car in the air), or a piece without a record in the stage, is NaN. Nothing is kept: the page keeps it once per run.
  * -> { step, front: Float64Array, left: Float64Array }, one value per piece
  */
 export function weightPoints(cols, windowS) {
   const { step, starts } = ggPieceStarts(cols), count = starts.length - 1, { from, to } = stageRecords(cols);
   const front = new Float64Array(count).fill(Number.NaN), left = new Float64Array(count).fill(Number.NaN);
+  // the window takes in the stage's records only: views of them, made once so the shares are worked out once per call
+  // (the whole run, the page's own columns, where the stage is all of it)
+  const whole = from === 0 && to === cols.n - 1;
+  const T = whole ? cols.t : cols.t.subarray(from, to + 1), L = whole ? cols.wheelLoad : cols.wheelLoad.subarray(from * 4, (to + 1) * 4);
   for (let p = 0; p < count; p++) {
     const a = Math.max(starts[p], from), b = Math.min(starts[p + 1] - 1, to);
     if (b < a) continue;
-    const mid = (a + b) >> 1;
-    front[p] = frontShareAround(cols.t, cols.wheelLoad, mid, windowS) ?? Number.NaN;
-    left[p] = leftShareAround(cols.t, cols.wheelLoad, mid, windowS) ?? Number.NaN;
+    const mid = ((a + b) >> 1) - from;
+    front[p] = frontShareAround(T, L, mid, windowS) ?? Number.NaN;
+    left[p] = leftShareAround(T, L, mid, windowS) ?? Number.NaN;
   }
   return { step, front, left };
 }

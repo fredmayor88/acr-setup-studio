@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allSlides, ggPieceStarts, ggPoints, ggScale, ggStagePoints, mapLine, mapSlides, runLengthM, sidewaysScore, slidePoints, slideScale, slides, stageSpan, travelTimes, weightPoints } from '../js/setups/telemetry.js';
-import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
+import { WEIGHT_WINDOW_S, frontShareAround } from '../js/setups/derived.js';
 import { openRun } from '../js/analysis/run.js';
 import { decodeRun } from '../js/setups/runfile.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
@@ -188,6 +188,10 @@ test('the weight dot\'s places and the suspension chart\'s count: only the stage
   for (let p = 0; p < w.front.length; p++) if (p < 19 || p > 79) assert.ok(Number.isNaN(w.front[p]) && Number.isNaN(w.left[p]), `piece ${p} outside`);
   near(w.front[50], 0.5, 1e-6, 'inside: the load even');
   near(w.left[50], 0.5, 1e-6);
+  // the pieces at the start and the finish: the 0.5 s window takes in the stage's loads only, not the wild ones outside
+  for (const p of [19, 20, 79]) { near(w.front[p], 0.5, 1e-6, `piece ${p} front`); near(w.left[p], 0.5, 1e-6, `piece ${p} left`); }
+  // without a stage clock: the whole run's, the weight dot's own
+  near(weightPoints(base, WEIGHT_WINDOW_S).front[19], frontShareAround(base.t, base.wheelLoad, ggPieceStarts(base).starts[19] + 9, WEIGHT_WINDOW_S), 1e-12, 'the whole run');
   // the travel: 0.05 m (row 5 of 10) in the stage, 0.2 m (past the top end, row 9) outside
   const travel = new Float64Array(cols.n * 4), ends = Array.from({ length: 4 }, () => ({ lo: 0, hi: 0.1 }));
   for (let i = 0; i < cols.n; i++) travel.fill(i < 399 || i > 1599 ? 0.2 : 0.05, i * 4, i * 4 + 4);
