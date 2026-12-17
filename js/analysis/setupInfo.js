@@ -311,7 +311,7 @@ function gearingOf(car, values, compound) {
   const radius = g.tyres[state.surface].free_radius;
   const tops = gearTops(set.gears, overall, circumference(radius, state.k), g.engine.redline);
   return {
-    gearSet: set.label, revLimit_rpm: g.engine.redline, tyresOf: state.surface, rollingRadius_mm: fixed(radius * state.k * 1000, 1),
+    gearSet: set.label, revLimit_rpm: g.engine.redline, radiusFromTyresFor: state.surface, rollingRadius_mm: fixed(radius * state.k * 1000, 1),
     gears: set.gears.map((gear, i) => ({ gear: i + 1, ratio: fixed(gear.value * overall, 3), topSpeed_kmh: fixed(tops[i], 1) })),
   };
 }
@@ -324,7 +324,7 @@ function tyresOf(car, compound) {
   const one = ({ tyre }) => ({ code: tyre.code, model: tyre.model, width_mm: Math.round(tyre.width * 1000), diameter_mm: Math.round(tyre.radius * 2000),
     pressureIdeal_psi: tyre.pressureIdeal, grip: gripOf(tyre.grip) });
   const id = car.game.compounds[compound] ? compound : Object.keys(car.game.compounds)[0];
-  return { id, ofCar: car.data.compounds.map(x => x.id), front: one(c.front), rear: one(c.rear) };
+  return { modelUses: id, ofCar: car.data.compounds.map(x => x.id), front: one(c.front), rear: one(c.rear) };
 }
 
 /** Each number of `a` that differs from `b`'s (both atRest numbers): { <axle or car>: { key: [a, b] } }. */
@@ -371,7 +371,7 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
   if (wrong.size) notes.push(notLegalText([...wrong.keys()], 'This setup\'s'));
   const out = {
     car: car.slug,
-    setup: { name: setup.name, surface: setup.surface, tyres: setup.compound },
+    setup: { name: setup.name, surface: setup.surface, tyresForSurface: setup.compound },
     defaultsFrom: def.name,
     values: valuesOf(params, setup.values, def, only, wrong),
     atRest: rest.numbers,
@@ -400,14 +400,14 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
     const other = atRest(car, against.values, against.compound).numbers;
     const wrongOther = notLegalOf(paramsForSurface(car.data.params, against.surface || undefined), against.values);
     out.against = {
-      setup: { name: against.name, surface: against.surface, tyres: against.compound },
+      setup: { name: against.name, surface: against.surface, tyresForSurface: against.compound },
       values: againstIds.map(id => ({ id, this: setup.values[id] ?? null, other: against.values[id] ?? null,
         ...(wrongOther.has(id) ? { otherLegal: false, otherProblem: wrongOther.get(id) } : {}) })),
       atRest: differences(rest.numbers, other),
     };
     const gearsOther = gearingOf(car, against.values, against.compound);
     if (JSON.stringify(gearsOther) !== JSON.stringify(out.gearing)) out.against.gearing = gearsOther;
-    if (against.compound !== setup.compound) out.against.tyres = against.compound;
+    if (against.compound !== setup.compound) out.against.tyresForSurface = against.compound;
     if (wrongOther.size) notes.push(notLegalText([...wrongOther.keys()], 'The second setup\'s'));
   }
   if (notes.length) out.legalNote = notes.join(' ');

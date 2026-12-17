@@ -593,7 +593,7 @@ function overview(run, own) {
   const notes = [];
   if (run.setup) {
     out.setup = {
-      name: run.setup.name, surface: run.setup.surface, tyres: run.setup.compound, source: run.setupSource,
+      name: run.setup.name, surface: run.setup.surface, tyresForSurface: run.setup.compound, source: run.setupSource,
       foundBy: run.setupSource === 'named' ? `Named with the setup argument: ${run.namedFrom === 'own' ? 'one of the player\'s own setups' : 'a default setup of the car'}.`
         : 'It is the setup saved with the run (the one selected on the site\'s Setups page when the run was saved), and the check did not refuse it.',
     };

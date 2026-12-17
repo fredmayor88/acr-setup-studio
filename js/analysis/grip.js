@@ -211,8 +211,8 @@ const capital = s => `${s[0].toUpperCase()}${s.slice(1)}`;
 const tyreIds = run => Object.keys(run.car.game.compounds);
 
 /** What to say when the player names snow tyres: two tyres fit the words. */
-export const SNOW_TYRES = 'FullSnow is "Snow" in the game ("Snow (Studs)" on this site) and TarmacSnow is "Tarmac Snow": when the player says snow '
-  + 'tyres, ask which of the two.';
+export const SNOW_TYRES = 'FullSnow is "Snow" in the game ("Snow (Studs)" on this site) and TarmacSnow is "Tarmac Snow"; both have studs by the '
+  + 'game\'s descriptions, so when the player says snow tyres or studs, ask which of the two.';
 
 /** road and tyre checked (see the top of this file): { road, tyre }, or throws bad-request or not-known. */
 

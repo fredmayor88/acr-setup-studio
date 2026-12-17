@@ -98,7 +98,7 @@ test('the tools, their descriptions and inputs', () => {
   assert.deepEqual(shared.road.enum, [...ROADS]);
   for (const k of ['road', 'tyre']) assert.match(shared[k].description, /ask the player/i, k);
   // the tyres by their names in the game: two tyres are snow tyres
-  assert.match(shared.tyre.description, /FullSnow is "Snow" in the game \("Snow \(Studs\)" on this site\) and TarmacSnow is "Tarmac Snow": when the player says snow tyres, ask which of the two\.$/);
+  assert.match(shared.tyre.description, /FullSnow is "Snow" in the game \("Snow \(Studs\)" on this site\) and TarmacSnow is "Tarmac Snow"; both have studs by the game's descriptions, so when the player says snow tyres or studs, ask which of the two\.$/);
   assert.match(TOOLS.find(t => t.name === 'unused_grip').description, /on a wet road \(TarmacWet tyres only\) and on snow \(FullSnow only\)/);
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
@@ -245,7 +245,7 @@ test('run_overview: the setup and how it was found, the check, the tyres, and wh
   // the tyres' names in the game: FullSnow is "Snow" there, "(Studs)" is this site's
   assert.equal(a.tyres.namesInGame.TarmacSoft, 'Tarmac Soft');
   if (a.tyres.ofCar.includes('FullSnow')) assert.equal(a.tyres.namesInGame.FullSnow, 'Snow');
-  assert.match(a.tyres.text, /forcesRecorded says only whether the run's file holds the tyres' forces and slip\..*when the player says snow tyres, ask which of the two\.$/s);
+  assert.match(a.tyres.text, /forcesRecorded says only whether the run's file holds the tyres' forces and slip\..*both have studs by the game's descriptions, so when the player says snow tyres or studs, ask which of the two\.$/s);
   assert.equal(a.corners, 1);
   assert.equal(typeof a.events.jump, 'number');
   // what it cannot tell: groups, each with one reason and its values
@@ -702,7 +702,7 @@ test('which setup the model\'s numbers are of: in the setup answer always, elsew
   const run = made.name;
   // the setup saved with the run, fitting: said in setup only
   const s = ask(host, 'setup', { run });
-  assert.deepEqual(s.setup, { name: made.setup.name, surface: 'Tarmac', tyres: 'TarmacSoft', source: 'saved with the run', check: 'fits', brakeBias: 'fits' });
+  assert.deepEqual(s.setup, { name: made.setup.name, surface: 'Tarmac', tyresForSurface: 'TarmacSoft', source: 'saved with the run', check: 'fits', brakeBias: 'fits' });
   assert.equal(s.setupSource, undefined);
   assert.equal(ask(host, 'measure', { run, values: ['suspension.wheelTravel'] }).setup, undefined, 'fits: nothing to say');
   // named, and it does not fit: said where the model was used, with what that means
