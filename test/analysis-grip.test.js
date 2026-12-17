@@ -13,7 +13,7 @@ import { answer } from '../js/analysis/tools.js';
 import { slideShares, tyreRadiusCheck } from '../js/analysis/slide.js';
 import { GAP_S, holesWhy } from '../js/analysis/along.js';
 import { EVENT_KINDS, events } from '../js/analysis/events.js';
-import { FITS_FROM, FITS_TO, HALF_LEAST_S, LIMIT_S, NOTE_MOST, PLACE_S, ROADS, SPREAD_MOST_PCT, gripUsed, limitReached, tyreCheck, unusedGrip } from '../js/analysis/grip.js';
+import { ASK_ROAD, FITS_FROM, FITS_TO, GATE_S, NOTE_BY_FORCE_MOST, OWN_UNDER, forceLoadReference, HALF_LEAST_S, LIMIT_S, NOTE_MOST, PLACE_S, ROADS, SPREAD_MOST_PCT, gripUsed, limitReached, tyreCheck, unusedGrip } from '../js/analysis/grip.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
 
@@ -94,7 +94,7 @@ const middle = run => (run.cols.t[run.from] + run.cols.t[run.to]) / 2;
 /** Every place of an answer, both lists. */
 const allPlaces = a => [...a.inCorners, ...a.onStraights];
 
-test('the arguments: "road" and "tyre" are required, only a dry road is known, and an unknown tyre is not known', () => {
+test('the arguments: "road" and "tyre" are required, wet and snow only with the tyres tested, and an unknown road or tyre is not known', () => {
   const run = open(madeRun());
   assert.deepEqual([...ROADS], ['dry', 'wet', 'snow', 'unknown']);
   throwsCode(() => unusedGrip(run, { tyre: TYRE }), 'bad-request', 'road missing', ['"road"', 'dry', 'wet', 'snow', 'unknown']);
@@ -107,9 +107,16 @@ test('the arguments: "road" and "tyre" are required, only a dry road is known, a
     const a = unusedGrip(run, { road, tyre: TYRE });
     assert.equal(a.known, false, road);
     plain(a.why, road);
-    assert.match(a.why, road === 'unknown' ? /ask the player/i : /not known for a .* road yet/, road);
     assert.ok(!('inCorners' in a), `${road}: no places`);
   }
+  // an unknown road asks for it, as shifts does; wet and snow with other tyres than the ones tested: not known
+  assert.equal(unusedGrip(run, { road: 'unknown', tyre: TYRE }).why, `Grip used and unused grip need the road, which the game does not send. ${ASK_ROAD}`);
+  assert.equal(ASK_ROAD, 'Ask the player whether the road was dry, wet or snowy, then call again with road.');
+  assert.equal(unusedGrip(run, { road: 'wet', tyre: TYRE }).why, 'Unused grip on a wet road was tested with the TarmacWet tyres only, so it is not known for TarmacMedium.');
+  assert.match(unusedGrip(run, { road: 'snow', tyre: 'TarmacSnow' }).why, /^Unused grip on snow was tested with the FullSnow tyres .*only, so it is not known for TarmacSnow\.$/);
+  // that comes before the wheels' size: the snow tyres are larger than the made-up wheels
+  assert.match(unusedGrip(run, { road: 'snow', tyre: 'GravelMedium' }).why, /^Unused grip on snow was tested/);
+  assert.match(unusedGrip(run, { road: 'snow', tyre: 'FullSnow' }).why, /^The wheels' size in this run does not fit the FullSnow tyres/);
   const unknown = unusedGrip(run, { road: 'dry', tyre: 'unknown' });
   assert.equal(unknown.known, false);
   assert.match(unknown.why, /does not record/);
@@ -121,7 +128,7 @@ test('the arguments: "road" and "tyre" are required, only a dry road is known, a
   assert.match(gravel.why, /does not fit the GravelMedium tyres/);
   // the same rules for the limit and the grip used
   throwsCode(() => limitReached(run, { tyre: TYRE }), 'bad-request', 'limit: road missing', ['"road"']);
-  throwsCode(() => limitReached(run, { road: 'wet', tyre: TYRE }), 'not-known', 'limit: wet road');
+  throwsCode(() => limitReached(run, { road: 'wet', tyre: TYRE }), 'not-known', 'limit: wet road', ['limit slip there is not known']);
   throwsCode(() => gripUsed(run, { road: 'dry', tyre: 'unknown' }), 'not-known', 'grip used: tyre unknown', ['ask the player']);
   throwsCode(() => gripUsed(run, { road: 'dry' }), 'bad-request', 'grip used: tyre missing', ['TarmacMedium']);
   // a run without the tyres' values: not known
@@ -553,13 +560,131 @@ test('the wheels\' size: 1.5 mm on a driven axle, 1 mm on the other', () => {
   assert.equal(tyreRadiusCheck(bigger(0.0009, 0), TYRE).front.state, 'fits');
 });
 
+// A wet road or snow: the "limit" run made for the tyres named. Through the made-up corner from 8.6 s every tyre slips at
+// these tyres' limit angle up to `until` (per axle), and at 0.6 of it after, on a load that swings from 1500 to 3500 N,
+// with a force across of mu(load) x load: the run's highest force over load (about 1.15). From 6.9 s up to the corner every
+// tyre carries 2000 N and 1100 N across (0.55 of its load, under 60 % of the highest), from 7.0 s at 30 % throttle: a
+// place. The wheels turn as on the tyres' radius (FullSnow: 0.310 m, the made-up run's 0.296 m). Options: flat, full
+// throttle everywhere but [7.0, placeTo); slope, the tyre check's slope on the straight after the corner (slopeFile).
+function roadFile(tyre, { until = {}, flat = false, placeTo = 8.6, step, slope } = {}) {
+  const comp = carData['lancia-stratos'].game.car.compounds[tyre];
+  return editedFile(step ? { step } : {}, cols => {
+    if (flat) cols.gas.fill(1);
+    each(cols, 8.6, 12.3, (i, t) => {
+      for (let k = 0; k < 4; k++) {
+        const j = i * 4 + k, ax = k < 2 ? 'front' : 'rear', lim = comp[ax].tyre.grip.limitAngle / DEG, load = swing(t);
+        cols.wheelLoad[j] = load; cols.slipRatio[j] = 0; cols.fx[j] = 0;
+        cols.slipAngle[j] = -Math.atan((t < (until[ax] ?? 12.3) - 1e-9 ? 1 : 0.6) * Math.tan(lim));
+        cols.fy[j] = -mu(load) * load;
+      }
+    });
+    each(cols, 6.9, 8.6, (i, t) => {
+      if (t >= 7.0 - 1e-9 && t < placeTo - 1e-9) { cols.gas[i] = 0.3; cols.steerAngle[i] = 0; }
+      for (let k = 0; k < 4; k++) { const j = i * 4 + k; cols.wheelLoad[j] = 2000; cols.fy[j] = 0.5 * mu(2000) * 2000; cols.fx[j] = 0; cols.slipAngle[j] = 0; cols.slipRatio[j] = 0; }
+    });
+    if (slope) {
+      each(cols, 12.5, 14.2, i => {
+        for (let k = 0; k < 4; k++) {
+          const j = i * 4 + k;
+          cols.slipAngle[j] = -ONE_AND_A_HALF; cols.slipRatio[j] = 0; cols.fx[j] = 0;
+          cols.fy[j] = slope * Math.tan(ONE_AND_A_HALF) * cols.wheelLoad[j];
+        }
+      });
+    }
+    const radius = comp.front.tyre.radius;
+    for (let j = 0; j < cols.wheelAngularSpeed.length; j++) cols.wheelAngularSpeed[j] *= 0.296 / radius;
+  });
+}
+const roadRun = (tyre, opts) => open(roadFile(tyre, opts));
+const WET = { road: 'wet', tyre: 'TarmacWet' };
+
+test('a wet road with the TarmacWet tyres: the places where both axles\' force over load is under 60 % of the run\'s highest', () => {
+  assert.equal(OWN_UNDER, 0.6);
+  const run = roadRun('TarmacWet'), a = unusedGrip(run, WET);
+  assert.equal(a.known, true, a.why);
+  assert.deepEqual(Object.keys(a), ['run', 'known', 'road', 'tyre', 'rule', 'inCorners', 'onStraights', 'total', 'highestForce', 'tyreCheck', 'units', 'note']);
+  assert.equal(a.rule, 'share-of-highest-force');
+  // the highest: each axle's force over load over 0.1 s, its 99th percentile; the time at the limit, 3.7 s on both axles
+  const { highest } = forceLoadReference(run);
+  near(highest[0], 1.15, 0.01, 'front highest');
+  for (const [k, ax] of ['front', 'rear'].entries()) {
+    assert.equal(a.highestForce[ax].forceOverLoad, Math.round(100 * highest[k]) / 100, ax);
+    near(a.highestForce[ax].limitSeconds, 3.7, 0.05, `${ax}: at the limit`);
+    assert.equal(a.highestForce[ax].reachedLimit, true, ax);
+  }
+  assert.deepEqual(a.tyreCheck, { forces: 'not-checked', ratio: {} });
+  // the first straight from 7.0 s: 0.55 of the load against the highest, in steps of 5
+  const first = allPlaces(a).find(p => Math.abs(p.time - (7.0 - run.cols.t[run.from])) < 0.01);
+  assert.ok(first, 'the first straight is a place');
+  assert.deepEqual(first.forceOfHighestPct, { front: Math.round(100 * 0.55 / highest[0] / 5) * 5, rear: Math.round(100 * 0.55 / highest[1] / 5) * 5 });
+  for (const p of allPlaces(a)) {
+    assert.deepEqual(Object.keys(p), ['n', 'kind', 'x', 'y', 'distance', 'time', 'seconds', 'forceOfHighestPct', 'kmh', 'throttle', 'brake', 'pedals',
+      'steering', 'sidewaysG', 'corner']);
+    assert.ok(p.seconds >= 0.5);
+    assert.ok(p.forceOfHighestPct.front <= 60 && p.forceOfHighestPct.rear <= 60, JSON.stringify(p));
+  }
+  // never the slide share, grip used or the limit on a wet road
+  assert.doesNotMatch(JSON.stringify({ ...a, note: '', units: Object.keys(a.units) }), /slideShare|gripUsed|"limit"/);
+  for (const k of ['forceOfHighestPct', 'highestForce', 'rule', 'tyreCheck']) plain(`The ${k}: ${a.units[k]}.`, k);
+  // the note: the road, the rule with the highest, the other reasons, the check, what it was tested on
+  plain(a.note, 'note');
+  assert.ok(a.note.length <= NOTE_BY_FORCE_MOST && NOTE_BY_FORCE_MOST === 1500, `${a.note.length} characters`);
+  assert.ok(a.note.startsWith('Worked out for a wet road and the TarmacWet tyres the player named; the game records neither. How near the '
+    + 'tyres were to their limit slip is not known on a wet road. These are the places where both axles\' force over load was under 60 % of the '
+    + `highest this run reached (front ${highest[0].toFixed(2)}, rear ${highest[1].toFixed(2)}). Whether the road had as much grip at that very place is not known. `
+    + 'Unused grip is grip the tyres had left'), a.note);
+  assert.match(a.note, /throttle, not grip\. The TarmacWet tyres could not be checked by the run's forces/);
+  assert.ok(a.note.endsWith('Tested on one car and one stage (wet: 2 runs; snow: 3 runs).'), a.note);
+  assert.doesNotMatch(a.note, /places are missing|So few places/);
+  // the same on snow with the FullSnow tyres, whose wheels are larger
+  const snow = unusedGrip(roadRun('FullSnow'), { road: 'snow', tyre: 'FullSnow' });
+  assert.equal(snow.known, true, snow.why);
+  assert.match(snow.note, /^Worked out for a snowy road and the FullSnow tyres the player named; .* not known on a snowy road\./);
+  // a dry road on the same run: the slide share's places
+  assert.equal(unusedGrip(run, { road: 'dry', tyre: 'TarmacWet' }).rule, 'slide-share');
+});
+
+test('a wet road: an axle must have been at its limit for 3 s; an axle under it is named; under 2 s of places is said', () => {
+  assert.equal(GATE_S, 3);
+  // 2.99 s on both axles: not known, with the seconds (never read as 3.0)
+  const under = unusedGrip(roadRun('TarmacWet', { until: { front: 11.59, rear: 11.59 } }), WET);
+  assert.equal(under.known, false);
+  plain(under.why, 'gate');
+  assert.equal(under.why, 'Where the tyres had grip left is not known for this run: no axle was at its limit for 3 s (front 2.9 s, rear 2.9 s). '
+    + 'The highest force it reached is then lower than the tyres could give, and a careful run measured against itself would look better used '
+    + 'than it was. With a faster run of the same stage, on the same tyres and in the same weather, compare_runs with tyre.forceOverLoad shows '
+    + 'where the other run had more force.');
+  // 3.01 s on the rear, 1 s on the front: given, and the front is named
+  const over = unusedGrip(roadRun('TarmacWet', { until: { front: 9.6, rear: 11.61 } }), WET);
+  assert.equal(over.known, true, over.why);
+  assert.equal(over.highestForce.rear.limitSeconds, 3);
+  assert.equal(over.highestForce.rear.reachedLimit, true);
+  assert.equal(over.highestForce.front.reachedLimit, false);
+  assert.ok(over.note.includes(`The front axle was at its limit for only ${over.highestForce.front.limitSeconds.toFixed(1)} s, so its highest is lower `
+    + 'than its tyres could give and places are missing from this list: in tests on careful runs about a sixth to a third of the time.'), over.note);
+  assert.doesNotMatch(over.note, /The rear axle was at its limit/);
+  // a place of 0.49 s is none, 0.5 s is one; under 2 s of places, the note says what so few mean
+  const few = (to) => unusedGrip(roadRun('TarmacWet', { flat: true, placeTo: to, step: 0.01 }), WET);
+  assert.equal(allPlaces(few(7.49)).length, 0, '0.49 s');
+  const one = few(7.5);
+  assert.equal(allPlaces(one).length, 1, '0.5 s');
+  assert.ok(one.note.includes('So few places mean the run stayed close to its own highest force, not that it could not be faster.'), one.note);
+  assert.doesNotMatch(unusedGrip(roadRun('TarmacWet'), WET).note, /So few places/);
+  // the check by forces comes before the gate: forces that do not fit these tyres are refused
+  const refused = unusedGrip(roadRun('TarmacWet', { slope: 30, until: { front: 9, rear: 9 } }), WET);
+  assert.match(refused.why, /^The forces in this run do not fit the TarmacWet tyres/);
+});
+
 test('the measurement table: tyre.slideShare, axle.slideShare and axle.gripUsed need "road" and "tyre", and say so without them', () => {
   const run = limitRun();
   for (const id of ['tyre.slideShare', 'axle.slideShare', 'axle.gripUsed']) {
     const m = measurement(id);
     assert.deepEqual([...m.args], ['road', 'tyre'], id);
     throwsCode(() => valuesOf(run, m), 'not-known', `${id} without arguments`, ['"road"', '"tyre"']);
-    throwsCode(() => valuesOf(run, m, { road: 'wet', tyre: TYRE }), 'not-known', `${id} on a wet road`);
+    throwsCode(() => valuesOf(run, m, { road: 'wet', tyre: TYRE }), 'not-known', `${id} on a wet road`, ['The slide share and grip used are not known '
+      + 'for a wet road: the game does not send the road\'s surface or the weather, and the tyres\' limit slip there is not known. tyre.forceOverLoad, '
+      + 'and unused_grip with the TarmacWet tyres, answer on this road.']);
+    throwsCode(() => valuesOf(run, m, { road: 'snow', tyre: 'FullSnow' }), 'not-known', `${id} on snow`, ['for a snowy road', 'unused_grip with the FullSnow tyres']);
     assert.deepEqual(listMeasurements({ search: id }).find(x => x.id === id).args, ['road', 'tyre'], `${id} listed with its arguments`);
   }
   const S = slideShares(run, TYRE);

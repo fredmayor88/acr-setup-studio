@@ -84,7 +84,7 @@ import { applyToGearing, recordFromSetups } from '../gearSync.js';
 import { defaultState } from '../state.js';
 import { fdValue } from '../charts/ladder.js';
 import { fixed, list, quoted } from './format.js';
-import { ROADS } from './grip.js';
+import { ASK_ROAD, ROADS } from './grip.js';
 
 export const FULL_THROTTLE = 0.99; // full throttle: the pedal at this or more (0 to 1)
 export const CLUTCH_CLOSED = 0.999; // the clutch closed: at this or more (1 closed)
@@ -177,7 +177,7 @@ export const REASONS = Object.freeze({
     + 'there, so the numbers are given without an effect.',
 });
 
-export const ASK_ROAD = 'Ask the player whether the road was dry, wet or snowy, then call again with road.';
+export { ASK_ROAD };
 const ROAD_WORD = { wet: 'wet', snow: 'snowy' };
 
 /** Why upshifts are not judged on a road other than dry (wet, snow, unknown or not given): reason surface's sentence. */

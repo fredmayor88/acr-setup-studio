@@ -3,9 +3,12 @@
 // (run.memo).
 //
 // The arguments: the game sends neither the road's surface nor which tyres were fitted, so every question here names both.
-// - road: one of ROADS. Only 'dry' is known: the rule was tested on dry tarmac and gravel only, and the game moves a tyre's
-//   limit slip angle on wet roads and snow by a rule that is not known (a lower limit would show unused grip that is not
-//   there). Any other road: not known. Missing or not one of ROADS: bad-request.
+// - road: one of ROADS. The slide share, grip used and the places by the slide share are known on 'dry' only: they were
+//   tested on dry tarmac and gravel, and on a wet road or snow the tyres' limit slip is not known (on the snow runs tested
+//   it came earlier than the data's, and on a wet road whether more water moves it is not known). On 'wet' with the
+//   TarmacWet tyres and on 'snow' with the FullSnow tyres unusedGrip finds its places by the run's own force (below); with
+//   any other tyres there it is not known, as no run was tested. 'unknown': not known, asking for the road. Missing or not
+//   one of ROADS: bad-request.
 // - tyre: one of the car's tyre ids (slide.js: the limit slip angle and ratio come from them), or 'unknown': not known, ask
 //   the player. Missing: bad-request naming the car's tyres. A tyre whose radius the run's wheels contradict
 //   (slide.js tyreRadiusCheck): not known.
@@ -49,6 +52,14 @@
 // with a slight curve or a corner's edge in it. The two kinds are listed apart, as on a straight what is left is
 // throttle, not grip.
 //
+// On a wet road and snow (rule 'share-of-highest-force'), the same but by force: both axles' force over load (over 0.1 s,
+// forceLoadReference) under OWN_UNDER (60 %) of that axle's highest in this run (its 99th percentile) in place of the
+// slide share, ordered by the sum of (1 - the larger axle's share of its highest) x seconds. A low highest can only take
+// places away, so a run that never reached a limit would look better used than it was: the places are given only when an
+// axle had GATE_S (3 s) or more at its limit (limitOf's seconds, by the named tyres' limit slip); an axle under it is
+// named, as places are missing then. On the runs tested a careful run against itself found 70 to 84 % of the seconds a
+// hard run's highest found.
+//
 // The tyre check by forces (tyreCheck), made on every road after the wheels' size (slide.js tyreRadiusCheck): at small
 // slip angles a tyre's force grows in a straight line with the angle, and how steeply depends on the tyre. Per axle, the
 // tyre-records inside the stage above CHECK_KMH (30 km/h) with over CHECK_LOAD_N (1200 N) on the tyre, a slip angle of
@@ -67,7 +78,11 @@
 //   [place], onStraights: [place], total: { inCorners, onStraights: { places, seconds } }, limit: { front, rear: { reached,
 //   seconds, halvesApartPct?, spreadPct?, noGripUsed? } }, tyreCheck: { forces: 'fits' | 'not-checked', ratio: { front?,
 //   rear? } (2 decimals, the axles that count), alsoFit?: [tyre ids] (not with 'not-checked') }, units, note, stage? } |
-//   { run, known: false, road, tyre, why }. The note is at most NOTE_MOST (1200) characters; units holds how each field is worked out, stage what
+//   { run, known: false, road, tyre, why }. On a wet road or snow: { run, known: true, road, tyre, rule:
+//   'share-of-highest-force', inCorners, onStraights, total, highestForce: { front, rear: { forceOverLoad (2 decimals),
+//   limitSeconds (1 decimal; under GATE_S never GATE_S), reachedLimit (GATE_S or more) } }, tyreCheck, units, note, stage? }, a place
+//   with forceOfHighestPct: { front, rear } (the mean by time, in steps of USED_STEP) in place of slideShare, gripUsed and
+//   forceOverLoad. The note is at most NOTE_MOST (1200) characters, NOTE_BY_FORCE_MOST (1500) by force; units holds how each field is worked out, stage what
 //   the run holds of the stage when that is not all of it. Each list at most `most`
 //   places. A place: { n, kind, x, y, distance, time, seconds, slideShare, gripUsed?: { front?, rear? }, forceOverLoad?:
 //   { front?, rear? }, kmh, throttle, brake, pedals, steering, sidewaysG, corner }: where it starts (x, y: place.js placeOf; distance
@@ -77,7 +92,8 @@
 //   more than half of the place's time; corner: the corner holding most of its time, null when most of it lies in none.
 // tyreCheck(run, tyre) -> { state: 'fits' | 'does-not-fit' | 'not-checked', ratio, alsoFit?, text }: the check by forces
 //   and its sentence (for tools/check_analysis.mjs too).
-// limitReached(run, { road, tyre }) -> { front, rear: { reached, seconds, halvesApartPct?, spreadPct? } }.
+// limitReached(run, { road, tyre }) -> { front, rear: { reached, seconds, halvesApartPct?, spreadPct? } }; this, gripUsed and
+//   unusedGripPlaces answer on a dry road only.
 // gripUsed(run, { road, tyre }) -> Float32Array(n * 2): grip used in percent per record and axle (front, rear) from the
 //   axle's line wherever it has one, NaN elsewhere; neither rounded nor capped, and also where the halves differ (for the
 //   checks: tools/check_analysis.mjs).
@@ -129,6 +145,10 @@ export const CHECK_LEAST_S = 1; // an axle counts with at least this long of the
 export const FITS_FROM = 0.5; // the ratio fits from this ...
 export const FITS_TO = 1.2; // ... to this
 export const GAMMA_LEAST = 2.25; // the tyre's gammaY where its data lacks it: the lowest any tyre has
+export const OWN_UNDER = 0.6; // on a wet road and snow, a place: both axles' force over load under this share of their highest
+export const GATE_S = 3; // ... given only when an axle had at least this long at its limit (s)
+// the tyres unused grip on a wet road and snow was tested with
+export const ROAD_TYRE = Object.freeze({ wet: 'TarmacWet', snow: 'FullSnow' });
 export const MOST_PLACES = 10; // unusedGrip lists at most this many places of each kind unless asked otherwise
 // the recordings the rule was tested on (tools/check_analysis.mjs C25): those with 2 s of places or more
 export const TESTED_TARMAC = 20, TESTED_GRAVEL = 4, TESTED_NAMED = 3;
@@ -137,7 +157,8 @@ const KEYS = ['road', 'tyre', 'most'];
 
 export const OTHER_REASONS = 'Unused grip is grip the tyres had left: a crest, a jump or rough ground, a narrow road, the next corner or waiting '
   + 'for the car to turn are also reasons for it, so look at the pedals, the steering and the corner of each place first.';
-export const NOTE_MOST = 1200; // unusedGrip's note: at most this many characters
+export const NOTE_MOST = 1200; // unusedGrip's note: at most this many characters ...
+export const NOTE_BY_FORCE_MOST = 1500; // ... and on a wet road or snow
 const NAMED = (road, tyre) => `Worked out for a ${road} road and the ${tyre} tyres the player named: the game records neither the `
   + 'road\'s surface nor which tyres were fitted.';
 const PLACE_RULE = `A place is ${PLACE_S} s or more above ${PLACE_KMH} km/h with the throttle under ${PLACE_THROTTLE * 100} %, both axles under `
@@ -147,10 +168,29 @@ const STRAIGHTS = 'On a straight with the brake off, the tyres stay far from the
   + 'throttle, not grip.';
 const TESTED_ON = `The rule was tested on ${TESTED_TARMAC} dry tarmac and ${TESTED_GRAVEL} gravel recordings; the player named the tyres of `
   + `${TESTED_NAMED} of them, the others' tyres were assumed.`;
-const ROAD_NOT_KNOWN = road => `Grip used and unused grip are not known for a ${road} road yet: the game does not send the road's surface or `
-  + 'the weather, and it moves the tyres\' limit slip angle there by a rule that is not known, so they are worked out for a dry road only.';
-const ROAD_UNKNOWN = 'Grip used and unused grip are worked out for a dry road only, and the game does not send the road\'s surface or the '
-  + 'weather, so ask the player whether the road was dry and give "road": "dry" if it was.';
+/** The answer to "road": "unknown", in every tool that takes the road (shifts too). */
+export const ASK_ROAD = 'Ask the player whether the road was dry, wet or snowy, then call again with road.';
+const ROAD_WORD = { dry: 'dry', wet: 'wet', snow: 'snowy' };
+const ROAD_UNKNOWN = `Grip used and unused grip need the road, which the game does not send. ${ASK_ROAD}`;
+const CLOSED = road => `The slide share and grip used are not known for a ${ROAD_WORD[road]} road: the game does not send the road's surface or `
+  + `the weather, and the tyres' limit slip there is not known. tyre.forceOverLoad, and unused_grip with the ${ROAD_TYRE[road]} tyres, answer on this road.`;
+const OTHER_TYRE = (road, tyre) => `Unused grip on ${road === 'wet' ? 'a wet road' : 'snow'} was tested with the ${ROAD_TYRE[road]} tyres only, so it is `
+  + `not known for ${tyre}.`;
+const BY_FORCE = (road, tyre, highest) => `Worked out for a ${ROAD_WORD[road]} road and the ${tyre} tyres the player named; the game records `
+  + `neither. How near the tyres were to their limit slip is not known on a ${ROAD_WORD[road]} road. These are the places where both axles' force `
+  + `over load was under ${OWN_UNDER * 100} % of the highest this run reached (front ${highest[0].toFixed(2)}, rear ${highest[1].toFixed(2)}). Whether `
+  + 'the road had as much grip at that very place is not known.';
+const MISSING = (ax, seconds) => `The ${ax} axle was at its limit for only ${tenths(seconds).toFixed(1)} s, so its highest is lower than its tyres could `
+  + 'give and places are missing from this list: in tests on careful runs about a sixth to a third of the time.';
+const FEW = 'So few places mean the run stayed close to its own highest force, not that it could not be faster.';
+const FEW_S = 2; // ... said with under this many seconds of places
+const TESTED_BY_FORCE = 'Tested on one car and one stage (wet: 2 runs; snow: 3 runs).';
+const GATE = lim => `Where the tyres had grip left is not known for this run: no axle was at its limit for ${GATE_S} s (front `
+  + `${tenths(lim[0].seconds).toFixed(1)} s, rear ${tenths(lim[1].seconds).toFixed(1)} s). The highest force it reached is then lower than the tyres could give, `
+  + 'and a careful run measured against itself would look better used than it was. With a faster run of the same stage, on the same tyres '
+  + 'and in the same weather, compare_runs with tyre.forceOverLoad shows where the other run had more force.';
+/** Seconds at the limit in tenths; a time under GATE_S never reads as GATE_S. */
+const tenths = x => { const r = Math.round(x * 10) / 10; return x < GATE_S - 1e-9 && r >= GATE_S ? GATE_S - 0.1 : r; };
 
 const bad = text => new AnalysisError('bad-request', text);
 const notKnown = text => new AnalysisError('not-known', text);
@@ -162,24 +202,32 @@ const capital = s => `${s[0].toUpperCase()}${s.slice(1)}`;
 const tyreIds = run => Object.keys(run.car.game.compounds);
 
 /** road and tyre checked (see the top of this file): { road, tyre }, or throws bad-request or not-known. */
+
 function checked(run, args) {
   const { road, tyre } = args ?? {};
   if (road === undefined || road === null || !ROADS.includes(road)) {
     throw bad(`Grip used and unused grip need "road"${road === undefined || road === null ? '' : `, and "${road}" is not one`}: `
-      + `${list(quoted(ROADS), 'or')}, whether the road was dry. The game does not send it, so ask the player.`);
+      + `${list(quoted(ROADS), 'or')}, whether the road was dry, wet or snowy. The game does not send it, so ask the player.`);
   }
   if (typeof tyre !== 'string' || !tyre) {
     run.need('car');
     throw bad(`Grip used and unused grip need "tyre": the tyres fitted, one of this car's ${list(tyreIds(run))}, or "unknown". `
       + 'The game does not record which tyres were fitted, so ask the player.');
   }
-  if (road !== 'dry') throw notKnown(road === 'unknown' ? ROAD_UNKNOWN : ROAD_NOT_KNOWN(road));
+  if (road === 'unknown') throw notKnown(ROAD_UNKNOWN);
   if (tyre === 'unknown') {
     run.need('car');
     throw notKnown('Which tyres were fitted is not known, and grip used and unused grip need them: the game does not record which tyres '
       + `were fitted, so ask the player (this car's tyres are ${list(tyreIds(run))}) and give that as "tyre".`);
   }
   return { road, tyre };
+}
+
+/** checked, and not-known on a road other than dry: for the slide share, grip used and the places by the slide share. */
+function dryOnly(run, args) {
+  const asked = checked(run, args);
+  if (asked.road !== 'dry') throw notKnown(CLOSED(asked.road));
+  return asked;
 }
 
 // ------------------------------------------------------------------ the limit
@@ -292,7 +340,7 @@ const limitAnswer = lim => Object.fromEntries(AXLES.map((ax, a) => {
 
 /** Whether each axle reached its limit in the run's stage: { front, rear: { reached, seconds, halvesApartPct?, spreadPct? } }. */
 export function limitReached(run, args) {
-  const { tyre } = checked(run, args);
+  const { tyre } = dryOnly(run, args);
   return limitAnswer(limitOf(run, tyre));
 }
 
@@ -338,7 +386,7 @@ function usedOf(run, tyre) {
 
 /** Grip used in percent per record and axle (front, rear), NaN where there is none; neither rounded nor capped. */
 export function gripUsed(run, args) {
-  const { tyre } = checked(run, args);
+  const { tyre } = dryOnly(run, args);
   return usedOf(run, tyre);
 }
 
@@ -376,7 +424,7 @@ function allowed(run, tyre) {
 /** The measurement table's grip values (see the top of this file). */
 export function gripValues(run, args, which) {
   if (args?.road === undefined || args?.road === null || args?.tyre === undefined || args?.tyre === null) throw notKnown(ARGS_NEEDED);
-  const { tyre } = checked(run, args);
+  const { tyre } = dryOnly(run, args);
   allowed(run, tyre);
   if (which === 'wheel') return slideShares(run, tyre).wheel;
   if (which === 'axle') return slideShares(run, tyre).axle;
@@ -394,7 +442,7 @@ export function gripValues(run, args, which) {
 export function gripNote(run, args, which) {
   let tyre, road, lim, check;
   try {
-    ({ road, tyre } = checked(run, args ?? {}));
+    ({ road, tyre } = dryOnly(run, args ?? {}));
     // values the checks refuse are missing with their reason, so no sentence for them
     check = allowed(run, tyre);
     if (which === 'used') lim = limitOf(run, tyre);
@@ -499,38 +547,64 @@ export function tyreCheck(run, tyre) {
 /** tyreCheck as an answer gives it: { forces: 'fits' | 'not-checked', ratio, alsoFit? }. */
 const checkAnswer = c => ({ forces: c.state, ratio: c.ratio, ...(c.alsoFit ? { alsoFit: c.alsoFit } : {}) });
 
-/** Every place with unused grip in the run's stage, for tyre, the most unused grip first: [{ a, b (records, both in),
- *  seconds, score, kind, corner }] (see the top of this file). */
+/** The places of a rule: records in a row from the stage's start to its end that pass ok(i), ended by a hole, PLACE_S or
+ *  longer, ordered by the sum of (1 - larger(i)) x seconds, the most first: [{ a, b (records, both in), seconds, score,
+ *  kind, corner }] (see the top of this file). */
+function placesBy(run, ok, larger) {
+  const { t: T } = run.cols, w = stepWeights(run), found = [];
+  for (let i = run.from; i <= run.to;) {
+    if (!ok(i)) { i++; continue; }
+    let b = i;
+    while (b + 1 <= run.to && ok(b + 1) && !(T[b + 1] - T[b] > GAP_S + 1e-9)) b++;
+    let seconds = 0, score = 0;
+    for (let j = i; j <= b; j++) { seconds += w[j]; score += (1 - larger(j)) * w[j]; }
+    if (seconds >= PLACE_S - 1e-9) {
+      const held = cornerHolding(run, i, b);
+      const straight = held.inNone && straightThrough(run, i, b);
+      found.push({ a: i, b, seconds, score, kind: straight ? 'straight' : 'corner', corner: held.corner });
+    }
+    i = b + 1;
+  }
+  return found.sort((p, q) => q.score - p.score || p.a - q.a);
+}
+
+/** Whether each axle of record i has a loaded tyre, and the throttle and speed a place takes. */
+function placeBase(run) {
+  const { gas, speedKmh: V, wheelLoad: W } = run.cols;
+  const onRoad = i => (W[i * 4] > 0 || W[i * 4 + 1] > 0) && (W[i * 4 + 2] > 0 || W[i * 4 + 3] > 0);
+  // the throttle as the game records it, in 32-bit numbers: 95 % recorded is 0.94999999 there, and is no place
+  return i => gas[i] < Math.fround(PLACE_THROTTLE) && V[i] > PLACE_KMH && onRoad(i);
+}
+
+/** Every place with unused grip in the run's stage by the slide share, for tyre (the dry road's rule). */
 function placesOf(run, tyre) {
   return run.memo(`grip:places:${tyre}`, () => {
-    const shares = slideShares(run, tyre).axle, { t: T, gas, speedKmh: V, wheelLoad: W } = run.cols, w = stepWeights(run);
-    const larger = i => Math.max(shares[i * 2], shares[i * 2 + 1]);
-    const onRoad = i => (W[i * 4] > 0 || W[i * 4 + 1] > 0) && (W[i * 4 + 2] > 0 || W[i * 4 + 3] > 0);
-    // the throttle as the game records it, in 32-bit numbers: 95 % recorded is 0.94999999 there, and is no place
-    const ok = i => gas[i] < Math.fround(PLACE_THROTTLE) && V[i] > PLACE_KMH && shares[i * 2] < PLACE_SLIDE && shares[i * 2 + 1] < PLACE_SLIDE && onRoad(i);
-    // records in a row that pass, ended by a hole
-    const found = [];
-    for (let i = run.from; i <= run.to;) {
-      if (!ok(i)) { i++; continue; }
-      let b = i;
-      while (b + 1 <= run.to && ok(b + 1) && !(T[b + 1] - T[b] > GAP_S + 1e-9)) b++;
-      let seconds = 0, score = 0;
-      for (let j = i; j <= b; j++) { seconds += w[j]; score += (1 - larger(j)) * w[j]; }
-      if (seconds >= PLACE_S - 1e-9) {
-        const held = cornerHolding(run, i, b);
-        const straight = held.inNone && straightThrough(run, i, b);
-        found.push({ a: i, b, seconds, score, kind: straight ? 'straight' : 'corner', corner: held.corner });
-      }
-      i = b + 1;
-    }
-    return found.sort((p, q) => q.score - p.score || p.a - q.a);
+    const shares = slideShares(run, tyre).axle, base = placeBase(run);
+    return placesBy(run, i => shares[i * 2] < PLACE_SLIDE && shares[i * 2 + 1] < PLACE_SLIDE && base(i),
+      i => Math.max(shares[i * 2], shares[i * 2 + 1]));
+  });
+}
+
+/** Each axle's force over load as a share of its highest in this run, per record: [front, rear] (see the top of this file). */
+function ofHighest(run) {
+  return run.memo('grip:ofHighest', () => {
+    const { forceOverLoad: F, highest } = forceLoadReference(run);
+    return F.map((f, a) => f.map(v => v / highest[a]));
+  });
+}
+
+/** Every place with unused grip in the run's stage by the run's own force (the rule on a wet road and snow). */
+function forcePlacesOf(run) {
+  return run.memo('grip:forcePlaces', () => {
+    const S = ofHighest(run), base = placeBase(run);
+    return placesBy(run, i => S[0][i] < OWN_UNDER && S[1][i] < OWN_UNDER && base(i), i => Math.max(S[0][i], S[1][i]));
   });
 }
 
 /** Every place with unused grip in the run's stage, the most unused grip first: [{ a, b (records, both in), seconds,
  *  score, kind, corner }]; for the checks (tools/check_analysis.mjs). Throws as gripUsed. */
 export function unusedGripPlaces(run, args) {
-  const { tyre } = checked(run, args);
+  const { tyre } = dryOnly(run, args);
   return placesOf(run, tyre);
 }
 
@@ -545,41 +619,49 @@ export function unusedGrip(run, request = {}) {
   const most = request.most ?? MOST_PLACES;
   if (!Number.isInteger(most) || most < 1) throw bad('"most" is how many places of each kind to list at most, a whole number from 1.');
   const { road, tyre } = request;
+  const byForce = road === 'wet' || road === 'snow';
   let shares, lim, check;
   try {
+    // the order: the tyres allowed for the road, the wheels' size, the check by forces, then on a wet road and snow the gate
     checked(run, request);
+    if (byForce && tyre !== ROAD_TYRE[road]) throw notKnown(OTHER_TYRE(road, tyre));
     check = allowed(run, tyre);
     shares = slideShares(run, tyre).axle;
     lim = limitOf(run, tyre);
+    if (byForce && !lim.some(l => l.seconds >= GATE_S - 1e-9)) throw notKnown(GATE(lim));
   } catch (e) {
     if (e instanceof AnalysisError && e.code === 'not-known') return { run: run.name, known: false, road, tyre, why: e.message };
     throw e;
   }
   const { gas, brake, speedKmh: V, steerAngle, accG } = run.cols, w = stepWeights(run);
-  const usable = lim.map(l => !l.why), used = usable.some(Boolean) ? usedOf(run, tyre) : null, { forceOverLoad: F } = forceLoadReference(run);
+  const usable = lim.map(l => !byForce && !l.why), used = usable.some(Boolean) ? usedOf(run, tyre) : null;
+  const { forceOverLoad: F, highest } = forceLoadReference(run), S = byForce ? ofHighest(run) : null;
   const larger = i => Math.max(shares[i * 2], shares[i * 2 + 1]);
-  const found = placesOf(run, tyre);
+  const found = byForce ? forcePlacesOf(run) : placesOf(run, tyre);
 
   const P = placeOf(run), D = distanceOf(run), time = timeOf(run);
   const describe = (p, k) => {
     let sw = 0, share = 0, kmh = 0, thr = 0, brk = 0, steer = 0, onGas = 0, onBrake = 0;
-    const g = [0, 0], gw = [0, 0], f = [0, 0], fw = [0, 0];
+    const g = [0, 0], gw = [0, 0], f = [0, 0], fw = [0, 0], h = [0, 0], hw = [0, 0];
     for (let j = p.a; j <= p.b; j++) {
       const wj = w[j];
-      sw += wj; share += wj * larger(j); kmh += wj * V[j]; thr += wj * gas[j]; brk += wj * brake[j]; steer += wj * steerAngle[j];
+      sw += wj; kmh += wj * V[j]; thr += wj * gas[j]; brk += wj * brake[j]; steer += wj * steerAngle[j];
+      if (!byForce) share += wj * larger(j);
       if (gas[j] >= PEDAL_ON) onGas += wj;
       if (brake[j] >= PEDAL_ON) onBrake += wj;
       for (let a = 0; a < 2; a++) {
-        if (usable[a]) { const u = used[j * 2 + a]; if (Number.isFinite(u)) { gw[a] += wj; g[a] += wj * u; } } else if (Number.isFinite(F[a][j])) { fw[a] += wj; f[a] += wj * F[a][j]; }
+        if (byForce) { if (Number.isFinite(S[a][j])) { hw[a] += wj; h[a] += wj * S[a][j]; } } else if (usable[a]) { const u = used[j * 2 + a]; if (Number.isFinite(u)) { gw[a] += wj; g[a] += wj * u; } } else if (Number.isFinite(F[a][j])) { fw[a] += wj; f[a] += wj * F[a][j]; }
       }
     }
     const perAxle = (sum, ws, fn) => { const o = {}; AXLES.forEach((ax, a) => { if (ws[a] > 0) o[ax] = fn(sum[a] / ws[a]); }); return Object.keys(o).length ? o : null; };
     const gripUsed_ = perAxle(g, gw, usedText), force = perAxle(f, fw, v => fixed(v, 2));
+    const ofHighestPct = perAxle(h, hw, v => Math.round(100 * v / USED_STEP) * USED_STEP);
     const gasMost = onGas > sw / 2, brakeMost = onBrake > sw / 2;
     const sideways = accG ? medianSize(accG, 3, 0, w, p.a, p.b) : null;
     return {
       n: k + 1, kind: p.kind, x: fixed(P.x[p.a], 1), y: fixed(P.y[p.a], 1), distance: fixed(D[p.a], 1), time: fixed(time[p.a], 3), seconds: fixed(p.seconds, 3),
-      slideShare: fixed(share / sw, 2), ...(gripUsed_ ? { gripUsed: gripUsed_ } : {}), ...(force ? { forceOverLoad: force } : {}),
+      ...(byForce ? { forceOfHighestPct: ofHighestPct ?? {} } : { slideShare: fixed(share / sw, 2) }),
+      ...(gripUsed_ ? { gripUsed: gripUsed_ } : {}), ...(force ? { forceOverLoad: force } : {}),
       kmh: fixed(kmh / sw, 1), throttle: fixed(100 * thr / sw, 0), brake: fixed(100 * brk / sw, 0),
       pedals: gasMost && brakeMost ? 'both' : brakeMost ? 'brake' : gasMost ? 'throttle' : 'none',
       steering: fixed(100 * steer / sw, 1), ...(sideways === null ? {} : { sidewaysG: fixed(sideways, 2) }), corner: p.corner,
@@ -588,16 +670,28 @@ export function unusedGrip(run, request = {}) {
   const corners = found.filter(p => p.kind === 'corner'), straights = found.filter(p => p.kind === 'straight');
   const inCorners = corners.slice(0, most).map(describe), onStraights = straights.slice(0, most).map(describe);
   const totalOf = ps => ({ places: ps.length, seconds: fixed(ps.reduce((s, p) => s + p.seconds, 0), 3) });
+  const total = { inCorners: totalOf(corners), onStraights: totalOf(straights) };
+  const stage = [run.why('stage'), run.stageNote].filter(Boolean).join(' ');
 
   // the note: only what a reader of the lists needs (at most NOTE_MOST characters); how each field is
   // worked out is in units, and what the stage holds in stage
+  if (byForce) {
+    const reached = lim.map(l => l.seconds >= GATE_S - 1e-9), seconds = found.reduce((x, p) => x + p.seconds, 0);
+    const note = [BY_FORCE(road, tyre, highest), OTHER_REASONS, STRAIGHTS, check.text,
+      ...AXLES.map((ax, a) => (reached[a] ? null : MISSING(ax, lim[a].seconds))), seconds < FEW_S - 1e-9 ? FEW : null, TESTED_BY_FORCE]
+      .filter(Boolean).join(' ');
+    const highestForce = Object.fromEntries(AXLES.map((ax, a) => [ax, { forceOverLoad: fixed(highest[a], 2),
+      limitSeconds: tenths(lim[a].seconds), reachedLimit: reached[a] }]));
+    return {
+      run: run.name, known: true, road, tyre, rule: 'share-of-highest-force', inCorners, onStraights, total, highestForce,
+      tyreCheck: checkAnswer(check), units: UNITS_BY_FORCE, note, ...(stage ? { stage } : {}),
+    };
+  }
   const note = [NAMED(road, tyre), PLACE_RULE, OTHER_REASONS, STRAIGHTS, check.text, TESTED_ON].join(' ');
-  const stage = [run.why('stage'), run.stageNote].filter(Boolean).join(' ');
   const limit = Object.fromEntries(Object.entries(limitAnswer(lim)).map(([ax, l], a) => [ax, { ...l, seconds: fixed(l.seconds, 2),
     ...(lim[a].why ? { noGripUsed: `${capital(lim[a].why)}.` } : {}) }]));
   return {
-    run: run.name, known: true, road, tyre, rule: 'slide-share', inCorners, onStraights,
-    total: { inCorners: totalOf(corners), onStraights: totalOf(straights) },
+    run: run.name, known: true, road, tyre, rule: 'slide-share', inCorners, onStraights, total,
     limit, tyreCheck: checkAnswer(check), units: UNITS, note, ...(stage ? { stage } : {}),
   };
 }
@@ -644,9 +738,22 @@ const UNITS = Object.freeze({
   spreadPct: `% width of force over load around the most the tyres gave, over the middle 80 % of the moments at the limit; ${SPREAD_MOST_PCT} % or more `
     + 'gives no grip used',
   noGripUsed: 'why the axle has no grip used',
-  rule: 'how the places were found: "slide-share" on a dry road, by the share of the limit slip',
+  rule: 'how the places were found: "slide-share" on a dry road, by the share of the limit slip; "share-of-highest-force" on a wet or '
+    + 'snowy road, by the share of the highest force over load this run reached',
   tyreCheck: `the named tyres checked by the run's forces: forces "fits", or "not-checked" when no axle had ${CHECK_LEAST_S} s at slip angles of `
     + `${CHECK_FROM_DEG} to ${CHECK_TO_DEG} degrees; ratio per axle with ${CHECK_LEAST_S} s or more: how fast the tyres' force grew with the slip angle there, `
     + `against what these tyres give, ${FITS_FROM} to ${FITS_TO} fits; alsoFit: the car's other tyres that the wheels' size and the forces fit too`,
   stage: 'what the run holds of the stage, when that is not all of it',
+});
+/** The texts of unusedGrip's fields on a wet road and snow. */
+const UNITS_BY_FORCE = Object.freeze({
+  ...Object.fromEntries(['x', 'y', 'distance', 'time', 'seconds'].map(k => [k, UNITS[k]])),
+  forceOfHighestPct: `per axle, % of the highest force over load this run reached (highestForce): the axle's force over its load over 0.1 s, `
+    + `the mean over the place by time, in steps of ${USED_STEP}; each list puts first the places whose larger axle stays furthest under its highest for longest`,
+  ...Object.fromEntries(['kmh', 'throttle', 'brake', 'pedals', 'steering', 'sidewaysG', 'kind', 'corner'].map(k => [k, UNITS[k]])),
+  highestForce: `per axle: forceOverLoad, the highest force over load this run reached (the 99th percentile of the axle's force over its load over `
+    + `0.1 s, above ${LIMIT_KMH} km/h with both its tyres over ${LIMIT_LOAD_N} N); limitSeconds, the time its tyres spent at their limit slip `
+    + `(a slide share over ${LIMIT_FROM} and under ${LIMIT_TO}, over ${LIMIT_LOAD_N} N, above ${LIMIT_KMH} km/h, the two tyres' times added and halved), `
+    + `in tenths; reachedLimit, true with ${GATE_S} s or more`,
+  rule: UNITS.rule, tyreCheck: UNITS.tyreCheck, stage: UNITS.stage,
 });
