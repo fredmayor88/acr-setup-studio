@@ -284,11 +284,11 @@ test('run_overview: the brake bias moved before the start and during the stage: 
   assert.equal(a.check.state, 'fits');
   assert.equal(a.check.brakeBias, 'fits', 'the value at the start is the setup\'s');
   assert.equal(a.check.brakeBiasInStage.length, 2, 'the value before the start is not in the stage');
-  assert.equal(a.check.brakeBiasInStage[0].bias, Number(start.toFixed(4)));
+  assert.equal(a.check.brakeBiasInStage[0].bias, Number((100 * start).toFixed(2)), 'in percent, as brakes.bias');
   assert.ok(Math.abs(a.check.brakeBiasInStage[0].time) < 0.02, 'the first at the stage\'s start');
-  assert.deepEqual(a.check.brakeBiasInStage[1], { time: 10, bias: Number(Math.fround(start - 0.02).toFixed(4)) });
+  assert.deepEqual(a.check.brakeBiasInStage[1], { time: 10, bias: Number((100 * Math.fround(start - 0.02)).toFixed(2)) });
   assert.match(a.check.text, /moved during the stage/);
-  assert.match(a.units['check.brakeBiasInStage'], /^time: s from the stage's start/);
+  assert.match(a.units['check.brakeBiasInStage'], /^time: s from the stage's start; bias: the front brake bias in percent, as brakes\.bias$/);
   // not moved: one value, no sentence about it
   const still = ask(hostOf([made]), 'run_overview', { run: made.name });
   assert.equal(still.check.brakeBiasInStage.length, 1);

@@ -34,7 +34,7 @@ test('brakes.bias is the game\'s front brake bias in percent, and brakes.setupBi
   assert.throws(() => values(mini, 'brakes.setupBias'), e => e.code === 'not-known' && /bias/.test(e.message));
 });
 
-test('brakes.bias follows the bias moved during the stage, and its text says the setup is checked at the start', () => {
+test('brakes.bias follows the bias moved during the stage, and its text says the player can move it', () => {
   // the bias moved by 0.02 from 12 s on (the player's keys)
   const cols = { ...made.cols };
   for (const k of Object.keys(cols)) if (ArrayBuffer.isView(cols[k])) cols[k] = cols[k].slice();
@@ -44,7 +44,7 @@ test('brakes.bias follows the bias moved during the stage, and its text says the
   const B = values(run, 'brakes.bias');
   near(B[at(run, 11.9)], 100 * before, 1e-4, 'before');
   near(B[at(run, 12.1)], 100 * Math.fround(before - 0.02), 1e-4, 'after');
-  assert.match(measurement('brakes.bias').text, /at the start, which the player can move during a stage with keys/);
+  assert.match(measurement('brakes.bias').text, /as the game sends it at each moment: the setup's Front Bias, which the player can move during a stage with keys/);
 });
 
 test('brakes.frontShare is the front tyres\' share of the force holding the car back, while braking', () => {

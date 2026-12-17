@@ -32,7 +32,7 @@
 //     of its last time; it is finished when that time stands at least STAGE_DONE_S (1 s), and, when the clock drops after
 //     it (a time that stands inside the run), the car drives on while it stands: at least FINISH_ROLL_M (5 m) from above
 //     FINISH_KMH (20 km/h) at its first record, both by the recorded speed (telemetry.js runDistances) and by where the
-//     car is (place.js placeAt, guarded against a contact point at 0, 0, 0: from the first record to the last of that
+//     car is (telemetry.js placeAt, guarded against a contact point at 0, 0, 0: from the first record to the last of that
 //     time that have a place; none: not moved): nobody knows whether the game
 //     goes on sending the last speed in a pause. Nobody stops on a stage's finish line, and in a pause the car does not
 //     move: a pause before a restart is no finish. The stage is the last finished
@@ -69,8 +69,7 @@ import { RunFileError, decodeRun } from '../setups/runfile.js';
 import { acceptedValues, paramsForSurface, runSetupOwn, runSetupSurface, saveSetupValues, setupCar, startCompound } from '../setups/runsetup.js';
 import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
-import { RECORD_GAP_S, STAGE_DONE_S, STAGE_HOLD_S, runDistances } from '../setups/telemetry.js';
-import { placeAt } from './place.js';
+import { STAGE_DONE_S, STAGE_HOLD_S, stagePart, stageSpan } from '../setups/telemetry.js';
 import { list, quoted } from './format.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
@@ -83,11 +82,6 @@ const OWN_NAMED_MAX = 20;
 const ODD_NAMED_MAX = 5;
 // a setting's value and the value the car accepts for it, as one (the page's steps are 0.0001 and more)
 const SAME = 1e-6;
-// the stage clock: -1 standing this long or shorter between a time and one not smaller is no drop (s): the record gap
-const CLOCK_BLANK_S = RECORD_GAP_S;
-// a time that stands inside a run is a finish only when the car drives on through it: this far (m), from above this speed
-// (km/h) at its first record
-const FINISH_ROLL_M = 5, FINISH_KMH = 20;
 
 // the car as the page prepares it, once per car data object: { game, axles }
 const prepared = new WeakMap();
@@ -222,49 +216,6 @@ function notTaken(data, file, made) {
 }
 const sameValue = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= SAME : a === b);
 
-/** The stage clock's attempts (see the top of this file): [{ from, to, end (its last record), startSeen, rose, ms, held
- *  (s its last time stands, to its last record), finished, paused (stood long enough, but the car did not drive on) }]. */
-function attemptsOf(cols) {
-  const S = cols.stageMs, T = cols.t, n = cols.n, out = [];
-  let D = null; // runDistances, worked out only for a time that stands inside the run
-  for (let a = 0; a < n;) {
-    if (S[a] < 0) { a++; continue; }
-    let b = a;
-    for (;;) {
-      if (b + 1 < n && S[b + 1] >= S[b]) { b++; continue; }
-      // a short piece of -1 (the game showed no time for a moment) between a time and one not smaller: no drop
-      let c = b + 1;
-      while (c < n && S[c] < 0) c++;
-      if (c > b + 1 && c < n && S[c] >= S[b] && T[c] - T[b + 1] <= CLOCK_BLANK_S + 1e-9) { b = c; continue; }
-      break;
-    }
-    if (S[b] > S[a]) {
-      // the first record of its last time (a short -1 inside that time does not end it)
-      let to = b;
-      for (let k = b - 1; k >= a && (S[k] === S[b] || S[k] < 0); k--) if (S[k] === S[b]) to = k;
-      // its last record of 0 (a short -1 between two of them does not end them), else its first
-      let from = a;
-      for (let k = a; k <= b && S[k] <= 0; k++) if (S[k] === 0) from = k;
-      const held = T[b] - T[to], long = held >= STAGE_DONE_S - 1e-9;
-      // inside the run: the car drives on through the finish
-      let rolled = true;
-      if (long && b < n - 1) {
-        if (!D) D = runDistances(cols);
-        // where the car is, guarded against a contact point at 0, 0, 0 (place.js placeAt): the first and the last record
-        // of that time with a place; none: not known to have moved
-        const P = cols.tyreContactPoint;
-        let p = null, q = null;
-        for (let k = to; k <= b && !p; k++) p = placeAt(P, k);
-        for (let k = b; k >= to && !q; k--) q = placeAt(P, k);
-        rolled = cols.speedKmh[to] > FINISH_KMH && D[b] - D[to] >= FINISH_ROLL_M && !!p && !!q && Math.hypot(q.x - p.x, q.y - p.y) >= FINISH_ROLL_M;
-      }
-      out.push({ from, to, end: b, startSeen: S[a] === 0, rose: S[b] - S[a], ms: S[b], held, finished: long && rolled, paused: long && !rolled });
-    }
-    a = b + 1;
-  }
-  return out;
-}
-
 const ATTEMPT = k => (k === 1 ? 'attempt' : 'attempts');
 
 /** The stage's records: { from, to, ms, problem, note }. */
@@ -274,16 +225,13 @@ function stageOf(cols) {
     return { ...whole, problem: 'This run was saved without the game\'s stage clock, so its start and finish are not known: the whole run counts, '
       + 'with any time standing before the start and after the finish.' };
   }
-  const tries = attemptsOf(cols);
+  const span = stageSpan(cols), tries = span?.attempts ?? [];
   if (!tries.length) {
     return { ...whole, problem: 'The game\'s stage clock never runs in this run (it shows no time, or one time that stands still), so the '
       + 'stage\'s start and finish are not known: the whole run counts.' };
   }
-  // the last finished attempt, else the one whose clock rose most (the later of two that rose as much)
-  let k = -1;
-  for (let i = 0; i < tries.length; i++) if (tries[i].finished) k = i;
-  if (k < 0) for (let i = 0; i < tries.length; i++) if (k < 0 || tries[i].rose >= tries[k].rose) k = i;
-  const st = tries[k];
+  // the last finished attempt, else the one whose clock rose most (telemetry.js stageSpan, the page's slides read the same)
+  const { k } = span, st = tries[k];
   const sentences = [];
   if (!st.startSeen) {
     sentences.push('This run does not show the stage\'s start (the game\'s stage clock does not show 0 right before it runs: it is already '
@@ -308,20 +256,6 @@ function stageOf(cols) {
   const note = m > 1 ? `This run holds ${m} ${ATTEMPT(m)} at the stage (the game's stage clock started again ${m - 1} `
     + `${m - 1 === 1 ? 'time' : 'times'}); attempt ${k + 1} counts, ${which}.` : null;
   return { from: st.from, to: st.to, ms: st.finished ? st.ms : null, startSeen: st.startSeen, problem: sentences.length ? sentences.join(' ') : null, note };
-}
-
-/** The records from..to (both included) of a run's columns: every column with one or more values per record cut to them,
- *  the recorded time as it is. Views of the file's columns (subarray), not copies: the file's columns stay held for the
- *  setup check, and nothing writes into a run's columns (test/analysis-stage-only.test.js holds that). */
-function stagePart(cols, from, to) {
-  const n = Math.max(0, to - from + 1), out = { ...cols, n };
-  if (!cols.n) return out;
-  for (const [k, v] of Object.entries(cols)) {
-    if (!ArrayBuffer.isView(v) || v.length % cols.n) continue;
-    const w = v.length / cols.n;
-    out[k] = v.subarray(from * w, (from + n) * w);
-  }
-  return out;
 }
 
 /** Open a saved run (see the top of this file). Throws AnalysisError. */

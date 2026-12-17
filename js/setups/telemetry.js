@@ -326,6 +326,104 @@ export function stageResult(cols) {
   return S[a - 1] >= 0 && S[a - 1] < v ? v : null;
 }
 
+// ------------------------------------------------------------------ the stage's records
+
+// the stage clock: -1 standing this long or shorter between a time and one not smaller is no drop (s): the record gap
+const CLOCK_BLANK_S = RECORD_GAP_S;
+// a time that stands inside a run is a finish only when the car drives on through it: this far (m), from above this speed
+// (km/h) at its first record
+const FINISH_ROLL_M = 5, FINISH_KMH = 20;
+
+/** The middle of the four contact points of record i from above, { x, y } in metres (x = minus the game's x, y = the
+ *  game's z), before any check against the speed; null where a contact point is exactly 0, 0, 0 or the middle is not a
+ *  number. The analysis's places start from it (js/analysis/place.js). */
+export function placeAt(P, i) {
+  for (let w = 0; w < 4; w++) { const o = i * 12 + w * 3; if (P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0) return null; }
+  const c = contactMiddle(P, i);
+  return Number.isFinite(c.x) && Number.isFinite(c.z) ? { x: -c.x, y: c.z } : null;
+}
+
+/** The stage clock's attempts (the stage's records: see stageSpan): [{ from, to, end (its last record), startSeen, rose, ms, held
+ *  (s its last time stands, to its last record), finished, paused (stood long enough, but the car did not drive on) }]. */
+export function stageAttempts(cols) {
+  const S = cols.stageMs, T = cols.t, n = cols.n, out = [];
+  let D = null; // runDistances, worked out only for a time that stands inside the run
+  for (let a = 0; a < n;) {
+    if (S[a] < 0) { a++; continue; }
+    let b = a;
+    for (;;) {
+      if (b + 1 < n && S[b + 1] >= S[b]) { b++; continue; }
+      // a short piece of -1 (the game showed no time for a moment) between a time and one not smaller: no drop
+      let c = b + 1;
+      while (c < n && S[c] < 0) c++;
+      if (c > b + 1 && c < n && S[c] >= S[b] && T[c] - T[b + 1] <= CLOCK_BLANK_S + 1e-9) { b = c; continue; }
+      break;
+    }
+    if (S[b] > S[a]) {
+      // the first record of its last time (a short -1 inside that time does not end it)
+      let to = b;
+      for (let k = b - 1; k >= a && (S[k] === S[b] || S[k] < 0); k--) if (S[k] === S[b]) to = k;
+      // its last record of 0 (a short -1 between two of them does not end them), else its first
+      let from = a;
+      for (let k = a; k <= b && S[k] <= 0; k++) if (S[k] === 0) from = k;
+      const held = T[b] - T[to], long = held >= STAGE_DONE_S - 1e-9;
+      // inside the run: the car drives on through the finish
+      let rolled = true;
+      if (long && b < n - 1) {
+        if (!D) D = runDistances(cols);
+        // where the car is, guarded against a contact point at 0, 0, 0 (place.js placeAt): the first and the last record
+        // of that time with a place; none: not known to have moved
+        const P = cols.tyreContactPoint;
+        let p = null, q = null;
+        for (let k = to; k <= b && !p; k++) p = placeAt(P, k);
+        for (let k = b; k >= to && !q; k--) q = placeAt(P, k);
+        rolled = cols.speedKmh[to] > FINISH_KMH && D[b] - D[to] >= FINISH_ROLL_M && !!p && !!q && Math.hypot(q.x - p.x, q.y - p.y) >= FINISH_ROLL_M;
+      }
+      out.push({ from, to, end: b, startSeen: S[a] === 0, rose: S[b] - S[a], ms: S[b], held, finished: long && rolled, paused: long && !rolled });
+    }
+    a = b + 1;
+  }
+  return out;
+}
+
+const STAGE_SPANS = new WeakMap(); // cols -> stageSpan
+
+/** The stage's records in a run: the game's stage clock cut into attempts (stageAttempts: at each drop of the clock; an
+ *  attempt starts at its last record of 0, or at its first record when it begins above 0, and ends at the first record of
+ *  its last time; finished when that time stands at least STAGE_DONE_S and the car drives on through it), and the
+ *  attempt that counts: the last finished one, else the one whose clock rose most (the later of two that rose as much).
+ *  -> { from, to (both included), k (which attempt), attempts } | null without a stage clock or one that never rises (then
+ *  the whole run counts). The one rule of the page's slides and of the analysis (js/analysis/run.js). Worked out once per
+ *  cols. */
+export function stageSpan(cols) {
+  if (STAGE_SPANS.has(cols)) return STAGE_SPANS.get(cols);
+  const S = cols.stageMs;
+  let out = null;
+  if (S && S.length && S.some(v => v >= 0)) {
+    const tries = stageAttempts(cols);
+    let k = -1;
+    for (let i = 0; i < tries.length; i++) if (tries[i].finished) k = i;
+    if (k < 0) for (let i = 0; i < tries.length; i++) if (k < 0 || tries[i].rose >= tries[k].rose) k = i;
+    if (k >= 0) out = { from: tries[k].from, to: tries[k].to, k, attempts: tries };
+  }
+  STAGE_SPANS.set(cols, out);
+  return out;
+}
+
+/** The records from..to (both included) of a run's columns: every column with one or more values per record cut to them,
+ *  the recorded time as it is. Views of the file's columns (subarray), not copies: the file's columns stay held for the
+ *  setup check, and nothing writes into a run's columns (test/analysis-stage-only.test.js holds that). */
+export function stagePart(cols, from, to) {
+  const n = Math.max(0, to - from + 1), out = { ...cols, n };
+  if (!cols.n) return out;
+  for (const [k, v] of Object.entries(cols)) {
+    if (!ArrayBuffer.isView(v) || v.length % cols.n) continue;
+    const w = v.length / cols.n;
+    out[k] = v.subarray(from * w, (from + n) * w);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ runs
 
 const JOIN_M = 5; // a jump of more than this beyond what the speed covers is a cut (m)

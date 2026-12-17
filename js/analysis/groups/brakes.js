@@ -58,7 +58,7 @@ export const MEASUREMENTS = [
     text: 'The brake disc\'s temperature in °C, as the game sends it; it is the air\'s temperature when the discs start cold.',
     get: recorded({ column: 'brakeTemp', label: 'brake discs\' temperature', add: -KELVIN }) },
   { group: 'brakes', source: 'game', per: 'car', needs: [], id: 'brakes.bias', unit: '%', sign: '',
-    text: 'The front brake bias in percent, as the game sends it: the setup\'s Front Bias at the start, which the player can move during a stage with keys the game lets them assign; 50 on a car without that setting.',
+    text: 'The front brake bias in percent, as the game sends it at each moment: the setup\'s Front Bias, which the player can move during a stage with keys the game lets them assign; 50 on a car without that setting.',
     get: recorded({ column: 'brakeBias', label: 'brake bias', scale: 100 }) },
   { group: 'brakes', source: 'calculated', per: 'car', needs: ['model'], id: 'brakes.setupBias', unit: '%', sign: '',
     text: 'The front brake bias of the setup the run is worked out with, in percent (its Front Bias setting), the same in every record.',

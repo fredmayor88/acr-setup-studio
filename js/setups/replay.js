@@ -43,6 +43,7 @@
 
 import { Corner } from './kinematics.js';
 import { tyreStiffness } from './given.js';
+import { stageSpan } from './telemetry.js';
 
 const G = 9.81;
 /** The check: largest spring difference (mm) that still fits; share of held samples that does not. */
@@ -496,12 +497,13 @@ export function checkSetup(cols, given, range = null) {
   return { ...springCheck(cols, given, range), bias };
 }
 
-/** The record the brake bias is checked at: the first with the stage clock running (stageMs over 0), else, without a
- *  clock that runs, the first moving record (over STILL_KMH), else the first record; -1 for a run without records. */
+/** The record the brake bias is checked at: the stage's start, as the analysis chooses it (telemetry.js stageSpan: the
+ *  counted attempt's last record of 0, or its first record when it begins above 0), else, without a clock that runs,
+ *  the first moving record (over STILL_KMH), else the first record; -1 for a run without records. */
 export function biasStart(cols) {
   if (!cols.n) return -1;
-  const S = cols.stageMs;
-  if (S) for (let i = 0; i < cols.n; i++) if (S[i] > 0) return i;
+  const span = stageSpan(cols);
+  if (span) return span.from;
   for (let i = 0; i < cols.n; i++) if (cols.speedKmh[i] > STILL_KMH) return i;
   return 0;
 }

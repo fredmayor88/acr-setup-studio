@@ -331,7 +331,7 @@ test('the brake bias: the value when the stage clock starts; moved before the st
   for (let i = 0; i < 10; i++) bias[i] = 0.53; // moved before the start
   for (let i = s0 + 20; i < n; i++) bias[i] = 0.465; // moved during the stage
   const c = { ...still, stageMs: clock, brakeBias: bias };
-  assert.equal(biasStart(c), s0);
+  assert.equal(biasStart(c), s0 - 1, 'the last record of 0 before the clock runs');
   const of = set => checkSetup(c, { ...given, frontBias: set }).bias;
   assert.deepEqual([of(0.47), of(0.53), of(0.465)], ['fits', 'off', 'off']);
   // the springs are checked as before: the bias does not change their result
@@ -353,6 +353,33 @@ test('the brake bias: the value when the stage clock starts; moved before the st
   // never moving and no clock: the first record; no records: none
   assert.equal(biasStart({ ...d, speedKmh: new Float32Array(n) }), 0);
   assert.equal(biasStart({ ...d, n: 0 }), -1);
+});
+
+test('the brake bias: the stage\'s start as the analysis chooses it, after an earlier stage\'s clock left standing and in a run of two attempts', () => {
+  const n = still.n, s0 = Math.floor(n / 3), q = Math.floor(n / 6);
+  // an earlier stage's time standing at the file's start, then 0, then the clock runs from s0; the bias moved before the start
+  const clock = new Int32Array(n);
+  for (let i = 0; i < 10; i++) clock[i] = 48367;
+  for (let i = s0; i < n; i++) clock[i] = (i - s0 + 1) * 10;
+  const bias = new Float32Array(n).fill(0.53);
+  for (let i = 0; i < q; i++) bias[i] = 0.6;
+  const a = { ...still, stageMs: clock, brakeBias: bias };
+  assert.equal(biasStart(a), s0 - 1);
+  assert.equal(checkSetup(a, { ...given, frontBias: 0.53 }).bias, 'fits');
+  assert.equal(checkSetup(a, { ...given, frontBias: 0.53 }, { from: s0 - 1, to: n - 1 }).bias, 'fits', 'with a range too');
+  assert.equal(checkSetup(a, { ...given, frontBias: 0.6 }).bias, 'off');
+  // two attempts: the first runs from 10 to m1 and drops to 0 (a restart), the second runs from m2 to the end and rises
+  // more; neither finishes, so the second counts. The bias of the first is another
+  const m1 = Math.floor(n / 5), m2 = Math.floor(n / 4);
+  const two = new Int32Array(n);
+  for (let i = 10; i <= m1; i++) two[i] = (i - 9) * 10;
+  for (let i = m2; i < n; i++) two[i] = (i - m2 + 1) * 10;
+  const first = new Float32Array(n).fill(0.53);
+  for (let i = 0; i <= m1; i++) first[i] = 0.6;
+  const b = { ...still, stageMs: two, brakeBias: first };
+  assert.equal(biasStart(b), m2 - 1, 'the second attempt\'s start');
+  assert.equal(checkSetup(b, { ...given, frontBias: 0.53 }).bias, 'fits');
+  assert.equal(checkSetup(b, { ...given, frontBias: 0.6 }).bias, 'off');
 });
 
 test('more than 1% held at a table end: off', () => {

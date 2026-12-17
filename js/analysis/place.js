@@ -12,19 +12,12 @@
 //   piece: which piece of path the record belongs to, from 0; -1 for a record without a place. A path never joins two
 //   pieces (the corners are found within one piece).
 
-import { contactMiddle } from '../setups/telemetry.js';
+import { placeAt } from '../setups/telemetry.js';
+
+export { placeAt }; // the middle of the four contact points from above: telemetry.js, where the stage's finish reads it too
 
 export const JUMP_M = 1; // a record further than its speed allows plus this from the last trusted one is not trusted (m); in the 26 recorded runs only a reset and the one contact point at 0, 0, 0 pass it
 export const PIECE_RECORDS = 30; // this many records in a row, each close to the one before, after a record that is not trusted: the car was put there (0.09 s at 333 a second)
-
-/** The middle of the four contact points of record i from above, { x, y } in metres as placeOf gives it (x = minus the
- *  game's x, y = the game's z), before placeOf's check against the speed; null where a contact point is exactly 0, 0, 0 or
- *  the middle is not a number. */
-export function placeAt(P, i) {
-  for (let w = 0; w < 4; w++) { const o = i * 12 + w * 3; if (P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0) return null; }
-  const c = contactMiddle(P, i);
-  return Number.isFinite(c.x) && Number.isFinite(c.z) ? { x: -c.x, y: c.z } : null;
-}
 
 /** Where each record lies on the ground, seen from above (see the top of this file). */
 export function placeOf(run) {
