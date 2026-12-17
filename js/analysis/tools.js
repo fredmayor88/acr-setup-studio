@@ -212,23 +212,28 @@ export const TOOLS = [
   },
   {
     name: 'setup',
-    description: 'A setup of a car: each value with its range, step or options and its default, and what the physics model works out from '
+    description: 'A setup of a car: each value with its default and every legal value: the range and step, or every option, the game takes '
+      + 'on the setup\'s surface (for brake calipers and pads also the options for every disc or caliper). And what the physics model works out from '
       + 'it at rest, as the site\'s Setups page shows it (weight on each axle, ride height, rake, wheel rate, motion ratio, ride frequency, '
       + 'camber, toe, free travel to each stop, tyre stiffness), the gearing (top speed per gear), the tyres\' grip data as raw game values, '
-      + 'and what is not known. Give a run (its setup) or a car and a setup name. Optionally with some values changed, or against a second '
-      + 'setup, by name (against) or the setup of a second run (againstRun): then the differences. It gives the model at rest, not how the car '
-      + 'would behave on the road.',
+      + 'and what is not known. Give a run (its setup) or a car and a setup name. With a car alone (no run is needed): the names of its default '
+      + 'setups and of the player\'s own, and its tyres, to choose from. Optionally with some values changed, or against a second '
+      + 'setup, by name (against) or the setup of a second run (againstRun): then the differences. To check a setup made elsewhere, send all its '
+      + 'values as changes in one call: the answer says whether every value is legal and names each one that is not. It gives the model at '
+      + 'rest, not how the car would behave on the road.',
     input: object({
       run: { ...RUN, description: `The run whose setup to give (the one run_overview names). Or give car and setup without a run. ${RUN.description}` },
-      car: { ...CAR, description: 'The car\'s id, such as "lancia-stratos", when no run is given (with setup); with a run only when its answer asks for it.' },
+      car: { ...CAR, description: 'The car\'s id, such as "lancia-stratos", when no run is given: alone, the car\'s setups and tyres are listed; with setup, that setup '
+        + 'is given. With a run only when its answer asks for it.' },
       setup: { ...SETUP, description: 'A setup\'s name: one of the car\'s default setups, such as "Tarmac · Balanced", or one of the player\'s own from the '
-        + 'game\'s save file. With a run: in place of the run\'s setup. Without a run: required, with car.' },
+        + 'game\'s save file. With a run: in place of the run\'s setup. Without a run: with car (car alone lists the names).' },
       own: OWN('own'),
       tyre: { type: 'string', description: 'The tyres to work out with, by id, such as "TarmacSoft" (default: the setup\'s, as the Setups page '
         + 'picks them for its surface). Their stiffness changes the ride height. The game does not record which tyres were fitted; the player knows.' },
       changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }: a number for a '
         + 'setting of a range (one outside the range or between two steps is taken as it is and marked legal: false), one of its options for a '
-        + 'setting of options (the answer\'s values list them).' },
+        + 'setting of options (the answer\'s values list them). Any number of settings in any order, a whole setup included; a value refused is '
+        + 'named with every other one refused.' },
       against: { type: 'string', description: 'The name of a second setup of the same car to set against this one: a default setup or one of the player\'s own.' },
       againstOwn: OWN('againstOwn'),
       againstRun: { ...RUN, description: 'A second run of the same car, whose setup (the one run_overview names for it) to set against this one, '
@@ -666,14 +671,22 @@ function setupAnswer(host, args) {
     setup = run.setup;
     tag = setupTag(run);
   } else {
-    if (!given(args.car)) throw bad('The tool setup needs a run ("run") or a car ("car", such as "lancia-stratos") with a setup\'s name ("setup").');
+    if (!given(args.car)) {
+      throw bad(`The tool setup needs a run ("run") or a car ("car"): with a car alone it lists the car's setups, with a setup's name too ("setup") `
+        + `it gives that setup. The cars are ${list(Object.keys(cars).map(quote))}.`);
+    }
     if (!Object.hasOwn(cars, args.car)) {
       throw new AnalysisError('unknown-car', `There is no car "${args.car}". The cars are ${list(Object.keys(cars).map(quote))}.`);
     }
     car = carOf(args.car, cars[args.car]);
     if (!given(args.setup)) {
-      throw bad(`Without a run, the tool setup needs "setup": the name of one of the ${args.car}'s default setups (${list(car.data.setups.map(s => quote(s.name)))}) `
-        + 'or of the player\'s own.');
+      // what works on a setup needs one: said, with the names to choose from
+      const needs = SETUP_KEYS.filter(k => given(args[k]) && args[k] !== false);
+      if (needs.length) {
+        throw bad(`Without a run, ${list(needs.map(quote))} ${needs.length === 1 ? 'needs' : 'need'} "setup": the name of one of the ${args.car}'s default `
+          + `setups (${list(car.data.setups.map(s => quote(s.name)))}) or of the player's own.`);
+      }
+      return carSetupsAnswer(car, own);
     }
     const named = namedSetup(car, own.bySlug[args.car] ?? [], args.setup, args.own === true);
     setup = named;
@@ -712,6 +725,37 @@ function setupAnswer(host, args) {
   if (own.note) notes.push(own.note);
   if (notes.length) out.note = notes.join(' ');
   return out;
+}
+
+// the arguments that work on a setup: without a run they need "setup"
+const SETUP_KEYS = ['own', 'tyre', 'changes', 'against', 'againstOwn', 'againstRun', 'alongTravel'];
+
+/** The date and time a save file holds for a setup (the game's clock as it wrote it): 'YYYY-MM-DD HH:MM'. */
+const savedAt = d => `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`;
+
+/** The setup tool with a car alone: what there is to name for that car (no values): its default setups, the player's own
+ *  (newest first; the reason when the save file is missing or cannot be read) and its tyres, as run_overview names them. */
+function carSetupsAnswer(car, own) {
+  const stage = id => car.stages.find(s => s.id === id);
+  const mine = own.note ? { notKnown: own.note } : (own.bySlug[car.slug] ?? []).map(s => ({
+    name: s.name, surface: s.surface,
+    // as a run's track names it: the place and the stage ("Wales Hafren South"); the save's own id for a stage the car's data lacks
+    track: !s.track ? null : stage(s.track) ? `${stage(s.track).location} ${stage(s.track).name}` : s.track,
+    saved: savedAt(s.time),
+  }));
+  const ids = car.data.compounds.map(c => c.id);
+  const out = {
+    car: car.slug, name: car.game.name,
+    defaultSetups: car.data.setups.map(s => ({ name: s.name, surface: s.surface })),
+    ownSetups: mine,
+    tyres: { ofCar: ids, namesInGame: tyreGameNames(ids) },
+    next: 'The tool setup with "car" and "setup" (one of these names) gives every setting of that setup with its legal values: the range and '
+      + 'step, or every option, the game takes on its surface. "own": true takes the player\'s own setup where a default one has the same '
+      + 'name. With "changes" too (any setting ids, a whole setup included) it checks the values against them.',
+    units: { 'ownSetups.track': 'the stage the setup was saved for, as a run\'s track names it; null: none', 'ownSetups.saved': 'the date and time the '
+      + 'save file holds for it (the game\'s clock as it wrote it)', 'tyres.ofCar': 'the ids the arguments "tyre" take' },
+  };
+  return Array.isArray(mine) ? fitList(out, 'ownSetups', 'own setups', 'Name one with "setup" all the same: the tool setup finds every own setup by name.') : out;
 }
 
 /** Whether a run's check says its setup is most likely not the one driven (by the springs or the brake bias). */
@@ -844,7 +888,15 @@ export function answer(tool, argsJson, host = globalThis.host) {
     if (empty.length) {
       out = { ...out, emptyLeftOut: `${list(empty.map(quote))} came as ${empty.length === 1 ? 'an empty text and counts' : 'empty texts and count'} as left out.` };
     }
-    const text = JSON.stringify(out);
+    let text = JSON.stringify(out);
+    // setup with changes (a whole setup to check, of a car with many brake parts): its values without their lists of options,
+    // which the same setup without changes gives, before it is refused
+    if (text.length > MOST_CHARACTERS && tool === 'setup' && out.changed) {
+      const LISTS = ['options', 'optionsBy', 'optionLabels'];
+      out = { ...out, values: out.values.map(v => without(v, LISTS)), valuesCut: 'To fit in one answer, the settings in values are given without '
+        + `their ${list(LISTS)}: the tool setup with the same setup and no changes gives them.` };
+      text = JSON.stringify(out);
+    }
     if (text.length > MOST_CHARACTERS) {
       // setup: the arguments that make its answer long, when they were sent
       const long = tool === 'setup' ? ['alongTravel', 'against', 'againstRun'].filter(k => given(args[k]) && args[k] !== false) : [];

@@ -38,7 +38,6 @@ import { fixed, list, quote } from './format.js';
 
 const AXLES = ['front', 'rear'];
 export const TRAVEL_STEP_MM = 10; // alongTravel: a point every this far from rest, both ways (mm)
-const OPTIONS_MOST = 12; // the options a value lists at most (the rest are counted)
 
 const bad = text => new AnalysisError('bad-request', text);
 /** A number to d decimals, as the Setups page rounds it (it shows fewer); null for none; never -0. */
@@ -58,9 +57,13 @@ export const NOT_KNOWN = Object.freeze({
 // the free travel to the stops as atRest gives it: the page's own number
 const FREE_ALONG = 'It is worked out along the linkage\'s geometry with the setup\'s toe, as the Setups page shows it.';
 const UNITS = Object.freeze({
-  values: 'each setting: its value, its range (min, max) and step on this setup\'s surface, or its options, and the value of the default setup '
-    + 'named in defaultsFrom; ids are Section.Axle.Name; legal: false, with its problem, for a value outside what the car\'s data takes '
-    + '(the Setups page\'s own check); with changes or against, only the settings that differ',
+  values: 'each setting: its value, every value the game takes for it on this setup\'s surface, and the default setup\'s value '
+    + '(defaultsFrom). A number: min, max and step, every step between them legal. Options: options, every one legal with the other values as '
+    + 'they are; optionLabels, their names on the game\'s setup screen in the same order, when one differs from its id. A setting whose '
+    + 'options depend on another (calipers on the disc, pads on the caliper): dependsOn, that setting\'s id; optionsBy, { <its option>: '
+    + '[the options legal with it] } for each of its options; optionLabels then { <id>: <name> } for every id in options and optionsBy\'s '
+    + 'lists (the keys are named in dependsOn\'s own entry). ids are Section.Axle.Name; legal: false, with its problem, for a value outside '
+    + 'what the car\'s data takes (the Setups page\'s own check); with changes or against, only the settings that differ',
   weight_kg: 'the weight on the axle at rest with fuel and crew, as the model runs the car; weightShare_pct its share of the whole',
   rideHeight_mm: 'how far the body can drop at the axle before its floor touches the ground, the tyres\' squash under the car included',
   rake_mm: 'the body\'s tilt between the axles: positive with the rear higher; rakePitch_deg the same as an angle',
@@ -92,8 +95,9 @@ const UNITS = Object.freeze({
     + 'these ratios within 1 % in 92 of 94 gears',
   tyres: 'the tyres\' data from the game\'s files: size, and grip as raw game values with the game\'s names (topic grip of the guide); how the '
     + 'game turns them into a force is not known',
-  changed: 'the setup with the values asked for changed: each setting changed, from and to (legal: false where the new value is outside what '
-    + 'the car\'s data takes), and each number at rest that differs, as [before, after]',
+  changed: 'the setup with the values asked for changed: each setting whose value differs from the setup\'s, from and to (legal: false where the new value is outside what '
+    + 'the car\'s data takes), and each number at rest that differs, as [before, after]; everyValueLegal: whether every value of the setup '
+    + 'with the changes is one the car\'s data takes, and notLegal the ids of those that are not (the setup\'s own values included)',
   against: 'the second setup: the values that differ, each as { id, this (this setup\'s value), other (the second setup\'s) }, and each number '
     + 'at rest that differs, as [this, the second]. The ranges and options in the answer\'s values are this setup\'s (for its surface); '
     + 'the second setup\'s value is legal for its own surface unless otherLegal is false (otherProblem says why)',
@@ -144,7 +148,9 @@ export function notLegal(car, setup) {
   return [...notLegalOf(params, setup.values)].map(([id, problem]) => ({ id, problem }));
 }
 
-/** The values of a setup with their range, step or options, and default; `only`: the ids to give (null: all). */
+/** The values of a setup with every legal value (the range and step, or every option) and default; `only`: the ids to give
+ *  (null: all). A setting whose options depend on another (dependsOn) gives them for every option of that setting too
+ *  (optionsBy), so a change of both can be planned in one call. */
 function valuesOf(params, values, def, only, wrong) {
   return params.filter(p => !only || only.has(p.id)).map(p => {
     const out = { id: p.id, label: p.label, value: shown(p, values[p.id]) };
@@ -155,49 +161,62 @@ function valuesOf(params, values, def, only, wrong) {
       const legal = options(p, values);
       const label = legal.find(o => o.id === values[p.id])?.label ?? allOptions(p).find(o => o.id === values[p.id])?.label;
       if (label !== undefined && label !== values[p.id]) out.valueLabel = label;
-      out.options = legal.slice(0, OPTIONS_MOST).map(o => o.id);
-      if (legal.length > OPTIONS_MOST) out.moreOptions = legal.length - OPTIONS_MOST;
+      out.options = legal.map(o => o.id);
+      if (p.dependsOn && p.optionsBy) {
+        out.dependsOn = p.dependsOn;
+        out.optionsBy = Object.fromEntries(Object.entries(p.optionsBy).map(([k, l]) => [k, l.map(o => o.id)]));
+        // one name per id of the setting, whatever the other's value (a list per key would repeat them); the keys are the
+        // other setting's options, named in its own entry: repeating its long ids here would cost about 2,000 characters
+        const named = allOptions(p);
+        if (named.some(o => o.label !== o.id)) out.optionLabels = Object.fromEntries(named.map(o => [o.id, o.label]));
+      } else if (legal.some(o => o.label !== o.id)) out.optionLabels = legal.map(o => o.label);
     }
     out.default = shown(p, def.values[p.id]);
     return out;
   });
 }
 
-/** The setup with `changes` applied: { values, changedIds, alsoChanged }. A number is taken as it is (legal: false when the
- *  car's data does not take it), unless it cannot be a real value (under half of the lowest or over twice the highest of a
- *  range that starts above 0: refused); an option must be one of the setting's. */
+/** The setup with `changes` applied: { values, changedIds (those whose value differs from the setup's, in the settings' order: a whole
+ *  setup sent as changes lists its differences), alsoChanged }. A number is taken as it is
+ *  (legal: false when the car's data does not take it), unless it cannot be a real value (under half of the lowest or over
+ *  twice the highest of a range that starts above 0: refused); an option must be one of the setting's with every change made,
+ *  so the order of the keys does not matter (a disc and a caliper that fits only that disc are taken together). Every id
+ *  and value refused is named in one refusal, so a whole setup built elsewhere is checked in one call. */
 function withChanges(params, setup, changes) {
   if (changes === undefined || changes === null) return null;
   if (typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
     throw bad('"changes" is an object of setting ids and their new values, such as { "Suspensions.Front.SpringStiffness": 50000 }.');
   }
   const byId = new Map(params.map(p => [p.id, p]));
-  const values = { ...setup.values };
+  const values = { ...setup.values }, refused = [];
   for (const [id, v] of Object.entries(changes)) {
     const p = byId.get(id);
     if (!p) {
       const near = params.map(q => q.id).filter(q => q.toLowerCase().includes(id.split('.').pop().toLowerCase())).slice(0, 4);
-      throw bad(`The car has no setting "${id}".${near.length ? ` Settings with a similar name: ${list(near.map(quote))}.` : ''} The setup's values list every setting id.`);
-    }
-    if (isNumeric(p)) {
-      if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(`${id} takes a number${p.unit ? ` in ${p.unit}` : ''}, from ${p.min} to ${p.max} in steps of ${p.step}.`);
+      refused.push(`The car has no setting "${id}".${near.length ? ` Settings with a similar name: ${list(near.map(quote))}.` : ''}`);
+    } else if (isNumeric(p) && (typeof v !== 'number' || !Number.isFinite(v))) {
+      refused.push(`${id} takes a number${p.unit ? ` in ${p.unit}` : ''}, from ${p.min} to ${p.max} in steps of ${p.step}.`);
+    } else if (isNumeric(p) && p.min > 0 && (v < p.min / 2 || v > p.max * 2)) {
       // a number no setting could have: under half of the lowest or over twice the highest, where the range starts above 0
-      if (p.min > 0 && (v < p.min / 2 || v > p.max * 2)) {
-        throw bad(`${id} = ${v} cannot be a real value: its range is ${p.min} to ${p.max}${p.unit ? ` ${p.unit}` : ''}, and a number under half of the lowest or over twice the highest is refused.`);
-      }
-      values[id] = v;
-    } else {
-      const legal = options(p, values);
-      if (typeof v !== 'string' || !legal.some(o => o.id === v)) {
-        throw bad(`${id} takes one of its options${p.dependsOn ? ` (with ${p.dependsOn} as it is)` : ''}: ${list(legal.slice(0, OPTIONS_MOST).map(o => quote(o.id)), 'or')}`
-          + `${legal.length > OPTIONS_MOST ? ` and ${legal.length - OPTIONS_MOST} more` : ''}.`);
-      }
-      values[id] = v;
+      refused.push(`${id} = ${v} cannot be a real value: its range is ${p.min} to ${p.max}${p.unit ? ` ${p.unit}` : ''}, and a number under half of the lowest or over twice the highest is refused.`);
+    } else values[id] = v;
+  }
+  // the options against every change made: a caliper is checked with the disc it comes with
+  for (const [id, v] of Object.entries(changes)) {
+    const p = byId.get(id);
+    if (!p || isNumeric(p)) continue;
+    const legal = options(p, values);
+    if (typeof v !== 'string' || !legal.some(o => o.id === v)) {
+      const dep = p.dependsOn ? ` (with ${p.dependsOn} ${Object.hasOwn(changes, p.dependsOn) ? 'as changed' : 'as it is'})` : '';
+      refused.push(`${id} takes one of its options${dep}: ${list(legal.map(o => quote(o.id)), 'or')}.`);
     }
+  }
+  if (refused.length) {
+    throw bad(`${refused.join(' ')}${refused.some(x => x.startsWith('The car has no setting')) ? ' The setup\'s values list every setting id.' : ''}`);
   }
   // a choice that depends on another (calipers on discs, pads on calipers) follows it as in the game
   const settled = settle(params, values);
-  const changedIds = Object.keys(changes);
+  const changedIds = params.map(p => p.id).filter(id => Object.hasOwn(changes, id) && JSON.stringify(values[id]) !== JSON.stringify(setup.values[id]));
   const alsoChanged = params.filter(p => !changedIds.includes(p.id) && settled[p.id] !== values[p.id]).map(p => p.id);
   return { values: settled, changedIds, alsoChanged };
 }
@@ -385,9 +404,13 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
     const after = atRest(car, changed.values, setup.compound);
     const wrongAfter = notLegalOf(params, changed.values);
     const ids = [...changed.changedIds, ...changed.alsoChanged];
+    // a whole setup built elsewhere is checked in one call: whether every value of the setup with the changes is legal, first
     out.changed = {
+      everyValueLegal: !wrongAfter.size,
+      ...(wrongAfter.size ? { notLegal: params.map(p => p.id).filter(id => wrongAfter.has(id)) } : {}),
       values: ids.map(id => ({ id, from: setup.values[id] ?? null, to: changed.values[id],
         ...(wrongAfter.has(id) ? { legal: false, problem: wrongAfter.get(id) } : {}) })),
+      ...(ids.length ? {} : { same: 'Every value asked for is the setup\'s own: nothing changed.' }),
       ...(changed.alsoChanged.length ? { alsoChanged: `${list(changed.alsoChanged)} changed with it: the game's options of a part depend on the part it fits.` } : {}),
       atRest: differences(rest.numbers, after.numbers),
     };

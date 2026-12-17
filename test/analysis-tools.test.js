@@ -49,7 +49,7 @@ const refused = (a, code, what, says = []) => {
   assert.match(a.message, /^[A-Z"].*\.$/s, `${what}: a sentence: ${a.message}`);
   for (const s of [says].flat()) assert.ok(a.message.includes(s), `${what}: "${a.message}" names ${s}`);
 };
-/** A save file of the game holding these own setups: [{ slug, name, from (a default setup's name), values, surface }]. */
+/** A save file of the game holding these own setups: [{ slug, name, from (a default setup's name), values, surface, track }]. */
 function saveOf(entries) {
   const MARK = 'CarSetupsSaveGameData';
   const enc = new TextEncoder().encode(`${MARK}\0`);
@@ -60,7 +60,7 @@ function saveOf(entries) {
   let t = Date.UTC(2026, 11, 1);
   for (const e of entries) {
     const d = cars[e.slug].data, base = d.setups.find(x => x.name === e.from);
-    save = addSetup(save, d.params, { ...base.values, ...e.values }, { name: e.name, track: '', surface: e.surface ?? base.surface, carId: d.saveId, version: '0.7' },
+    save = addSetup(save, d.params, { ...base.values, ...e.values }, { name: e.name, track: e.track ?? '', surface: e.surface ?? base.surface, carId: d.saveId, version: '0.7' },
       new Date(t += 60000));
   }
   return serializeSave(save);
@@ -694,8 +694,7 @@ test('setup: changed values, another setup, a setup by name without a run, and r
   const n = ask(host, 'setup', { car: STRATOS, setup: 'Gravel · Balanced' });
   assert.equal(n.run, undefined);
   assert.equal(n.setup.name, 'Gravel · Balanced');
-  refused(ask(host, 'setup', { car: STRATOS }), 'bad-request', 'no setup name', ['setup']);
-  refused(ask(host, 'setup', {}), 'bad-request', 'nothing', ['run', 'car']);
+  refused(ask(host, 'setup', {}), 'bad-request', 'nothing', ['run', 'car', STRATOS, 'mini-cooper-s-1964']);
   refused(ask(host, 'setup', { car: 'no-car', setup: 'x' }), 'unknown-car', 'a car', ['lancia-stratos']);
   refused(ask(host, 'setup', { run: made.name, tyre: 'Slicks' }), 'bad-request', 'a tyre', ['TarmacSoft']);
 });
@@ -975,4 +974,108 @@ test('setup with againstRun: the size limit names it as one of the arguments tha
   const changes = Object.fromEntries(data.params.filter(p => typeof p.min === 'number' && p.max > p.min).map(p => [p.id, p.max]));
   const both = ask(host, 'setup', { car: slug, setup: data.setups[0].name, againstRun: other.name, alongTravel: true, changes });
   refused(both, 'bad-request', 'both', ['"alongTravel" or "againstRun" make it long']);
+});
+
+test('setup with a car alone: its default setups, the player\'s own newest first and its tyres, no values', () => {
+  const d = cars[STRATOS].data;
+  const stage = cars[STRATOS].game.stages.find(s => s.surfaces.includes('Gravel'));
+  const save = saveOf([
+    { slug: STRATOS, name: 'Older', from: 'Tarmac · Balanced' },
+    { slug: STRATOS, name: 'Newer', from: 'Gravel · Balanced', track: stage.id },
+    { slug: 'mini-cooper-s-1964', name: 'Not this car', from: cars['mini-cooper-s-1964'].data.setups[0].name },
+  ]);
+  const a = ask(hostOf([], { save }), 'setup', { car: STRATOS });
+  assert.equal(a.car, STRATOS);
+  assert.equal(a.name, cars[STRATOS].game.car.name);
+  assert.deepEqual(a.defaultSetups, d.setups.map(s => ({ name: s.name, surface: s.surface })));
+  assert.deepEqual(a.ownSetups.map(s => s.name), ['Newer', 'Older']);
+  assert.deepEqual(Object.keys(a.ownSetups[0]), ['name', 'surface', 'track', 'saved']);
+  assert.equal(a.ownSetups[0].track, `${stage.location} ${stage.name}`);
+  assert.equal(a.ownSetups[1].track, null, 'saved for no stage');
+  assert.equal(a.ownSetups[0].surface, 'Gravel');
+  assert.match(a.ownSetups[0].saved, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+  assert.ok(a.ownSetups[0].saved > a.ownSetups[1].saved);
+  assert.deepEqual(a.tyres.ofCar, d.compounds.map(c => c.id));
+  assert.equal(a.tyres.namesInGame.TarmacSoft, ask(hostOf(), 'run_overview', { run: madeRun().name }).tyres.namesInGame.TarmacSoft);
+  assert.match(a.next, /"setup".*every setting.*legal values/);
+  for (const k of ['values', 'atRest', 'gearing']) assert.equal(a[k], undefined, k);
+  // no save file, or one that cannot be read: the reason in the field, not an error
+  assert.match(ask(hostOf([]), 'setup', { car: STRATOS }).ownSetups.notKnown, /save file was not found/);
+  assert.match(ask(hostOf([], { save: new Uint8Array([1, 2, 3]) }), 'setup', { car: STRATOS }).ownSetups.notKnown, /could not be read/);
+  // what needs a setup still says so
+  refused(ask(hostOf([]), 'setup', { car: STRATOS, changes: { 'Suspensions.Front.SpringStiffness': 50000 } }), 'bad-request', 'changes without a setup',
+    ['"changes"', '"setup"', 'Tarmac · Balanced']);
+  assert.match(TOOLS.find(t => t.name === 'setup').description, /With a car alone/);
+});
+
+test('setup: changes with a whole setup checks every value at once, in any order', () => {
+  const host = hostOf([]);
+  const d = cars[STRATOS].data, gravel = d.setups.find(s => s.name === 'Gravel · Balanced');
+  const whole = ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced', changes: gravel.values });
+  assert.equal(whole.changed.everyValueLegal, true);
+  assert.equal(whole.changed.notLegal, undefined);
+  const tarmac = d.setups.find(s => s.name === 'Tarmac · Balanced').values;
+  assert.deepEqual(whole.changed.values.map(v => v.id), d.params.map(p => p.id).filter(id => gravel.values[id] !== tarmac[id]), 'the differences, in the settings\' order');
+  assert.ok(whole.changed.values.length < d.params.length);
+  // two values the car does not take: both named, and said in one field
+  const spring = d.params.find(p => p.id === 'Suspensions.Front.SpringStiffness'), camber = d.params.find(p => p.id.endsWith('Camber') && p.step);
+  const wrong = ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced',
+    changes: { ...gravel.values, [spring.id]: spring.max + spring.step, [camber.id]: camber.min + camber.step / 3 } });
+  assert.equal(wrong.changed.everyValueLegal, false);
+  assert.deepEqual(wrong.changed.notLegal, [spring.id, camber.id].sort((a, b) => d.params.findIndex(p => p.id === a) - d.params.findIndex(p => p.id === b)));
+  assert.deepEqual(wrong.changed.values.filter(v => v.legal === false).map(v => v.id).sort(), [spring.id, camber.id].sort());
+  assert.ok(wrong.units.changed.includes('everyValueLegal'));
+  // options not taken and unknown ids: every one named in one refusal
+  const a = ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced',
+    changes: { ...gravel.values, 'Gearbox.GearboxMain.GearsSet': 'none', 'Brakes.Rear.Disc': 'none', 'Suspensions.Front.Nothing': 1 } });
+  refused(a, 'bad-request', 'every wrong one', ['Gearbox.GearboxMain.GearsSet takes one of its options', 'Brakes.Rear.Disc takes one of its options',
+    '"Suspensions.Front.Nothing"']);
+  // a disc and the caliper that fits only that disc, in either order
+  const disc = d.params.find(p => p.id === 'Brakes.Front.Disc'), caliper = d.params.find(p => p.id === 'Brakes.Front.Caliper');
+  const base = d.setups.find(s => s.name === 'Tarmac · Balanced').values;
+  const newDisc = disc.options.map(o => o.id).find(id => caliper.optionsBy[id].every(c => !caliper.optionsBy[base[disc.id]].some(x => x.id === c.id)));
+  assert.ok(newDisc, 'a disc whose calipers all differ from the setup\'s disc\'s');
+  const newCaliper = caliper.optionsBy[newDisc].at(-1).id;
+  const one = ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced', changes: { [disc.id]: newDisc, [caliper.id]: newCaliper } });
+  const other = ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced', changes: { [caliper.id]: newCaliper, [disc.id]: newDisc } });
+  assert.equal(one.error, undefined, JSON.stringify(one));
+  assert.deepEqual(other, one);
+  assert.equal(one.changed.values.find(v => v.id === caliper.id).to, newCaliper);
+  // the caliper alone, with the disc as it is: still refused, saying so
+  refused(ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced', changes: { [caliper.id]: newCaliper } }), 'bad-request', 'caliper alone',
+    [`(with ${disc.id} as it is)`]);
+});
+
+test('setup: a whole other setup as changes fits in one answer for every car', () => {
+  const host = hostOf([]);
+  for (const [slug, entry] of Object.entries(cars)) {
+    const [first, ...rest] = entry.data.setups;
+    for (const other of rest) {
+      const a = ask(host, 'setup', { car: slug, setup: first.name, changes: other.values });
+      assert.equal(a.error, undefined, `${slug} ${other.name}: ${a.message}`);
+    }
+  }
+});
+
+test('setup: every value of a car with many brake parts changed at once: answered, its values without their lists of options, said', () => {
+  const host = hostOf([]), slug = 'lancia-delta-integrale-evoluzione-1992', s = cars[slug].data.setups[0];
+  const plain = ask(host, 'setup', { car: slug, setup: s.name });
+  assert.equal(plain.valuesCut, undefined);
+  // every setting to another legal value, the brakes' parts planned with optionsBy
+  const changes = {};
+  for (const v of plain.values) {
+    if (v.min !== undefined) changes[v.id] = v.value === v.max ? v.min : v.max;
+    else {
+      const legal = v.optionsBy ? v.optionsBy[changes[v.dependsOn] ?? s.values[v.dependsOn]] : v.options;
+      changes[v.id] = legal.find(x => x !== v.value) ?? legal[0];
+    }
+  }
+  const a = ask(host, 'setup', { car: slug, setup: s.name, changes });
+  assert.equal(a.error, undefined, a.message);
+  assert.equal(a.changed.everyValueLegal, true);
+  assert.match(a.valuesCut, /without their options, optionsBy and optionLabels: the tool setup with the same setup and no changes gives them\.$/);
+  for (const v of a.values) {
+    for (const k of ['options', 'optionsBy', 'optionLabels']) assert.equal(v[k], undefined, `${v.id} ${k}`);
+    if (v.min !== undefined) assert.ok(v.max !== undefined && v.step !== undefined, v.id);
+  }
 });
