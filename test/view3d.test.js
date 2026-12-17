@@ -2847,40 +2847,85 @@ test('the hit arrow\'s number: near the head, on the shaft a little behind it, p
   assert.equal(lab.text, '5860 kg');
   near(lab.tip, arrow.b, 1e-12, 'the tip');
   // 0.2 m of head and HIT_LABEL_BACK behind the tip, along the shaft, so near the head and not at the far tail
-  const P = bodyAt(scene), back = 0.2 + HIT_LABEL_BACK;
+  const back = 0.2 + HIT_LABEL_BACK;
   near(sub(lab.at, lab.tip), [back, 0, 0], 1e-9, 'behind the head');
   assert.ok(back < hitArrowLength(23));
   // a short arrow (its head half of it): behind its head all the same, never past its tail
   const short = hitLabel({ ...sc, hit: { ...hit, kmh: 0.2 } }), len = hitArrowLength(0.2);
   near(sub(short.at, short.tip), [Math.min(len, len / 2 + HIT_LABEL_BACK), 0, 0], 1e-9, 'a short arrow');
-  assert.ok(Math.abs(lab.mid[0] - P(0, 0, 0)[0]) < 1, 'the car\'s middle');
   for (const none of [{ ...sc, hit: { ...hit, text: '' } }, { ...sc, hit: { from: [1, 0, 0], kmh: 23 } }, { ...scene, hit }, { ...sc, hit: null }]) {
     assert.equal(hitLabel(none), null);
   }
 });
 
-test('hitLabelSpot: beside the shaft on the side away from the car, clear of the arrow, inside the view', () => {
-  const { hitLabelSpot, HIT_LABEL_GAP, HIT_LABEL_H } = view3d;
+test('hitLabelSpot: beside the shaft on the side facing up, on the right of an upright shaft, clear of the arrow, inside the view', () => {
+  const { hitLabelSpot, HIT_LABEL_GAP, HIT_LABEL_H, HIT_LABEL_UPRIGHT } = view3d;
   const W = 800, H = 450, w = 50;
-  // a level shaft going right from the tip at 400, 200, the car's middle below: the text above the shaft
-  let s = hitLabelSpot([440, 200], [400, 200], [300, 300], w, W, H);
+  // a level shaft going right from the tip at 400, 200: the text above the shaft, either way the shaft runs
+  let s = hitLabelSpot([440, 200], [400, 200], w, W, H);
   within(s.x, 440, 1e-9, 'beside the point behind the head');
   within(s.y - 4, 200 - HIT_LABEL_GAP - HIT_LABEL_H / 2, 1e-9, 'above the shaft, clear of it');
-  // the car's middle above: the text below
-  s = hitLabelSpot([440, 200], [400, 200], [300, 100], w, W, H);
-  assert.ok(s.y - 4 > 200 + HIT_LABEL_GAP, 'below the shaft');
-  // an upright shaft, the car to the left: the text to the right, its whole width clear of the shaft
-  s = hitLabelSpot([400, 160], [400, 200], [300, 200], w, W, H);
-  within(s.x, 400 + HIT_LABEL_GAP + w / 2, 1e-9, 'right of the shaft');
-  // the arrow pointing at the camera: away from the car's middle
-  s = hitLabelSpot([400, 200], [400.5, 200], [400, 300], w, W, H);
-  assert.ok(s.y - 4 < 200 - HIT_LABEL_GAP, 'above, away from the car below');
+  s = hitLabelSpot([360, 200], [400, 200], w, W, H);
+  within(s.y - 4, 200 - HIT_LABEL_GAP - HIT_LABEL_H / 2, 1e-9, 'the shaft running left: above all the same');
+  // a slanting shaft: on its upper side
+  s = hitLabelSpot([440, 240], [400, 200], w, W, H);
+  assert.ok(s.x > 440 && s.y - 4 < 240, 'up and right of a shaft running down to the right');
+  s = hitLabelSpot([360, 240], [400, 200], w, W, H);
+  assert.ok(s.x < 360 && s.y - 4 < 240, 'up and left of a shaft running down to the left');
+  // an upright shaft, pointing up or down, and one just inside the band: the text to the right, its whole width clear
+  for (const at of [[400, 160], [400, 240], [400 + 0.9 * HIT_LABEL_UPRIGHT * 40, 240]]) {
+    s = hitLabelSpot(at, [400, 200], w, W, H);
+    assert.ok(s.x - w / 2 >= at[0] + HIT_LABEL_GAP - 1e-6, `right of the shaft at ${at}: ${s.x}`);
+  }
+  // just outside the band: the side facing up again
+  s = hitLabelSpot([400 + 1.1 * HIT_LABEL_UPRIGHT * 40, 240], [400, 200], w, W, H);
+  assert.ok(s.y - 4 < 240, 'outside the band: above');
+  // the arrow pointing at the camera: above the point
+  s = hitLabelSpot([400, 200], [400.5, 200], w, W, H);
+  within(s.x, 400, 1e-9, 'over the point');
+  assert.ok(s.y - 4 < 200 - HIT_LABEL_GAP, 'above');
   // the head near or past the view's edge: the text held inside the view
   for (const [at, tip] of [[[795, 5], [790, 10]], [[-30, 500], [-20, 490]], [[2, 448], [0, 440]]]) {
-    s = hitLabelSpot(at, tip, [400, 225], w, W, H);
+    s = hitLabelSpot(at, tip, w, W, H);
     assert.ok(s.x - w / 2 >= 4 - 1e-9 && s.x + w / 2 <= W - 4 + 1e-9, `inside left and right: ${s.x}`);
     assert.ok(s.y - 4 - HIT_LABEL_H / 2 >= 4 - 1e-9 && s.y - 4 + HIT_LABEL_H / 2 <= H - 4 + 1e-9, `inside top and bottom: ${s.y}`);
   }
+});
+
+test('the hit arrow\'s number keeps its side of the shaft while the car turns a little (the real scene, every view)', () => {
+  const { hitLabel, hitLabelSpot } = view3d;
+  const W = 800, H = 500, w = 50;
+  // the car turned about its up axis and rolled by a, as a pose of a run playing
+  const turned = a => {
+    const c = Math.cos(a), s = Math.sin(a), cr = Math.cos(a / 2), sr = Math.sin(a / 2);
+    const yaw = [[c, 0, s], [0, 1, 0], [-s, 0, c]], roll = [[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]];
+    const R = yaw.map(r => [0, 1, 2].map(k => r[0] * roll[0][k] + r[1] * roll[1][k] + r[2] * roll[2][k]));
+    return { R, t: [0, 0, 0] };
+  };
+  const froms = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0], [0.7, -0.3, 0.65]];
+  let cases = 0;
+  withCanvas(view => {
+    for (const name of ['three', 'front', 'side', 'top', 'rear']) {
+      view.setView(name);
+      for (const from of froms) {
+        const ways = [];
+        for (const a of [0, 0.001, 0.002, 0.005, 0.01, 0.015, 0.02, -0.001, -0.01, -0.02]) {
+          view.set({ ...scene, pose: turned(a), hit: { from, kmh: 23, text: '5860 kg' } });
+          const lab = hitLabel(view.scene), at = view.project(lab.at, W, H), tip = view.project(lab.tip, W, H);
+          const spot = hitLabelSpot(at, tip, w, W, H);
+          // the way from the point on the shaft to the text's middle (the text is never held at the view's edge here)
+          const dx = spot.x - at[0], dy = spot.y - 4 - at[1], d = Math.hypot(dx, dy);
+          ways.push([dx / d, dy / d]);
+        }
+        // no jump to the other side of the shaft: every two ways less than 90 degrees apart
+        let least = 1;
+        for (const p of ways) for (const q of ways) least = Math.min(least, p[0] * q[0] + p[1] * q[1]);
+        assert.ok(least > 0, `${name}, from ${from}: ${ways.map(p => p.map(x => x.toFixed(2)).join(',')).join(' ')}`);
+        cases++;
+      }
+    }
+  });
+  assert.equal(cases, 30);
 });
 
 test('the hit arrow\'s number is drawn like the g arrow\'s: the same font and backdrop, in the hit\'s yellow', () => {

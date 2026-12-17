@@ -1690,7 +1690,7 @@ test('drive round 154: the new texts\' Spanish and Japanese are the approved one
     ['Adds the whole stage to the chart, faint.', 'Añade toda la etapa al gráfico, atenuada.', 'ステージ全体をチャートに薄く加えます。'],
     ["The weight dot's places over the whole stage, faint.", 'Las posiciones del punto del peso en toda la etapa, atenuadas.', 'ステージ全体での荷重の点の位置を、薄く表示します。'],
     ['The ground under and beside the car, with the tracks of the wheels.', 'El suelo bajo el coche y a sus lados, con las rodadas de las ruedas.', '車の下と横の路面と、ホイールの軌跡を表示します。'],
-    ["Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (with the g number).", 'Dos flechas en el suelo: la dirección en la que se mueve el coche (azul) y la aceleración total del coche (con el número en g).', '路面上の2本の矢印：車が進む方向（青）と、車の加速度全体（g の数値付き）。'],
+    ["Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (violet).", 'Dos flechas en el suelo: la dirección en la que se mueve el coche (azul) y la aceleración total del coche (violeta).', '路面上の2本の矢印：車が進む方向（青）と、車の加速度全体（紫）。'],
     ['The ride height at each axle at the moment shown, measured square to the ground under the car.', 'La altura de la suspensión en cada eje en el momento mostrado, medida en perpendicular al suelo bajo el coche.', '表示中の瞬間の各アクスルの車高を、車の下の路面に対して垂直に測って表示します。'],
     ['Keeps the wheels on the ground.', 'Mantiene las ruedas en el suelo.', 'ホイールを地面に付けたままにします。'],
     ['Unticked, the car can be lifted off the ground and dropped.', 'Sin marcar, el coche se puede levantar del suelo y soltar.', 'チェックを外すと、車を地面から持ち上げて落とせます。'],
@@ -1710,18 +1710,36 @@ test('drive round 154: the new texts\' Spanish and Japanese are the approved one
 
 test('task 39 (fix round 2): the hit arrow\'s and the g arrow\'s new and changed sentences are in all six languages, the old ones gone', () => {
   const keys = ['The page finds it from a push on the car that does not come through the tyres.',
-    "The arrow with the g number: the car's total acceleration, from braking or speeding up together with cornering.",
-    "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (with the g number).",
+    "Violet arrow: the car's total acceleration, from braking or speeding up together with cornering.",
+    "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (violet).",
     'Yellow arrow pointing into the car: a hit on the body.', "It shows the direction of the push, and it is longer when the hit changed the car's speed more.",
     'The number next to it is the force of the hit, spread evenly over the time the hit lasts.',
     'Sliding along a wall also pushes the car backwards, so the arrow then comes from the side and the front.'];
   const gone = ['The page finds it from a push up on the car that does not come through the tyres.',
     "Yellow arrow: the car's total acceleration, from braking or speeding up together with cornering.",
-    "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (yellow)."];
+    "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (yellow).",
+    // fix round 3: the g arrow violet again, its colour named
+    "The arrow with the g number: the car's total acceleration, from braking or speeding up together with cornering.",
+    "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (with the g number)."];
   for (const l of ['de', 'es', 'fr', 'it', 'ja', 'zh']) {
     const t = JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
     for (const k of keys) assert.ok(typeof t[k] === 'string' && t[k] && t[k] !== k, `${l}: ${k}`);
     for (const k of gone) assert.equal(t[k], undefined, `${l}: ${k}`);
     assert.ok(!/promedio|moyenne|Durchschnitt|media|平均/.test(t[keys[5]]), `${l}: no word for "average"`);
   }
+});
+
+test('task 39 (fix round 3): the g arrow\'s two sentences name violet in every language; the wall sentence reads naturally in German and Italian', () => {
+  const lang = l => JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
+  const violet = { de: 'violett', es: 'violeta', fr: 'violet', it: 'viola', ja: '紫', zh: '紫色' };
+  for (const [l, word] of Object.entries(violet)) {
+    const t = lang(l);
+    for (const k of ["Violet arrow: the car's total acceleration, from braking or speeding up together with cornering.",
+      "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (violet)."]) {
+      assert.ok(t[k].toLowerCase().includes(word), `${l}: ${t[k]}`);
+    }
+  }
+  const wall = 'Sliding along a wall also pushes the car backwards, so the arrow then comes from the side and the front.';
+  assert.equal(lang('de')[wall], 'Schleift das Auto an einer Wand entlang, wird es auch nach hinten gedrückt, und der Pfeil kommt dann von der Seite und von vorn.');
+  assert.equal(lang('it')[wall], 'Strisciando lungo un muro l\'auto viene spinta anche all\'indietro, quindi la freccia arriva di lato e da davanti.');
 });

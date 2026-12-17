@@ -1116,7 +1116,7 @@ test('drive round 117: an Arrows checkbox right after Road, hidden outside a rep
   assert.equal(label.tag, 'label');
   // drive round 154: with the title that says what it does
   assert.deepEqual(label.attrs, { class: 'exag', id: 'arrowswrap', hidden: true,
-    title: "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (with the g number)." }, 'hidden at first');
+    title: "Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (violet)." }, 'hidden at first');
   assert.equal(text(label), 'Arrows');
   assert.equal(box.attrs.type, 'checkbox');
   assert.equal(box.attrs.id, 'arrowsbox');
@@ -4818,7 +4818,7 @@ test('drive round 154 (C): every checkbox of the 3D view\'s panel and of the rep
     ggwhole: 'Adds the whole stage to the chart, faint.',
     slidewhole: 'Adds the whole stage to the chart, faint.',
     roadbox: 'The ground under and beside the car, with the tracks of the wheels.',
-    arrowsbox: 'Two arrows on the ground: the direction the car moves in (blue) and the car\'s total acceleration (with the g number).',
+    arrowsbox: 'Two arrows on the ground: the direction the car moves in (blue) and the car\'s total acceleration (violet).',
     ridebox: 'The ride height at each axle at the moment shown, measured square to the ground under the car.',
     weld: 'Keeps the wheels on the ground. Unticked, the car can be lifted off the ground and dropped.',
     tyres: 'Shows or hides the tyres. The rims and the brake discs stay.',

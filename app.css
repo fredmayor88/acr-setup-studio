@@ -3,7 +3,7 @@
      inline style (style="fill:var(--data)"), because SVG presentation attributes do not
      take var(). The one indexed list, the gear-set colours, lives in js/gearing.js. */
   --bg:#F5F2EB; --fg:#30353A; --fg-strong:#212529; --muted:#7B858E;
-  --data:#7A583B; --accent:#148FAC; --slide:#D9580B; --warn:#9C3B2E; --travelend:#B5179E; --ok:#2F8F5B; --brake:#D0321F; --gforce:#9A7400; --garrow:#212529; --throttle:#2E9E55;
+  --data:#7A583B; --accent:#148FAC; --slide:#D9580B; --warn:#9C3B2E; --travelend:#B5179E; --ok:#2F8F5B; --brake:#D0321F; --gforce:#9A7400; --garrow:#6B46C1; --throttle:#2E9E55;
   /* round 103 (A11): the opacity of a wheel's spin and lock fill on the graphical panel: stronger on the light ground */
   --slip-fill:.85;
   /* warning text on the page ground: brand red in light; in dark the tooltip's red mix */
@@ -46,7 +46,7 @@
   :root:not([data-theme="light"]){
     color-scheme:dark;
     --bg:#212529; --fg:#D5D3CE; --fg-strong:#F5F2EB; --muted:#A6ABAF;
-    --data:#B89873; --accent:#25C4E2; --slide:#FF8A1F; --warn:#9C3B2E; --travelend:#F15BD3; --ok:#57C785; --brake:#FF4A36; --gforce:#F2C230; --garrow:#F5F2EB; --throttle:#3CCF6E;
+    --data:#B89873; --accent:#25C4E2; --slide:#FF8A1F; --warn:#9C3B2E; --travelend:#F15BD3; --ok:#57C785; --brake:#FF4A36; --gforce:#F2C230; --garrow:#B79CFF; --throttle:#3CCF6E;
     --slip-fill:.6;
     --muted-text:#A6ABAF; --accent-text:#25C4E2;
     --link-text:#25C4E2; --link-line:transparent;
@@ -62,7 +62,7 @@
 :root[data-theme="dark"]{
   color-scheme:dark;
   --bg:#212529; --fg:#D5D3CE; --fg-strong:#F5F2EB; --muted:#A6ABAF;
-  --data:#B89873; --accent:#25C4E2; --slide:#FF8A1F; --warn:#9C3B2E; --travelend:#F15BD3; --ok:#57C785; --brake:#FF4A36; --gforce:#F2C230; --garrow:#F5F2EB; --throttle:#3CCF6E;
+  --data:#B89873; --accent:#25C4E2; --slide:#FF8A1F; --warn:#9C3B2E; --travelend:#F15BD3; --ok:#57C785; --brake:#FF4A36; --gforce:#F2C230; --garrow:#B79CFF; --throttle:#3CCF6E;
   --slip-fill:.6;
   --muted-text:#A6ABAF; --accent-text:#25C4E2;
   --link-text:#25C4E2; --link-line:transparent;

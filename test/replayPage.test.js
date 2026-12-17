@@ -1086,8 +1086,9 @@ test('drive round 12: --gforce is in every theme block that has --brake; the REA
   for (const block of css.split('}')) if (block.includes('--brake:#')) assert.ok(block.includes('--gforce:#'), block.slice(0, 60));
   // the g arrow's own colour (the owner's wish of 17 December), light and dark, in the same blocks
   assert.equal([...css.matchAll(/--garrow:#[0-9A-Fa-f]{6};/g)].length, brake);
-  // near-black on the light theme, near-white on the dark one (the owner's choice to try, 17 December)
-  assert.ok(css.includes('--garrow:#212529;') && css.includes('--garrow:#F5F2EB;'));
+  // violet, darker on the light theme (the owner's choice of 17 December, after near-white was lost among the wireframe's lines)
+  assert.ok(css.includes('--garrow:#6B46C1;') && css.includes('--garrow:#B79CFF;'));
+  assert.ok(!css.includes('--garrow:#212529;') && !css.includes('--garrow:#F5F2EB;'));
   for (const block of css.split('}')) if (block.includes('--brake:#')) assert.ok(block.includes('--garrow:#'), block.slice(0, 60));
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('and unticking **Colours** on the map turns that off'));
@@ -3428,7 +3429,7 @@ test('drive round 52 (round 102): the 3D view\'s help has no pedals paragraph (t
   // drive round 154: with the two new colours and the checkboxes
   const ground = "h('p', {}, 'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.'),";
   // drive round 157: the paragraph of a click on a track between them
-  assert.ok(sh.includes(ground + "\n      h('p', {}, 'Click a track to jump to that place. A dot on the track shows the place.'),\n      h('p', {}, 'The arrow with the g number:"), 'the ground lines paragraph, the click on a track, then the g arrow\'s');
+  assert.ok(sh.includes(ground + "\n      h('p', {}, 'Click a track to jump to that place. A dot on the track shows the place.'),\n      h('p', {}, 'Violet arrow:"), 'the ground lines paragraph, the click on a track, then the g arrow\'s');
   assert.ok(!srcShown.includes('The two bars next to the car are the pedals'));
   assert.ok(srcShown.includes("'A full bar is a pedal pressed all the way.'") || src.includes("tr('A full bar is a pedal pressed all the way.')"), 'the panel\'s sentence stays');
   // the colour: in every block that sets --brake, green, light and dark
@@ -4441,7 +4442,7 @@ const VIEW_HELP_RUN = [
   'A track is blue where its wheel is in the air, and red where the wheel is on its bump stop. A track is pink where the bump stop of its wheel is fully pressed in. Both tracks are yellow where the body of the car hits something. The timeline marks the same places. The checkboxes under the timeline show or hide these colours.',
   // drive round 157: a click on a track
   'Click a track to jump to that place. A dot on the track shows the place.',
-  'The arrow with the g number: the car\'s total acceleration, from braking or speeding up together with cornering. It points the way the tyres push the car. The number at its tip is its size in g.',
+  'Violet arrow: the car\'s total acceleration, from braking or speeding up together with cornering. It points the way the tyres push the car. The number at its tip is its size in g.',
   'Blue arrow: the direction the car moves in. The number at its tip is the slide angle: the angle between where the car points and where it moves.',
   // task 39 (fix round 2): the hit arrow
   'Yellow arrow pointing into the car: a hit on the body. It shows the direction of the push, and it is longer when the hit changed the car\'s speed more. '

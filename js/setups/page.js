@@ -2747,7 +2747,7 @@ function showHelp(on) {
         tr('A track is pink where the bump stop of its wheel is fully pressed in.'), tr('Both tracks are yellow where the body of the car hits something.'),
         tr('The timeline marks the same places.'), tr('The checkboxes under the timeline show or hide these colours.'))),
       h('p', {}, sentences(tr('Click a track to jump to that place.'), tr('A dot on the track shows the place.'))),
-      h('p', {}, sentences(tr("The arrow with the g number: the car's total acceleration, from braking or speeding up together with cornering."),
+      h('p', {}, sentences(tr("Violet arrow: the car's total acceleration, from braking or speeding up together with cornering."),
         tr('It points the way the tyres push the car.'), tr('The number at its tip is its size in g.'))),
       h('p', {}, sentences(tr('Blue arrow: the direction the car moves in.'),
         tr('The number at its tip is the slide angle: the angle between where the car points and where it moves.'))),
@@ -6263,7 +6263,7 @@ function layout() {
                   // round 117: the two arrows on the ground (the direction of travel and the g) and their labels, while a run
                   // is played; off at first
                   h('label', { class: 'exag', id: 'arrowswrap', hidden: true,
-                    title: tr("Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (with the g number).") },
+                    title: tr("Two arrows on the ground: the direction the car moves in (blue) and the car's total acceleration (violet).") },
                     h('input', { type: 'checkbox', id: 'arrowsbox', checked: localStorage.getItem(ARROWS_KEY) === 'shown',
                       onchange: e => {
                         localStorage.setItem(ARROWS_KEY, e.target.checked ? 'shown' : 'hidden');

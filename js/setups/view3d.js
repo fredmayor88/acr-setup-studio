@@ -382,9 +382,9 @@ export class View3D {
     // the hit arrow's number, beside the shaft near its head, in the hit's yellow, the same way; inside the view
     const knock = hitLabel(this.scene);
     if (knock) {
-      const a = this.project(knock.at, W, H), t = this.project(knock.tip, W, H), m = this.project(knock.mid, W, H);
+      const a = this.project(knock.at, W, H), t = this.project(knock.tip, W, H);
       if (a && t) {
-        const spot = hitLabelSpot(a, t, m ?? a, ctx.measureText(knock.text).width, W, H);
+        const spot = hitLabelSpot(a, t, ctx.measureText(knock.text).width, W, H);
         ctx.textAlign = 'center';
         ctx.lineJoin = 'round';
         ctx.lineWidth = 3;
@@ -1164,6 +1164,8 @@ export const HIT_ARROW_MIN_M = 0.35, HIT_ARROW_MAX_M = 1.6; // m
 const HIT_HEAD = 0.2, HIT_WIDTH = 2.5, HIT_EDGE = 6; // m; px: the line, and the background's edge under it
 // the hit arrow's number: on the shaft this far behind the head (m), this far beside it (px), its text this high (px)
 export const HIT_LABEL_BACK = 0.12, HIT_LABEL_GAP = 6, HIT_LABEL_H = 12;
+// a shaft whose sideways part on the screen is under this share of its length counts as upright: its number goes right
+export const HIT_LABEL_UPRIGHT = 0.2;
 
 /** The hit arrow's length (m) for a speed change of kmh: HIT_ARROW_M × its square root, held within HIT_ARROW_MIN_M and
  *  HIT_ARROW_MAX_M. */
@@ -1217,36 +1219,38 @@ function hitArrowShape(scene) {
 
 /**
  * The hit arrow's number (scene.hit.text, the page's: the hit's force in the units of the kN checkbox), placed near the
- * arrow's head, not at its tail (a hard hit's tail can be far away or out of the view): { text, at, tip, mid } with `at`
- * on the shaft HIT_LABEL_BACK behind the head (on a short arrow, at its tail), `tip` the arrow's tip and `mid` the middle
- * of the box round the collision boxes, all placed with the body; hitLabelSpot puts the text beside `at` on the screen.
+ * arrow's head, not at its tail (a hard hit's tail can be far away or out of the view): { text, at, tip } with `at` on
+ * the shaft HIT_LABEL_BACK behind the head (on a short arrow, at its tail) and `tip` the arrow's tip, both placed with
+ * the body; hitLabelSpot puts the text beside `at` on the screen.
  * null without the arrow or a text.
  */
 export function hitLabel(scene) {
   const shape = hitArrowShape(scene), text = scene.hit?.text;
   if (!shape || typeof text !== 'string' || !text) return null;
-  const { u, tip, mid, len, head, at } = shape, back = Math.min(len, head + HIT_LABEL_BACK);
-  return { text, at: at(tip.map((t, k) => t + back * u[k])), tip: at(tip), mid: at(mid) };
+  const { u, tip, len, head, at } = shape, back = Math.min(len, head + HIT_LABEL_BACK);
+  return { text, at: at(tip.map((t, k) => t + back * u[k])), tip: at(tip) };
 }
 
 /**
- * Where hitLabel's text goes on the screen (px): beside the shaft at `at` (a and the other points projected: [x, y]),
- * on the side away from the car's middle, HIT_LABEL_GAP clear of the shaft, so it lies neither on the arrow nor on the car
- * more than it must; along the shaft when the arrow points at the camera (shaft under 2 px long on the screen). w: the
- * text's width; the text is HIT_LABEL_H high. Held inside the view (4 px from its edges). -> { x, y }: the text's centre
- * line and its baseline, for fillText with textAlign 'center'.
+ * Where hitLabel's text goes on the screen (px): beside the shaft at `at` (`at` and `tip` projected: [x, y]),
+ * HIT_LABEL_GAP clear of it, on the side of the shaft that faces up on the screen, or on its right when the shaft is near
+ * upright (HIT_LABEL_UPRIGHT); above the point when the arrow points at the camera (shaft under 2 px long on the screen).
+ * A fixed rule of the shaft's direction alone: the side does not jump while the car moves a little (the arrow, its tip
+ * and the car's middle lie on one line, so "away from the car" would be decided by rounding). w: the text's width; the
+ * text is HIT_LABEL_H high. Held inside the view (4 px from its edges). -> { x, y }: the text's centre line and its
+ * baseline, for fillText with textAlign 'center'.
  */
-export function hitLabelSpot(at, tip, mid, w, W, H) {
+export function hitLabelSpot(at, tip, w, W, H) {
   let dx = at[0] - tip[0], dy = at[1] - tip[1];
   const dl = Math.hypot(dx, dy);
   let nx, ny;
   if (dl >= 2) {
     dx /= dl; dy /= dl;
-    nx = -dy; ny = dx; // at right angles to the shaft, away from the car's middle
-    if (nx * (at[0] - mid[0]) + ny * (at[1] - mid[1]) < 0) { nx = -nx; ny = -ny; }
+    nx = -dy; ny = dx; // at right angles to the shaft
+    // near upright: to the right (x grows); else the side facing up (y shrinks)
+    if (Math.abs(dx) < HIT_LABEL_UPRIGHT ? nx < 0 : ny > 0) { nx = -nx; ny = -ny; }
   } else {
-    const ml = Math.hypot(at[0] - mid[0], at[1] - mid[1]);
-    [nx, ny] = ml >= 1 ? [(at[0] - mid[0]) / ml, (at[1] - mid[1]) / ml] : [1, 0];
+    [nx, ny] = [0, -1];
   }
   // from the shaft to the box round the text along n: half its extent that way, and the gap
   const off = HIT_LABEL_GAP + Math.abs(nx) * w / 2 + Math.abs(ny) * HIT_LABEL_H / 2;
