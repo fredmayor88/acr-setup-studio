@@ -2200,7 +2200,7 @@ test('drive round 100: the two checkboxes over the Stratos car: off at first, ke
   assert.equal(checks.kids[0].attrs.class, 'readchecks');
   const labels = checks.kids[0].kids;
   assert.deepEqual(labels.map(l => [l.tag, text(l), l.attrs.title ?? null]),
-    [['label', 'Trail', 'The weight dot leaves a dot at each place it has been.'], ['label', 'Whole run', "The weight dot's places over the whole run, faint."]]); // drive round 154: Whole run's title
+    [['label', 'Trail', 'The weight dot leaves a dot at each place it has been.'], ['label', 'Whole stage', "The weight dot's places over the whole stage, faint."]]); // drive round 154: Whole run's title
   const [trail, whole] = labels.map(l => l.kids[0]);
   assert.deepEqual([trail.attrs.type, trail.attrs.id, Boolean(trail.attrs.checked)], ['checkbox', 'weighttrail', false]);
   assert.deepEqual([whole.attrs.type, whole.attrs.id, Boolean(whole.attrs.checked)], ['checkbox', 'weightwhole', false]);
@@ -4838,9 +4838,9 @@ test('drive round 154 (C): every checkbox of the 3D view\'s panel and of the rep
     units: 'Shows the forces in kilonewtons instead of kilograms.',
     springonly: 'Shows the spring by itself in the details: its own force and its own stiffness, without the levers of the suspension.',
     nodamp: 'Leaves the dampers out, to see the springs alone.',
-    suspwhole: 'Adds the whole run to the chart, faint.',
-    ggwhole: 'Adds the whole run to the chart, faint.',
-    slidewhole: 'Adds the whole run to the chart, faint.',
+    suspwhole: 'Adds the whole stage to the chart, faint.',
+    ggwhole: 'Adds the whole stage to the chart, faint.',
+    slidewhole: 'Adds the whole stage to the chart, faint.',
     roadbox: 'The ground under and beside the car, with the tracks of the wheels.',
     arrowsbox: 'Two arrows on the ground: the direction the car moves in (blue) and the car\'s total acceleration (yellow).',
     ridebox: 'The ride height at each axle at the moment shown, measured square to the ground under the car.',

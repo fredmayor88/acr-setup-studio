@@ -2,12 +2,14 @@
 // the analysis (js/analysis/run.js), and the slides counted on the stage alone. Made-up runs only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allSlides, mapLine, mapSlides, runLengthM, sidewaysScore, slides, stageSpan } from '../js/setups/telemetry.js';
+import { allSlides, ggPieceStarts, ggPoints, ggScale, ggStagePoints, mapLine, mapSlides, runLengthM, sidewaysScore, slidePoints, slideScale, slides, stageSpan, travelTimes, weightPoints } from '../js/setups/telemetry.js';
+import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
 import { openRun } from '../js/analysis/run.js';
 import { decodeRun } from '../js/setups/runfile.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 
 const DEG = Math.PI / 180;
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (within ${tol})`);
 /** A run of `kmh`, 20 records per piece of 0.05 s (dt 0.0025), one slide angle in degrees per piece: the path turns
  *  with the angle, the nose does not (as test/telemetry.test.js slideRun). */
 function slideRun(angles, kmh = 360) {
@@ -140,4 +142,76 @@ test('slides: of two attempts, the one that counts; the analysis\'s run reads th
   const total = allSlides(run.cols).reduce((a, s) => a + s.score, 0);
   assert.equal(total, sidewaysScore(cols)?.total ?? total);
   assert.deepEqual(allSlides(run.cols).map(s => [s.from + run.fileFrom, s.to + run.fileFrom, s.score]), allSlides(cols).map(s => [s.from, s.to, s.score]));
+});
+
+// ------------------------------------------------------------------ the page's charts: the stage's records only
+
+/** 120 pieces (6 s, 2400 records): the clock at 0 to record 399, running from 400, its final time first at 1599 and
+ *  standing to the end (the stage: records 399 to 1599). Outside it the car does wild things: 5 g sideways, a slide at
+ *  60 degrees, all the load on the front left wheel; inside, 0.5 g, straight on, the load even. */
+function wildRun() {
+  const outside = i => i < 399 || i > 1599;
+  const base = slideRun(Array.from({ length: 120 }, (_, p) => (p < 19 || p >= 81 ? 60 : 0)));
+  base.wheelLoad = new Float32Array(base.n * 4);
+  for (let i = 0; i < base.n; i++) {
+    base.accG[i * 3] = outside(i) ? 5 : 0.5;
+    for (let w = 0; w < 4; w++) base.wheelLoad[i * 4 + w] = outside(i) ? (w === 0 ? 4000 : 0) : 1000;
+  }
+  const S = new Int32Array(base.n);
+  clockRun(S, 0, 400, 1599);
+  for (let i = 1600; i < base.n; i++) S[i] = S[1599];
+  return { base, cols: { ...base, stageMs: S }, outside };
+}
+
+test('the G chart\'s and the sideways chart\'s pieces: only the stage\'s records, NaN outside it; their scales from the stage', () => {
+  const { base, cols } = wildRun();
+  assert.deepEqual([stageSpan(cols).from, stageSpan(cols).to], [399, 1599]);
+  const g = ggStagePoints(cols);
+  for (let p = 0; p < g.lat.length; p++) {
+    if (p < 19 || p > 79) assert.ok(Number.isNaN(g.lat[p]) && Number.isNaN(g.long[p]), `piece ${p} outside`);
+    else near(g.lat[p], 0.5, 1e-6, `piece ${p}`);
+  }
+  // piece 19 holds records 380 to 399: only 399 is in the stage, so 0.5 g, not the mean with the 5 g before it
+  near(g.lat[19], 0.5, 1e-6, 'the piece of the start');
+  assert.equal(ggScale(g), 1, 'the stage\'s scale');
+  assert.equal(ggScale(ggPoints(cols)), 4, 'the whole run\'s (the map reads it): the wild 5 g');
+  near(ggPoints(cols).lat[0], 5, 1e-6, 'ggPoints stays the whole run');
+  const s = slidePoints(cols);
+  for (let p = 0; p < s.side.length; p++) if (p < 19 || p > 79) assert.ok(Number.isNaN(s.side[p]), `slide piece ${p} outside`);
+  assert.equal(slideScale(s), 20, 'straight on in the stage: the least edge');
+  assert.ok(slideScale(slidePoints(base)) > 20, 'the whole run without a clock: the slides outside count');
+});
+
+test('the weight dot\'s places and the suspension chart\'s count: only the stage\'s records; a piece across the start by its records', () => {
+  const { base, cols } = wildRun();
+  const w = weightPoints(cols, WEIGHT_WINDOW_S);
+  for (let p = 0; p < w.front.length; p++) if (p < 19 || p > 79) assert.ok(Number.isNaN(w.front[p]) && Number.isNaN(w.left[p]), `piece ${p} outside`);
+  near(w.front[50], 0.5, 1e-6, 'inside: the load even');
+  near(w.left[50], 0.5, 1e-6);
+  // the travel: 0.05 m (row 5 of 10) in the stage, 0.2 m (past the top end, row 9) outside
+  const travel = new Float64Array(cols.n * 4), ends = Array.from({ length: 4 }, () => ({ lo: 0, hi: 0.1 }));
+  for (let i = 0; i < cols.n; i++) travel.fill(i < 399 || i > 1599 ? 0.2 : 0.05, i * 4, i * 4 + 4);
+  const whole = travelTimes(cols, travel, ends, 10);
+  for (let k = 0; k < 4; k++) {
+    assert.equal(whole[k][9], 0, 'nothing from outside the stage');
+    near(whole[k][5], 1200 * 0.0025, 1e-9, 'records 399 to 1598, each by the time to the next');
+  }
+  // piece 19 (records 380 to 399): its one record in the stage; piece 80 (1600 to 1619) none; piece 79 up to 1598
+  const { starts } = ggPieceStarts(cols), piece = p => travelTimes(cols, travel, ends, 10, starts[p], starts[p + 1] - 1);
+  near(piece(19)[0][5], 0.0025, 1e-12, 'the piece of the start');
+  assert.equal(piece(19)[0][9], 0);
+  assert.deepEqual([...piece(80)[0]], Array(10).fill(0));
+  near(piece(79)[0][5], 19 * 0.0025, 1e-12, 'the piece of the finish: the finish\'s own time to the next record lies past it');
+  // without a stage clock: the whole run, as before
+  const plain = travelTimes(base, travel, ends, 10);
+  near(plain[0][9], (399 + 800 - 1) * 0.0025, 1e-9, 'every record but the last');
+  assert.deepEqual(ggStagePoints(base), ggPoints(base));
+});
+
+test('a run that does not reach the finish: the charts count from the start to its end', () => {
+  const { base } = wildRun();
+  const S = clockRun(new Int32Array(base.n), 0, 400, base.n - 1), cols = { ...base, stageMs: S };
+  assert.deepEqual([stageSpan(cols).from, stageSpan(cols).to], [399, base.n - 1]);
+  const g = ggStagePoints(cols);
+  assert.ok(Number.isNaN(g.lat[18]) && Number.isFinite(g.lat[119]));
 });

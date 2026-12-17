@@ -1396,25 +1396,58 @@ export function gAt(cols, i) {
 }
 
 /** The run cut into pieces of 0.05 s of its time, one point per piece: the mean of accG over the
- *  piece's records (a piece with none repeats the one before). Worked out once per cols.
- *  -> { step, lat: Float32Array, long: Float32Array } */
+ *  piece's records (a piece with none repeats the one before). Worked out once per cols. The map's colours read it
+ *  (the whole run); the G chart reads ggStagePoints. -> { step, lat: Float32Array, long: Float32Array } */
 export function ggPoints(cols) {
   let g = GG_PIECES.get(cols);
   if (g) return g;
-  const n = cols.n, T = cols.t, A = cols.accG;
-  const count = n ? Math.max(1, Math.ceil((T[n - 1] - T[0]) / GG_STEP_S - 1e-9)) : 0;
-  const lat = new Float32Array(count), long = new Float32Array(count), seen = new Uint32Array(count);
-  const sl = new Float64Array(count), sg = new Float64Array(count);
-  for (let i = 0; i < n; i++) {
-    const p = Math.min(count - 1, Math.floor((T[i] - T[0]) / GG_STEP_S + 1e-9));
-    sl[p] += A[i * 3]; sg[p] += A[i * 3 + 2]; seen[p]++;
-  }
-  for (let p = 0; p < count; p++) {
-    lat[p] = seen[p] ? sl[p] / seen[p] : p ? lat[p - 1] : 0;
-    long[p] = seen[p] ? sg[p] / seen[p] : p ? long[p - 1] : 0;
-  }
+  const [lat, long] = piecesIn(cols, 0, cols.n - 1, 2, (i, out) => { out[0] = cols.accG[i * 3]; out[1] = cols.accG[i * 3 + 2]; });
   GG_PIECES.set(cols, g = { step: GG_STEP_S, lat, long });
   return g;
+}
+
+/** ggPoints for the G chart: the same pieces, of the stage's records only (stageRecords): a piece with records before the
+ *  start or after the finish has the mean of its records in the stage, and a piece with none in it is NaN (no point).
+ *  The whole run without a stage clock that runs. Worked out once per cols. -> { step, lat, long } */
+export function ggStagePoints(cols) {
+  let g = GG_STAGE_PIECES.get(cols);
+  if (g) return g;
+  const { from, to } = stageRecords(cols);
+  const [lat, long] = piecesIn(cols, from, to, 2, (i, out) => { out[0] = cols.accG[i * 3]; out[1] = cols.accG[i * 3 + 2]; });
+  GG_STAGE_PIECES.set(cols, g = { step: GG_STEP_S, lat, long });
+  return g;
+}
+const GG_STAGE_PIECES = new WeakMap(); // cols -> ggStagePoints
+
+/** The records the page's charts count: the stage's (stageSpan), else the whole run. -> { from, to } (both included) */
+export function stageRecords(cols) {
+  const span = stageSpan(cols);
+  return span ? { from: span.from, to: span.to } : { from: 0, to: cols.n - 1 };
+}
+
+/** The run's pieces of GG_STEP_S of its time (from its first record's time, as ggSpan and ggPieceStarts count them), each
+ *  the mean of `k` values per record (`value(i, out)` writes record i's into out) over the piece's records from … to (both
+ *  included). A piece between those records' pieces with none of them repeats the one before (a hole in the recording);
+ *  a piece outside them is NaN. -> k Float32Arrays, one value per piece */
+function piecesIn(cols, from, to, k, value) {
+  const n = cols.n, T = cols.t;
+  const count = n ? Math.max(1, Math.ceil((T[n - 1] - T[0]) / GG_STEP_S - 1e-9)) : 0;
+  const out = Array.from({ length: k }, () => new Float32Array(count)), seen = new Uint32Array(count);
+  const sums = Array.from({ length: k }, () => new Float64Array(count)), v = new Float64Array(k);
+  const pieceOf = i => Math.min(count - 1, Math.floor((T[i] - T[0]) / GG_STEP_S + 1e-9));
+  for (let i = Math.max(0, from); i <= to && i < n; i++) {
+    const p = pieceOf(i);
+    value(i, v);
+    for (let q = 0; q < k; q++) sums[q][p] += v[q];
+    seen[p]++;
+  }
+  const first = from <= to && n ? pieceOf(Math.max(0, from)) : count, last = from <= to && n ? pieceOf(Math.min(n - 1, to)) : -1;
+  for (let p = 0; p < count; p++) {
+    for (let q = 0; q < k; q++) {
+      out[q][p] = p < first || p > last ? Number.NaN : seen[p] ? sums[q][p] / seen[p] : p > first ? out[q][p - 1] : 0;
+    }
+  }
+  return out;
 }
 
 /** The pieces of ggPoints to mark as shown when the time went from tFrom to tTo (either order):
@@ -1515,16 +1548,17 @@ export function ggPieceStarts(cols) {
 /**
  * Round 100: where the weight dot of the graphical panel stands at each of ggPoints' pieces (ggPieceStarts' records): the
  * front share and the left share by the dot's own rule (frontShareAround, leftShareAround over `windowS` seconds, from the
- * recorded loads) at the piece's middle record, of an even number the earlier of the two in the middle. A share that is
- * null (the car in the air), or a piece without a record, is NaN. Nothing is kept: the page keeps it once per run.
+ * recorded loads) at the middle of the piece's records in the stage (stageRecords), of an even number the earlier of the
+ * two in the middle. A share that is null (the car in the air), or a piece without a record in the stage, is NaN. Nothing is kept: the page keeps it once per run.
  * -> { step, front: Float64Array, left: Float64Array }, one value per piece
  */
 export function weightPoints(cols, windowS) {
-  const { step, starts } = ggPieceStarts(cols), count = starts.length - 1;
+  const { step, starts } = ggPieceStarts(cols), count = starts.length - 1, { from, to } = stageRecords(cols);
   const front = new Float64Array(count).fill(Number.NaN), left = new Float64Array(count).fill(Number.NaN);
   for (let p = 0; p < count; p++) {
-    if (starts[p + 1] === starts[p]) continue;
-    const mid = (starts[p] + starts[p + 1] - 1) >> 1;
+    const a = Math.max(starts[p], from), b = Math.min(starts[p + 1] - 1, to);
+    if (b < a) continue;
+    const mid = (a + b) >> 1;
     front[p] = frontShareAround(cols.t, cols.wheelLoad, mid, windowS) ?? Number.NaN;
     left[p] = leftShareAround(cols.t, cols.wheelLoad, mid, windowS) ?? Number.NaN;
   }
@@ -1538,11 +1572,12 @@ export function weightPoints(cols, windowS) {
  * t[i + 1] - t[i]: the run's last record counts nothing, and neither does one more than 0.1 s before the next (a gap
  * in the recording) or after it (a step back), one with the car slower than TRAVEL_KMH (standing), or a travel that is
  * not a number. Added to `out` (4 Float64Arrays of `rows` s), made when not given, so the part played is counted piece
- * by piece into the same arrays. -> out
+ * by piece into the same arrays. Only the stage's records count (stageRecords: from its start to the record before its
+ * finish, the finish's own time to the next record lying past it); the whole run without a stage clock that runs. -> out
  */
 export function travelTimes(cols, travel, ends, rows, from = 0, to = cols.n - 1, out = Array.from({ length: 4 }, () => new Float64Array(rows))) {
-  const T = cols.t, V = cols.speedKmh, last = Math.min(to, cols.n - 2);
-  for (let i = Math.max(0, from); i <= last; i++) {
+  const T = cols.t, V = cols.speedKmh, stage = stageRecords(cols), last = Math.min(to, cols.n - 2, stage.to - 1);
+  for (let i = Math.max(0, from, stage.from); i <= last; i++) {
     const dt = T[i + 1] - T[i];
     if (!(dt > 0) || dt > TRAVEL_GAP_S + 1e-9 || !(V[i] >= TRAVEL_KMH)) continue;
     for (let k = 0; k < 4; k++) {
@@ -1610,23 +1645,15 @@ export function slideAt(cols, i) {
 }
 
 /** The run cut into the same pieces as ggPoints (0.05 s of its time), one point per piece: the
- *  mean of slideAt over the piece's records (a piece with none repeats the one before). Worked out
- *  once per cols. -> { step, side: Float32Array, ahead: Float32Array } */
+ *  mean of slideAt over the piece's records of the stage (stageRecords: a piece with records before the start or after
+ *  the finish counts those in the stage, a piece with none in it is NaN; between, a piece with no record repeats the one
+ *  before). The whole run without a stage clock that runs. Worked out once per cols.
+ *  -> { step, side: Float32Array, ahead: Float32Array } */
 export function slidePoints(cols) {
   let s = SLIDE_PIECES.get(cols);
   if (s) return s;
-  const n = cols.n, T = cols.t;
-  const count = n ? Math.max(1, Math.ceil((T[n - 1] - T[0]) / GG_STEP_S - 1e-9)) : 0;
-  const side = new Float32Array(count), ahead = new Float32Array(count), seen = new Uint32Array(count);
-  const ss = new Float64Array(count), sa = new Float64Array(count);
-  for (let i = 0; i < n; i++) {
-    const p = Math.min(count - 1, Math.floor((T[i] - T[0]) / GG_STEP_S + 1e-9)), v = slideAt(cols, i);
-    ss[p] += v.side; sa[p] += v.ahead; seen[p]++;
-  }
-  for (let p = 0; p < count; p++) {
-    side[p] = seen[p] ? ss[p] / seen[p] : p ? side[p - 1] : 0;
-    ahead[p] = seen[p] ? sa[p] / seen[p] : p ? ahead[p - 1] : 0;
-  }
+  const { from, to } = stageRecords(cols);
+  const [side, ahead] = piecesIn(cols, from, to, 2, (i, out) => { const v = slideAt(cols, i); out[0] = v.side; out[1] = v.ahead; });
   SLIDE_PIECES.set(cols, s = { step: GG_STEP_S, side, ahead });
   return s;
 }

@@ -24,7 +24,7 @@ import { addSetup, carSetups, listSetups, parseSave, removeSetup, renameSetup, s
 import { CompanionError, connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
-import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, runLine, runs, noRunText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggPoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, runMarks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
+import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, runLine, runs, noRunText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggStagePoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, runMarks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
   playStep, runLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlipAround,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptRunsText, MAP_PUSH_GAP, mapPush, clockText,
@@ -1525,7 +1525,7 @@ function readoutTexts() {
   const exact = tr("The wheels' movement is not smoothed: the bars and the mm numbers show the exact moment.");
   const weight = sentences(dot, under, beside, thin, braking, leftTurn, smoothed, exact);
   // round 100: the two checkboxes over the car and the double-click on it
-  const trailOnly = tr('Trail: while the run plays, the weight dot leaves a dot at each place it has been.'), whole = tr("Whole run: the dot's places over the whole run, faint.");
+  const trailOnly = tr('Trail: while the run plays, the weight dot leaves a dot at each place it has been.'), whole = tr("Whole stage: the dot's places over the whole stage, faint.");
   const clear = tr('Double-click the car to clear the trail.');
   const trail = sentences(trailOnly, whole, clear);
   // round 103: each wheel's spin and lock on the car
@@ -1758,8 +1758,8 @@ function panelWords() {
     car: tr("Weight: the dot in the car shows where the car's weight is."),
     // round 100: the car's words while a run is loaded, when a double-click on it clears the weight trail
     carRun: sentences(tr("Weight: the dot in the car shows where the car's weight is."), tr('Double-click to clear.')),
-    trail: tr('Trail'), trailTip: tr('The weight dot leaves a dot at each place it has been.'), whole: tr('Whole run'),
-    wholeTip: tr("The weight dot's places over the whole run, faint."),
+    trail: tr('Trail'), trailTip: tr('The weight dot leaves a dot at each place it has been.'), whole: tr('Whole stage'),
+    wholeTip: tr("The weight dot's places over the whole stage, faint."),
     longTip: sentences(tr("Share of the car's weight on the rear tyres and on the front tyres."), atRest),
     latTip: sentences(tr("Share of the car's weight on the left tyres and on the right tyres."), atRest),
   };
@@ -2250,7 +2250,7 @@ function drawReadout(snap, arb, front, left) {
 //
 // While a run is loaded, the weight dot can leave a point at each of ggPoints' pieces (0.05 s) in
 // the car of the main panel: where the dot stands at that piece, by its own rule (weightPoints, carAt, dotInCar). Built
-// like the G chart: the whole run faint (Whole run), the pieces the playback has passed since the trail was cleared or
+// like the G chart: the whole stage faint (Whole stage), the pieces the playback has passed since the trail was cleared or
 // switched on bright (Trail), the same marking of pieces (ggSpan), each layer on an offscreen canvas drawn again only when
 // its content, the size or the theme changes, so a frame draws two images onto the panel's canvas (readoutParts' trail,
 // under the dot). Both checkboxes are off at first; while both are, nothing of it is worked out, marked or drawn.
@@ -2270,7 +2270,7 @@ function setSpringOnly(on) {
   drawReadout(...lastReadout);
 }
 
-/** Round 100: the two checkboxes over the car, as kept: Trail (the bright points, and the marking) and Whole run (the
+/** Round 100: the two checkboxes over the car, as kept: Trail (the bright points, and the marking) and Whole stage (the
  *  faint points). Set by setTrailShow. */
 const TRAIL_SHOW = { trail: localStorage.getItem(TRAIL_KEY) === 'shown', whole: localStorage.getItem(TRAIL_WHOLE_KEY) === 'shown' };
 
@@ -2316,7 +2316,7 @@ function trailMoment(R) {
   const st = trailState(R);
   if (!TRAIL_SHOW.trail) return;
   const [first, last] = ggSpan(st.time ?? R.time, R.time, R.cols.t[0], st.pts.step, st.seen.length);
-  for (let p = first; p <= last; p++) if (!st.seen[p]) markTrail(st, p);
+  for (let p = first; p <= last; p++) if (!st.seen[p] && Number.isFinite(st.pts.front[p])) markTrail(st, p); // the stage's pieces only
   st.time = R.time;
 }
 
@@ -2332,7 +2332,7 @@ function markTrail(st, p) {
   ctx.fill();
 }
 
-/** Round 100: double-click on the car: the trail is cleared (the whole run's faint points and the dot stay). */
+/** Round 100: double-click on the car: the trail is cleared (the whole stage's faint points and the dot stay). */
 function clearTrail() {
   if (!RP.weight) return;
   RP.weight.seen.fill(0);
@@ -2375,7 +2375,7 @@ function drawTrail(parts) {
       x.fill();
     }
   };
-  // the G chart's colours: the whole run faint, the trail bright; read only for a layer drawn again, and (fix 1) none
+  // the G chart's colours: the whole stage faint, the trail bright; read only for a layer drawn again, and (fix 1) none
   // read: nothing drawn, the layer left stale
   const col = name => getComputedStyle(c).getPropertyValue(name).trim();
   const cloud = TRAIL_SHOW.whole && (st.cloudStale || !sized('cloud')), off = TRAIL_SHOW.trail && (st.stale || !sized('off'));
@@ -2806,7 +2806,7 @@ const REPEAT_MS = [400, 60]; // a step button held: the first repeat after, then
 const MAPCOL_KEY = 'acr-setup-studio-mapcolours'; // localStorage: '0' = the map's line without colours
 const MAPSLIDES_KEY = 'acr-setup-studio-mapslides'; // localStorage: '1' = the map with the band on the best slides
 const GG_KEY = 'acr-setup-studio-ggchart'; // localStorage: 'shown' = the G chart open, anything else = collapsed to its tab
-const GG_WHOLE_KEY = 'acr-setup-studio-ggwhole'; // 'shown' | 'hidden': the whole run as a cloud in the chart
+const GG_WHOLE_KEY = 'acr-setup-studio-ggwhole'; // 'shown' | 'hidden': the whole stage as a cloud in the chart
 const GG_SIZE_KEY = 'acr-setup-studio-ggsize'; // 'big' | 'small'
 // the 3D view draws the ground this far beside each track (m); the help writes the number out: 0.75 m
 const GROUND_BESIDE_M = 0.75;
@@ -2824,12 +2824,12 @@ const AIR_KEY = 'acr-setup-studio-marks-air'; // localStorage: 'shown' = Air tic
 const BOTTOM_KEY = 'acr-setup-studio-marks-bottom'; // localStorage: 'hidden' = Bottoming out off; anything else = ticked
 const HITS_KEY = 'acr-setup-studio-marks-hits'; // localStorage: 'hidden' = Body hits off; anything else = ticked
 const SLIDE_KEY = 'acr-setup-studio-slidechart'; // 'shown' = the sideways chart open, anything else = collapsed to its tab
-const SLIDE_WHOLE_KEY = 'acr-setup-studio-slidewhole'; // 'shown' | 'hidden': the whole run as a cloud in the sideways chart
+const SLIDE_WHOLE_KEY = 'acr-setup-studio-slidewhole'; // 'shown' | 'hidden': the whole stage as a cloud in the sideways chart
 const SLIDE_SIZE_KEY = 'acr-setup-studio-slidesize'; // 'big' | 'small'
 const SLIDE_LIST_KEY = 'acr-setup-studio-slidelist'; // 'open' | 'closed': the list of the slides next to the sideways score
 // round 99: the suspension chart's, as the G chart's
 const SUSP_KEY = 'acr-setup-studio-suspchart'; // 'shown' = the suspension chart open, anything else = collapsed to its tab
-const SUSP_WHOLE_KEY = 'acr-setup-studio-suspwhole'; // 'shown' | 'hidden': the whole run, faint, in the suspension chart
+const SUSP_WHOLE_KEY = 'acr-setup-studio-suspwhole'; // 'shown' | 'hidden': the whole stage, faint, in the suspension chart
 const SUSP_SIZE_KEY = 'acr-setup-studio-suspsize'; // 'big' | 'small'
 // the charts that open from a tab and collapse to it (setChartOpen), by name: the tab, the strip that collapses the box,
 // the key of the open state, and the drawing done when it opens (round 99: three charts, one table)
@@ -4152,7 +4152,8 @@ function renderReplayBar() {
 
     updateReplayControls();
   }
-  if (focused) document.getElementById(focused)?.focus();
+  // without scrolling: the setup check's box may just have been scrolled into view (showSetupAlert)
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
   sizeView(); // the panel's height changed with the row
 }
 
@@ -4895,14 +4896,14 @@ function drawMoment() {
   // the g-g chart: the pieces the time passed since the last moment are marked as shown, drawn or not
   const gg = ggState(R.cols);
   const [first, last] = ggSpan(gg.time ?? R.time, R.time, R.cols.t[0], gg.pts.step, gg.pts.lat.length);
-  for (let p = first; p <= last; p++) if (!gg.seen[p]) markGG(gg, p);
+  for (let p = first; p <= last; p++) if (!gg.seen[p] && Number.isFinite(gg.pts.lat[p])) markGG(gg, p); // the stage's pieces only
   gg.time = R.time;
   gg.index = mo.index;
   drawGG();
   // the sideways chart, the same way
   const sl = slideState(R.cols);
   const [sFirst, sLast] = ggSpan(sl.time ?? R.time, R.time, R.cols.t[0], sl.pts.step, sl.pts.side.length);
-  for (let p = sFirst; p <= sLast; p++) if (!sl.seen[p]) markSlide(sl, p);
+  for (let p = sFirst; p <= sLast; p++) if (!sl.seen[p] && Number.isFinite(sl.pts.side[p])) markSlide(sl, p); // the stage's pieces only
   sl.time = R.time;
   sl.index = mo.index;
   drawSlide();
@@ -4947,18 +4948,18 @@ const CANVAS_FONT = `10px -apple-system,"Segoe UI",${wideFonts()},sans-serif`;
 // ------------------------------------------------------------------ the g-g chart
 //
 // Lateral g across (a left turn on the left), longitudinal g up (braking down), the edge from
-// ggScale of the run. Three layers: the whole run as a faint cloud, the pieces the playback has
+// ggScale of the run. Three layers: the whole stage as a faint cloud (the stage's pieces only, ggStagePoints), the pieces the playback has
 // passed since the last clear, and the moment now. The first two are drawn onto offscreen canvases
 // when they change (a piece is marked, the size or the theme changes), so a frame draws two images,
 // the rings and one dot.
 
-/** The chart's state for the run: the pieces (ggPoints), the edge, the marks, the offscreen
+/** The chart's state for the run: the pieces (ggStagePoints: the stage's), the edge, the marks, the offscreen
  *  canvases and what they are drawn for. Made when the first moment is drawn. Drive round 147: `edge` is the run's own
  *  scale; `hand` the scale set with the mouse wheel (null: none), `wheelRest` the part of a notch the wheel has turned,
  *  `autoAt` the time of the last press of Auto. All in memory only: each run loaded starts with its own scale. */
 function ggState(cols) {
   if (RP.gg?.cols === cols) return RP.gg;
-  const pts = ggPoints(cols);
+  const pts = ggStagePoints(cols); // the stage's pieces only: the dot for now goes on outside it (gAt)
   return RP.gg = { cols, pts, edge: ggScale(pts), seen: new Uint8Array(pts.lat.length), time: null, index: 0,
     off: null, cloud: null, stale: true, cloudStale: true, hand: null, wheelRest: 0, autoAt: -Infinity };
 }
@@ -5069,7 +5070,7 @@ function drawGG() {
     x.fillStyle = colour;
     x.globalAlpha = alpha;
     for (let p = 0; p < pts.lat.length; p++) {
-      if (!each(p)) continue;
+      if (!each(p) || !Number.isFinite(pts.lat[p])) continue; // a piece outside the stage has no point
       const [px, py] = ggXY(pts.lat[p], pts.long[p], W, H, edge);
       x.beginPath();
       x.arc(px, py, GG_DOT, 0, 2 * Math.PI);
@@ -5159,7 +5160,7 @@ function fitCharts(just = null, keep = true) {
 // the car really goes, from slideAt) and as far from the car as its sideways speed, in km/h. The chart
 // is mirrored, so a slide in a left turn is on the left and one in a right turn on the right (see
 // slideXY). Built like the g-g chart: the same three layers, the same
-// offscreen canvases, the same marking of pieces. Under the canvas, the score of the whole run.
+// offscreen canvases, the same marking of pieces. Under the canvas, the score of the stage.
 
 /** The chart's state for the run: the pieces (slidePoints), the edge, the score, the marks, the
  *  offscreen canvases and what they are drawn for. Made when the first moment is drawn. The edge is
@@ -5245,7 +5246,7 @@ function drawSlide() {
     x.fillStyle = colour;
     x.globalAlpha = alpha;
     for (let p = 0; p < pts.side.length; p++) {
-      if (!each(p)) continue;
+      if (!each(p) || !Number.isFinite(pts.side[p])) continue; // a piece outside the stage has no point
       const [px, py] = slideXY(pts.side[p], pts.ahead[p], W, H, edge);
       x.beginPath();
       x.arc(px, py, GG_DOT, 0, 2 * Math.PI);
@@ -5318,7 +5319,7 @@ function drawSlide() {
   ctx.beginPath();
   ctx.arc(x, y, 3, 0, 2 * Math.PI);
   ctx.fill();
-  // the score of the whole run: the text is set only when it changed
+  // the score of the stage: the text is set only when it changed
   const val = document.getElementById('slidescoreval'), text = sl.score ? String(sl.score.score) : '–';
   if (val && val.textContent !== text) val.textContent = text;
 }
@@ -5381,7 +5382,7 @@ function showCharts() {
  *  start: [the place, the start as m:ss (the replay bar's clock without its thousandths), the score rounded]. */
 const slideRowTexts = (k, start, score) => [String(k + 1), clockText(start).slice(0, -4), String(Math.round(score))];
 
-/** The list of every slide of the run that slides ranks (all of them, not only the 7 the map and the timeline
+/** The list of every slide of the stage that slides ranks (all of them, not only the 7 the map and the timeline
  *  mark), best first: a heading, then one row per slide with its place, its start and its score; a click on a row
  *  jumps to its start. Filled once per loaded run. */
 function fillSlideList(cols) {
@@ -5413,7 +5414,7 @@ function jumpToSlide(t) {
 // its bump end with the stops' zones shaded and a thin mark at rest, as the main panel's standing bars (standingBar). It
 // is cut into rows one dot high, and in each row the dots are piled outward from the bar's middle line, as many as the
 // time the wheel spent at that height (travelTimes, travelDots): one dot is the same time in the four bars of a layer,
-// each layer with its own unit (fix 1: the part played fills its bars as the whole run does). Built like the G chart: the whole run faint, the part played since the last clear bright, the line of each
+// each layer with its own unit (fix 1: the part played fills its bars as the whole run does). Built like the G chart: the whole stage faint, the part played since the last clear bright, the line of each
 // wheel now over them, the same marking of pieces (ggSpan); the bars and their words on a third offscreen canvas, so a
 // frame draws three images and four lines. Only while a run is loaded; without one its box and tab stay hidden and
 // nothing of it is worked out.
@@ -5446,7 +5447,7 @@ const suspAt = (L, x, y) => {
 };
 
 /** Round 99: the chart's state for the replay built last: each wheel's bar (standingBar, for the setup it was built
- *  with) and its ends, the pieces (ggPieceStarts) and their marks. The counts (the whole run's and the part played's),
+ *  with) and its ends, the pieces (ggPieceStarts) and their marks. The counts (the whole stage's and the part played's),
  *  the dots' unit and the layers are worked out by drawSusp, for the size it is drawn at. Made when the first moment is
  *  drawn, and again after rebuildReplay (which drops it). */
 function suspState(R) {
@@ -5468,7 +5469,7 @@ function markSusp(st, p) {
   st.marked = true;
 }
 
-/** Round 99: double-click on the chart: the part played is cleared (the whole run and the lines now stay). Fix 1: its
+/** Round 99: double-click on the chart: the part played is cleared (the whole stage and the lines now stay). Fix 1: its
  *  layer stale, so its unit is worked out again from nothing played (0) when it is drawn. */
 function clearSusp() {
   const st = RP.susp;
@@ -5493,7 +5494,7 @@ function drawSusp() {
   if (box.classList.contains('offsetup') !== off) box.classList.toggle('offsetup', off);
   const css = getComputedStyle(c), col = name => css.getPropertyValue(name).trim();
   // the drawing for the size, worked out again when the size changes; the counts with it when its rows did (the whole
-  // run, and the part played from the marks); the whole run's unit (the part played's is worked out with its layer)
+  // stage, and the part played from the marks); the whole stage's unit (the part played's is worked out with its layer)
   if (st.W !== W || st.H !== H) {
     const L = suspLayout(W, H);
     if (L.rows !== st.rows) {
@@ -5558,7 +5559,7 @@ function drawSusp() {
     x.fillText(tr('R'), W - 6, cy);
     st.baseStale = false;
   }
-  // the two layers of dots, each with its own unit: the whole run (only while Whole run is ticked) and the part
+  // the two layers of dots, each with its own unit: the whole stage (only while Whole stage is ticked) and the part
   // played, each row's count kept
   const layer = (k, colour, alpha, times, unit, kept) => {
     const x = fresh(k);
@@ -6124,7 +6125,7 @@ function layout() {
                     h('p', {}, tr('Drag with the right mouse button to move the map.')),
                     h('p', {}, tr('Double-click an empty place on the map to put the car back in the middle.')))),
                 // round 99: the suspension chart, under the map in its column, right edges level: the G chart's kind of
-                // box (its tab, the strip that collapses it, Whole run, ?, the size button, the canvas), shown only
+                // box (its tab, the strip that collapses it, Whole stage, ?, the size button, the canvas), shown only
                 // with a run (showCharts)
                 h('button', { type: 'button', class: 'charttab', id: 'susptab', hidden: true, 'aria-expanded': 'false', 'aria-controls': 'replaysuspbox',
                   title: tr('Show the suspension chart'), 'aria-label': tr('Show the suspension chart'), onclick: () => { setChartOpen('susp', true); trackEvent('setups-suspension-chart-on'); } },
@@ -6133,12 +6134,12 @@ function layout() {
                   h('button', { type: 'button', class: 'chartstrip', id: 'suspstrip', 'aria-expanded': 'true', 'aria-controls': 'replaysuspbox',
                     title: tr('Hide the suspension chart'), 'aria-label': tr('Hide the suspension chart'), onclick: () => setChartOpen('susp', false) }, '◂'),
                   h('div', { class: 'ggbar' },
-                    h('label', { title: tr('Adds the whole run to the chart, faint.') }, h('input', { type: 'checkbox', id: 'suspwhole', checked: localStorage.getItem(SUSP_WHOLE_KEY) !== 'hidden',
+                    h('label', { title: tr('Adds the whole stage to the chart, faint.') }, h('input', { type: 'checkbox', id: 'suspwhole', checked: localStorage.getItem(SUSP_WHOLE_KEY) !== 'hidden',
                       onchange: e => {
                         localStorage.setItem(SUSP_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                         if (RP.susp) RP.susp.cloudStale = true;
                         drawSusp();
-                      } }), tr('Whole run')),
+                      } }), tr('Whole stage')),
                     h('span', { class: 'ggright' },
                       h('button', { type: 'button', class: 'minihelp', id: 'susp-helpbtn', 'aria-expanded': 'false',
                         'aria-controls': 'susp-help', 'aria-label': tr('What the suspension chart shows'), onclick: () => toggleBoxHelp('susp-helpbtn', 'susp-help') }, '?'),
@@ -6170,12 +6171,12 @@ function layout() {
                 h('button', { type: 'button', class: 'chartstrip', id: 'ggstrip', 'aria-expanded': 'true', 'aria-controls': 'replayggbox',
                   title: tr('Hide the G chart'), 'aria-label': tr('Hide the G chart'), onclick: () => setChartOpen('gg', false) }, '◂'),
                 h('div', { class: 'ggbar' },
-                  h('label', { title: tr('Adds the whole run to the chart, faint.') }, h('input', { type: 'checkbox', id: 'ggwhole', checked: localStorage.getItem(GG_WHOLE_KEY) !== 'hidden',
+                  h('label', { title: tr('Adds the whole stage to the chart, faint.') }, h('input', { type: 'checkbox', id: 'ggwhole', checked: localStorage.getItem(GG_WHOLE_KEY) !== 'hidden',
                     onchange: e => {
                       localStorage.setItem(GG_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                       if (RP.gg) RP.gg.cloudStale = true;
                       drawGG();
-                    } }), tr('Whole run')),
+                    } }), tr('Whole stage')),
                   h('span', { class: 'ggright' },
                     h('button', { type: 'button', class: 'minihelp', id: 'gg-helpbtn', 'aria-expanded': 'false',
                       'aria-controls': 'gg-help', 'aria-label': tr('What the G chart shows'), onclick: () => toggleBoxHelp('gg-helpbtn', 'gg-help') }, '?'),
@@ -6206,12 +6207,12 @@ function layout() {
                 h('button', { type: 'button', class: 'chartstrip', id: 'slidestrip', 'aria-expanded': 'true', 'aria-controls': 'replayslidebox',
                   title: tr('Hide the sideways chart'), 'aria-label': tr('Hide the sideways chart'), onclick: () => setChartOpen('slide', false) }, '◂'),
                 h('div', { class: 'ggbar' },
-                  h('label', { title: tr('Adds the whole run to the chart, faint.') }, h('input', { type: 'checkbox', id: 'slidewhole', checked: localStorage.getItem(SLIDE_WHOLE_KEY) !== 'hidden',
+                  h('label', { title: tr('Adds the whole stage to the chart, faint.') }, h('input', { type: 'checkbox', id: 'slidewhole', checked: localStorage.getItem(SLIDE_WHOLE_KEY) !== 'hidden',
                     onchange: e => {
                       localStorage.setItem(SLIDE_WHOLE_KEY, e.target.checked ? 'shown' : 'hidden');
                       if (RP.slide) RP.slide.cloudStale = true;
                       drawSlide();
-                    } }), tr('Whole run')),
+                    } }), tr('Whole stage')),
                   h('span', { class: 'ggright' },
                     h('button', { type: 'button', class: 'minihelp', id: 'slide-helpbtn', 'aria-expanded': 'false',
                       'aria-controls': 'slide-help', 'aria-label': tr('What the sideways chart shows'), onclick: () => toggleBoxHelp('slide-helpbtn', 'slide-help') }, '?'),
