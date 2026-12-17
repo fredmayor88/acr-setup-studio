@@ -93,10 +93,10 @@ test('every text of the replay is the approved wording, exactly', () => {
   assert.doesNotMatch(src, /title: '[^']*press and lift/);
 });
 
-test('the README says the check line warns, not whether the setup fits', () => {
+test('the README says the red box warns, not whether the setup fits', () => {
   // as one line of text: the paragraph is wrapped in the file
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('and a line under it warns when that is most likely not the setup that was driven (the check sees the adjuster ring, the spring rate, the anti-roll bars and the brake bias only)'));
+  assert.ok(readme.includes('and a red box over the picture warns when that is most likely not the setup that was driven (the check sees the adjuster ring, the spring rate, the anti-roll bars and the brake bias only)'));
   // task 4: the brake bias alone
   assert.ok(readme.includes('When only the brake bias differs, the warning is its first sentence alone and nothing is greyed: the bias does not change the replay.'));
   assert.ok(readme.includes('the file holds no setup, unless only the brake bias differs.'));
@@ -356,9 +356,10 @@ test('the brake bias alone off: the first sentence alone; the springs off: the t
     assert.equal(setupOff({ state: 'off', bias }), true);
   }
   assert.equal(setupOff(null), false);
-  // the greying follows setupOff, the panel's place over the charts follows the warning (drawReadout); the suspension chart's greying too
+  // the greying follows setupOff (drawReadout); the suspension chart's greying too
   const r = body('drawReadout');
-  assert.ok(r.includes("box.classList.toggle('offsetup', setupOff(S.replay?.check));\n  box.classList.toggle('warned', Boolean(warn));"));
+  assert.ok(r.includes("box.classList.toggle('offsetup', setupOff(S.replay?.check));"));
+  assert.ok(!r.includes('warned'));
   assert.ok(body('drawSusp').includes('const off = setupOff(R.check), box = c.parentElement;'));
   // the run's file keeps the setup unless the springs say another setup was driven: the bias does not count there
   assert.ok(body('saveRun').includes("const setup = R.check?.state === 'off' ? null"));
@@ -887,14 +888,14 @@ return { longText, latText };`)(
 
 test('drive round 7: the chart box is built in layout with its exact titles and labels, hidden at first', () => {
   const l = shown(body('layout'));
-  assert.ok(srcShown.includes("'G-G chart of the part of the run played so far'"));
+  assert.ok(srcShown.includes("'G-G chart of the stage played so far'"));
   assert.ok(srcShown.includes("'Make the chart bigger'"));
   assert.ok(srcShown.includes("'Make the chart smaller'"));
   assert.match(l, /h\('div', \{ class: 'replayggbox', id: 'replayggbox', hidden: true \}/);
   assert.match(l, /id: 'ggwhole'[^]*'Whole stage'/);
   assert.match(l, /id: 'ggsize'/);
   // round 101: no title (the tooltip shows the value under the mouse), its label stays
-  assert.match(l, /h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the part of the run played so far' \}\)/);
+  assert.match(l, /h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the stage played so far' \}\)/);
   // header first (checkbox left, button right), the canvas under it; the box is in the stage, not in the column that lets the pointer through
   assert.ok(l.indexOf("id: 'ggwhole'") < l.indexOf("id: 'ggsize'") && l.indexOf("id: 'ggsize'") < l.indexOf("id: 'replaygg'"));
   assert.ok(l.indexOf("id: 'replayggbox'") < l.indexOf("class: 'viewctl viewopts'"));
@@ -983,7 +984,7 @@ test('drive round 8: ggXY goes through ggClamp; the help ends with the line abou
 
 test('drive round 8: the README says how to clear the chart', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('(open **G chart** at the left for a chart of the g over the part played so far; double-click it to clear)'));
+  assert.ok(readme.includes('(open **G chart** at the left for a chart of the g over the stage played so far; double-click it to clear)'));
   assert.ok(!readme.includes('tick **G chart**') && !readme.includes('tick **Sideways chart**'), 'round 60: no checkbox to tick');
 });
 
@@ -1286,7 +1287,7 @@ test('drive round 26: the map and the G chart have their own help panels', () =>
   const mapPanel = mapSrc.slice(mapSrc.indexOf("id: 'map-help'"));
   assert.equal([...mapPanel.matchAll(/h\('p', \{\}/g)].length, 7); // round 31: a fifth line, round 43: a sixth, round 84c follow-up 1: the Slides line
   const m1 = mapPanel.indexOf("'Map colours: red where the car slows down, green where it speeds up.'");
-  const m1b = mapPanel.indexOf("'Orange edge on the line: the best slides of the run, 7 at most. The stronger the colour, the higher that slide\\'s score.'");
+  const m1b = mapPanel.indexOf("'Orange edge on the line: the best slides of the stage, 7 at most. The stronger the colour, the higher that slide\\'s score.'");
   assert.ok(m1b > m1 && m1b < mapPanel.indexOf("'Click the line"), 'round 43: the slides line straight after the colours line');
   const m2 = mapPanel.indexOf("'Click the line on the map to jump to that place.'");
   const m3 = mapPanel.indexOf("'Scroll over the map to zoom in and out.'");
@@ -1437,7 +1438,7 @@ test('drive round 31: a double-click on an empty place of the map centres the ca
   assert.ok(!/preventDefault|stopPropagation|RP\.mapPan|RP\.dirty/.test(dbl.replace(branch[0], '')), 'nothing outside that branch');
 });
 
-test('drive round 32: the panel of values says when the setup is not the one driven, and greys what depends on it', () => {
+test('drive round 32: the panel of values greys what depends on the setup when it is not the one driven; the warning is only in the red box', () => {
   // round 96: the warning's three sentences, each written once (in checkText), so every place shows the same three
   for (const s of ['This is most likely not the setup you drove.', 'The replay may not be exact.', 'Select the setup you drove in the list on the left.']) {
     assert.equal(src.split(s).length, 2, `written once: ${s}`);
@@ -1445,14 +1446,14 @@ test('drive round 32: the panel of values says when the setup is not the one dri
   }
   // round 102: drawReadout, on every car
   const b = body('drawReadout');
-  assert.match(b, /const warn = S\.replay \? checkText\(S\.replay\.check\) : '';/);
-  // task 4: greyed when the springs say so (setupOff); the warning itself lifts the box (warned)
+  // task 4: greyed when the springs say so (setupOff)
   assert.match(b, /box\.classList\.toggle\('offsetup', setupOff\(S\.replay\?\.check\)\);/);
-  assert.match(b, /box\.classList\.toggle\('warned', Boolean\(warn\)\);/);
-  // open: the line over the row of the two panels, only when the text is not empty
-  // its words on the alert red (alertmark), as the box over the replay's picture
-  assert.ok(b.includes("box.replaceChildren(...(warn ? [h('p', { class: 'readwarn' }, h('span', { class: 'alertmark' }, warn))] : []), parts.row);"), 'the line before the panels');
-  assert.ok(b.indexOf('const warn') < b.indexOf('box.replaceChildren('));
+  // the warning is shown once, in the red box over the replay's picture (showSetupAlert); the panel has no line for it
+  assert.ok(!/checkText|warn/.test(b));
+  assert.equal(src.split('checkText(').length - 1, 2, 'its definition and showSetupAlert');
+  assert.ok(body('showSetupAlert').includes('checkText('));
+  for (const gone of ['readwarn', 'alertmark', "'warned'"]) assert.ok(!src.includes(gone) && !css.includes(gone.replace(/'/g, '')), gone);
+  assert.ok(!css.includes('.warned'));
   // css
   const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => [m[1].trim(), m[2]]).filter(([sel]) => sel.includes('.offsetup'));
   const grey = rules.filter(([, body]) => body.includes('var(--muted-text)') && body.includes('opacity:.55'));
@@ -1460,7 +1461,7 @@ test('drive round 32: the panel of values says when the setup is not the one dri
   // the details' value cells: Spring, Stiffness, Tyre, Stops, Spin / lock (round 105 fix 4)
   for (const n of [2, 3, 4, 5, 6]) assert.ok(names.includes(`.readout.offsetup .simtable td:nth-child(${n})`), `cell ${n}`);
   assert.ok(names.includes('.readout.offsetup .arbline'));
-  assert.ok(!rules.some(([sel]) => /nth-child\(1\)|thead|\bth\b|\.readwarn/.test(sel)), 'the names, the head and the warning stay');
+  assert.ok(!rules.some(([sel]) => /nth-child\(1\)|thead|\bth\b/.test(sel)), 'the names and the head stay');
   // round 66: the tyre column is greyed through the same rule (one rule with these declarations), and `in the air` loses its accent
   assert.equal(grey.length, 1, 'one grey rule, no second rule with the same declarations');
   const air = rules.find(([sel]) => /\.air\b/.test(sel));
@@ -1475,11 +1476,9 @@ test('drive round 32: the panel of values says when the setup is not the one dri
   assert.match(stop[1], /color:var\(--muted-text\)/);
   // round 98: the main panel's drawing greyed as well
   assert.match(css, /\.readout\.offsetup \.readsvg\{opacity:\.55;filter:grayscale\(1\)\}/);
-  // round 60: no margin; open, the line is 24 px high under its text (see the round 35 test)
-  assert.match(css, /\.readout \.readwarn\{[^}]*margin:0[;}]/);
-  assert.doesNotMatch(css.match(/\.readout \.readwarn\{[^}]*\}/)[0], /color/, 'the colour is .bad\'s');
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(readme.includes('the panel of values says it too and greys the values worked out from the setup.'));
+  assert.ok(readme.includes('the panel of values greys the values worked out from the setup.'));
+  assert.ok(!readme.includes('says it too'));
   assert.ok(!readme.includes('table of values'), 'round 102: no table of values in the README');
 });
 
@@ -1635,14 +1634,13 @@ test('drive round 60: the panel collapses to a short bar with its button, which 
   f.set(true, false);
   assert.equal(help.hidden, false, 'opening leaves the help as it is');
   assert.ok(!('acr-setup-studio-readout' in kept), 'keep = false stores nothing');
-  // collapsed: one line, the button's room, the word, and the warning after it whenever there is one; nothing else
+  // collapsed: one line, the button's room and the word; nothing else
   const bar = r.slice(r.indexOf('if (!readoutOpen)'), r.indexOf('return;', r.indexOf('if (!readoutOpen)')));
   assert.ok(bar.length > 0, 'a branch for the collapsed bar');
-  assert.match(bar, /box\.replaceChildren\(h\('div', \{ class: 'readbar' \}, h\('span', \{\}, look\.folded\), \.\.\.\(warn \? \[h\('span', \{ class: 'readwarn' \}, h\('span', \{ class: 'alertmark' \}, warn\)\)\] : \[\]\)\)\);/);
+  assert.ok(bar.includes("box.replaceChildren(h('div', { class: 'readbar' }, h('span', {}, look.folded)));"));
   assert.equal(panelLook().folded, 'Suspension', 'the word (round 102: panelWords\')');
-  assert.ok(r.indexOf('const warn = ') < r.indexOf('if (!readoutOpen)'), 'the warning is worked out first, at every redraw');
   assert.ok(r.indexOf('if (!readoutOpen)') < r.indexOf('drawPanel('), 'before the panel is drawn');
-  // css: the button at the box's top left corner, the same place open or collapsed, with or without a warning
+  // css: the button at the box's top left corner, the same place open or collapsed
   const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
   const decl = (sel, prop) => {
     const m = rules.filter(([s]) => s.split(',').map(x => x.trim()).includes(sel)).map(([, b]) => b.match(new RegExp(`(?:^|;)${prop}:([^;]+)`))).find(Boolean);
@@ -1660,14 +1658,10 @@ test('drive round 60: the panel collapses to a short bar with its button, which 
   assert.deepEqual([decl(PANEL_OPEN, 'left'), decl(PANEL_OPEN, 'top')], ['1px', '1px']);
   // round 103 (A9): the ? in the box's bottom left corner, never beside the fold button
   assert.deepEqual([decl('#readout-helpbtn', 'left'), decl('#readout-helpbtn', 'bottom'), decl('#readout-helpbtn', 'top')], ['5px', '5px', undefined]);
-  // the open warning line starts after the button and is as high as the head row; the bar's line too
-  assert.equal(Number.parseFloat(decl('.readout > .readwarn', 'padding-left')), fw + 4);
   // fix 1: the bar's line is the button's height, so the box is 1 + 6 + 18 + 6 + 1 = 32 px tall (was 44 measured)
   assert.equal(Number.parseFloat(decl('.readbar', 'line-height')), 18);
   assert.ok(1 + 6 + Number.parseFloat(decl('.readbar', 'line-height')) + 6 + 1 <= 32, 'the collapsed bar at most 32 px');
   assert.ok(Number.parseFloat(decl('.readbar', 'padding-left')) >= fw + 4, 'the word after the button');
-  assert.equal(decl('.readbar', 'flex-wrap'), 'wrap', 'a warning that does not fit goes on the next line, never cut off');
-  assert.ok(!rules.some(([s, b]) => /readbar|readwarn/.test(s) && /overflow|text-overflow|nowrap/.test(b)), 'nothing cuts the warning');
   // collapsed: the ? and its panel are not shown; with no table at all, neither is the button
   assert.match(css, /\.readoutwrap\.folded #readout-helpbtn,\.readoutwrap\.folded #readout-help\{display:none\}/);
   assert.match(css, /\.readout\[hidden\] ~ #readout-fold\{display:none\}/);
@@ -1676,7 +1670,7 @@ test('drive round 60: the panel collapses to a short bar with its button, which 
   assert.match(css, /\.readout\{[^}]*pointer-events:none/);
 });
 
-test('drive round 35 (round 102: the details\' head row and the warning line, the ? in its corner)', () => {
+test('drive round 35 (round 102: the details\' head row, the ? in its corner)', () => {
   const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
   const decl = (sel, prop) => {
     const r = rules.filter(([s]) => s.split(',').map(x => x.trim()).includes(sel)).map(([, b]) => b.match(new RegExp(`(?:^|;)${prop}:([^;]+)`))).find(Boolean);
@@ -1697,72 +1691,9 @@ test('drive round 35 (round 102: the details\' head row and the warning line, th
   assert.equal(button, 18);
   assert.equal(Number.parseFloat(decl('#readout-fold', 'height')), button);
   assert.equal(Number.parseFloat(decl('#readout-fold', 'top')), 7);
-  // the warning line: 18 px lines and 6 px under them, no margin
-  assert.equal(Number.parseFloat(decl('.readout > .readwarn', 'line-height')), 18);
-  assert.equal(decl('.readout .readwarn', 'margin'), '0');
-  assert.equal(18 + Number.parseFloat(decl('.readout > .readwarn', 'padding-bottom')), 24);
-  // round 103 (A9): the ? stands on the box's bottom edge, so a warning over the panels never moves it onto them
+  // round 103 (A9): the ? stands on the box's bottom edge
   assert.equal(decl('#readout-helpbtn', 'bottom'), '5px');
   assert.equal(decl('#readout-helpbtn', 'top'), undefined);
-});
-
-// Round 96: the warning is always shown whole. The browser lays it out, so these hold the rules that let it wrap and grow,
-// and work out with an estimate how many lines it takes at a width: charUnits (a wide character is two units), one unit
-// of the 11.5 px text taken as 5.75 px; a line breaks at a space, or anywhere between two wide characters.
-const WARN_EN = 'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.';
-const WARN_JA = 'これはおそらく、走ったときのセットアップではありません。リプレイは正確でない可能性があります。左のリストから、走ったときのセットアップを選んでください。';
-function warnLines(text, room, unit = 5.75) {
-  let lines = 1, used = 0;
-  for (const piece of text.match(/[⺀-￿]|[^\s⺀-￿]+\s*/g)) {
-    const w = charUnits(piece.trimEnd()) * unit;
-    if (used > 0 && used + w > room) { lines++; used = 0; }
-    used += charUnits(piece) * unit;
-  }
-  return lines;
-}
-
-test('drive round 96: the warning never makes the panel wider; it wraps, and each line it needs makes the box 18 px taller', () => {
-  const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
-  const decl = (sel, prop) => {
-    const m = rules.filter(([s]) => s.split(',').map(x => x.trim()).includes(sel)).map(([, b]) => b.match(new RegExp(`(?:^|;)${prop}:([^;]+)`))).find(Boolean);
-    return m && m[1].trim();
-  };
-  // open: width 0 and at least the box's whole width, as the anti-roll bars' line: it adds nothing to the box's width, which
-  // the panels decide (panelWords knows nothing of the warning), and it wraps inside it; on a view narrower than the
-  // panels it is held to what the view shows (the box starts 20 px in, and 20 px are kept at the right)
-  assert.equal(decl('.readout > .readwarn', 'width'), '0');
-  assert.equal(decl('.readout > .readwarn', 'min-width'), 'min(100%, calc(100cqw - 40px))');
-  assert.equal(decl('.readout > .readwarn', 'box-sizing'), 'border-box', 'the button\'s room inside that width');
-  assert.equal(decl('.readout .readwarn', 'white-space'), 'normal');
-  assert.doesNotMatch(body('panelWords'), /warn|checkText/);
-  // folded: the warning on lines of its own under the word; the bar at most 74ch, and never wider than the view shows
-  assert.equal(decl('.readbar', 'max-width'), 'min(74ch, calc(100cqw - 62px))');
-  assert.equal(decl('.readbar', 'flex-wrap'), 'wrap');
-  // nothing holds the height or cuts the text, in either state (drive round 98 fix 2: the main panel's drawing has
-  // its own fixed size, readsvg; the box around it still grows with the warning's lines)
-  assert.ok(!rules.some(([s, b]) => /readout|readwarn|readbar/.test(s) && !/simtable|arbline|helpbtn|readout-help|readout-fold|readoutwrap|^\.readout \.(readsvg|readpedals)$/.test(s)
-    && /(^|;)(height|max-height|overflow|text-overflow|white-space:nowrap)/.test(b)), 'no height and no overflow on the box, the warning or the bar');
-  // the sizes: open, the details closed, the row is the drawing (PANEL.W), 4 px and the details button's 15 px (app.css
-  // .readmore), the same on every car; the text after the button's 22 px and before the 9 px at the right; a view 360 px
-  // wide (the warning held to 320 px); folded, 74ch of the sans text (about 6.4 px each)
-  const W = Number(src.match(/\nconst PANEL = \{ W: (\d+),/)[1]);
-  assert.equal(decl('.readout .readmore', 'width'), '15px');
-  assert.equal(decl('.readout .readmore', 'margin-left'), '4px');
-  const open = W + 4 + 15;
-  const line = Number.parseFloat(decl('.readout > .readwarn', 'line-height'));
-  const under = Number.parseFloat(decl('.readout > .readwarn', 'padding-bottom'));
-  const barLine = Number.parseFloat(decl('.readbar', 'line-height'));
-  assert.equal(decl('.readout:has(> .readpanel) > .readwarn', 'padding-right'), '9px');
-  for (const [text, room, folded, want] of [[WARN_EN, open - 9, 74 * 6.4, [3, 2]], [WARN_JA, open - 9, 74 * 6.4, [3, 2]],
-    [WARN_EN, 320, 360 - 62, [3, 3]], [WARN_JA, 320, 360 - 62, [4, 4]]]) {
-    const n = [warnLines(text, room - 22), warnLines(text, folded)];
-    assert.deepEqual(n, want, `${text.slice(0, 10)}… at ${Math.round(room)} px`);
-    // open: the warning is 18 px a line and 6 under it; the box is that much taller than with no warning, and the
-    // panels move down by it (the ? with the box's bottom)
-    assert.equal(n[0] * line + under, 18 * n[0] + 6);
-    // folded: the word's line, then the warning's lines: 32 px and 18 px a line
-    assert.equal(1 + 6 + barLine * (1 + n[1]) + 6 + 1, 32 + 18 * n[1]);
-  }
 });
 
 test('drive round 96: the ? stands under the warning however many lines it takes (round 102: in the box\'s bottom left corner); the replay row sizes the view again', () => {
@@ -1799,18 +1730,10 @@ const cssDecl = (sel, prop) => {
   return m && m[1].trim();
 };
 
-test('drive round 96 fix 1: while the warning shows, and only then, the panel of values lies over the chart column', () => {
-  // the chart column over the view at z-index 1 (round 60); the panel's wrapper over it only with the box marked warned,
-  // which drawReadout sets exactly when there is a warning (round 32; task 4: offsetup only greys, and the brake bias alone
-  // warns without it), open or folded (before the folded branch)
-  const charts = Number(cssDecl('.replayboxes', 'z-index'));
-  assert.equal(charts, 1);
-  const over = cssRules().filter(([s, b]) => /\.readoutwrap/.test(s) && /(^|;)z-index:/.test(b));
-  assert.deepEqual(over.map(([s]) => s), ['.readoutwrap:has(> .readout.warned)'], 'one rule, and it needs the warning');
-  assert.ok(Number(cssDecl('.readoutwrap:has(> .readout.warned)', 'z-index')) > charts);
-  assert.equal(cssDecl('.readoutwrap', 'z-index'), undefined, 'no z-index without the warning');
-  const r = body('drawReadout');
-  assert.ok(r.indexOf("box.classList.toggle('warned', Boolean(warn));") < r.indexOf('if (!readoutOpen)'), 'folded too');
+test('drive round 96 fix 1 (now): the panel of values never lies over the chart column; the setup warning is in the red box', () => {
+  // the chart column over the view at z-index 1 (round 60); no rule lifts the panel's wrapper over it
+  assert.equal(Number(cssDecl('.replayboxes', 'z-index')), 1);
+  assert.deepEqual(cssRules().filter(([s, b]) => /\.readoutwrap/.test(s) && /(^|;)z-index:/.test(b)), []);
   // the wrapper and the box still let the pointer through to the charts under them; the buttons and the panel take it
   assert.equal(cssDecl('.readoutwrap', 'pointer-events'), 'none');
   assert.equal(cssDecl('.readout', 'pointer-events'), 'none');
@@ -2033,9 +1956,8 @@ test('drive round 96 fix 2: the options row is watched too, so the view\'s help 
   assert.equal(cssDecl('.viewopts .viewrow', 'position'), 'relative');
   // readoutResized fits every open panel whatever was resized
   assert.match(body('readoutResized'), /\n {2}fitHelps\(\);\n\}/);
-  // the chart column over the table while one of its panels is open, over the warning's 2 too
+  // the chart column over the table while one of its panels is open
   assert.equal(cssDecl('.replayboxes:has(.boxhelp:not([hidden]))', 'z-index'), '3');
-  assert.equal(cssDecl('.readoutwrap:has(> .readout.warned)', 'z-index'), '2');
   assert.equal(cssDecl('.replayboxes', 'z-index'), '1');
 });
 
@@ -2899,7 +2821,7 @@ test('drive round 42: the sideways box is built in layout beside the G chart box
   assert.match(bar, /onclick: \(\) => toggleBoxHelp\('slide-helpbtn', 'slide-help'\)/);
   assert.match(bar, /onclick: \(\) => setSlideSize\(!\$\('#replayslidebox'\)\.classList\.contains\('big'\)\)/);
   // round 101: no title (the tooltip shows the value under the mouse), its label stays
-  assert.match(box, /h\('canvas', \{ class: 'replayslide', id: 'replayslide', role: 'img',\s*'aria-label': 'Sideways chart of the part of the run played so far' \}\)/);
+  assert.match(box, /h\('canvas', \{ class: 'replayslide', id: 'replayslide', role: 'img',\s*'aria-label': 'Sideways chart of the stage played so far' \}\)/);
   assert.ok(box.indexOf("id: 'replayslide'") < box.indexOf("id: 'slidescore'"), 'the score line under the canvas');
   // round 88: the words and the value's span are one key, put together by withNodes
   assert.match(box, /h\('div', \{ class: 'slidescore', id: 'slidescore' \}, \.\.\.withNodes\('Sideways score: \{0\}', h\('span', \{ id: 'slidescoreval' \}, '–'\)\),/);
@@ -2909,9 +2831,9 @@ test('drive round 42: the sideways box is built in layout beside the G chart box
   assert.match(panel, /^id: 'slide-help', hidden: true/);
   assert.equal([...panel.matchAll(/h\('p', \{\}/g)].length, 4); // round 50: a paragraph on the list of the best slides
   const p1 = panel.indexOf("'The triangle at the bottom is the car. The dot moves away from it when the car slides: to the left in a left turn, to the right in a right turn. The dot\\'s angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h.'");
-  const p2 = panel.indexOf("'Sideways score: one number for the whole run. Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds. Only slides between the start and the finish count. A smooth slide counts in full: the angle goes up once and comes down once. If the angle goes up and down more than that, the slide loses part of its score. A slide counts when its angle is over 5° for at least 0.3 s. A slide that ends with the car stopped scores nothing.'");
+  const p2 = panel.indexOf("'Sideways score: one number for the stage. Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds. Only slides between the start and the finish count. A smooth slide counts in full: the angle goes up once and comes down once. If the angle goes up and down more than that, the slide loses part of its score. A slide counts when its angle is over 5° for at least 0.3 s. A slide that ends with the car stopped scores nothing.'");
   // round 52: the list holds every slide of the run
-  const p2b = panel.indexOf("h('p', {}, 'The arrow next to the score opens the list of all the slides of the run, the best first. Click a slide to jump to its start.')");
+  const p2b = panel.indexOf("h('p', {}, 'The arrow next to the score opens the list of all the slides of the stage, the best first. Click a slide to jump to its start.')");
   const p3 = panel.indexOf("'Double-click the sideways chart to clear the part you have played.'");
   assert.ok(p1 > 0 && p2 > p1 && p2b > p2 && p3 > p2b, 'four paragraphs in order, the list one between the score and the double-click');
   assert.ok(!l.includes("class: 'simhelp', id: 'slide-help'"));
@@ -3081,7 +3003,7 @@ test('drive round 42 fix 1: the column of boxes lets the pointer through; the tw
 test('drive round 43: the best slides are an orange band under the line of the map, with a Slides checkbox beside Colours and a line in the help', () => {
   const l = shown(body('layout'));
   // the checkbox: directly after Colours, the same look, its key and its title
-  assert.match(l, /h\('label', \{ class: 'mapcolwrap', id: 'mapslidewrap',\s*title: 'Orange edge: the best slides of the run\. The stronger the colour, the higher the slide\\'s score\.' \},\s*h\('input', \{ type: 'checkbox', id: 'mapslides'[^]*'Slides'\)/);
+  assert.match(l, /h\('label', \{ class: 'mapcolwrap', id: 'mapslidewrap',\s*title: 'Orange edge: the best slides of the stage\. The stronger the colour, the higher the slide\\'s score\.' \},\s*h\('input', \{ type: 'checkbox', id: 'mapslides'[^]*'Slides'\)/);
   assert.ok(l.indexOf("'Colours'") >= 0 && l.indexOf("id: 'mapslidewrap'") > l.indexOf("'Colours'") &&l.indexOf("id: 'mapslidewrap'") < l.indexOf("id: 'map-helpbtn'"), 'between Colours and the ?');
   assert.ok(src.includes("const MAPSLIDES_KEY = 'acr-setup-studio-mapslides';"));
   assert.match(l, /checked: localStorage\.getItem\(MAPSLIDES_KEY\) === '1'/);
@@ -3091,7 +3013,7 @@ test('drive round 43: the best slides are an orange band under the line of the m
   // the help: one more paragraph straight after the colours one (round 84c follow-up 1: then the Slides checkbox's line)
   const mapSrc = l.slice(l.indexOf("id: 'replaymapbox'"), l.indexOf("id: 'replayggbox'"));
   const panel = mapSrc.slice(mapSrc.indexOf("id: 'map-help'"));
-  assert.match(panel, /'Map colours: red where the car slows down, green where it speeds up\.'\),\s*h\('p', \{\}, 'Orange edge on the line: the best slides of the run, 7 at most\. The stronger the colour, the higher that slide\\'s score\.'\),\s*h\('p', \{\}, 'Slides: this checkbox shows or hides the orange edge\.'\),\s*h\('p', \{\}, 'Click the line/);
+  assert.match(panel, /'Map colours: red where the car slows down, green where it speeds up\.'\),\s*h\('p', \{\}, 'Orange edge on the line: the best slides of the stage, 7 at most\. The stronger the colour, the higher that slide\\'s score\.'\),\s*h\('p', \{\}, 'Slides: this checkbox shows or hides the orange edge\.'\),\s*h\('p', \{\}, 'Click the line/);
   assert.ok(!src.includes('the more the car moved sideways'), 'round 50: the old texts are gone');
   // the drawing: before the line; --slide, 9.5 px, round joins and caps; alpha 0.4 + 0.55 v on both parts
   const m = body('drawMap');
@@ -3243,7 +3165,7 @@ test('drive round 50: the rows are built from slides() once per run, not when a 
   assert.match(f, /h\('button', \{ type: 'button', class: 'sliderow', title: 'Jump to the start of this slide', onclick: \(\) => \{ trackEvent\('setups-slide-jump'\); jumpToSlide\(cols\.t\[s\.from\]\); \} \}/);
   assert.match(f, /slideRowTexts\(k, cols\.t\[s\.from\] - cols\.t\[0\], s\.score\)/);
   assert.match(f, /h\('span', \{ class: 'place' \}, place\), h\('span', \{\}, start\), h\('span', \{ class: 'score' \}, score\)/);
-  assert.match(f, /best\.length \?[^]*: \[h\('div', \{ class: 'slidenone' \}, 'No slides in this run\.'\)\]/);
+  assert.match(f, /best\.length \?[^]*: \[h\('div', \{ class: 'slidenone' \}, 'No slides in this stage\.'\)\]/);
   assert.match(f, /list\.replaceChildren\(/);
   // once per loaded run: when the run is taken on, and nowhere else
   assert.match(body('useReplay'), /fillSlideList\(cols\);/);
@@ -3343,7 +3265,7 @@ test('drive round 51: the help of the timeline has a line for the orange blocks,
   const b = shown(body('renderReplayBar'));
   const help = b.slice(b.indexOf("id: 'replay-help'"));
   const bump = "h('p', {}, h('span', { class: 'swatch bump' }), 'Along the bottom: a wheel is on its bump stop, with the setup selected here.'),";
-  const slide = "h('p', {}, h('span', { class: 'swatch slide' }), 'Orange: the best slides of the run, the same as on the map. The Slides checkbox on the map turns them on.'),";
+  const slide = "h('p', {}, h('span', { class: 'swatch slide' }), 'Orange: the best slides of the stage, the same as on the map. The Slides checkbox on the map turns them on.'),";
   // drive round 154: the lines of the new marks and their checkboxes come between them; the slides line after those
   const off = "h('p', {}, 'The Bottoming out and Body hits checkboxes turn these marks off.'),";
   assert.ok(help.includes(off + '\n        ' + slide), 'directly after the line of the checkboxes');
@@ -3558,10 +3480,10 @@ test('drive round 52: the list holds every ranked slide, the map and the timelin
   assert.match(map, /list = slides\(cols\);/);
   assert.match(tel, /export function slides\(cols, most = 7\)/);
   // the help says so; the old line is gone
-  assert.ok(srcShown.includes("h('p', {}, 'The arrow next to the score opens the list of all the slides of the run, the best first. Click a slide to jump to its start.')"));
+  assert.ok(srcShown.includes("h('p', {}, 'The arrow next to the score opens the list of all the slides of the stage, the best first. Click a slide to jump to its start.')"));
   assert.ok(!srcShown.includes('7 at most. Click a slide'), 'round 88 fix 1: read as it shows, its sentences joined');
   // the row's title and the empty line stay
-  assert.ok(srcShown.includes("title: 'Jump to the start of this slide'") && srcShown.includes("'No slides in this run.'"));
+  assert.ok(srcShown.includes("title: 'Jump to the start of this slide'") && srcShown.includes("'No slides in this stage.'"));
 });
 
 test('drive round 52: the list scrolls under a sticky, opaque heading; the place is a right-aligned column three digits wide', () => {
@@ -4601,7 +4523,7 @@ test('drive round 84c: the timeline\'s help is its six lines (drive round 154: t
     ['end', 'Along the bottom: the bump stop of a wheel is fully pressed in, with the setup selected here. It cannot push back any harder.'],
     ['hit', 'Above the bottom row: the body of the car hits something, the ground or an obstacle. The page finds it from a push up on the car that does not come through the tyres.'],
     ['', 'The Bottoming out and Body hits checkboxes turn these marks off.'],
-    ['slide', 'Orange: the best slides of the run, the same as on the map. The Slides checkbox on the map turns them on.'],
+    ['slide', 'Orange: the best slides of the stage, the same as on the map. The Slides checkbox on the map turns them on.'],
     ['', 'Scroll over the timeline to zoom in and out. Shift and scroll moves it, and so does a drag with the right mouse button.'],
   ]);
   assert.equal([...help.matchAll(/h\('p'/g)].length, 10, 'no other line');
@@ -4672,7 +4594,7 @@ function boxHelpLines(id, until) {
 test('drive round 84c follow-up 1: the map\'s help is its seven lines, the Slides checkbox\'s straight after the orange edge\'s', () => {
   assert.deepEqual(boxHelpLines('map-help', "id: 'susptab'"), [ // round 99: the suspension chart's tab comes next
     'Map colours: red where the car slows down, green where it speeds up.',
-    'Orange edge on the line: the best slides of the run, 7 at most. The stronger the colour, the higher that slide\'s score.',
+    'Orange edge on the line: the best slides of the stage, 7 at most. The stronger the colour, the higher that slide\'s score.',
     'Slides: this checkbox shows or hides the orange edge.',
     'Click the line on the map to jump to that place.',
     'Scroll over the map to zoom in and out.',
@@ -4850,7 +4772,7 @@ test('drive round 99: the suspension chart\'s box is built in layout under the m
   assert.ok(bar.includes("'aria-controls': 'susp-help', 'aria-label': 'What the suspension chart shows', onclick: () => toggleBoxHelp('susp-helpbtn', 'susp-help') }, '?')"));
   assert.match(bar, /onclick: \(\) => setSuspSize\(!\$\('#replaysuspbox'\)\.classList\.contains\('big'\)\)/);
   // round 101: no title (the tooltip shows the value under the mouse), its label stays
-  assert.match(box, /h\('canvas', \{ class: 'replaysusp', id: 'replaysusp', role: 'img',\s*'aria-label': 'Chart of the suspension travel used in the part of the run played so far' \}\)/);
+  assert.match(box, /h\('canvas', \{ class: 'replaysusp', id: 'replaysusp', role: 'img',\s*'aria-label': 'Chart of the suspension travel used in the stage played so far' \}\)/);
   assert.deepEqual(boxHelpLines('susp-help', "class: 'replayboxes'"), [
     'The chart shows how much of its travel each wheel uses.',
     'Each bar is one wheel, seen from above with the front of the car at the top.',
@@ -4899,7 +4821,6 @@ test('drive round 98 fix 1: the suspension chart lies over the bottom right colu
   assert.equal(cssDecl('.replaysuspbox:has(.boxhelp:not([hidden]))', 'z-index'), cssDecl('.replayboxes:has(.boxhelp:not([hidden]))', 'z-index'));
   for (const sel of ['.viewctl', '.viewctl.viewopts', '.viewopts .viewrow']) assert.equal(cssDecl(sel, 'z-index'), undefined, sel);
   assert.ok(Number(cssDecl('.boxhelp', 'z-index')) > 0 && Number(cssDecl('#simhelp', 'z-index')) > 3);
-  assert.equal(cssDecl('.readoutwrap:has(> .readout.warned)', 'z-index'), '2');
   // the room: from the box's top to 10 px above the stage's bottom, less the box's border and bar; written only when it
   // changes, with the chart drawn again for it; nothing while the box is hidden
   const props = {};
@@ -7659,7 +7580,7 @@ async function handPage() {
 test('drive round 147: the button Auto in the G chart\'s box, over the canvas\'s top left corner, with its text, title and label, hidden at first', () => {
   const l = shown(body('layout'));
   const gg = l.slice(l.indexOf("id: 'replayggbox'"), l.indexOf("id: 'slidetab'"));
-  assert.match(gg, /h\('div', \{ class: 'ggplot' \},\s*h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the part of the run played so far' \}\),\s*h\('button', \{ type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: 'Use the scale that fits this run',\s*'aria-label': 'Use the scale that fits this run', onclick: ggAuto \}, 'Auto'\)\)/);
+  assert.match(gg, /h\('div', \{ class: 'ggplot' \},\s*h\('canvas', \{ class: 'replaygg', id: 'replaygg', role: 'img',\s*'aria-label': 'G-G chart of the stage played so far' \}\),\s*h\('button', \{ type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: 'Use the scale that fits this run',\s*'aria-label': 'Use the scale that fits this run', onclick: ggAuto \}, 'Auto'\)\)/);
   assert.ok(gg.indexOf("id: 'ggauto'") > gg.indexOf("id: 'replaygg'") && gg.indexOf("id: 'ggauto'") < gg.indexOf("id: 'gg-help'"), 'after the canvas, before the help');
   for (const text of ['Auto', 'Use the scale that fits this run']) assert.ok(srcShown.includes(`'${text}'`), text);
   // the box the button is placed in: the canvas's own size; the button in its top left corner, over the canvas, in the look of

@@ -1303,7 +1303,7 @@ const hListening = (...args) => Object.assign(h(...args), { addEventListener() {
 
 test('in another language: the map\'s help panel, built by layout, its sentences joined as Japanese writes them', () => withTable({
   'Map colours: red where the car slows down, green where it speeds up.': '色：減速は赤、加速は緑。',
-  'Orange edge on the line: the best slides of the run, 7 at most.': 'オレンジの縁：ベストスライド。',
+  'Orange edge on the line: the best slides of the stage, 7 at most.': 'オレンジの縁：ベストスライド。',
   "The stronger the colour, the higher that slide's score.": '濃いほど高得点。',
   'Slides: this checkbox shows or hides the orange edge.': 'スライド：縁の表示。',
   'Click the line on the map to jump to that place.': 'クリックで移動。',
@@ -1326,7 +1326,7 @@ test('in another language: the timeline\'s help panel, its sentences joined as J
   'Higher means further in.': '高いほど縮む。',
   'Along the top: a wheel is in the air.': '上端：浮いている。',
   'Along the bottom: a wheel is on its bump stop, with the setup selected here.': '下端：バンプストップ。',
-  'Orange: the best slides of the run, the same as on the map.': 'オレンジ：ベストスライド。',
+  'Orange: the best slides of the stage, the same as on the map.': 'オレンジ：ベストスライド。',
   'The Slides checkbox on the map turns them on.': 'マップで表示。',
   'Scroll over the timeline to zoom in and out.': 'スクロールでズーム。',
   'Shift and scroll moves it, and so does a drag with the right mouse button.': 'Shift+スクロールで移動。',
@@ -1372,46 +1372,29 @@ test('in another language: the replay\'s line without the check\'s words (they a
   });
 });
 
-test('drive round 96: the panel\'s warning, open and folded, is the three sentences, in English and in Japanese; the columns\' widths stay', async () => {
-  // the page's own checkText, and the panel drawn with what it says
-  const checkText = c => scoped(body('checkText'), {}, 'checkText')(c);
+test('the setup warning is only in the red box over the picture: the panel of values shows none, open or folded; the columns\' widths stay', async () => {
   const snap = [corner('front', 1), corner('front', -1), corner('rear', 1), corner('rear', -1)];
-  const draw = async () => {
-    const page = await panelPage();
-    page.set({ S: page.pageS({ replay: { check: { state: 'off' }, cols: {} } }) });
-    page.details(true);
-    const warn = checkText({ state: 'off' });
-    const shown = () => {
-      const box = page.draw(snap, { front: 0, rear: 0 }, 0.5, 0.5);
-      return { warn: box.kids.filter(k => k.attrs?.class === 'readwarn').map(text), widths: detailsView(page).widths };
-    };
-    page.now.warn = warn;
-    const open = shown();
-    page.now.warn = '';
-    const plain = shown();
-    page.now.warn = warn;
-    page.set({ open: false });
-    const folded = page.draw(snap, {}, 0.5, 0.5).kids.map(k => [k.attrs.class, ...k.kids.map(text)]);
-    return { warn, open, plain, folded };
+  const page = await panelPage();
+  page.set({ S: page.pageS({ replay: { check: { state: 'off' }, cols: {} } }) });
+  page.details(true);
+  const shown = () => {
+    const box = page.draw(snap, { front: 0, rear: 0 }, 0.5, 0.5);
+    return { kids: box.kids.map(k => k.attrs?.class), widths: detailsView(page).widths };
   };
-  const en = await draw();
-  const EN = 'This is most likely not the setup you drove. The replay may not be exact. Select the setup you drove in the list on the left.';
-  assert.equal(en.warn, EN);
-  assert.equal(checkText({ state: 'fits' }), '');
-  assert.deepEqual(en.open.warn, [EN]);
-  assert.deepEqual(en.plain.warn, []);
-  assert.deepEqual(en.folded, [['readbar', 'Suspension', EN]]);
-  assert.deepEqual(en.open.widths, en.plain.widths, 'the warning is not part of the width estimate');
-  // in Japanese (the language file, wide characters): the same, with the sentences joined without spaces
-  const ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
-  await withTable(ja, async () => {
-    const j = await draw();
-    const JA = 'これはおそらく、走ったときのセットアップではありません。リプレイは正確でない可能性があります。左のリストから、走ったときのセットアップを選んでください。';
-    assert.equal(j.warn, JA);
-    assert.deepEqual(j.open.warn, [JA]);
-    assert.deepEqual(j.folded, [['readbar', ja.Suspension, JA]]);
-    assert.deepEqual(j.open.widths, j.plain.widths, 'the warning is not part of the width estimate');
-  });
+  page.now.warn = 'This is most likely not the setup you drove.';
+  const open = shown();
+  page.now.warn = '';
+  const plain = shown();
+  assert.deepEqual(open.kids, ['readpanel']);
+  assert.deepEqual(plain.kids, ['readpanel']);
+  assert.deepEqual(open.widths, plain.widths);
+  page.now.warn = 'This is most likely not the setup you drove.';
+  page.set({ open: false });
+  assert.deepEqual(page.draw(snap, {}, 0.5, 0.5).kids.map(k => [k.attrs.class, ...k.kids.map(text)]), [['readbar', 'Suspension']]);
+  // the warning's words are worked out for the red box alone
+  assert.ok(!body('drawReadout').includes('checkText'));
+  assert.deepEqual([...src.matchAll(/checkText\(/g)].length, 2, 'its own definition and showSetupAlert');
+  assert.ok(body('showSetupAlert').includes('checkText('));
 });
 
 test('in another language: the dash\'s lateral g as {0} L and {0} R, looked up again only when it changed', () => withTable({
@@ -1998,16 +1981,17 @@ test('drive round 98: the details button opens the table\'s numbers beside the p
   assert.doesNotMatch(body('panelWords'), /readoutWords|slice\(|units\[\d\]|heads\[\d\]/);
 });
 
-test('drive round 98: the panel collapsed is the table\'s short line; a run that does not fit the setup greys the panel under its warning', async () => {
+test('drive round 98: the panel collapsed is the table\'s short line; a run that does not fit the setup greys the panel', async () => {
   const page = await panelPage();
   page.set({ open: false, S: page.pageS({ replay: { check: 'the check' } }) });
   page.now.warn = 'Not the setup you drove.';
   const folded = page.draw();
-  assert.deepEqual(folded.kids.map(k => [k.attrs.class, ...k.kids.map(text)]), [['readbar', 'Suspension', 'Not the setup you drove.']]);
+  assert.deepEqual(folded.kids.map(k => [k.attrs.class, ...k.kids.map(text)]), [['readbar', 'Suspension']]);
   assert.ok(folded.classes.has('offsetup'));
   page.set({ open: true });
   const open = page.draw();
-  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readwarn', 'readpanel']);
+  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readpanel']);
+  assert.ok(open.classes.has('offsetup'));
   page.now.warn = '';
   const fine = page.draw();
   assert.deepEqual(fine.kids.map(k => k.attrs.class), ['readpanel']);
@@ -2015,25 +1999,21 @@ test('drive round 98: the panel collapsed is the table\'s short line; a run that
   assert.deepEqual(decls('.readout.offsetup .readsvg', 'filter'), ['grayscale(1)']);
 });
 
-test('the brake bias alone off: the panel shows its warning, open and folded, over the chart column, and is not greyed', async () => {
+test('the brake bias alone off: the panel of values is not greyed and shows no warning, open or folded', async () => {
   const page = await panelPage();
   page.set({ open: false, S: page.pageS({ replay: { check: { state: 'fits', bias: 'off' } } }) });
   page.now.warn = 'This is most likely not the setup you drove.';
   page.now.off = false;
   const folded = page.draw();
-  assert.deepEqual(folded.kids.map(k => [k.attrs.class, ...k.kids.map(text)]), [['readbar', 'Suspension', 'This is most likely not the setup you drove.']]);
-  assert.ok(folded.classes.has('warned') && !folded.classes.has('offsetup'));
+  assert.deepEqual(folded.kids.map(k => [k.attrs.class, ...k.kids.map(text)]), [['readbar', 'Suspension']]);
+  assert.ok(!folded.classes.has('warned') && !folded.classes.has('offsetup'));
   page.set({ open: true });
   const open = page.draw();
-  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readwarn', 'readpanel']);
-  assert.ok(open.classes.has('warned') && !open.classes.has('offsetup'));
-  // no warning: neither
-  page.now.warn = '';
-  const fine = page.draw();
-  assert.ok(!fine.classes.has('warned') && !fine.classes.has('offsetup'));
+  assert.deepEqual(open.kids.map(k => k.attrs.class), ['readpanel']);
+  assert.ok(!open.classes.has('warned') && !open.classes.has('offsetup'));
 });
 
-test('drive round 98 fix 2: the drawing keeps its one size in every state; drawing, strip and details in one row inside the box; the warning adds no width', async () => {
+test('drive round 98 fix 2: the drawing keeps its one size in every state; drawing, strip and details in one row inside the box', async () => {
   const page = await panelPage();
   // the drawing's size in the sheet: PANEL's, in px; the sheet's `svg{width:100%;height:auto}` (which sized it by the
   // row) is beaten by the panel's rule and nothing else sets a size or a growth on it
@@ -2050,16 +2030,14 @@ test('drive round 98 fix 2: the drawing keeps its one size in every state; drawi
   // the row and its three parts: the row a flex row of its own width, nothing in it absolutely placed
   assert.equal(cssOf('.readout .readpanel', 'width'), undefined);
   assert.equal(cssOf('.readout .readdetails', 'flex'), 'none');
-  // the warning: width 0 and at least the box's width, so it wraps inside the box and never widens it
-  assert.equal(cssOf('.readout > .readwarn', 'width'), '0');
-  assert.match(cssOf('.readout > .readwarn', 'min-width'), /^min\(100%, /);
-  // every state: at rest, a replay with the warning, details open and closed, folded and open again
+  // every state: at rest, a replay that does not fit the setup, details open and closed, folded and open again
   const states = [];
   const look = (name, open) => {
     const box = page.box, svg = page.svg();
     assert.deepEqual([svg.attrs.width, svg.attrs.height, svg.attrs.viewBox], ['336', '122', '0 0 336 122'], name);
+    assert.equal(box.kids.length, 1, name);
     const row = box.kids.at(-1);
-    assert.equal(row.attrs.class, 'readpanel', `${name}: the row last in the box, under any warning`);
+    assert.equal(row.attrs.class, 'readpanel', `${name}: the row alone in the box`);
     assert.deepEqual(row.kids.map(k => k.attrs.class), ['readmain', 'readmore', 'readdetails'], `${name}: drawing, strip, details`);
     assert.equal(row.kids[0].kids[0], svg, `${name}: the one drawing, first in its box`);
     assert.equal(row.kids[2].hidden, !open, `${name}: details ${open ? 'shown' : 'hidden'}`);
@@ -2070,11 +2048,10 @@ test('drive round 98 fix 2: the drawing keeps its one size in every state; drawi
   page.set({ S: page.pageS({ replay: { check: 'the check' } }) });
   page.now.warn = 'Not the setup you drove.';
   page.draw(panelSnap(), { front: 0, rear: 0 });
-  assert.deepEqual(page.box.kids.map(k => k.attrs.class), ['readwarn', 'readpanel']);
-  look('the warning', false);
+  look('not the setup', false);
   page.details(true);
   page.draw(panelSnap(), { front: 0, rear: 0 });
-  look('the warning, details open', true);
+  look('not the setup, details open', true);
   page.set({ open: false });
   page.draw(panelSnap(), { front: 0, rear: 0 });
   page.set({ open: true });
@@ -2105,7 +2082,7 @@ test('drive round 98 fix 2: no spare room at the right: the numbers\' rooms just
   assert.equal(PANEL.rearX - 4 - PANEL.left, PANEL.num, 'the left room');
   assert.equal(PANEL.W - (PANEL.frontX + PANEL.barW + 4), PANEL.num, 'the right room, to the drawing\'s edge');
   // the strip: 15 px as before, 4 px after the drawing; closed, at the box's right border (the box's right padding off
-  // while the row is in it, given back to the warning); open, the details keep the box's padding as their margin
+  // while the row is in it); open, the details keep the box's padding as their margin
   const cssOf = (sel, prop) => decls(sel, prop).at(-1);
   assert.equal(cssOf('.readout .readmore', 'width'), '15px');
   assert.equal(cssOf('.readout .readmore', 'margin-left'), '4px');
@@ -2113,7 +2090,6 @@ test('drive round 98 fix 2: no spare room at the right: the numbers\' rooms just
   assert.equal(cssOf('.readout', 'padding'), '6px 9px');
   assert.equal(cssOf('.readout:has(> .readpanel)', 'padding-right'), '0');
   assert.equal(cssOf('.readout .readdetails', 'margin-right'), '9px');
-  assert.equal(cssOf('.readout:has(> .readpanel) > .readwarn', 'padding-right'), '9px');
   assert.equal(cssOf('.readout .readmore', 'margin-right'), undefined);
   // the widths: closed 9 + 336 + 4 + 15 + 0 and the border (366; round 103: 24 px narrower); open, + 10 + the table + 9
   assert.equal(1 + 9 + PANEL.W + 4 + 15 + 0 + 1, 366);
@@ -4854,7 +4830,7 @@ test('drive round 154 (C): every checkbox of the 3D view\'s panel and of the rep
   assert.equal(titles.float, 'Keep the 3D view at the top of the window while the page scrolls');
   assert.equal(titles.parts, 'The engine, the gearbox and the fuel tank');
   assert.equal(titles.mapcol, 'Red: the car slows down. Green: it speeds up.');
-  assert.equal(titles.mapslides, "Orange edge: the best slides of the run. The stronger the colour, the higher the slide's score.");
+  assert.equal(titles.mapslides, "Orange edge: the best slides of the stage. The stronger the colour, the higher the slide's score.");
 });
 
 test('in another language: the new marks\' lines of both help panels and the checkboxes\' words, through the table', () => withTable({

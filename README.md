@@ -175,7 +175,7 @@ checked in the game; what differs on the other cars is listed under "What differ
   panel of values in the top left at that moment (the tyre's load as recorded; the weight's dot and bars are the
   shares over the half second around the moment shown, so that bumps do not make them jump), the gear, speed and revs in a box bottom
   right, the lateral and longitudinal g on the G chart, in a row over the chart, and on its tab while it is collapsed
-  (open **G chart** at the left for a chart of the g over the part played so far; double-click it to clear), a chart where the dot leaves the car when it slides, on the left in a left turn and on the right in a right turn, as far from the car as how fast the car moves sideways, with one sideways score for the whole run: every slide adds to it, more for a bigger slide angle and a higher speed, and a smooth slide counts in full (the angle goes up once and comes down once; a slide whose angle goes up and down more than that loses part of its score); a slide counts when its angle is over 5° for at least 0.3 s, and scores nothing when the car is standing (under 5 km/h) within 1 s of its end (open **Sideways chart** at the left), and a map of the line driven around the car top right (bottom left on a narrow view; scroll over
+  (open **G chart** at the left for a chart of the g over the stage played so far; double-click it to clear), a chart where the dot leaves the car when it slides, on the left in a left turn and on the right in a right turn, as far from the car as how fast the car moves sideways, with one sideways score for the stage (only slides between the start and the finish count): every slide adds to it, more for a bigger slide angle and a higher speed, and a smooth slide counts in full (the angle goes up once and comes down once; a slide whose angle goes up and down more than that loses part of its score); a slide counts when its angle is over 5° for at least 0.3 s, and scores nothing when the car is standing (under 5 km/h) within 1 s of its end (open **Sideways chart** at the left), and a map of the line driven around the car top right (bottom left on a narrow view; scroll over
   it to zoom it, drag with the right mouse button to move it, double-click an empty place to put the car back in the middle; its line is
   red where the car slows down and green where it speeds up, and unticking **Colours** on the map
   turns that off). A click on the line jumps there; a point on the line shows where. The **+** in the map's top right corner makes it 300 px square (the choice kept; smaller when the room under it, or the view's width, is less, and always small on a narrow view); the **−** makes it small again. The wheels turn with each wheel's own recorded speed, so a spinning or a locked
@@ -186,18 +186,18 @@ checked in the game; what differs on the other cars is listed under "What differ
   fast as the ground under it moves. The details show it as a number in their last column, Slip: how much
   faster (spin, written +35% in green) or slower (lock, written −35% in red) the wheel turns than the ground under it moves, in percent of the ground's speed
   (the game's own value, the slip ratio it sends with each record; a run saved before the file kept it shows no slip). The game turns that value's sign round while a wheel moves backwards over the ground, so there the page turns it back: spin is green and lock red in both directions, and a moment where a wheel turns forwards while it slides backwards counts for nothing in its slip, as the game's value does not tell spin from lock there. The slip is smoothed over the half second around the moment shown, so that bumps do not make it jump, and a wheel in the air shows a dash. The mouse over a wheel shows its spin or lock too. **Trail**, over the car,
-  makes the weight's dot leave a dot at each place it has been while the run plays, and **Whole run** beside it
-  shows the dot's places over the whole run, faint (both off at first, the choices kept); double-click the car to
+  makes the weight's dot leave a dot at each place it has been while the run plays, and **Whole stage** beside it
+  shows the dot's places over the whole stage, faint (both off at first, the choices kept); double-click the car to
   clear the trail. With the mouse over a part of the panel of values (a bar, its number, one of its two small lights, the car, a
   weight bar, the pedal bars, a column head of the details, the anti-roll bars' line) and held there for half a second, a small box at the
   mouse explains it, with the same sentences as the panel's **?**. The **+** in the bar of the G chart and of the sideways chart makes it big (300 px, the choice kept); both can be big at once when the view is tall enough for both, and if it is not, the other one goes small.
   Turn the mouse wheel over the G chart to change its scale in steps of 0.5 g, from 0.5 to 4 g; **Auto** in its top
   left corner goes back to the scale that fits the run. The scale set by hand is not kept: each run loaded starts
   with its own. The **Suspension chart**, opened from its tab under the map, shows how much of its travel each
-  wheel uses in the part of the run played so far: a standing bar for each wheel, seen from above with the front of
+  wheel uses in the stage played so far: a standing bar for each wheel, seen from above with the front of
   the car at the top, the bump stop's zone at the top and the droop stop's at the bottom, and a row of dots at each
-  height, wider where the wheel is more often; the time the car stands still is not counted. Its **Whole run** (on at
-  first, the choice kept) adds the whole run, faint; double-click the chart to clear the part played. Over the G
+  height, wider where the wheel is more often; the time the car stands still is not counted. Its **Whole stage** (on at
+  first, the choice kept) adds the whole stage, faint; double-click the chart to clear the part played. Over the G
   chart, the sideways chart and the suspension chart the mouse shows the value under it: the lateral and longitudinal
   g, the slide angle and the speed, or the wheel and its travel from rest. **Road**, first in the row of options in the
   bottom right (on at first, the choice kept), shows or hides the ground drawn under and beside the car: unticked, there
@@ -207,8 +207,8 @@ checked in the game; what differs on the other cars is listed under "What differ
   played, measured square to the ground under the car; outside a replay the labels are always shown. The recording holds
   how far each spring is
   compressed, not the setup, so the run is drawn with the setup and tyres selected on the page,
-  and a line under it warns when that is most likely not the setup that was driven (the check sees
-  the adjuster ring, the spring rate, the anti-roll bars and the brake bias only), judged from the springs at the settled end of a standstill and from the brake bias the run recorded; the panel of values says it too and greys the values worked out from the setup. When only the brake bias differs, the warning is its first sentence alone and nothing is greyed: the bias does not change the replay. Otherwise the warning also says that the replay may not be exact and to select the setup that was driven in the list on the left, and it is always shown whole: where it does not fit on one line it wraps onto more. A changed setup draws the same recorded motion with
+  and a red box over the picture warns when that is most likely not the setup that was driven (the check sees
+  the adjuster ring, the spring rate, the anti-roll bars and the brake bias only), judged from the springs at the settled end of a standstill and from the brake bias the run recorded at the stage's start; the panel of values greys the values worked out from the setup. When only the brake bias differs, the warning is its first sentence alone and nothing is greyed: the bias does not change the replay. Otherwise the warning also says that the replay may not be exact and to select the setup that was driven in the list on the left, and it is always shown whole: where it does not fit on one line it wraps onto more. A changed setup draws the same recorded motion with
   other geometry; it is not a prediction. Step one sample (3 ms) back or forward (held, it repeats),
   or click or drag on the timeline: a trace of the largest spring compression of the four wheels,
   with marks where a wheel was in the air (top) and where a bump stop was touched (bottom); scroll
@@ -235,7 +235,7 @@ checked in the game; what differs on the other cars is listed under "What differ
   the browser's file dialog opens. With a run open, **Open a file…** opens another run file in its place. The page
   asks the app for the list each time and keeps none of it. The file also holds the setup
   selected on the page when it was saved (its name, surface, values with any unsaved changes, and the tyres), and the
-  file's name holds the setup's name after the stage; when the line under the run says it is most likely not the
+  file's name holds the setup's name after the stage; when the red box over the replay says it is most likely not the
   setup that was driven, the file holds no setup, unless only the brake bias differs. A file saved from a run that came from the app, or from a file
   that had it, also holds the version of the companion app that recorded the run; nothing on the page shows it.
   The file holds every value the game sent with the run, also the ones the page does not use yet (the tyres' forces, slip

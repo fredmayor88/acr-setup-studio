@@ -1824,7 +1824,7 @@ let readoutKept = null; // the graphical panel's lasting parts (readoutParts)
  * panel's drawing (filled by drawPanel, again only when the setup changes), the details button and the details panel.
  * Made once, the first time they are asked for; the button is never built again, so it keeps its focus. Fix 1: the
  * three side by side, each a cell of the row of its own (app.css), the button a strip over the row's whole height
- * between the two panels, so nothing of either panel lies over it. layout: the warning the box was last given with them
+ * between the two panels, so nothing of either panel lies over it. layout: 'open' once they are in the box
  * (null: they are not in the box); cells: the details' table, made the first time it is drawn (detailCells).
  * Round 100: and the weight trail's parts. The drawing stands in a box of its own (main, app.css .readmain), as big as
  * the drawing, with two layers placed over it against that box, so they can neither move apart from it nor make it
@@ -2159,8 +2159,8 @@ function fill(el, shown, make) {
  * per setup (drawPanel) and moved at each moment (updatePanel); the details panel beside it, each wheel's numbers, is
  * filled at each moment only while it is open, each cell written only when it changed (fix 1: its table made once,
  * detailCells). Its Stiffness: the stiffness at the wheel at its travel now (stiffnessAt, on the axle's profile drawPanel
- * keeps), in kN/m whatever the unit. A run that does not fit the setup: the warning line over the panels, which are
- * greyed (app.css); collapsed, a short line with the warning.
+ * keeps), in kN/m whatever the unit. A run that does not fit the setup: the panels are greyed (app.css); the warning
+ * itself is only in the red box over the replay's picture (showSetupAlert).
  */
 function drawReadout(snap, arb, front, left) {
   const box = $('#readout');
@@ -2183,22 +2183,20 @@ function drawReadout(snap, arb, front, left) {
     }
     arb = { front: 0, rear: 0 };
   }
-  const warn = S.replay ? checkText(S.replay.check) : '';
-  // greyed when the springs say another setup (setupOff); over the chart column whenever the warning shows (app.css)
+  // greyed when the springs say another setup (setupOff)
   box.classList.toggle('offsetup', setupOff(S.replay?.check));
-  box.classList.toggle('warned', Boolean(warn));
   const parts = readoutParts();
-  // collapsed: one short line, room for the button (outside the box), the word, and the warning whenever there is one
+  // collapsed: one short line, room for the button (outside the box) and the word
   if (!readoutOpen) {
     parts.layout = null;
-    box.replaceChildren(h('div', { class: 'readbar' }, h('span', {}, look.folded), ...(warn ? [h('span', { class: 'readwarn' }, h('span', { class: 'alertmark' }, warn))] : [])));
+    box.replaceChildren(h('div', { class: 'readbar' }, h('span', {}, look.folded)));
     return;
   }
-  // open: the warning line over the row of the two panels; the box's children are set again only when the warning
-  // changed or the parts were out of the box, so the lasting parts keep their place and the details button its focus
-  if (parts.layout !== warn) {
-    parts.layout = warn;
-    box.replaceChildren(...(warn ? [h('p', { class: 'readwarn' }, h('span', { class: 'alertmark' }, warn))] : []), parts.row);
+  // open: the row of the two panels; the box's children are set again only when the parts were out of the box, so the
+  // lasting parts keep their place and the details button its focus
+  if (parts.layout !== 'open') {
+    parts.layout = 'open';
+    box.replaceChildren(parts.row);
   }
   const shape = drawPanel(parts, look, restTyre);
   const springs = new Map(); // each corner's spring force (N): updatePanel's slack test, and the details' Spring cell, one work
@@ -3881,9 +3879,8 @@ function lengthText(s) {
   return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`;
 }
 
-/** The setup check's warning: what the check found, what follows from it and what to do; the same three sentences in
- *  the alert box over the replay's picture (showSetupAlert) and in the panel of values (open or folded). Always shown
- *  whole: it wraps (app.css).
+/** The setup check's warning: what the check found, what follows from it and what to do; shown only in the alert box
+ *  over the replay's picture (showSetupAlert). Always shown whole: it wraps (app.css).
  *  Task 4: with only the brake bias off (checkSetup's bias), the first sentence alone: the bias does not change the
  *  replay, so it may well be exact. */
 function checkText(c) {
@@ -4130,7 +4127,7 @@ function renderReplayBar() {
         h('p', {}, h('span', { class: 'swatch hit' }), sentences(tr('Above the bottom row: the body of the car hits something, the ground or an obstacle.'),
           tr('The page finds it from a push up on the car that does not come through the tyres.'))),
         h('p', {}, tr('The Bottoming out and Body hits checkboxes turn these marks off.')),
-        h('p', {}, h('span', { class: 'swatch slide' }), sentences(tr('Orange: the best slides of the run, the same as on the map.'),
+        h('p', {}, h('span', { class: 'swatch slide' }), sentences(tr('Orange: the best slides of the stage, the same as on the map.'),
           tr('The Slides checkbox on the map turns them on.'))),
         h('p', {}, sentences(tr('Scroll over the timeline to zoom in and out.'),
           tr('Shift and scroll moves it, and so does a drag with the right mouse button.')))),
@@ -5394,7 +5391,7 @@ function fillSlideList(cols) {
       const [place, start, score] = slideRowTexts(k, cols.t[s.from] - cols.t[0], s.score);
       return h('button', { type: 'button', class: 'sliderow', title: tr('Jump to the start of this slide'), onclick: () => { trackEvent('setups-slide-jump'); jumpToSlide(cols.t[s.from]); } },
         h('span', { class: 'place' }, place), h('span', {}, start), h('span', { class: 'score' }, score));
-    }) : [h('div', { class: 'slidenone' }, tr('No slides in this run.'))]));
+    }) : [h('div', { class: 'slidenone' }, tr('No slides in this stage.'))]));
 }
 
 /** A row of the list: the replay time goes to time t, within the run, as a click on the map's line does.
@@ -6108,7 +6105,7 @@ function layout() {
                       h('input', { type: 'checkbox', id: 'mapcol', checked: localStorage.getItem(MAPCOL_KEY) !== '0',
                         onchange: e => { localStorage.setItem(MAPCOL_KEY, e.target.checked ? '1' : '0'); drawMap(); } }), tr('Colours')),
                     h('label', { class: 'mapcolwrap', id: 'mapslidewrap',
-                      title: sentences(tr('Orange edge: the best slides of the run.'), tr("The stronger the colour, the higher the slide's score.")) },
+                      title: sentences(tr('Orange edge: the best slides of the stage.'), tr("The stronger the colour, the higher the slide's score.")) },
                       h('input', { type: 'checkbox', id: 'mapslides', checked: localStorage.getItem(MAPSLIDES_KEY) === '1',
                         onchange: e => { localStorage.setItem(MAPSLIDES_KEY, e.target.checked ? '1' : '0'); drawMap(); drawTimeline(); if (e.target.checked) trackEvent('setups-map-slides-on'); } }), tr('Slides'))),
                   h('button', { type: 'button', class: 'ggsize', id: 'mapsize', title: tr('Make the map bigger'), 'aria-label': tr('Make the map bigger'),
@@ -6117,7 +6114,7 @@ function layout() {
                     'aria-controls': 'map-help', 'aria-label': tr('What the map shows'), onclick: () => toggleBoxHelp('map-helpbtn', 'map-help') }, '?'),
                   h('div', { class: 'boxhelp', id: 'map-help', hidden: true },
                     h('p', {}, tr('Map colours: red where the car slows down, green where it speeds up.')),
-                    h('p', {}, sentences(tr('Orange edge on the line: the best slides of the run, 7 at most.'),
+                    h('p', {}, sentences(tr('Orange edge on the line: the best slides of the stage, 7 at most.'),
                       tr("The stronger the colour, the higher that slide's score."))),
                     h('p', {}, tr('Slides: this checkbox shows or hides the orange edge.')),
                     h('p', {}, tr('Click the line on the map to jump to that place.')),
@@ -6145,7 +6142,7 @@ function layout() {
                         'aria-controls': 'susp-help', 'aria-label': tr('What the suspension chart shows'), onclick: () => toggleBoxHelp('susp-helpbtn', 'susp-help') }, '?'),
                       h('button', { type: 'button', class: 'ggsize', id: 'suspsize', onclick: () => setSuspSize(!$('#replaysuspbox').classList.contains('big')) }))),
                   h('canvas', { class: 'replaysusp', id: 'replaysusp', role: 'img',
-                    'aria-label': tr('Chart of the suspension travel used in the part of the run played so far') }),
+                    'aria-label': tr('Chart of the suspension travel used in the stage played so far') }),
                   h('div', { class: 'boxhelp', id: 'susp-help', hidden: true },
                     h('p', {}, tr('The chart shows how much of its travel each wheel uses.')),
                     h('p', {}, tr('Each bar is one wheel, seen from above with the front of the car at the top.')),
@@ -6190,7 +6187,7 @@ function layout() {
                 // (the chart is round: the corner is free), shown only while a scale set by hand is in force
                 h('div', { class: 'ggplot' },
                   h('canvas', { class: 'replaygg', id: 'replaygg', role: 'img',
-                    'aria-label': tr('G-G chart of the part of the run played so far') }),
+                    'aria-label': tr('G-G chart of the stage played so far') }),
                   h('button', { type: 'button', class: 'ggauto', id: 'ggauto', hidden: true, title: tr('Use the scale that fits this run'),
                     'aria-label': tr('Use the scale that fits this run'), onclick: ggAuto }, tr('Auto'))),
                 h('div', { class: 'boxhelp', id: 'gg-help', hidden: true },
@@ -6218,7 +6215,7 @@ function layout() {
                       'aria-controls': 'slide-help', 'aria-label': tr('What the sideways chart shows'), onclick: () => toggleBoxHelp('slide-helpbtn', 'slide-help') }, '?'),
                     h('button', { type: 'button', class: 'ggsize', id: 'slidesize', onclick: () => setSlideSize(!$('#replayslidebox').classList.contains('big')) }))),
                 h('canvas', { class: 'replayslide', id: 'replayslide', role: 'img',
-                  'aria-label': tr('Sideways chart of the part of the run played so far') }),
+                  'aria-label': tr('Sideways chart of the stage played so far') }),
                 h('div', { class: 'slidescore', id: 'slidescore' }, ...withNodes(tr('Sideways score: {0}'), h('span', { id: 'slidescoreval' }, '–')),
                   h('button', { type: 'button', class: 'ggsize', id: 'slidelistbtn', 'aria-controls': 'slidelist', 'aria-expanded': 'false',
                     'aria-label': tr('List of the slides'), title: tr('List of the slides'), onclick: () => { const open = $('#slidelist').hidden; setSlideList(open); if (open) trackEvent('setups-slide-list-open'); } }, '▸')),
@@ -6228,14 +6225,14 @@ function layout() {
                   h('p', {}, sentences(tr('The triangle at the bottom is the car.'),
                     tr('The dot moves away from it when the car slides: to the left in a left turn, to the right in a right turn.'),
                     tr("The dot's angle from the middle line is the slide angle, and its distance from the triangle is how fast the car moves laterally, in km/h."))),
-                  h('p', {}, sentences(tr('Sideways score: one number for the whole run.'),
+                  h('p', {}, sentences(tr('Sideways score: one number for the stage.'),
                     tr('Every slide adds to it: the bigger the slide angle and the higher the speed, the more it adds.'),
                     tr('Only slides between the start and the finish count.'),
                     tr('A smooth slide counts in full: the angle goes up once and comes down once.'),
                     tr('If the angle goes up and down more than that, the slide loses part of its score.'),
                     tr('A slide counts when its angle is over 5° for at least 0.3 s.'),
                     tr('A slide that ends with the car stopped scores nothing.'))),
-                  h('p', {}, sentences(tr('The arrow next to the score opens the list of all the slides of the run, the best first.'),
+                  h('p', {}, sentences(tr('The arrow next to the score opens the list of all the slides of the stage, the best first.'),
                     tr('Click a slide to jump to its start.'))),
                   h('p', {}, tr('Double-click the sideways chart to clear the part you have played.'))))),
               h('div', { class: 'viewctl viewopts' },
