@@ -590,7 +590,8 @@ test('the car: the limit, and the gears to shift at the limiter from the curve a
     const a = shiftsAnswer(run);
     if (expected.length) {
       assert.deepEqual(a.car.shiftAtLimiter, expected.map(([x, y]) => `${x}>${y}`));
-      assert.match(a.car.shiftPoint, /the lower gear pulls harder right up to the limiter, so shift at the limiter/);
+      assert.match(a.car.shiftPoint, /the lower gear pulls harder right up to the limiter: by the car's torque curve/);
+      assert.doesNotMatch(a.car.shiftPoint, /so shift/); // a fact, no advice
     } else {
       assert.equal(a.car.shiftAtLimiter, undefined);
       assert.match(a.car.shiftPoint, /An ideal shift point is not known/);
@@ -627,7 +628,8 @@ test('the answer: the summary per pair of gears, the reasons explained once, the
   assert.equal(a.upshifts[a.upshifts.length - 1].notJudged !== undefined || a.upshifts[a.upshifts.length - 1].judgement !== 'early', true);
   near(a.upshifts[0].time, timeOf(run)[upAt(run, 8).at], 0.001, 'stage time');
   for (const k of ['x', 'y', 'distance', 'corner']) assert.ok(k in a.upshifts[0], k);
-  assert.match(a.note, /a few hundredths of a second/);
+  assert.match(a.note, /What a shift cost in seconds is not known/);
+  assert.doesNotMatch(a.note, /hundredths/);
   assert.match(a.note, /a corner right ahead, one gear change less/);
   assert.doesNotMatch(JSON.stringify(a), /\b(soften|stiffen|raise|increase|reduce|improve)\b/i);
   // thinned: one item, the clearest upshift

@@ -768,7 +768,7 @@ export function shiftsAnswer(run, request = {}) {
   const [ups, downs, highs] = lists.map((l, k) => l.slice(0, keep[k]));
 
   const used = new Set([...s.upshifts, ...s.downshifts].map(x => x.notJudged).concat(s.downshifts.map(d => d.effectNotJudged)).filter(Boolean));
-  const notes = ['A single early or late shift costs a few hundredths of a second. The judgement looks only at the push just before and '
+  const notes = ['What a shift cost in seconds is not known. The judgement looks only at the push just before and '
     + 'just after the shift, and a driver can have reasons for a shift (a corner right ahead, one gear change less).',
   'An early or late shift can be the driver\'s choice, for example an early one on a slippery road for less push: ask the player before '
     + 'calling it a mistake.',
@@ -796,7 +796,7 @@ export function shiftsAnswer(run, request = {}) {
     carPart.limitNote = 'The car data\'s red line: in drive the recorded revs stop within 1 % over it; only after a downshift, with the clutch closing, do they pass it.';
     if (car.atLimiter.length) {
       carPart.shiftAtLimiter = car.atLimiter.map(([a, b]) => pair(a, b));
-      carPart.shiftPoint = `In ${carPart.shiftAtLimiter.join(', ')} the lower gear pulls harder right up to the limiter, so shift at the limiter: `
+      carPart.shiftPoint = `In ${carPart.shiftAtLimiter.join(', ')} the lower gear pulls harder right up to the limiter: `
         + `by the car's torque curve and the setup's gears the next gear pushes at least ${Math.round((1 - AT_LIMITER_WEAKER) * 100)} % less there. `
         + 'For the other gears an ideal shift point is not known.';
     } else {
