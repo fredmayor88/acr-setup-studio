@@ -31,6 +31,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
   END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark, readyColumns, sentColumns } from './telemetry.js';
 import { arrowHitAt, bodyHits, hitForceText } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
+import { ORDER_KEY, inOrder, moved, readOrder, writeOrder } from './setupOrder.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -6589,6 +6590,8 @@ const PENCIL_ICON = ICON('<path d="M10.5 2.5l3 3-8 8-3.5.5.5-3.5zM9 4l3 3"/>');
 // task 42: the check mark after the run file's name, for a moment after it was copied
 const COPIED_ICON = ICON('<path d="M3 8.5l3 3 7-7"/>');
 // task 42 (fix round 2): two overlapping squares, in front of the run file's name
+// task 45: six dots, the grip that changes the order of Your setups
+const GRIP_ICON = ICON('<path stroke-width="2.2" d="M6 3.5h0M10 3.5h0M6 8h0M10 8h0M6 12.5h0M10 12.5h0"/>');
 const COPY_ICON = ICON('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>');
 
 function renderList() {
@@ -6596,10 +6599,11 @@ function renderList() {
   const toggle = h('button', { type: 'button', class: 'listtoggle', 'aria-expanded': String(!$('#grid').classList.contains('collapsed')),
     onclick: () => { const g = $('#grid'); g.classList.toggle('collapsed'); localStorage.setItem('acr-setup-studio-setlist', g.classList.contains('collapsed') ? 'closed' : 'open'); renderList(); } },
   $('#grid').classList.contains('collapsed') ? tr('Setups ›') : tr('‹ Hide'));
-  // `actions`: the small buttons at the tile's top right corner, siblings of the tile's button (never inside it)
-  const item = (src, title, sub, warn, actions = []) => {
+  // `actions`: the small buttons at the tile's top right corner, siblings of the tile's button (never inside it); `cls`: the
+  // tile's classes; `key`: an own setup's, when its order can be changed (a press on the tile may become a drag)
+  const item = (src, title, sub, warn, actions = [], { cls = [], key = null } = {}) => {
     const on = S.current && S.current.kind === src.kind && S.current.key === src.key;
-    return h('li', { class: actions.length ? 'editable' : null }, h('button', { type: 'button', class: on ? 'on' : '', 'aria-current': on ? 'true' : null,
+    return h('li', { class: cls.filter(Boolean).join(' ') || null, 'data-key': key, onpointerdown: key === null ? null : e => orderPress(e, key) }, h('button', { type: 'button', class: on ? 'on' : '', 'aria-current': on ? 'true' : null,
       onclick: () => { trackEvent(src.kind === 'default' ? 'setups-pick-default' : 'setups-pick-own'); pick(src); } },
       h('span', { class: 't' }, title), sub && h('span', { class: 's' }, sub), warn && h('span', { class: 'w' }, warn)), ...actions);
   };
@@ -6615,16 +6619,20 @@ function renderList() {
   // one key per form: made in an older game or not, one value not legal or several
   const madeIn = (version, bad) => (!bad ? tr('Made in ACR {0}', version)
     : bad > 1 ? tr('Made in ACR {0}: {1} values no longer legal', version, bad) : tr('Made in ACR {0}: {1} value no longer legal', version, bad));
-  const mine = S.mine.map(s => {
+  // task 45: the player's own order of their setups, with two or more (with or without the app); S.mine keeps its own
+  const ordered = S.mine.length > 1;
+  const mine = (ordered ? ownInOrder() : S.mine).map(s => {
+    const key = s.time.getTime() + s.name;
     const v = saveSetupValues(S.data, paramsFor, s);
     const bad = problems(paramsFor(s.surface), v).length;
     const old = !s.version.startsWith(S.data.gameVersion + '.');
-    return item({ kind: 'save', key: s.time.getTime() + s.name }, s.name,
+    return item({ kind: 'save', key }, s.name,
       `${gameText('stage', stageName(s.track))}${s.surface ? ' · ' + gameText('surface', s.surface) : ''} · ${s.time.toLocaleDateString(dateLocale())}`,
       old ? madeIn(s.version.split('.').slice(0, 2).join('.'), bad)
         : bad ? (bad > 1 ? tr('{0} values not legal', bad) : tr('{0} value not legal', bad)) : '',
-      editable ? [rowAction('rename', tr('Rename this setup'), PENCIL_ICON, () => openRenameDialog(s.time.getTime() + s.name, s.name)),
-        rowAction('delete', tr('Delete this setup'), TRASH_ICON, () => deleteClicked(s.time.getTime() + s.name, s.name))] : []);
+      [ordered && gripButton(s.name, key), ...(editable ? [rowAction('rename', tr('Rename this setup'), PENCIL_ICON, () => openRenameDialog(key, s.name)),
+        rowAction('delete', tr('Delete this setup'), TRASH_ICON, () => deleteClicked(key, s.name))] : [])].filter(Boolean),
+      { cls: [ordered && 'ordered', editable && 'editable'], key: ordered ? key : null });
   });
   el.replaceChildren(toggle,
     h('div', { class: 'listbody' },
@@ -6632,12 +6640,183 @@ function renderList() {
       fromRun.length ? h('ul', {}, ...fromRun) : null,
       h('h3', {}, tr('Game defaults')), h('ul', {}, ...defaults),
       h('h3', {}, tr('Your setups')),
-      S.saveStatus === 'ready' ? (mine.length ? h('ul', {}, ...mine) : h('p', { class: 'hint' }, tr('None for this car yet.')))
+      S.saveStatus === 'ready' ? (mine.length ? h('ul', { class: 'mine' }, ...mine) : h('p', { class: 'hint' }, tr('None for this car yet.')))
         // connected with no setups file in the game: there is nothing to open
         : COMPANION && S.comp.state === 'connected' ? h('p', { class: 'hint' },
           S.comp.problem ? tr('Not listed: see the line at the top.') : tr('None for this car yet.'))
           : h('p', { class: 'hint' }, COMPANION ? tr('Connect the companion app, or open your save file above, to list them.')
             : tr('Open your save file above to list them.'))));
+  // the companion app's poll can draw the list again during a drag: it goes on with the new tiles
+  if (orderDrag?.on) placeOrderDrag();
+}
+
+// ------------------------------------------------------------------ the order of Your setups
+
+// task 45: the player puts their own setups in the order they like, kept in the browser per car (setupOrder.js). Only the
+// list on the page: the game's file is never changed by it, and S.mine keeps its order (newest first), which listForRun
+// and showSaved rely on. A mouse drags a tile; touch and pen drag its grip only (a finger on a tile still scrolls the list);
+// the arrow keys move it from the focused grip.
+const ORDER_STORE = ORDER_KEY(slug);
+const DRAG_PX = 4; // a press becomes a drag after this much movement; less is a click, which selects the setup
+const EDGE_PX = 32; // a drag this close to the top or bottom edge of what scrolls scrolls it
+const EDGE_STEP_MOST = 14; // px per frame at most
+
+/** The player's own setups in the order kept for this car (newest first without one). */
+const ownInOrder = () => inOrder(S.mine, readOrder(localStorage.getItem(ORDER_STORE)));
+
+/** Keep this order of the own setups (entries of setups that are gone are dropped with it) and show it. */
+function keepOrder(list) {
+  localStorage.setItem(ORDER_STORE, writeOrder(list));
+  renderList();
+}
+
+/** The grip of an own setup's tile: its title, and the keys it takes for the keyboard. */
+function gripButton(name, key) {
+  return h('button', { type: 'button', class: 'rowact grip', title: tr('Drag to change the order'), 'aria-label': tr('Change the order of {0}: up and down arrow keys', name),
+    html: GRIP_ICON, onkeydown: e => gripKey(e, key) });
+}
+
+// a press on an own setup's tile that may become a drag: { id (the pointer), key, x0, y0, x, y, on (dragging), cancelled
+// (Escape, or its setup gone: the release still selects nothing), line (the drop line), frame (the scroll's) }
+let orderDrag = null;
+
+/** The own setups' tiles as the list shows them now, in its order: [li], each with its key in data-key. */
+const ownTiles = () => [...($('#list')?.querySelectorAll('li[data-key]') ?? [])];
+
+/** A press on an own setup's tile: a mouse anywhere on it but its rename and delete buttons, touch and pen on the grip
+ *  only. The window's listeners follow the pointer, wherever it goes and whatever the list draws meanwhile. */
+function orderPress(e, key) {
+  if (orderDrag || e.button !== 0) return;
+  const grip = Boolean(e.target.closest?.('.grip'));
+  if (!grip && (e.pointerType !== 'mouse' || e.target.closest?.('.rename, .delete'))) return;
+  if (grip) e.preventDefault(); // no text selected; the grip is no button to click
+  orderDrag = { id: e.pointerId, key, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, cancelled: false, line: null, frame: 0 };
+  addEventListener('pointermove', orderMove);
+  addEventListener('pointerup', orderUp);
+  addEventListener('pointercancel', orderCancel);
+  addEventListener('keydown', orderEscape, true); // before the page's own keys
+}
+
+function orderMove(e) {
+  const d = orderDrag;
+  if (!d || e.pointerId !== d.id || d.cancelled) return;
+  d.x = e.clientX;
+  d.y = e.clientY;
+  if (!d.on) {
+    if (Math.hypot(d.x - d.x0, d.y - d.y0) < DRAG_PX) return;
+    d.on = true;
+    getSelection()?.removeAllRanges(); // a mouse that started on the name may have begun to select it
+    d.frame = requestAnimationFrame(orderScroll);
+  }
+  placeOrderDrag();
+}
+
+/** Where the dragged setup would go: the gap (0 to the number of tiles) above the first tile whose middle is under the
+ *  pointer, shown by a thin line; the dragged tile dimmed. The tiles are found again on each call, so a list drawn again
+ *  during the drag goes on with its new ones; when its setup is gone the drag stops with no change. -> the gap, or -1. */
+function placeOrderDrag() {
+  const d = orderDrag, tiles = ownTiles(), li = tiles.find(t => t.dataset.key === d.key);
+  if (!li) { stopOrderDrag(); return -1; }
+  $('#list').classList.add('reordering');
+  for (const t of tiles) t.classList.toggle('dragged', t === li);
+  const rects = tiles.map(t => t.getBoundingClientRect());
+  let gap = rects.findIndex(r => d.y < (r.top + r.bottom) / 2);
+  if (gap < 0) gap = tiles.length;
+  const ul = li.parentElement, top = ul.getBoundingClientRect().top;
+  const y = gap === 0 ? rects[0].top : gap === tiles.length ? rects[gap - 1].bottom : (rects[gap - 1].bottom + rects[gap].top) / 2;
+  d.line ??= h('li', { class: 'dropline', 'aria-hidden': 'true' });
+  if (d.line.parentElement !== ul) ul.append(d.line);
+  d.line.style.top = `${y - top - 1}px`; // 2 px high, on the gap's middle
+  return gap;
+}
+
+/** The drag shown no more and the scroll stopped; the listeners stay until the release, which then selects nothing. */
+function stopOrderDrag() {
+  const d = orderDrag;
+  d.on = false;
+  d.cancelled = true;
+  if (d.frame) cancelAnimationFrame(d.frame);
+  d.frame = 0;
+  d.line?.remove();
+  for (const t of ownTiles()) t.classList.remove('dragged');
+  $('#list')?.classList.remove('reordering');
+}
+
+/** The press over: nothing of it left, no listener either. */
+function endOrderDrag() {
+  stopOrderDrag();
+  removeEventListener('pointermove', orderMove);
+  removeEventListener('pointerup', orderUp);
+  removeEventListener('pointercancel', orderCancel);
+  removeEventListener('keydown', orderEscape, true);
+  orderDrag = null;
+}
+
+/** The click that follows a drag's release, kept from the tile: a drag never selects. It comes in the same turn as the
+ *  release, so the catcher goes at the next one. */
+function quietClick() {
+  const stop = e => { e.stopPropagation(); e.preventDefault(); };
+  document.addEventListener('click', stop, true);
+  setTimeout(() => document.removeEventListener('click', stop, true), 0);
+}
+
+/** The release: a press that never moved is a click (it selects the setup, as before); a drag released over the list's
+ *  column puts the setup at the line's place; elsewhere, after Escape, or with its setup gone, nothing changes. */
+function orderUp(e) {
+  const d = orderDrag;
+  if (!d || e.pointerId !== d.id) return;
+  if (!d.on && !d.cancelled) { endOrderDrag(); return; }
+  d.x = e.clientX;
+  d.y = e.clientY;
+  const gap = d.on ? placeOrderDrag() : -1;
+  const r = $('#list').getBoundingClientRect(), key = d.key;
+  endOrderDrag();
+  quietClick();
+  if (gap < 0 || d.x < r.left || d.x > r.right) return;
+  const list = ownInOrder(), from = list.findIndex(s => s.time.getTime() + s.name === key);
+  const to = gap > from ? gap - 1 : gap;
+  if (from >= 0 && to !== from) keepOrder(moved(list, from, to));
+}
+
+/** The pointer taken by the browser (a touch turned into a scroll, a lost window): no change. */
+function orderCancel(e) {
+  if (orderDrag && e.pointerId === orderDrag.id) endOrderDrag();
+}
+
+/** Escape during a drag: no change, and the page's own keys do not get it. */
+function orderEscape(e) {
+  if (e.key !== 'Escape' || !orderDrag?.on) return;
+  e.preventDefault();
+  e.stopPropagation();
+  stopOrderDrag();
+}
+
+/** While dragging, each frame: near the top or bottom edge of what scrolls (the list's own box when it scrolls, else the
+ *  page) scroll it, faster the nearer, and place the line again. */
+function orderScroll() {
+  const d = orderDrag;
+  if (!d?.on) return;
+  d.frame = requestAnimationFrame(orderScroll);
+  const box = $('#list'), inBox = box.scrollHeight > box.clientHeight + 1;
+  const r = inBox ? box.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+  const near = d.y < r.top + EDGE_PX ? d.y - r.top - EDGE_PX : d.y > r.bottom - EDGE_PX ? d.y - r.bottom + EDGE_PX : 0;
+  if (!near) return;
+  const step = Math.sign(near) * Math.min(EDGE_STEP_MOST, Math.ceil(Math.abs(near) / 3));
+  if (inBox) box.scrollTop += step;
+  else scrollBy(0, step);
+  placeOrderDrag();
+}
+
+/** ArrowUp and ArrowDown on a setup's grip: one place up or down, and the focus on that setup's grip in the list drawn
+ *  again. The keys stop here: the replay and the 3D view take arrow keys on the page. */
+function gripKey(e, key) {
+  if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const list = ownInOrder(), from = list.findIndex(s => s.time.getTime() + s.name === key), to = from + (e.key === 'ArrowUp' ? -1 : 1);
+  if (from < 0 || to < 0 || to >= list.length) return;
+  keepOrder(moved(list, from, to));
+  ownTiles().find(t => t.dataset.key === key)?.querySelector('.grip')?.focus();
 }
 
 // ------------------------------------------------------------------ tooltips and warnings

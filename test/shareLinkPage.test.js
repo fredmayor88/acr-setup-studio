@@ -128,8 +128,8 @@ test('the list: a link\'s setup first, with "From a link" under its name, and st
   const picked = [];
   const $ = sel => (sel === '#grid' ? { classList: { contains: () => false } } : { replaceChildren: (...k) => { out = k; } });
   const renderList = pageFunction('$', 'h', 'S', 'runEntries', 'pick', 'trackEvent', 'settle', 'paramsFor', 'problems', 'valuesFromSave',
-    'stageName', 'COMPANION', 'localStorage', 'canEditList', `${body('shownName')}\n${body('renderList')}\nreturn renderList;`)(
-    $, h, S, () => [], src => picked.push(src), () => {}, settle, paramsFor, problems, () => ({}), x => x, false, null, () => false);
+    'stageName', 'COMPANION', 'localStorage', 'canEditList', 'orderDrag', `${body('shownName')}\n${body('renderList')}\nreturn renderList;`)(
+    $, h, S, () => [], src => picked.push(src), () => {}, settle, paramsFor, problems, () => ({}), x => x, false, null, () => false, null);
   const listed = () => {
     renderList();
     const lists = out[1].kids;

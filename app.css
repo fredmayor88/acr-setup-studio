@@ -457,6 +457,20 @@ a.act{text-decoration:none}
 .setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible{color:var(--accent-text);border-color:transparent;opacity:1}
 .setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible{color:var(--warn-text);border-color:transparent;opacity:1}
 .setlist li .rowact:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* task 45: the grip (six dots) that changes the order of Your setups, with two or more: among the tile's small buttons, 2 px
+   left of the pencil, at the right edge when rename and delete are not shown; dim and stronger as they are. Touch drags by it
+   alone (touch-action:none), so a finger on the tile still scrolls the list. The name line keeps clear of every icon */
+.setlist li.ordered{position:relative}
+.setlist li.ordered .t{padding-right:28px}
+.setlist li.ordered.editable .t{padding-right:72px}
+.setlist li .rowact.grip{right:5px;cursor:grab;touch-action:none}
+.setlist li.editable .rowact.grip{right:49px}
+.setlist li .rowact.grip:hover,.setlist li .rowact.grip:focus-visible{color:var(--accent-text);border-color:transparent;opacity:1}
+/* a drag: the tile dimmed, a thin accent line where it goes, no text selected on the way */
+.setlist ul.mine{position:relative}
+.setlist li.dragged{opacity:.45}
+.setlist .dropline{position:absolute;left:0;right:0;height:2px;background:var(--accent);pointer-events:none}
+.setlist.reordering,.setlist.reordering *{cursor:grabbing;user-select:none}
 
 .setmain section{margin-bottom:34px}
 /* round 148: on its column's edges; page.js (sizeView) places it by its two margins when its side handles moved an edge: the left one

@@ -591,6 +591,8 @@
   "Not listed: see the line at the top.": "Liste indisponible : voir la ligne en haut.",
   "Connect the companion app, or open your save file above, to list them.": "Pour les lister, connectez l'application compagnon ou ouvrez votre fichier de sauvegarde ci-dessus.",
   "Open your save file above to list them.": "Pour les lister, ouvrez votre fichier de sauvegarde ci-dessus.",
+  "Drag to change the order": "Faites glisser pour changer l'ordre",
+  "Change the order of {0}: up and down arrow keys": "Changer l'ordre de {0} : flèches haut et bas du clavier",
   "A rubber block the suspension meets when it compresses far enough.": "Un bloc de caoutchouc que la suspension rencontre quand elle se comprime assez.",
   "It pushes back harder the more it is squashed, so the suspension never hits metal.": "Plus il est écrasé, plus il repousse fort, donc la suspension ne touche jamais le métal.",
   "… mm of wheel travel free:": "… mm de débattement libre :",

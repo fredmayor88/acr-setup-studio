@@ -25,7 +25,12 @@ checked in the game; what differs on the other cars is listed under "What differ
 
 - **Left:** a collapsible list: the game's default setups, and the player's own, from the game
   through the [companion app](#companion-app) or from a save file opened by hand, flagged when a
-  value is no longer legal in this game version.
+  value is no longer legal in this game version. With two or more of your own setups, you can put them
+  in any order: drag a tile with the mouse (a press that does not move still selects it), drag its
+  grip (six dots) by touch, or focus the grip and press the up and down arrow keys. Escape, or a
+  release outside the list, leaves the order as it was. The order is kept per car in the browser
+  (localStorage, `acr-setup-studio-setorder:<slug>`, `js/setups/setupOrder.js`) and only the list
+  uses it: the game's save file is never changed by it. A setup saved later goes on top.
 - **3D:** the running gear as a wireframe that moves with the setup: suspension links, springs,
   bump stops above the damper body and droop stops inside it (the game's rubber sizes),
   uprights, tyres at their real width and radius, rims, discs at their real size. Drag to turn,
@@ -1057,6 +1062,7 @@ a language of `LANGS`.
 | `js/setups/dynamics.js` | Press and lift: the body on its four suspensions, with the setup's springs, stops, dampers and anti-roll bars. Pure. |
 | `js/setups/view3d.js` | The wireframe: 3D line segments projected onto a canvas by a camera that orbits the car. No library. |
 | `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it (and one car's as the page lists them, `carSetups`), adds one (or adds one in place of another), removes one, renames one. Pure. |
+| `js/setups/setupOrder.js` | The order of the player's own setups in the list, as the player puts them: the kept list of { time, name } finds its setups (by time and name, else time, else name), reads the stored text tolerant of damage. Pure. |
 | `js/setups/companion.js` | The client of the companion app: the save file, the recorded driving and the runs folder (`runsDir`, `listRuns`, `readRun`, `writeRun`) over HTTP on `127.0.0.1`. `fetch` is handed in, so the tests run it against a fake app. |
 | `js/setups/store.js` | The browser's own storage (IndexedDB) for the Setups tab: the save file opened by hand, and the run each tab loaded last. |
 | `js/setups/telemetry.js` | Recorded driving: the app's records read into columns, the runs the page lists, the timeline's marks, the ground under the wheels. Pure. |

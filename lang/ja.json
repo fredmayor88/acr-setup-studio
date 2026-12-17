@@ -591,6 +591,8 @@
   "Not listed: see the line at the top.": "一覧にできません：上の行をご覧ください。",
   "Connect the companion app, or open your save file above, to list them.": "一覧にするには、コンパニオンアプリを接続するか、上でセーブファイルを開いてください。",
   "Open your save file above to list them.": "一覧にするには、上でセーブファイルを開いてください。",
+  "Drag to change the order": "ドラッグで順番を変更",
+  "Change the order of {0}: up and down arrow keys": "{0}の順番を変更：上下の矢印キー",
   "A rubber block the suspension meets when it compresses far enough.": "サスペンションが十分に縮んだときに当たるゴムブロックです。",
   "It pushes back harder the more it is squashed, so the suspension never hits metal.": "つぶれるほど強く押し返すので、サスペンションが金属に当たることはありません。",
   "… mm of wheel travel free:": "残りストローク … mm：",

@@ -238,8 +238,9 @@ test('renderStatus: the file picker\'s hint, the file\'s line in its four forms,
   assert.equal(msg({ saved: 'The link is in the address bar.', savedKind: 'link' }), 'savemsg good');
 });
 
-/** renderList's body, with own setups given as [{ name, version, bad }] (bad: how many values are not legal). */
-function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`, pick = () => {}, rename = () => {}, remove = () => {} } = {}) {
+/** renderList's body, with own setups given as [{ name, version, bad }] (bad: how many values are not legal); `kept`: the order
+ *  of the own setups the browser keeps (task 45), as their names (none: newest first, as given). */
+function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`, pick = () => {}, rename = () => {}, remove = () => {}, kept = null } = {}) {
   let out = null;
   const time = new Date(2026, 11, 7, 14, 5);
   const S = { data: { gameVersion: '0.7', setups: [{ name: 'Tarmac · Balanced', surface: 'Tarmac', preset: 'Balanced', values: {} }], params: [] },
@@ -248,11 +249,13 @@ function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`
   const collapsed = S0.collapsed ?? false;
   const $ = sel => (sel === '#grid' ? { classList: { contains: () => collapsed } } : { replaceChildren: (...k) => { out = k; } });
   run(['$', 'h', 'S', 'runEntries', 'pick', 'trackEvent', 'saveSetupValues', 'paramsFor', 'problems', 'stageName',
-    'COMPANION', 'localStorage', 'canEditList', 'openRenameDialog', 'deleteClicked', 'PENCIL_ICON', 'TRASH_ICON'],
+    'COMPANION', 'localStorage', 'canEditList', 'openRenameDialog', 'deleteClicked', 'PENCIL_ICON', 'TRASH_ICON',
+    'ownInOrder', 'orderPress', 'orderDrag', 'placeOrderDrag', 'GRIP_ICON', 'gripKey'],
   [$, h, S, () => [], pick, () => {}, (data, paramsFor, s) => ({ bad: s.raw }), () => [], (ps, v) => Array(v.bad ?? 0).fill({}),
     stage, companion, null,
-    run(['COMPANION', 'S'], [companion, S], `${constant('canEditList')}return canEditList;`), rename, remove, 'PENCIL', 'TRASH'],
-  `${body('shownName')}\n${body('renderList')}\nreturn renderList;`)();
+    run(['COMPANION', 'S'], [companion, S], `${constant('canEditList')}return canEditList;`), rename, remove, 'PENCIL', 'TRASH',
+    () => (kept ? kept.map(n => S.mine.find(s => s.name === n)) : S.mine), () => {}, null, () => {}, 'GRIP', () => {}],
+  `${body('shownName')}\n${body('gripButton')}\n${body('renderList')}\nreturn renderList;`)();
   return { out, date: time.toLocaleDateString(), time };
 }
 
@@ -264,7 +267,8 @@ test('renderList: the toggle, the headings, an own setup\'s line and its warning
   assert.equal(listRun([], { collapsed: true }).out[0].kids[0], 'Setups ›');
   const heads = find(out[1], n => n.tag === 'h3').map(text);
   assert.deepEqual(heads, ['Game defaults', 'Your setups']);
-  const items = find(out[1], n => n.tag === 'button').map(b => find(b, n => n.tag === 'span').map(text));
+  // the tiles (their small buttons, the grip here, are not tiles)
+  const items = find(out[1], n => n.tag === 'button' && !/rowact/.test(n.attrs.class ?? '')).map(b => find(b, n => n.tag === 'span').map(text));
   assert.deepEqual(items, [
     ['Tarmac · Balanced', 'Game default · ACR 0.7'],
     ['A', `Stage st · Gravel · ${date}`],
@@ -899,7 +903,7 @@ test('in another language: an own setup\'s date in that language, its warning\'s
 }, () => {
   const { out } = listRun([{ name: 'B', version: '0.7.1.0', bad: 1 }, { name: 'C', version: '0.7.1.0', bad: 3 }]);
   const date = new Date(2026, 11, 7, 14, 5).toLocaleDateString('ja');
-  const items = find(out[1], n => n.tag === 'button').map(b => find(b, n => n.tag === 'span').map(text)).slice(1);
+  const items = find(out[1], n => n.tag === 'button' && !/rowact/.test(n.attrs.class ?? '')).map(b => find(b, n => n.tag === 'span').map(text)).slice(1);
   assert.deepEqual(items, [['B', `Stage st · Gravel · ${date}`, '不正な値 1（一つ）'], ['C', `Stage st · Gravel · ${date}`, '不正な値 3（複数）']]);
 }));
 
@@ -3778,9 +3782,10 @@ test('drive round 143: renderList puts a rename and a delete button beside each 
   const on = listRun([{ name: 'A', version: '0.7.1.0' }, { name: 'B', version: '0.7.1.0' }], S0,
     { companion: true, rename: (...a) => calls.push(['rename', ...a]), remove: (...a) => calls.push(['delete', ...a]) });
   const lis = find(on.out[1], n => n.tag === 'li');
-  assert.deepEqual(lis.map(li => li.kids.length), [1, 3, 3], 'the default has the tile only');
-  assert.deepEqual(lis.map(li => li.attrs.class ?? null), [null, 'editable', 'editable']);
-  const [tile, rename, del] = lis[1].kids;
+  // (task 45: with two own setups the grip comes first, before rename and delete)
+  assert.deepEqual(lis.map(li => li.kids.length), [1, 4, 4], 'the default has the tile only');
+  assert.deepEqual(lis.map(li => li.attrs.class ?? null), [null, 'ordered editable', 'ordered editable']);
+  const [tile, , rename, del] = lis[1].kids;
   assert.deepEqual([tile.tag, rename.tag, del.tag], ['button', 'button', 'button'], 'siblings, none inside another');
   assert.equal(find(tile, n => n.tag === 'button').length, 1, 'no button inside the tile\'s button');
   assert.deepEqual([rename.attrs.type, rename.attrs.title, rename.attrs['aria-label'], rename.attrs.class],
@@ -3798,13 +3803,39 @@ test('drive round 143: renderList puts a rename and a delete button beside each 
   const again = listRun([{ name: 'A', version: '0.7.1.0' }], S0, { companion: true, pick: x => picked.push(x) });
   find(again.out[1], n => n.tag === 'li')[1].kids[2].attrs.onclick();
   assert.deepEqual(picked, []);
-  const none = (S, o) => find(listRun([{ name: 'A', version: '0.7.1.0' }], S, o).out[1], n => n.tag === 'button' && /rowact/.test(n.attrs.class ?? ''));
+  const none = (S, o) => find(listRun([{ name: 'A', version: '0.7.1.0' }], S, o).out[1], n => n.tag === 'button' && /rowact (rename|delete)/.test(n.attrs.class ?? ''));
   assert.equal(none(S0, { companion: true }).length, 2);
   assert.equal(none({ comp: { state: 'idle' }, saveFile: { fromGame: true } }, { companion: true }).length, 0, 'the app is not connected');
   assert.equal(none({ comp: { state: 'lost' }, saveFile: { fromGame: true } }, { companion: true }).length, 0, 'the app stopped answering');
   assert.equal(none({ comp: { state: 'connected' }, saveFile: { name: 'x.sav' } }, { companion: true }).length, 0, 'a file picked by hand');
   assert.equal(none({ comp: { state: 'connected' }, saveFile: null }, { companion: true }).length, 0, 'no file');
   assert.equal(none(S0, { companion: false }).length, 0, 'development mode');
+});
+
+test('task 45: renderList shows the own setups in the kept order, with a grip on each from two of them, with or without the app', () => {
+  const two = [{ name: 'A', version: '0.7.1.0' }, { name: 'B', version: '0.7.1.0' }, { name: 'C', version: '0.7.1.0' }];
+  const tiles = r => find(r.out[1], n => n.tag === 'li' && n.attrs['data-key']);
+  const plain = listRun(two, {}, { kept: ['C', 'A', 'B'] });
+  const lis = tiles(plain);
+  assert.deepEqual(lis.map(li => text(find(li, n => n.attrs?.class === 't')[0])), ['C', 'A', 'B'], 'the kept order');
+  assert.deepEqual(lis.map(li => li.attrs['data-key']), ['C', 'A', 'B'].map(n => plain.time.getTime() + n));
+  assert.deepEqual(lis.map(li => li.attrs.class), ['ordered', 'ordered', 'ordered'], 'no app: the grip alone');
+  const grip = lis[0].kids[1];
+  assert.deepEqual([grip.tag, grip.attrs.type, grip.attrs.class, grip.attrs.title, grip.attrs['aria-label'], grip.attrs.html],
+    ['button', 'button', 'rowact grip', 'Drag to change the order', 'Change the order of C: up and down arrow keys', 'GRIP']);
+  assert.equal(typeof lis[0].attrs.onpointerdown, 'function', 'a press on the tile may become a drag');
+  assert.equal(find(plain.out[1], n => n.tag === 'ul' && n.attrs.class === 'mine').length, 1);
+  // connected: the grip left of rename and delete
+  const app = listRun(two, { comp: { state: 'connected' }, saveFile: { fromGame: true } }, { companion: true });
+  assert.deepEqual(tiles(app)[0].kids.slice(1).map(b => b.attrs.class), ['rowact grip', 'rowact rename', 'rowact delete']);
+  // one own setup: nothing to order, the tile as before
+  const one = listRun([{ name: 'A', version: '0.7.1.0' }], { comp: { state: 'connected' }, saveFile: { fromGame: true } }, { companion: true });
+  const li = find(one.out[1], n => n.tag === 'li')[1];
+  assert.equal(li.attrs.class, 'editable');
+  assert.equal(li.attrs['data-key'], null);
+  assert.equal(li.attrs.onpointerdown, null);
+  assert.equal(find(one.out[1], n => /grip/.test(n.attrs?.class ?? '')).length, 0);
+  assert.equal(find(listRun([{ name: 'A', version: '0.7.1.0' }]).out[1], n => /grip/.test(n.attrs?.class ?? '')).length, 0);
 });
 
 /** A made-up save of two cars: Car (Alpha, Beta, Gamma, one value each) and Other (Delta). */

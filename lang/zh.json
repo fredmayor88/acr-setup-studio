@@ -591,6 +591,8 @@
   "Not listed: see the line at the top.": "未列出：请看顶部的那一行。",
   "Connect the companion app, or open your save file above, to list them.": "要列出它们，请连接配套应用，或在上方打开你的存档文件。",
   "Open your save file above to list them.": "要列出它们，请在上方打开你的存档文件。",
+  "Drag to change the order": "拖动以更改顺序",
+  "Change the order of {0}: up and down arrow keys": "更改{0}的顺序：上下方向键",
   "A rubber block the suspension meets when it compresses far enough.": "悬挂压缩到一定程度时会碰到的橡胶块。",
   "It pushes back harder the more it is squashed, so the suspension never hits metal.": "压得越多，反推力越大，因此悬挂永远不会撞到金属。",
   "… mm of wheel travel free:": "车轮剩余行程 … mm：",
