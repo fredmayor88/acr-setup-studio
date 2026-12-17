@@ -3958,3 +3958,98 @@ test('a contact point at exactly 0, 0, 0 gives no direction of travel, no slide 
   assert.ok(Number.isNaN(along[15 * 4 + 1]) && Number.isNaN(along[25 * 4 + 1]));
   assert.ok(Math.abs(along[15 * 4] - 10) < 1e-3 && Math.abs(along[20 * 4 + 1] - 10) < 1e-3);
 });
+
+// ---- a contact point of exactly 0, 0, 0, filled where the run's columns are made ready (readyColumns)
+
+/** n records `dt` apart (a list: each record's own time), the car going straight ahead (+z) at 10 m/s, the packet numbers
+ *  one a record; `zero`: [record, wheel] pairs whose contact point is 0, 0, 0 */
+function zeroRun({ n = 40, dt = 0.003, zero = [], times = null } = {}) {
+  const t = times ? Float64Array.from(times) : Float64Array.from({ length: n }, (_, i) => i * dt);
+  n = t.length;
+  const P = new Float32Array(n * 12), H = new Float32Array(n * 12);
+  for (let i = 0; i < n; i++) for (let w = 0; w < 4; w++) {
+    P[i * 12 + w * 3] = 500 + (w % 2 ? -0.75 : 0.75); P[i * 12 + w * 3 + 1] = 20 + 0.5 * t[i]; P[i * 12 + w * 3 + 2] = 800 + 10 * t[i] + (w < 2 ? 1.2 : -1.2);
+    H[i * 12 + w * 3 + 2] = -1;
+  }
+  const sent = Float32Array.from(P);
+  for (const [i, w] of zero) P.fill(0, i * 12 + w * 3, i * 12 + w * 3 + 3);
+  const step = n > 1 ? (t[n - 1] - t[0]) / (n - 1) : 0;
+  return { cols: { n, t, step, clock: Float64Array.from(t), packetId: Int32Array.from({ length: n }, (_, i) => 1000 + Math.round(t[i] / step)),
+    speedKmh: new Float32Array(n).fill(36), tyreContactPoint: P, tyreContactHeading: H, heading: new Float32Array(n) }, sent };
+}
+const pointOf = (P, i, w) => [...P.subarray(i * 12 + w * 3, i * 12 + w * 3 + 3)];
+
+test('readyColumns: a single contact point at 0, 0, 0 is filled from the same wheel\'s records before and after, halfway by time', async () => {
+  const { readyColumns, sentColumns, contactAtZero } = await import('../js/setups/telemetry.js');
+  // record 20's front right point at 0, 0, 0; the records 0.003 s apart, except 0.004 s from record 20 to 21
+  const times = Array.from({ length: 40 }, (_, i) => i * 0.003 + (i > 20 ? 0.001 : 0));
+  const { cols, sent } = zeroRun({ times, zero: [[20, 1]] });
+  const ready = readyColumns(cols);
+  assert.notEqual(ready, cols, 'a new columns object');
+  assert.equal(contactAtZero(ready.tyreContactPoint, 20, 1), false);
+  // on the straight line from record 19 to 21 at record 20's time: 3 of the 7 ms
+  const a = pointOf(sent, 19, 1), b = pointOf(sent, 21, 1), f = 3 / 7;
+  pointOf(ready.tyreContactPoint, 20, 1).forEach((v, c) => assert.ok(Math.abs(v - (a[c] + f * (b[c] - a[c]))) < 1e-4, `axis ${c}`));
+  // nothing else changes: every other point as sent, every other column the same array
+  for (let i = 0; i < cols.n; i++) for (let w = 0; w < 4; w++) {
+    if (i !== 20 || w !== 1) assert.deepEqual(pointOf(ready.tyreContactPoint, i, w), pointOf(cols.tyreContactPoint, i, w));
+  }
+  for (const k of Object.keys(cols)) if (k !== 'tyreContactPoint') assert.equal(ready[k], cols[k], k);
+  // the columns handed over keep what the game sent, and sentColumns gives them back
+  assert.ok(contactAtZero(cols.tyreContactPoint, 20, 1));
+  assert.equal(sentColumns(ready), cols);
+  assert.equal(sentColumns(cols), cols, 'columns never made ready are what was sent');
+  // made ready twice: the same
+  assert.equal(readyColumns(ready), ready);
+});
+
+test('readyColumns: a run without a contact point at 0, 0, 0 is handed back as it is, the same object', async () => {
+  const { readyColumns, sentColumns } = await import('../js/setups/telemetry.js');
+  const { cols } = zeroRun();
+  assert.equal(readyColumns(cols), cols);
+  assert.equal(sentColumns(cols), cols);
+  // the recorded fixture too
+  const rec = columns(readFileSync(new URL('./fixtures/replay-run.bin', import.meta.url)));
+  assert.equal(readyColumns(rec), rec);
+});
+
+test('readyColumns: a few records in a row are filled along the line by time; at the start, at the end, across a hole or a join they stay as sent', async () => {
+  const { readyColumns, contactAtZero, TRAVEL_HOLE_S } = await import('../js/setups/telemetry.js');
+  // three in a row (records 10 to 12, rear left): each on the line from record 9 to 13 by its time
+  const three = zeroRun({ zero: [[10, 2], [11, 2], [12, 2]] });
+  const r = readyColumns(three.cols).tyreContactPoint;
+  for (const i of [10, 11, 12]) pointOf(r, i, 2).forEach((v, c) => assert.ok(Math.abs(v - three.sent[i * 12 + 6 + c]) < 1e-4, `record ${i}`));
+  // the run's first and last records: no record on one side, nothing filled
+  const ends = zeroRun({ zero: [[0, 0], [39, 3], [38, 3]] });
+  assert.equal(readyColumns(ends.cols), ends.cols, 'nothing filled: the same object');
+  // the points around more than TRAVEL_HOLE_S apart: a gap in the recording, no path known
+  const long = Math.ceil(TRAVEL_HOLE_S / 0.003) + 1;
+  const gap = zeroRun({ zero: Array.from({ length: long }, (_, k) => [5 + k, 0]) });
+  assert.equal(readyColumns(gap.cols), gap.cols);
+  // one record, but the next one after a hole of 0.1 s
+  const hole = zeroRun({ times: Array.from({ length: 40 }, (_, i) => i * 0.003 + (i > 20 ? 0.1 : 0)), zero: [[20, 1]] });
+  assert.ok(contactAtZero(readyColumns(hole.cols).tyreContactPoint, 20, 1));
+  // two parts joined (join): t goes on by one step, the packet numbers jump over the pause
+  const joined = zeroRun({ zero: [[20, 1]] });
+  for (let i = 21; i < joined.cols.n; i++) joined.cols.packetId[i] += 5000;
+  assert.equal(readyColumns(joined.cols), joined.cols);
+  // a neighbour that is not a number: not a real point
+  const nan = zeroRun({ zero: [[20, 1]] });
+  nan.cols.tyreContactPoint[21 * 12 + 3 + 2] = Number.NaN;
+  assert.equal(readyColumns(nan.cols), nan.cols);
+});
+
+test('readyColumns: the map\'s line, the place, the direction of travel and each wheel\'s speed read the filled point', async () => {
+  const { readyColumns, mapLine, placeAt, travel, wheelAlong } = await import('../js/setups/telemetry.js');
+  const { cols } = zeroRun({ zero: [[20, 1]] });
+  const ready = readyColumns(cols);
+  const frame = { forward: [0, 0, 1], left: [1, 0, 0] };
+  // as sent: no place, no direction at record 20, and the map's line may pass the origin; made ready: all there
+  assert.equal(placeAt(cols.tyreContactPoint, 20), null);
+  assert.ok(placeAt(ready.tyreContactPoint, 20));
+  for (const i of [15, 20, 25]) assert.deepEqual(travel(ready, i, frame).dir, [0, 0, 1], `record ${i}`);
+  const line = mapLine(ready);
+  for (let k = 0; k < line.x.length; k++) assert.ok(Math.abs(line.x[k] - 500) < 1e-3 && line.z[k] > 790, `point ${k}`);
+  const along = wheelAlong(ready);
+  assert.ok(Math.abs(along[15 * 4 + 1] - 10) < 0.05 && Math.abs(along[25 * 4 + 1] - 10) < 0.05);
+});

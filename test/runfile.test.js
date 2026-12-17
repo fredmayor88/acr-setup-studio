@@ -500,3 +500,18 @@ test('runFileName: the stage time after the start, as <m>m<ss>.<mmm>s', () => {
   assert.equal(today, 'Lancia Stratos HF - Greece Loutraki - Aghii Theodori - Gravel · Balanced 2026-12-07 17-05.acrdrive');
   for (const v of [0, -1, 1.5, null, undefined, NaN, '160127', Infinity]) assert.equal(runFileName({ ...base, stageMs: v }), today, String(v));
 });
+
+test('a run made ready (a contact point at 0, 0, 0 filled) is saved as the game sent it: the same bytes as before', async () => {
+  const { readyColumns } = await import('../js/setups/telemetry.js');
+  const { madeRun } = await import('../testlib/analysisRun.js');
+  const made = madeRun(); // 333 records a second, as the game sends them
+  const c = decodeRun(made.bytes).cols;
+  const mid = Math.floor(c.n / 2);
+  c.tyreContactPoint.fill(0, mid * 12 + 3, mid * 12 + 6); // the front right point of one record, as the game now and then sends it
+  const run = { carModel: made.carModel, track: made.track, started: made.started, setup: made.setup };
+  const bytes = encodeRun({ ...run, cols: c });
+  const ready = readyColumns(decodeRun(bytes).cols);
+  assert.notEqual(ready.tyreContactPoint[mid * 12 + 3], 0, 'filled for use');
+  // Save after opening: byte for byte what the file held
+  assert.deepEqual(encodeRun({ ...run, cols: ready }), bytes);
+});

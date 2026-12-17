@@ -25,7 +25,7 @@
 // text the app reports (such as 0.2.1), 1 to 40 characters. A page that does not know it opens the file all the same;
 // an `app` that is not well formed is read as none.
 
-import { FIELDS, MORE_FIELDS } from './telemetry.js';
+import { FIELDS, MORE_FIELDS, sentColumns } from './telemetry.js';
 
 export const RUN_FILE_VERSION = 1;
 export const RUN_FILE_EXT = '.acrdrive';
@@ -64,7 +64,8 @@ export function appVersionText(v) {
 
 /** { cols, carModel, track, started: Date, setup?: { name, surface, values, compound } | null, app?: text } -> Uint8Array.
  *  Without a setup, and without an app version, the header is as it was before either was saved. */
-export function encodeRun({ cols, carModel, track, started, setup, app }) {
+export function encodeRun({ cols: given, carModel, track, started, setup, app }) {
+  const cols = sentColumns(given); // columns made ready for use (readyColumns) are saved as the game sent them
   const list = [...columnList(), ...moreList(cols)];
   if (cols.stageMs) list.push({ name: 'stageMs', type: 'i32', per: 1 }); // the stage clock, when the run has it
   const head = { version: RUN_FILE_VERSION, carModel, track, started: started.getTime(), n: cols.n, step: cols.step, columns: list };

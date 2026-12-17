@@ -335,10 +335,63 @@ const CLOCK_BLANK_S = RECORD_GAP_S;
 const FINISH_ROLL_M = 5, FINISH_KMH = 20;
 
 /** Is wheel w's contact point of record i exactly 0, 0, 0: the game sends that now and then for one wheel of one record
- *  (4 records in 35 recorded runs, all moving), and a place, a direction or a speed worked out from it is wrong. */
+ *  (4 records in 35 recorded runs, all moving), and a place, a direction or a speed worked out from it is wrong.
+ *  readyColumns fills such a point from the records around it where it safely can; the places that read the points keep
+ *  this guard for the ones it leaves as sent (at the run's ends, across a hole) and for columns not made ready. */
 export function contactAtZero(P, i, w) {
   const o = i * 12 + w * 3;
   return P[o] === 0 && P[o + 1] === 0 && P[o + 2] === 0;
+}
+
+// a contact point that can be used: finite, and not the 0, 0, 0 the game sends now and then
+const realContact = (P, i, w) => !contactAtZero(P, i, w)
+  && Number.isFinite(P[i * 12 + w * 3]) && Number.isFinite(P[i * 12 + w * 3 + 1]) && Number.isFinite(P[i * 12 + w * 3 + 2]);
+const SENT = new WeakMap(); // columns made ready -> the columns as the game sent them
+
+/**
+ * A run's columns made ready for use. The page's replay (useReplay: a run from the app, a file, one kept in the browser and
+ * a demo run) and the run analysis (js/analysis/run.js openRun) read these, never the columns as they were sent. One thing
+ * is done: a wheel's contact point of exactly 0, 0, 0 (contactAtZero) is filled from the same wheel's real points (finite,
+ * not 0, 0, 0) on the records just before and just after it, on the straight line between them by time: one such record
+ * between them lies halfway by time, and a few in a row each at its own time. Only when both of those records are in the
+ * run and lie at most TRAVEL_HOLE_S apart, by the time and by the packet numbers (two parts joined keep t going by one
+ * step, but their packet numbers jump over the pause). At the run's start or end, or across a longer time, the point stays
+ * as it was sent: no path is made up there, and the guards of the places that read it (contactAtZero) still apply.
+ * -> the same object when nothing is filled; else a new columns object with a tyreContactPoint of its own, every other
+ * column shared. sentColumns gives the columns as the game sent them back (runfile.js encodeRun saves those).
+ */
+export function readyColumns(cols) {
+  const P = cols?.tyreContactPoint;
+  if (!P || SENT.has(cols)) return cols;
+  const n = cols.n, T = cols.t, id = cols.packetId, step = cols.step;
+  let Q = null;
+  for (let w = 0; w < 4; w++) {
+    for (let i = 0; i < n; i++) {
+      if (!contactAtZero(P, i, w)) continue;
+      let j = i;
+      while (j + 1 < n && contactAtZero(P, j + 1, w)) j++;
+      const a = i - 1, b = j + 1;
+      i = j;
+      if (a < 0 || b >= n || !realContact(P, a, w) || !realContact(P, b, w)) continue;
+      const span = T[b] - T[a];
+      if (!(span > 0 && span <= TRAVEL_HOLE_S + 1e-9)) continue;
+      if (id && (id[b] < id[a] || (id[b] - id[a]) * step > TRAVEL_HOLE_S + 1e-9)) continue;
+      Q ??= P.slice();
+      for (let k = a + 1; k < b; k++) {
+        const f = (T[k] - T[a]) / span;
+        for (let c = 0; c < 3; c++) Q[k * 12 + w * 3 + c] = P[a * 12 + w * 3 + c] + f * (P[b * 12 + w * 3 + c] - P[a * 12 + w * 3 + c]);
+      }
+    }
+  }
+  if (!Q) return cols;
+  const out = { ...cols, tyreContactPoint: Q };
+  SENT.set(out, cols);
+  return out;
+}
+
+/** The columns as the game sent them: readyColumns' input for columns it made, else the columns themselves. */
+export function sentColumns(cols) {
+  return SENT.get(cols) ?? cols;
 }
 
 /** The middle of the four contact points of record i from above, { x, y } in metres (x = minus the game's x, y = the

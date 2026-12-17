@@ -722,3 +722,22 @@ test('run_overview says when the car was told from the setup\'s values in the fi
   assert.equal(overviewOf(madeRun()).carNote, undefined, 'a car name of one car');
   assert.equal(open(madeRun()).carDecided, null);
 });
+
+test('a contact point at 0, 0, 0 in the file: the analysis reads it filled from the records around it; the file\'s bytes are left as they are', async () => {
+  const { contactAtZero } = await import('../js/setups/telemetry.js');
+  const made = madeRun();
+  const c = decodeRun(made.bytes).cols;
+  const K = made.known.stage, at = K.from + 2000; // inside the stage
+  c.tyreContactPoint.fill(0, at * 12 + 6, at * 12 + 9); // the rear left point of one record
+  const bytes = encodeRun({ cols: c, carModel: made.carModel, track: made.track, started: made.started, setup: made.setup });
+  const kept = bytes.slice();
+  const run = openRun({ name: made.name, bytes, carData: allCarData(), setups: {} });
+  const P = run.cols.tyreContactPoint, i = at - run.fileFrom;
+  assert.equal(contactAtZero(P, i, 2), false);
+  // halfway between its neighbours (the records are evenly spaced)
+  for (let q = 0; q < 3; q++) {
+    const want = (P[(i - 1) * 12 + 6 + q] + P[(i + 1) * 12 + 6 + q]) / 2;
+    assert.ok(Math.abs(P[i * 12 + 6 + q] - want) < 1e-3, `axis ${q}`);
+  }
+  assert.deepEqual(bytes, kept, 'nothing written into the file\'s bytes');
+});

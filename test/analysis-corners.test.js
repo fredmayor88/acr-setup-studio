@@ -327,13 +327,14 @@ test('a stretch in which the car stands, or spins, is no corner', () => {
   assert.deepEqual(corners(open(spun)), []);
 });
 
-test('one record far off (a wheel\'s contact point at 0, 0, 0) makes no corner and moves no place', () => {
+test('one record far off (a wheel\'s contact point at 0, 0, 0, or pushed away) makes no corner and moves no place', () => {
   const made = edited({ bends: [] }, cols => { const i = Math.round(10 / 0.003); cols.tyreContactPoint.fill(0, i * 12 + 3, i * 12 + 6); });
   const run = open(made);
   assert.deepEqual(corners(run), []);
+  // the point at 0, 0, 0 is filled when the run is opened (telemetry.js readyColumns): the record's place is halfway
+  // between its neighbours', on the straight line the car drives
   const P = placeOf(run), i = Math.round(10 / 0.003) - run.fileFrom; // the run holds the stage's records
-  assert.ok(Number.isNaN(P.x[i]) && Number.isNaN(P.y[i]), 'that record has no place');
-  assert.ok(Number.isFinite(P.x[i - 1]) && Number.isFinite(P.x[i + 1]));
+  assert.ok(Math.abs(P.x[i] - (P.x[i - 1] + P.x[i + 1]) / 2) < 1e-3 && Math.abs(P.y[i] - (P.y[i - 1] + P.y[i + 1]) / 2) < 1e-3, 'that record\'s place, filled');
   // a record pushed 300 m away and back: no corner either, and no place
   const far = open(edited({ bends: [] }, cols => { const i = Math.round(11 / 0.003); for (let w = 0; w < 4; w++) cols.tyreContactPoint[i * 12 + w * 3] += 300; }));
   assert.deepEqual(corners(far), []);

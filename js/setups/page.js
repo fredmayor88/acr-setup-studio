@@ -28,7 +28,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
   playStep, runLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlipAround,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptRunsText, MAP_PUSH_GAP, mapPush, clockText,
-  bodyPush, hitMarks, END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark } from './telemetry.js';
+  bodyPush, hitMarks, END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark, readyColumns, sentColumns } from './telemetry.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
@@ -3196,6 +3196,7 @@ function closeBoxHelps() {
  *  start. `choose`: a run file just opened, whose setup is put on screen (selectRunSetup) before the run is built.
  *  `kept`: the run this tab kept, shown again after a reload (the setup check's box is not scrolled to). */
 function useReplay({ cols, run, setup = null }, { choose = false, kept = false } = {}) {
+  cols = readyColumns(cols); // the one place a run's columns are made ready for the page (telemetry.js), before anything reads them
   hideChartTip(); // drive round 163: the tooltips and the help box of the panel do not outlive the run they were shown for
   DF.error = '';
   DF.saveError = '';
@@ -3336,7 +3337,7 @@ async function claimTab(carModel) {
  *  and when it was kept (keptAt, drive round 146). */
 function keepReplay() {
   const R = S.replay;
-  const value = { version: REPLAY_KEPT_VERSION, carModel: S.game.replay.carModel, track: R.run.track, started: R.run.started.getTime(), cols: R.cols,
+  const value = { version: REPLAY_KEPT_VERSION, carModel: S.game.replay.carModel, track: R.run.track, started: R.run.started.getTime(), cols: sentColumns(R.cols),
     setup: R.setup, app: R.run.app, keptAt: Date.now() };
   tabRunKey.then(key => store.put(key, value))
     .catch(e => console.warn('The run could not be kept in the browser:', e));

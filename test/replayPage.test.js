@@ -3946,7 +3946,7 @@ test('drive round 61: opening a file puts its setup on screen through pick (aske
   // the app's runs have no setup; the kept run brings its own back and selects nothing
   assert.match(body('loadRun'), /useReplay\(\{ cols, run: \{ track: d\.track, started: d\.started, app \} \}\);/);
   assert.match(body('restoreReplay'), /useReplay\(\{ cols: kept\.cols, run: \{ track: kept\.track, started: new Date\(kept\.started\), app: appVersionText\(kept\.app\) \}, setup: readRunSetup\(kept\.setup\) \}, \{ kept: true \}\);/);
-  assert.match(body('keepReplay'), /cols: R\.cols,\s*setup: R\.setup, app: R\.run\.app, keptAt: Date\.now\(\) \};/); // drive round 146: keptAt
+  assert.match(body('keepReplay'), /cols: sentColumns\(R\.cols\),\s*setup: R\.setup, app: R\.run\.app, keptAt: Date\.now\(\) \};/); // drive round 146: keptAt
   assert.match(src, /const REPLAY_KEPT_VERSION = 1;/, 'an old kept run reads as one without a setup');
   // no new counted event
   assert.deepEqual([...open.matchAll(/trackEvent\(('[^']*')\)/g)].map(m => m[1]), ["'setups-replay-open-file'"]);
@@ -6272,7 +6272,7 @@ test('drive round 137: a kept run carries the version through keepReplay and res
   const { appVersionText } = await import('../js/setups/runfile.js');
   let put;
   const S = { game: { replay: { carModel: 'c' } }, replay: { cols: { n: 1 }, setup: null, run: { track: 't', started: new Date(5), app: '0.2.1' } } };
-  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabRunKey', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'));
+  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabRunKey', 'sentColumns', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'), c => c);
   await new Promise(r => setTimeout(r)); // drive round 146: put once the tab's key is known
   assert.equal(put.app, '0.2.1');
   const restored = async kept => {
@@ -6495,7 +6495,7 @@ test('drive round 139: a kept run carries stageMs (the columns are kept whole); 
   let put;
   const cols = { n: 2, stageMs: Int32Array.from([0, 5]) };
   const S = { game: { replay: { carModel: 'c' } }, replay: { cols, setup: null, run: { track: 't', started: new Date(5), app: null } } };
-  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabRunKey', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'));
+  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabRunKey', 'sentColumns', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'), c => c);
   await new Promise(r => setTimeout(r)); // drive round 146: put once the tab's key is known
   assert.equal(put.cols.stageMs, cols.stageMs);
   const { stageTimes, stageResult } = await import('../js/setups/telemetry.js');
@@ -7267,7 +7267,7 @@ const pageConst = name => src.match(new RegExp(`\\nconst ${name} = [^\\n]*\\n`))
 const TAB_NAMES = ['store', 'sessionStorage', 'navigator', 'S', 'REPLAY_KEPT_VERSION', 'readRunSetup', 'appVersionText', 'useReplay',
   'console', 'renderAll', 'RP', 'DF', 'RL', 'SIM', 'CLICKS', 'PRESSES', 'document', 'stopStepRepeat', 'cancelAnimationFrame',
   'setMapDragCursor', 'hideChartTip', 'closeBoxHelps', 'applyGearing', 'readSharedGearing', 'slug', 'standIn', 'rememberCurrent',
-  'shareGearing', 'carTipPlace', 'replayRun', 'OWN_LOCK_WAIT_MS', 'AbortSignal', 'showGGAuto']; // drive round 147: showGGAuto
+  'shareGearing', 'carTipPlace', 'replayRun', 'OWN_LOCK_WAIT_MS', 'AbortSignal', 'showGGAuto', 'sentColumns']; // drive round 147: showGGAuto
 // fix round 1: `wait` stands in for OWN_LOCK_WAIT_MS (the suite does not wait a full second), `abortSignal` for AbortSignal
 const makeTab = ({ store, session, navigator, carModel = 'c', wait = 20, abortSignal = AbortSignal }) => {
   const shown = [];
@@ -7279,7 +7279,7 @@ ${body('forgetKeptReplay')}\n${body('closeReplay')}
 return { start: () => { tabRunKey = claimTab(S.game.replay.carModel); return tabRunKey; }, keep: keepReplay, restore: restoreReplay, close: closeReplay };`;
   const t = pageFunction(...TAB_NAMES, code)(store, session, navigator, S, 1, () => null, a => a, r => { S.replay = r; shown.push(r); },
     { warn: noop, error: noop }, noop, {}, {}, {}, {}, [], [], { getElementById: () => null }, noop, noop, noop, noop, noop, noop, noop, 'slug', null,
-    noop, noop, null, 0, wait, abortSignal, noop);
+    noop, noop, null, 0, wait, abortSignal, noop, c => c);
   return { ...t, S, shown, load: (track, started = 5) => { S.replay = { cols: { n: 1 }, setup: null, run: { track, started: new Date(started), app: null } }; t.keep(); } };
 };
 const keptRun = (carModel, track, keptAt) => ({ version: 1, carModel, track, started: 5, cols: { n: 1 }, setup: null, app: null, ...(keptAt === undefined ? {} : { keptAt }) });
@@ -9431,4 +9431,19 @@ test('drive round 164 (amendment 5): the slip colours: spin in the throttle\'s g
   // the wheel's tooltip on the car keeps its words
   assert.ok(es['spin {0}%'] && ja['lock {0}%']);
   assert.match(src, /\$\{WHEEL_LETTERS\[WHEELS\[k\]\.join\(' '\)\]\} \$\{slipText\(parts\.shape\.slip\[k\]\)\}/);
+});
+
+test('every run the page shows is made ready in one place (useReplay); what is kept in the browser and saved is what the game sent', () => {
+  const u = body('useReplay');
+  // first, before anything reads the columns: a run from the app (loadRun), a file, a demo and a kept run all come through here
+  assert.match(u, /^\n?function useReplay\([^\n]*\) \{\n\s*cols = readyColumns\(cols\);/);
+  for (const f of ['loadRun', 'openRunBytes', 'openDemoRun', 'restoreReplay']) assert.ok(body(f).includes('useReplay({ cols'), f);
+  // the browser keeps the columns as sent; a Save writes them as sent too (runfile.js encodeRun takes sentColumns)
+  assert.ok(body('keepReplay').includes('cols: sentColumns(R.cols)'));
+  assert.ok(!src.includes('readyColumns(') || src.split('readyColumns(').length === 2, 'made ready nowhere else');
+  const rf = readFileSync(new URL('../js/setups/runfile.js', import.meta.url), 'utf8');
+  assert.match(rf, /export function encodeRun\(\{ cols: given, [^}]*\}\) \{\n\s*const cols = sentColumns\(given\);/);
+  // the analysis: the file's columns made ready before the stage is found and cut
+  const an = readFileSync(new URL('../js/analysis/run.js', import.meta.url), 'utf8');
+  assert.match(an, /all = readyColumns\(decoded\.cols\)/);
 });

@@ -16,7 +16,7 @@
 //   player's own setup of setupName when the car also has a default setup of that name.
 //
 // Run = {
-//   name, cols (runfile.js decodeRun's columns, cut to the stage's records: only the stage counts, so nothing the car did
+//   name, cols (runfile.js decodeRun's columns made ready (telemetry.js readyColumns), cut to the stage's records: only the stage counts, so nothing the car did
 //     before the start or after the finish reaches an answer; views of the file's columns, which nothing may write into),
 //   carModel, track, started (Date),
 //   slug: the car's slug | null (not known, or not decided: why('car')),
@@ -69,7 +69,7 @@ import { RunFileError, decodeRun } from '../setups/runfile.js';
 import { acceptedValues, paramsForSurface, runSetupOwn, runSetupSurface, saveSetupValues, setupCar, startCompound } from '../setups/runsetup.js';
 import { prepareCar, replayGiven } from '../setups/given.js';
 import { HELD_SHARE, buildReplay, checkSetup } from '../setups/replay.js';
-import { STAGE_DONE_S, STAGE_HOLD_S, stagePart, stageSpan } from '../setups/telemetry.js';
+import { STAGE_DONE_S, STAGE_HOLD_S, readyColumns, stagePart, stageSpan } from '../setups/telemetry.js';
 import { list, quoted } from './format.js';
 
 export const NEEDS = Object.freeze(['tyres', 'model', 'car', 'stage']);
@@ -281,7 +281,7 @@ export function openRun({ name, bytes, carData = {}, setups = {}, setupName, car
     }
     throw new AnalysisError('not-a-run', `"${name}" is not a saved run, or the file is damaged.`);
   }
-  const { carModel, track, started } = decoded, all = decoded.cols;
+  const { carModel, track, started } = decoded, all = readyColumns(decoded.cols); // made ready for use (telemetry.js), as the page does: a contact point at 0, 0, 0 filled
   const found = findCar({ carModel, fileSetup: decoded.setup, carData, carSlug, named: setupName !== undefined && setupName !== null });
   const car = found.car ?? null, carProblem = found.problem ?? null;
   const own = car && Array.isArray(setups?.[car.slug]) ? setups[car.slug] : [];
