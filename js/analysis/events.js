@@ -178,7 +178,7 @@ export function hitsAndLandings(run) {
       .sort((p, q) => p.at - q.at), out = [];
     for (const k of all) {
       const last = out[out.length - 1];
-      if (last && T[k.at] - T[last.at] <= LANDING_S + 1e-9) last.spans.push(...k.spans);
+      if (last && T[k.at] - T[last.at] <= LANDING_S + 1e-9) for (const s of k.spans) last.spans.push(s); // a loop: QuickJS takes 65,534 arguments at most
       else out.push({ at: k.at, spans: [...k.spans] });
     }
     return out.map(k => k.spans);
@@ -475,7 +475,8 @@ export function events(run, { kinds } = {}) {
   if (holesWhy(run)) return { events: list, missing: asked.map(kind => ({ kind, why: holesWhy(run) })) };
   for (const kind of asked) {
     const r = run.memo(`events:${kind}`, () => KINDS[kind](run));
-    if (Array.isArray(r)) list.push(...r); else missing.push({ kind, why: r.why });
+    // a loop, not push(...r): QuickJS takes 65,534 arguments at most, and a kind can have more events
+    if (Array.isArray(r)) { for (const e of r) list.push(e); } else missing.push({ kind, why: r.why });
   }
   list.sort((a, b) => a.from - b.from || EVENT_KINDS.indexOf(a.kind) - EVENT_KINDS.indexOf(b.kind));
   return { events: list, missing };

@@ -117,7 +117,7 @@ function lineOf(run) {
 /** The line's segments near (x, y): every segment with an end in the 3 x 3 cells around it. */
 function near(line, x, y) {
   const cx = Math.floor(x / CELL_M), cy = Math.floor(y / CELL_M), out = [];
-  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const l = line.grid.get(`${cx + dx},${cy + dy}`); if (l) out.push(...l); }
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const l = line.grid.get(`${cx + dx},${cy + dy}`); if (l) for (const k of l) out.push(k); }
   return out;
 }
 

@@ -586,7 +586,9 @@ export function measure(run, request) {
   const members = Array.from(sizes, s => new Int32Array(s)), fill = new Int32Array(rowKeys.length);
   for (let p = 0; p < nk; p++) { const r = rowOf.get(keys[p]); members[r][fill[r]++] = kept[p]; }
 
-  const buf = buffers(Math.max(1, ...members.map(x => x.length)));
+  let largest = 1; // a loop, not Math.max(...): QuickJS takes 65,534 arguments at most, and a grouping can have many rows
+  for (const m of members) largest = Math.max(largest, m.length);
+  const buf = buffers(largest);
   const valueStats = stats.filter(s => VALUE_STATS.includes(s));
   let records = 0, seconds = 0;
   const rows = members.map((idx, r) => {

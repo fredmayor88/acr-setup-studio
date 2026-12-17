@@ -381,3 +381,14 @@ test('events: the units say for each kind asked for what strength is, in which u
   assert.match(a.units.strength.wheelspin, /positive/);
   assert.deepEqual(Object.keys(eventsAnswer(run, { kinds: ['jump', 'limiter'] }).units.strength), ['jump']);
 });
+
+test('events: a kind with more events than a call takes arguments (QuickJS: 65,534) is joined without a throw', () => {
+  // a run that is only what events reads: its memo, holding 200,000 jumps (more than QuickJS takes, and than Node's own
+  // limit, so a spread into push would fail here too); no holes in the recording
+  const many = Array.from({ length: 200000 }, (_, k) => ({ kind: 'jump', from: 200000 - k }));
+  const run = { memo: (key, make) => (key === 'events:jump' ? many : key === 'along:holes' ? null : make()) };
+  const { events: list, missing } = events(run, { kinds: ['jump'] });
+  assert.equal(list.length, many.length);
+  assert.deepEqual(missing, []);
+  assert.equal(list[0].from, 1, 'sorted by time');
+});
