@@ -902,9 +902,12 @@ CHECKS.push({
 // after) or lifting (else the throttle under 50 % some time then), the same test as if the clutch had closed there (the
 // wheels pulled slower) gives 'drivenWheelsSlipped' in under NULL_MOST of the moments it judges: per run where it judges
 // NULL_LEAST moments or more, and over all runs per drive (rear, front, four-wheel). (b) The recorded forces: the driven
-// wheels' force along the wheel over their load falls (the median before less the least after) more after the
+// wheels' force along the wheel over their load falls (at the clutch's start less the least after it) more after the
 // downshifts with 'drivenWheelsSlipped' than after those with 'none': per run with both, and over all runs by
-// FORCE_APART or more. Limits set before the first run.
+// FORCE_APART or more. Limits set before the first run. History: (b) first measured the fall from the median 0.25 to
+// 0.03 s before the gear change; changed after it had run (2026-12-17, the limits unchanged), as braking that begins
+// before the clutch closes put a fall into the 'none' group that the clutch did not cause (one 'none' fell 0.92 from
+// before the shift and 0.02 from the clutch's start).
 const NULL_STEP_S = 0.05, NULL_MOST = 0.04, NULL_LEAST = 100, FORCE_APART = 0.2;
 const DOWN_TALLY = { null: {}, fall: { drivenWheelsSlipped: [], none: [] } };
 const medianList = v => { const w = v.filter(Number.isFinite).sort((x, y) => x - y); return w.length ? (w.length % 2 ? w[w.length >> 1] : (w[w.length / 2 - 1] + w[w.length / 2]) / 2) : Number.NaN; };
@@ -942,8 +945,9 @@ CHECKS.push({
     for (const x of shifts(run).downshifts) {
       if (!falls[x.effect]) continue;
       const m = clutchSlip(run, x.at, x.clutchStart, recordAfter(c, x.clutchStart), x.revsNeeded_rpm > x.revsAtClutch_rpm ? -1 : 1);
-      falls[x.effect].push(m.muBefore - m.muLowest);
-      DOWN_TALLY.fall[x.effect].push(m.muBefore - m.muLowest);
+      const fall = axlesOf(run).mu[x.clutchStart] - m.muLowest;
+      falls[x.effect].push(fall);
+      DOWN_TALLY.fall[x.effect].push(fall);
     }
     const a = medianList(falls.drivenWheelsSlipped), b = medianList(falls.none);
     const forceOk = !(falls.drivenWheelsSlipped.length && falls.none.length) || a > b;

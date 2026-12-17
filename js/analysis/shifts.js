@@ -843,9 +843,9 @@ export function shiftsAnswer(run, request = {}) {
         + 'wheels\' slip the way the revs pull them (slower when revsMatch_pct is under 100, faster over it), '
         + `${axlesOf(run).others.length ? 'less the other wheels\' change that same way only' : 'four-wheel drive: the wheels\' slip alone'}. effect: drivenWheelsSlipped at ${SLIPPED * 100} points or more `
         + `(${SLIPPED_BRAKE * 100} with brake true, as the brake alone moves the slip that much), starting within ${ONSET_S} s of the clutch's start `
-        + `and lasting ${LEAST_S} s or more: the driven wheels slowed or sped up sharply as the clutch closed; none: under ${NO_EFFECT * 100} `
-        + 'points; unclear: in between. Whether the shift started a slide is not known: the car\'s angle grows after such a shift no more often '
-        + 'than at other moments.',
+        + `and lasting ${LEAST_S} s or more: the driven wheels slowed or sped up sharply as the clutch closed; none: the driven wheels' slip `
+        + `changed by under ${NO_EFFECT * 100} points from the shift (the engine can still have pulled hard on the tyres); unclear: in between. `
+        + 'Whether the shift started a slide is not known: the car\'s angle grows after such a shift no more often than at other moments.',
       brakeInDownshift: `For a downshift begun with the brake pedal at ${BRAKING * 100} % or more (its median over the ${BRAKING_S} s before the `
         + 'clutch opens), from the clutch opening to it closed again in the new gear: brakeBefore_pct, brakeLowest_pct, brakeHighest_pct after '
         + `the lowest, brakeAfter_pct with the clutch closed again, brakeUnderHalf_s under half of before; brakeEnd: held (the pedal at `
