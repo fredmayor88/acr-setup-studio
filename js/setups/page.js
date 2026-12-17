@@ -4187,7 +4187,8 @@ let copiedTimer = 0;
 /**
  * The line with the run file's name, at the left end of the row of the marks' checkboxes (the panel's bottom line):
  * null when the run did not come from a file (recorded and not saved, a demo run, a run kept without a name). One click
- * on the name selects it whole and copies it (copyRunFile); a drag that starts on it copies nothing. Enter or Space copy
+ * on the name, or on the small copy icon in front of it (one click area, one button for a reader), selects the name
+ * whole and copies it (copyRunFile); a drag that starts on it copies nothing. Enter or Space copy
  * only when the keyboard put the focus there (focusByKeyboard): after a mouse click Space plays and pauses, as
  * everywhere else outside a field. Cut with an ellipsis at its end on screen when it does not fit (app.css
  * .runfilename); the copy is always the whole name. The check mark is drawn from R.copiedAt, so a new drawing of the bar
@@ -4202,7 +4203,9 @@ function runFileLine(R) {
     h('span', { class: 'runfileicon', html: COPIED_ICON }), h('span', { class: 'runfileword' }, tr('Copied!')));
   const said = h('span', { class: 'runfilestatus', id: 'runfilestatus', role: 'status' });
   let down = null;
-  const text = h('span', { class: 'runfilename', id: 'runfilename', role: 'button', tabindex: '0', title: label, 'aria-label': `${label}: ${name}`,
+  // fix round 2: the icon says it can be clicked; it is part of the click area, hidden from readers and never selected or copied
+  const text = h('span', { class: 'runfilename' }, name);
+  const btn = h('span', { class: 'runfilebtn', id: 'runfilebtn', role: 'button', tabindex: '0', title: label, 'aria-label': `${label}: ${name}`,
     onpointerdown: e => { down = [e.clientX, e.clientY]; },
     onpointercancel: () => { down = null; },
     onclick: e => {
@@ -4215,8 +4218,8 @@ function runFileLine(R) {
       if ((e.key !== 'Enter' && e.key !== ' ') || !focusByKeyboard) return;
       e.preventDefault();
       copyRunFile(R, text);
-    } }, name);
-  return h('div', { class: 'runfile', id: 'runfile' }, text, check, said);
+    } }, h('span', { class: 'runfilecopy', 'aria-hidden': 'true', html: COPY_ICON }), text);
+  return h('div', { class: 'runfile', id: 'runfile' }, btn, check, said);
 }
 
 /** How long the run's check mark has still to show (ms; 0 or less: none). */
@@ -6585,6 +6588,8 @@ const TRASH_ICON = ICON('<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.5 
 const PENCIL_ICON = ICON('<path d="M10.5 2.5l3 3-8 8-3.5.5.5-3.5zM9 4l3 3"/>');
 // task 42: the check mark after the run file's name, for a moment after it was copied
 const COPIED_ICON = ICON('<path d="M3 8.5l3 3 7-7"/>');
+// task 42 (fix round 2): two overlapping squares, in front of the run file's name
+const COPY_ICON = ICON('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>');
 
 function renderList() {
   const el = $('#list');

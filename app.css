@@ -942,10 +942,14 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
    row wraps and the name takes a line of its own directly above them (the row grows by that line at those widths only) */
 .replaychecks:has(.runfile){height:auto;min-height:20px;flex-wrap:wrap;row-gap:2px}
 .runfile{display:flex;align-items:center;gap:4px;min-width:12ch;max-width:max-content;flex:1 1 12ch;margin-right:auto;padding-right:10px}
-.runfilename{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--muted-text);
-  user-select:all;-webkit-user-select:all;cursor:copy;border-radius:2px}
-.runfilename:hover{color:var(--fg)}
-.runfilename:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* fix round 2: the click area is the copy icon and the name together; a faint wash behind both on hover and on keyboard
+   focus, inside padding taken back by an equal negative margin, so nothing moves and the row keeps its height */
+.runfilebtn{min-width:0;flex:0 1 auto;display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted-text);
+  cursor:copy;border-radius:3px;padding:1px 4px;margin:-1px -4px}
+.runfilebtn:hover,.runfilebtn:focus-visible{color:var(--fg);background:var(--accent-wash)}
+.runfilebtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.runfilecopy{flex:none;display:flex;user-select:none;-webkit-user-select:none}
+.runfilename{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:all;-webkit-user-select:all}
 /* the word goes with the mark and never shrinks; the name gives way (its ellipsis comes earlier); the row keeps its height */
 .runfilecheck{flex:none;display:flex;align-items:center;gap:3px;color:var(--accent-text);font-size:11.5px;white-space:nowrap}
 .runfileicon{display:flex}

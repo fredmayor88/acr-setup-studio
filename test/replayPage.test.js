@@ -9510,16 +9510,17 @@ function runFileCall({ write = async () => {}, clipboard = true, file = RUN_NAME
   const window = { getSelection: () => ({ selectAllChildren: n => log.selected.push(n) }) };
   const navigator = clipboard ? { clipboard: { writeText: text => { log.written.push(text); return write(text); } } } : {};
   const document = { getElementById: id => ({ runfilecheck: current, runfilestatus: status })[id] ?? null };
-  const made = pageFunction('h', 'window', 'navigator', 'setTimeout', 'clearTimeout', 'COPIED_ICON', 'S', 'document', 'Date',
+  const made = pageFunction('h', 'window', 'navigator', 'setTimeout', 'clearTimeout', 'COPIED_ICON', 'S', 'document', 'Date', 'COPY_ICON',
     `let focusByKeyboard = false;\n${src.match(/const COPIED_MS = [^\n]*\n/)[0]}${src.match(/const COPY_DRAG_PX = [^\n]*\n/)[0]}let copiedTimer = 0;\n`
     + `${src.match(/const copiedLeft = [^\n]*\n/)[0]}${body('runFileLine')}\n${body('copyRunFile')}\n${body('showCopied')}\n`
     + 'return { runFileLine, keyboard: on => { focusByKeyboard = on; } };')(
     h, window, navigator, (fn, ms) => { timers.push({ fn, ms, live: true }); return timers.length; },
-    id => { log.cleared++; if (timers[id - 1]) timers[id - 1].live = false; }, '<svg check/>', S, document, { now: () => clock.now });
+    id => { log.cleared++; if (timers[id - 1]) timers[id - 1].live = false; }, '<svg check/>', S, document, { now: () => clock.now }, '<svg copy/>');
   const fire = () => { const t = timers.at(-1); assert.ok(t?.live, 'a live timer'); t.live = false; t.fn(); };
   return { line: (r = R) => made.runFileLine(r), keyboard: made.keyboard, R, S, log, timers, clock, fire };
 }
-const fileParts = line => ({ text: line.kids[0], check: line.kids[1], said: line.kids[2] });
+// text: the click area (the copy icon and the name together); name: the name's own text, the part selected
+const fileParts = line => ({ text: line.kids[0], icon: line.kids[0].kids[0], name: line.kids[0].kids[1], check: line.kids[1], said: line.kids[2] });
 const click = (text, at = [5, 5], to = at, detail = 1) => {
   text.attrs.onpointerdown({ clientX: at[0], clientY: at[1] });
   text.attrs.onclick({ clientX: to[0], clientY: to[1], detail });
@@ -9532,27 +9533,35 @@ test('task 42: the file name\'s line: none without a file; else the whole name a
   for (const R of [null, {}, { file: null }, { file: '' }]) assert.equal(line(R), null, JSON.stringify(R));
   const el = line();
   assert.deepEqual(el.attrs, { class: 'runfile', id: 'runfile' });
-  const { text, check, said } = fileParts(el);
+  const { text, icon, name, check, said } = fileParts(el);
   assert.equal(el.kids.length, 3);
-  assert.deepEqual([text.tag, text.kids], ['span', [RUN_NAME]], 'the whole name, as one text');
   assert.deepEqual([text.attrs.class, text.attrs.id, text.attrs.role, text.attrs.tabindex, text.attrs.title, text.attrs['aria-label']],
-    ['runfilename', 'runfilename', 'button', '0', 'Copy the file name', `Copy the file name: ${RUN_NAME}`]);
+    ['runfilebtn', 'runfilebtn', 'button', '0', 'Copy the file name', `Copy the file name: ${RUN_NAME}`]);
+  // fix round 2: the copy icon, then the name, both inside the one click area; the icon hidden from readers, the name the only text
+  assert.deepEqual(text.kids, [icon, name]);
+  assert.deepEqual([icon.tag, icon.attrs, icon.kids], ['span', { class: 'runfilecopy', 'aria-hidden': 'true', html: '<svg copy/>' }, []],
+    'no handler, no role, no tab stop of its own');
+  assert.deepEqual([name.tag, name.attrs, name.kids], ['span', { class: 'runfilename' }, [RUN_NAME]], 'the whole name, as one text');
+  assert.equal(JSON.stringify(el).match(/"role":"button"/g).length, 1, 'one button for a reader');
+  assert.equal(JSON.stringify(el).match(/"tabindex"/g).length, 1, 'one tab stop');
   assert.deepEqual([check.attrs.class, check.attrs['aria-hidden'], check.hidden], ['runfilecheck', 'true', true]);
   assert.deepEqual(check.kids.map(k => [k.attrs.class, k.attrs.html ?? k.kids[0]]), [['runfileicon', '<svg check/>'], ['runfileword', 'Copied!']],
     'the mark, then the word');
   assert.deepEqual([said.attrs.class, said.attrs.id, said.attrs.role, said.kids, said.textContent], ['runfilestatus', 'runfilestatus', 'status', [], undefined],
     'a status line for readers, empty when drawn');
   assert.ok(!JSON.stringify(el).includes('"tag":"button"'), 'no button element of its own');
-  assert.ok(!/runfilecopy|COPY_ICON\b/.test(src + css), 'no copy button');
+  // the icon is the page's small-icon style: 12 px, thin strokes, currentColor
+  assert.match(src, /\nconst COPY_ICON = ICON\('<rect [^\n]*'\);\n/);
+  assert.match(src.match(/const ICON = [^\n]*/)[0], /width="12" height="12" fill="none" stroke="currentColor" stroke-width="1\.5"/);
 });
 
 test('task 42: a click selects the name and copies exactly it; "✓ Copied!" for 1.5 s, said once to a reader; a drag that starts on it copies nothing', async () => {
   const { line, log, timers, clock, fire } = runFileCall();
-  const { text, check, said } = fileParts(line());
+  const { text, name, check, said } = fileParts(line());
   click(text);
   await nextTurn();
   assert.deepEqual(log.written, [RUN_NAME], 'exactly the name');
-  assert.deepEqual(log.selected, [text], 'and selected whole');
+  assert.deepEqual(log.selected, [name], 'and the name selected whole, not the icon');
   assert.equal(check.hidden, false, 'the check mark and its word');
   assert.equal(said.textContent, 'Copied!', 'the status line says it');
   assert.deepEqual(timers.map(t => t.ms), [1500]);
@@ -9567,6 +9576,19 @@ test('task 42: a click selects the name and copies exactly it; "✓ Copied!" for
   click(text, [5, 5], [7, 7]);
   await nextTurn();
   assert.equal(log.written.length, 2);
+});
+
+test('task 42 (fix round 2): a click on the copy icon is a click on the name: it selects the name and copies exactly it', async () => {
+  const { line, log, timers } = runFileCall();
+  const { text, icon, name, check } = fileParts(line());
+  assert.ok(text.kids.includes(icon), 'the icon is inside the click area');
+  assert.ok(!Object.keys(icon.attrs).some(k => k.startsWith('on')), 'no click of its own: its click is the area\'s');
+  click(text, [1, 5]); // the icon's spot, at the area's left end
+  await nextTurn();
+  assert.deepEqual(log.written, [RUN_NAME], 'the name, not the icon');
+  assert.deepEqual(log.selected, [name], 'only the name selected');
+  assert.equal(check.hidden, false);
+  assert.equal(timers.length, 1);
 });
 
 test('task 42: a press kept from before (let go elsewhere, or cancelled) does not swallow a later click', async () => {
@@ -9632,10 +9654,10 @@ test('task 42: the check mark survives a new drawing of the bar within its 1.5 s
 test('task 42: when the clipboard refuses, or there is none, the name stays selected and no check mark shows', async () => {
   for (const opts of [{ write: async () => { throw new Error('NotAllowedError'); } }, { clipboard: false }]) {
     const { line, log, timers, R } = runFileCall(opts);
-    const { text, check, said } = fileParts(line());
+    const { text, name, check, said } = fileParts(line());
     click(text);
     await nextTurn();
-    assert.deepEqual(log.selected, [text], 'selected, for Ctrl+C');
+    assert.deepEqual(log.selected, [name], 'selected, for Ctrl+C');
     assert.equal(check.hidden, true, 'no mark and no word');
     assert.equal(said.textContent, undefined, 'nothing said');
     assert.deepEqual([timers.length, R.copiedAt], [0, undefined]);
@@ -9691,7 +9713,7 @@ test('task 42: the name is kept with the kept run and comes back after a reload;
   assert.equal(k.saved().file, RUN_NAME, 'kept with the run');
   await k.restore();
   assert.equal(k.S.replay.file, RUN_NAME);
-  assert.equal(fileParts(line(k.S.replay)).text.kids[0], RUN_NAME, 'shown again');
+  assert.equal(fileParts(line(k.S.replay)).name.kids[0], RUN_NAME, 'shown again');
   // never a path, even if one came in
   await k.keep({ ...run, file: 'D:\\Sim\\Runs\\x.acrdrive' });
   assert.equal(k.saved().file, 'x.acrdrive');
@@ -9775,7 +9797,7 @@ test('task 42: the line is the first thing in the marks\' row; quiet, cut at its
   const rule = sel => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.()]/g, '\\$&')}\\{([^}]*)\\}`))?.[1] ?? '';
   assert.match(rule('.runfilename'), /user-select:all/);
   assert.match(rule('.runfilename'), /overflow:hidden;text-overflow:ellipsis;white-space:nowrap/);
-  assert.match(rule('.runfilename'), /color:var\(--muted-text\)/);
+  assert.match(rule('.runfilebtn'), /color:var\(--muted-text\)/);
   assert.match(rule('.runfile'), /min-width:12ch/);
   assert.match(rule('.runfile'), /flex:1 1 12ch/);
   assert.match(rule('.runfile'), /margin-right:auto/);
@@ -9783,6 +9805,16 @@ test('task 42: the line is the first thing in the marks\' row; quiet, cut at its
   assert.match(rule('.runfilecheck'), /^flex:none;.*white-space:nowrap/, 'the word never shrinks or wraps');
   assert.match(rule('.runfilename'), /min-width:0;flex:0 1 auto/, 'the name gives way');
   assert.match(rule('.runfilestatus'), /position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset\(50%\)/);
+  // fix round 2: the icon never shrinks and is never selected; a faint wash behind icon and name on hover and on keyboard
+  // focus (with the focus ring), from the page's colours in both themes, in padding taken back by an equal negative margin
+  assert.match(rule('.runfilecopy'), /^flex:none;display:flex;user-select:none;-webkit-user-select:none$/);
+  assert.match(rule('.runfilebtn'), /padding:1px 4px;margin:-1px -4px/);
+  assert.match(rule('.runfilebtn'), /cursor:copy/);
+  assert.equal(rule('.runfilebtn:hover,.runfilebtn:focus-visible'), 'color:var(--fg);background:var(--accent-wash)');
+  assert.match(rule('.runfilebtn:focus-visible'), /outline:2px solid var\(--accent\)/);
+  assert.equal((css.match(/--accent-wash:rgba\(/g) ?? []).length, 3, 'the wash is set for the light theme and both dark ones');
+  assert.ok(css.includes('\n.replaychecks{display:flex;justify-content:flex-end;align-items:center;height:20px;white-space:nowrap}\n'),
+    'the row as it was');
   // with a name the row may wrap: the name first, on a line of its own above the checkboxes where both do not fit
   assert.match(rule('.replaychecks:has(.runfile)'), /height:auto;min-height:20px;flex-wrap:wrap/);
   assert.deepEqual(rule('.replaychecks').match(/height:[^;]*/g), ['height:20px'], 'without a name the row is as before');
