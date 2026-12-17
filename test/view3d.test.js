@@ -483,7 +483,9 @@ test('the g arrow: flat on the ground from the middle of the car, 1.5 m per g, w
   assert.equal(arrow({ lat: 0, long: -0.6 }, scene).length, 0, 'no pose');
   // drawn in --fg-strong, documented with the travel arrow
   const src = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
-  assert.match(src, /accel: col\('--gforce'\)/);
+  // its own colour (the owner's wish of 17 December: the hit arrow and marks keep the yellow), the label's too
+  assert.match(src, /accel: col\('--garrow'\)/);
+  assert.match(src, /ctx\.fillStyle = colours\.accel;\n\s*ctx\.fillText\(pull\.text/);
   const doc = src.slice(src.indexOf('The scene as line segments'), src.indexOf('export function buildScene'));
   assert.match(doc, /scene\.accel \{ lat, long \} \| null/);
 });

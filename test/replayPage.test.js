@@ -1084,6 +1084,10 @@ test('drive round 12: --gforce is in every theme block that has --brake; the REA
   assert.ok(brake >= 3 && [...css.matchAll(/--gforce:#[0-9A-Fa-f]{6};/g)].length === brake);
   assert.ok(css.includes('--gforce:#9A7400;') && css.includes('--gforce:#F2C230;'));
   for (const block of css.split('}')) if (block.includes('--brake:#')) assert.ok(block.includes('--gforce:#'), block.slice(0, 60));
+  // the g arrow's own colour (the owner's wish of 17 December), light and dark, in the same blocks
+  assert.equal([...css.matchAll(/--garrow:#[0-9A-Fa-f]{6};/g)].length, brake);
+  assert.ok(css.includes('--garrow:#6B46C1;') && css.includes('--garrow:#B79CFF;'));
+  for (const block of css.split('}')) if (block.includes('--brake:#')) assert.ok(block.includes('--garrow:#'), block.slice(0, 60));
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('and unticking **Colours** on the map turns that off'));
   assert.ok(!readme.includes('box on the map'));
@@ -4534,8 +4538,8 @@ test('drive round 84c: the timeline\'s help is its six lines (drive round 154: t
 test('drive round 84c: what the new lines say is what the view draws', () => {
   const v3 = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
   const tel = readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8');
-  // blue: the direction of travel and a wheel in the air (--accent); red: the bump stop (--warn); yellow: the g (--gforce)
-  assert.match(v3, /travel: col\('--accent'\), accel: col\('--gforce'\)/);
+  // blue: the direction of travel and a wheel in the air (--accent); red: the bump stop (--warn); the g its own (--garrow)
+  assert.match(v3, /travel: col\('--accent'\), accel: col\('--garrow'\)/);
   assert.match(v3, /air: col\('--accent'\), bump: col\('--warn'\)/);
   // the g arrow along (lat, long), lat to the car's left where the path bends to the left; its label the size in g
   assert.match(v3, /tip = \[lat \* ACCEL_M_PER_G, 0, long \* ACCEL_M_PER_G\]/);
@@ -7776,7 +7780,7 @@ test('the hit arrow: drawMoment hands the view the newest hit with a direction a
   assert.ok(lines, 'the two lines');
   assert.match(body('drawMoment'), /view\.set\(\{ [^\n]*\bhit, /);
   const hitAt = (kinds, R) => pageFunction('shownMarkKinds', 'arrowHitAt', 'R', `${lines}\nreturn hit;`)(() => kinds, arrowHitAt, R);
-  const hit = { start: 10, duration: 0.02, speedChange: 2, direction: { unit: [0, -1, 0], angle: 0, up: 90 } };
+  const hit = { from: 10, to: 10.04, speedChange: 2, direction: { unit: [0, -1, 0], angle: 0, up: 90 } };
   const R = { hits: [hit], time: 10.1 };
   assert.deepEqual(hitAt(['end', 'hit'], R), { from: [0, -1, 0], kmh: 7.2 });
   assert.equal(hitAt(['end'], R), null, 'Body hits unticked');

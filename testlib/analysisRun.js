@@ -9,7 +9,8 @@
 //   8.5   - 12.427  a right-hand corner of 50 m radius at 72 km/h: 90 degrees, 78.54 m, 8 m/s² (0.815 g) sideways
 //   12.427- 14.427  straight at 72 km/h
 //   14.427- 14.927  a jump: the road drops away (1.226 m), the car flies 0.5 s, no load on any wheel, vertical g -1
-//   14.927- 15.027  the landing: every wheel's load 1.5 times its load at rest, vertical g +0.5
+//   14.927- 15.027  the landing: the tyres stop the fall (4.9 m/s down) at a steady LANDING_G (about 5.5 g) of vertical g, every
+//                   wheel's load 1 + LANDING_G times its load at rest, until the car moves level again (about 0.09 s), then at rest
 //   15.027- 16.427  straight at 72 km/h
 //   16.427- 17.677  braking in a straight line, 72 to 36 km/h at 8 m/s² (0.815 g), 18.75 m
 //   17.677- 18.677  straight at 36 km/h; the finish 0.5 s in (16.177 s of stage time)
@@ -25,9 +26,8 @@
 //   made-up run of another car has the right path but not that car's steering.
 // - accG in g: [sideways, positive when the path bends to the left; vertical, 0 at rest; lengthways, positive when
 //   speeding up]. localVelocity in m/s: [to the left, the vertical speed, forward]; localAngularVel [0, yaw rate positive turning
-//   left, 0]. The game's localVelocity[1] is not the vertical speed (against velocity.y it goes with r -0.08 to -0.23 on
-//   the Stratos, the 306 Maxi, the Audi and the Mini, on the recorded runs; what it is is not known): nothing may read this
-//   run's second value as the game's.
+//   left, 0]. The game's localVelocity[1] is the speed along the car's own up axis (research/game-assumptions.md); with
+//   pitch and roll 0 it is the vertical speed here.
 // - wheelLoad: the load at rest of the car's model (each wheel: its axle's sprung load and the hub's weight), moved
 //   lengthways by mass x acceleration x cgHeight / wheelbase and sideways per axle by its share of mass x acceleration x
 //   cgHeight / its track, then times (1 + vertical g); 0 in the air.
@@ -180,6 +180,10 @@ function make(opts) {
 
   let distance = 0, sPrev = 0;
   const known = { stage: {}, corner: {}, braking: {}, jump: {}, landing: {} };
+  // the landing: the vertical speed the record before had, and the steady vertical g that stops it 3 records before the
+  // landing ends (so it is stopped inside it, by the tyres' loads: no push on the body from outside)
+  let vyLast = 0;
+  const LANDING_G = at('air').dur / (at('landing').dur - 3 * step); // g: the fall's speed, G × the air's time, over that time
   for (let i = 0; i < n; i++) {
     const t = i * step;
     let g = segs[segs.length - 1];
@@ -188,9 +192,10 @@ function make(opts) {
     const h = g.h0 + g.curv * ds;
     const x = g.curv ? g.x0 + (Math.cos(h) - Math.cos(g.h0)) / g.curv : g.x0 - Math.sin(g.h0) * ds;
     const z = g.curv ? g.z0 + (Math.sin(h) - Math.sin(g.h0)) / g.curv : g.z0 + Math.cos(g.h0) * ds;
-    const air = g.kind === 'air', landed = s >= edge && !air && t >= at('air').t0;
-    const y = air ? -G * tau * tau / 2 : landed ? -DROP : 0, vy = air ? -G * tau : 0;
-    const up = air ? -1 : g.kind === 'landing' ? 0.5 : 0;
+    const air = g.kind === 'air';
+    const landing = g.kind === 'landing', vy = air ? -G * tau : landing ? Math.min(0, vyLast + LANDING_G * G * step) : 0;
+    const up = air ? -1 : landing ? (vy - vyLast) / step / G : 0;
+    vyLast = vy;
     const lat = -v * v * g.curv; // m/s², + to the left
     const fwd = [-Math.sin(h), Math.cos(h)], left = [Math.cos(h), Math.sin(h)];
 
@@ -272,7 +277,7 @@ function make(opts) {
     speed: V,
     braking: { from: brake.t0, to: brake.t0 + brake.dur, fromKmh: 72, toKmh: 36, g: 8 / G, distance: (V * V - 100) / 16 },
     jump: { from: air.t0, to: air.t0 + air.dur, seconds: air.dur, drop: DROP },
-    landing: { from: land.t0, to: land.t0 + land.dur, g: 0.5 },
+    landing: { from: land.t0, to: land.t0 + land.dur, g: LANDING_G, stops: land.dur - 3 * step },
   });
   const started = new Date(Date.UTC(2026, 11, 16, 9, 30));
   const track = opts.track ?? 'Made-up stage';

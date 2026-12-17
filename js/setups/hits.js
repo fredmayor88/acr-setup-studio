@@ -46,7 +46,7 @@ export const LEAST_CHANGE = 0.05; // a hit changes the car's speed by at least t
 // sizes. It is a choice made on the recorded runs, not a tested limit: at 0.90 the pushes are on average about 26 degrees
 // off their mean. Under it a hit is several pushes, and no one direction is right for it.
 export const STEADY = 0.9;
-export const ARROW_MIN_S = 0.3; // the replay's hit arrow shows for this long from the hit's start, or the hit's length
+export const ARROW_MIN_S = 0.3; // the replay's hit arrow shows for this long from the start of the hit's mark, or the mark's length
 
 const CACHE = new WeakMap(); // cols -> bodyHits' list
 
@@ -59,29 +59,45 @@ const CACHE = new WeakMap(); // cols -> bodyHits' list
  */
 export function bodyHits(cols) {
   if (CACHE.has(cols)) return CACHE.get(cols);
-  const P = fullStep(cols) ? forcePush(cols) : null;
+  const step = medianStep(cols), P = fullStep(cols, step) ? forcePush(cols, step) : null;
   const out = P ? hitsFromForces(cols, P) : hitMarks(cols, bodyPush(cols));
   CACHE.set(cols, out);
   return out;
 }
 
-/** Whether a run holds what forcePush needs, recorded with the full step (the median step of `t` at most FULL_STEP_S). */
-export function fullStep(cols) {
+/** The median step of a run's `t` (s); NaN with fewer than two records. */
+export function medianStep(cols) {
+  const T = cols?.t, n = cols?.n ?? 0;
+  if (!T || n < 2) return NaN;
+  const steps = new Float64Array(n - 1);
+  for (let i = 1; i < n; i++) steps[i - 1] = T[i] - T[i - 1];
+  return median(steps);
+}
+
+/** Whether a run holds what forcePush needs, recorded with the full step (the median step of `t`, `step`, at most
+ *  FULL_STEP_S). */
+export function fullStep(cols, step = medianStep(cols)) {
   const need = ['t', 'speedKmh', 'velocity', 'fx', 'fy', 'wheelLoad', 'tyreContactNormal', 'tyreContactHeading', 'tyreContactPoint',
     'heading', 'pitch', 'roll', 'suspensionTravel'];
   if (!(cols?.n > 2) || need.some(k => !cols[k])) return false;
-  const T = cols.t, steps = new Float64Array(cols.n - 1);
-  for (let i = 1; i < cols.n; i++) steps[i - 1] = T[i] - T[i - 1];
-  return median(steps) <= FULL_STEP_S;
+  return step <= FULL_STEP_S;
+}
+
+/** The car's axes in the world at record i, written into out from out[o] on: L, U, F, each x, y, z (see the top of this
+ *  file): the yaw by -heading, then the pitch by -pitch, then the roll by -roll, multiplied out. */
+function axesInto(cols, i, out, o) {
+  const ca = Math.cos(cols.heading[i]), sa = -Math.sin(cols.heading[i]), cb = Math.cos(cols.pitch[i]), sb = -Math.sin(cols.pitch[i]);
+  const cg = Math.cos(cols.roll[i]), sg = -Math.sin(cols.roll[i]);
+  out[o] = ca * cg + sa * sb * sg; out[o + 1] = cb * sg; out[o + 2] = -sa * cg + ca * sb * sg;
+  out[o + 3] = -ca * sg + sa * sb * cg; out[o + 4] = cb * cg; out[o + 5] = sa * sg + ca * sb * cg;
+  out[o + 6] = sa * cb; out[o + 7] = -sb; out[o + 8] = ca * cb;
 }
 
 /** The car's axes in the world at record i: { L, U, F } unit vectors (see the top of this file). */
 export function carAxes(cols, i) {
-  const ca = Math.cos(-cols.heading[i]), sa = Math.sin(-cols.heading[i]), cb = Math.cos(-cols.pitch[i]), sb = Math.sin(-cols.pitch[i]);
-  const cg = Math.cos(-cols.roll[i]), sg = Math.sin(-cols.roll[i]);
-  const M = [[cg, -sg, 0], [cb * sg, cb * cg, -sb], [sb * sg, sb * cg, cb]];
-  const axis = j => [ca * M[0][j] + sa * M[2][j], M[1][j], -sa * M[0][j] + ca * M[2][j]];
-  return { L: axis(0), U: axis(1), F: axis(2) };
+  const A = new Array(9);
+  axesInto(cols, i, A, 0);
+  return { L: A.slice(0, 3), U: A.slice(3, 6), F: A.slice(6, 9) };
 }
 
 /**
@@ -91,17 +107,15 @@ export function carAxes(cols, i) {
  *     3 times the speed times the time, plus 0.1 m) } | null: fewer than FIT_LEAST records to fit, a fit that fails, or a
  *     mass not over 0.
  */
-export function forcePush(cols) {
+export function forcePush(cols, medianStepS = medianStep(cols)) {
   const { n, t: T, speedKmh: V, velocity: Vel, wheelLoad: W, fx: FX, fy: FY, tyreContactNormal: N, tyreContactHeading: H,
     tyreContactPoint: P, suspensionTravel: X } = cols;
-  const steps = new Float64Array(n - 1);
-  for (let i = 1; i < n; i++) steps[i - 1] = T[i] - T[i - 1];
-  const step = median(steps) * STEP_SLACK;
+  const step = medianStepS * STEP_SLACK;
   // every record's axes (AX: L, U, F, each x y z) and the tyres' forces in them; flat arrays, as the app runs this too
   const AX = new Float64Array(n * 9), tyres = new Float64Array(n * 3);
   for (let i = 0; i < n; i++) {
-    const A = carAxes(cols, i), o = i * 9;
-    AX.set(A.L, o); AX.set(A.U, o + 3); AX.set(A.F, o + 6);
+    const o = i * 9;
+    axesInto(cols, i, AX, o);
     let s0 = 0, s1 = 0, s2 = 0;
     for (let w = 0; w < 4; w++) {
       const j = i * 4 + w, q = j * 3;
@@ -131,28 +145,30 @@ export function forcePush(cols) {
   for (let i = 1; i < n - 1; i++) {
     const dt = T[i] - T[i - 1];
     if (!(dt > 0 && dt <= HOLE_S)) continue;
-    const o = i * 9, one = dt < step;
-    const a0 = (Vel[i * 3] - Vel[i * 3 - 3]) / dt, a1 = (Vel[i * 3 + 1] - Vel[i * 3 - 2]) / dt + G, a2 = (Vel[i * 3 + 2] - Vel[i * 3 - 1]) / dt;
-    const acc = k => a0 * AX[o + k * 3] + a1 * AX[o + k * 3 + 1] + a2 * AX[o + k * 3 + 2];
+    const o = i * 9, one = dt < step, v3 = i * 3;
+    const a0 = (Vel[v3] - Vel[v3 - 3]) / dt, a1 = (Vel[v3 + 1] - Vel[v3 - 2]) / dt + G, a2 = (Vel[v3 + 2] - Vel[v3 - 1]) / dt;
     // across a hole the tyres' forces of its two ends, halved
-    for (let k = 0; k < 3; k++) force[i * 3 + k] = one ? tyres[i * 3 + k] : (tyres[i * 3 + k] + tyres[i * 3 - 3 + k]) / 2;
+    for (let k = 0; k < 3; k++) force[v3 + k] = one ? tyres[v3 + k] : (tyres[v3 + k] + tyres[v3 - 3 + k]) / 2;
     let zf = 0, zr = 0;
     const dn = T[i + 1] - T[i];
     if (one && dn > 0 && dn < step) {
-      const dd = w => (X[(i + 1) * 4 + w] - 2 * X[i * 4 + w] + X[(i - 1) * 4 + w]) / (dt * dn);
-      zf = dd(0) + dd(1);
-      zr = dd(2) + dd(3);
+      const x = i * 4, d2 = dt * dn;
+      zf = (X[x + 4] - 2 * X[x] + X[x - 4] + X[x + 5] - 2 * X[x + 1] + X[x - 3]) / d2;
+      zr = (X[x + 6] - 2 * X[x + 2] + X[x - 2] + X[x + 7] - 2 * X[x + 3] + X[x - 1]) / d2;
     }
-    const v = V[i] / 3.6, ahead = Vel[i * 3] * AX[o + 6] + Vel[i * 3 + 1] * AX[o + 7] + Vel[i * 3 + 2] * AX[o + 8];
-    RL[i] = acc(0);
-    RU[i * 4] = acc(1); RU[i * 4 + 1] = zf; RU[i * 4 + 2] = zr; RU[i * 4 + 3] = v * v;
-    RF[i * 2] = acc(2); RF[i * 2 + 1] = v * ahead;
-    ok[i] = [RL[i], RU[i * 4], RU[i * 4 + 1], RU[i * 4 + 2], RU[i * 4 + 3], RF[i * 2], RF[i * 2 + 1], force[i * 3], force[i * 3 + 1],
-      force[i * 3 + 2]].every(Number.isFinite) ? 1 : 0;
+    const v = V[i] / 3.6;
+    RL[i] = a0 * AX[o] + a1 * AX[o + 1] + a2 * AX[o + 2];
+    RU[i * 4] = a0 * AX[o + 3] + a1 * AX[o + 4] + a2 * AX[o + 5]; RU[i * 4 + 1] = zf; RU[i * 4 + 2] = zr; RU[i * 4 + 3] = v * v;
+    RF[i * 2] = a0 * AX[o + 6] + a1 * AX[o + 7] + a2 * AX[o + 8];
+    RF[i * 2 + 1] = v * (Vel[v3] * AX[o + 6] + Vel[v3 + 1] * AX[o + 7] + Vel[v3 + 2] * AX[o + 8]);
+    ok[i] = Number.isFinite(RL[i]) && Number.isFinite(RU[i * 4]) && Number.isFinite(zf) && Number.isFinite(zr) && Number.isFinite(RU[i * 4 + 3])
+      && Number.isFinite(RF[i * 2]) && Number.isFinite(RF[i * 2 + 1]) && Number.isFinite(force[v3]) && Number.isFinite(force[v3 + 1])
+      && Number.isFinite(force[v3 + 2]) ? 1 : 0;
     if (ok[i] && V[i] > FIT_KMH && W[i * 4] > 0 && W[i * 4 + 1] > 0 && W[i * 4 + 2] > 0 && W[i * 4 + 3] > 0) fitted.push(i);
+    // put somewhere else: the front left contact point moved too far (not where a point is exactly 0, 0, 0)
     const p0 = (i - 1) * 12, p1 = i * 12;
-    const zero = q => P[q] === 0 && P[q + 1] === 0 && P[q + 2] === 0;
-    if (!zero(p0) && !zero(p1) && Math.hypot(P[p1] - P[p0], P[p1 + 2] - P[p0 + 2]) > 3 * dt * Math.max(V[i], V[i - 1]) / 3.6 + 0.1) placed[i] = 1;
+    if ((P[p0] !== 0 || P[p0 + 1] !== 0 || P[p0 + 2] !== 0) && (P[p1] !== 0 || P[p1 + 1] !== 0 || P[p1 + 2] !== 0)
+      && Math.hypot(P[p1] - P[p0], P[p1 + 2] - P[p0 + 2]) > 3 * dt * Math.max(V[i], V[i - 1]) / 3.6 + 0.1) placed[i] = 1;
   }
   if (fitted.length < FIT_LEAST) return null;
   const rows = [[RL, 1], [RU, 4], [RF, 2]], fits = [];
@@ -241,15 +257,16 @@ export function hitsFromForces(cols, P) {
 }
 
 /**
- * The hit whose arrow the replay shows at `time` (s, the recording's time shown): the newest hit started by then (its
- * `start`; hits without one, from the push up alone, have no arrow), while `time` is within ARROW_MIN_S or its duration,
- * whichever is longer, of its start, and only when it has a direction. A newer hit takes the place of an older one at
- * once, also one without a direction (then none shows). It depends on `time` alone: the same playing, paused, after a drag
- * or a step, forwards or backwards. -> the hit | null
+ * The hit whose arrow the replay shows at `time` (s, the recording's time shown): the newest hit whose mark has begun
+ * (its `from`, where a press or a drag on the mark puts the time: telemetry.js snapToMark), while `time` is within
+ * ARROW_MIN_S or the mark's length (to - from), whichever is longer, of its `from`, and only when it has a direction
+ * (hits from the push up alone have none). A newer hit takes the place of an older one at once, also one without a
+ * direction (then none shows). It depends on `time` alone: the same playing, paused, after a press, a drag or a step,
+ * forwards or backwards. -> the hit | null
  */
 export function arrowHitAt(hits, time) {
   let last = null;
-  for (const h of hits || []) if (Number.isFinite(h.start) && h.start <= time + 1e-9 && (!last || h.start >= last.start)) last = h;
+  for (const h of hits || []) if (h.from <= time + 1e-9 && (!last || h.from >= last.from)) last = h;
   if (!last?.direction) return null;
-  return time - last.start < Math.max(ARROW_MIN_S, last.duration) ? last : null;
+  return time - last.from < Math.max(ARROW_MIN_S, last.to - last.from) ? last : null;
 }

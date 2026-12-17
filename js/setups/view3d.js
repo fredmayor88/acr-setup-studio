@@ -268,7 +268,7 @@ export class View3D {
     const col = name => css.getPropertyValue(name).trim();
     const colours = { grid: col('--line'), chassis: col('--muted'), link: col('--data'), stop: col('--fg-strong'), arb: col('--fg-strong'),
       tyre: col('--fg'), crew: col('--muted-text'), disc: col('--warn'), spring: col('--accent'), text: col('--muted-text'), pill: col('--bg'),
-      mark: col('--accent-text'), ground: col('--fg'), travel: col('--accent'), accel: col('--gforce'), brake: col('--brake'), alert: col('--brake'),
+      mark: col('--accent-text'), ground: col('--fg'), travel: col('--accent'), accel: col('--garrow'), brake: col('--brake'), alert: col('--brake'),
       air: col('--accent'), bump: col('--warn'), travelend: col('--travelend'), bodyhit: col('--gforce'), backdrop: backdropColour(col('--surface'), col('--bg')) };
     colours.spoke = colours.chassis; // the spokes are drawn like the rim circle
     colours.groundside = colours.ground; // the ground beside the tracks, fainter (KIND_ALPHA)
@@ -745,8 +745,9 @@ const polyline = (pts, kind, width) => pts.slice(1).map((b, i) => ({ a: pts[i], 
  *                wide; none under 0.02, for a value that is not a number, or without boxes.
  *   scene.accel { lat, long } | null: with a pose, the g the car feels (what gAt gives: lat positive to the
  *                car's left, long positive accelerating): an arrow flat on the ground from the frame's
- *                origin, 1.5 m per g (x to the left, z forward), with a two-stroke head, `--gforce` coloured and
- *                2 wide, its size written beyond the tip (accelLabel); none under 0.05 g
+ *                origin, 1.5 m per g (x to the left, z forward), with a two-stroke head, `--garrow` coloured (its own
+ *                colour, apart from the hit arrow's yellow) and 2 wide, its size written beyond the tip in that colour
+ *                (accelLabel); none under 0.05 g
  *                or for values that are not numbers. Not moved by the pose.
  *   scene.travel { dir: [x, 0, z], angle } | null: with a pose, the car's direction of travel (a level unit
  *                vector in the level frame): an arrow flat on the ground (y = 0) from the frame's

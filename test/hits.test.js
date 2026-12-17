@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrowHitAt, ARROW_MIN_S, bodyHits, carAxes, forcePush, fullStep, hitsFromForces, BEFORE_KMH, FULL_STEP_S, JOIN_GAP_S,
   LEAST_CHANGE, PEAK_SHARE, STEADY } from '../js/setups/hits.js';
-import { bodyPush, hitMarks, HIT_PAD_S, leastSquares, median, PUSH_FIT_MISS, PUSH_FIT_ROUNDS } from '../js/setups/telemetry.js';
+import { bodyPush, hitMarks, HIT_PAD_S, leastSquares, median, PUSH_FIT_MISS, PUSH_FIT_ROUNDS, snapToMark } from '../js/setups/telemetry.js';
 
 const G = 9.81, MASS = 1100, STEP = 0.003;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} not within ${tol} of ${b}`);
@@ -186,16 +186,16 @@ test('worked out once per columns object', () => {
   assert.notEqual(bodyHits({ ...c }), bodyHits(c), 'other columns: worked out for them');
 });
 
-test('arrowHitAt: the newest hit with a direction, from its start for ARROW_MIN_S or its length, by the time alone', () => {
+test('arrowHitAt: the newest hit with a direction, from its mark\'s start for ARROW_MIN_S or the mark\'s length, by the time alone', () => {
   const dir = { unit: [1, 0, 0], angle: 90, up: 0 };
-  const a = { start: 10, duration: 0.05, direction: dir }, b = { start: 10.2, duration: 0.5, direction: dir }, c = { start: 12, duration: 0.02, direction: null };
+  const a = { from: 10, to: 10.05, direction: dir }, b = { from: 10.2, to: 10.7, direction: dir }, c = { from: 12, to: 12.02, direction: null };
   const hits = [a, b, c, { kind: 'hit', from: 11, to: 11.1, peak: 5000 }];
   assert.equal(ARROW_MIN_S, 0.3);
   assert.equal(arrowHitAt(hits, 9.99), null, 'before the first');
-  assert.equal(arrowHitAt(hits, 10), a, 'at its start');
+  assert.equal(arrowHitAt(hits, 10), a, 'at its mark\'s start');
   assert.equal(arrowHitAt(hits, 10.19), a, 'shorter than 0.3 s: shown 0.3 s');
   assert.equal(arrowHitAt(hits, 10.2), b, 'a newer hit takes its place at once');
-  assert.equal(arrowHitAt(hits, 10.69), b, 'longer than 0.3 s: its length');
+  assert.equal(arrowHitAt(hits, 10.69), b, 'longer than 0.3 s: its mark\'s length');
   assert.equal(arrowHitAt(hits, 10.7), null, 'over');
   assert.equal(arrowHitAt(hits, 11.05), null, 'a hit of the push up alone has no arrow');
   assert.equal(arrowHitAt(hits, 12.1), null, 'the newest hit has no direction: none, not the one before');
@@ -204,6 +204,23 @@ test('arrowHitAt: the newest hit with a direction, from its start for ARROW_MIN_
   // the same backwards as forwards: it depends on the time alone
   const times = [10.6, 10.3, 10.1, 9.9];
   assert.deepEqual(times.map(t => arrowHitAt(hits, t)), [b, b, a, null]);
+});
+
+test('a press or a drag on a hit\'s mark shows that hit\'s arrow at once; on a mark without a direction, none (not the hit before\'s)', () => {
+  // three hits 0.2 s apart, the middle one of several pushes
+  const W = MASS * G, three = t => (t > 9 - 1e-9 && t < 9.03 - 1e-9 ? [-3 * W, 0, 0]
+    : t > 9.2 - 1e-9 && t < 9.215 - 1e-9 ? [-3 * W, 0, 0] : t > 9.23 - 1e-9 && t < 9.245 - 1e-9 ? [0, 0, -3 * W]
+      : t > 9.4 - 1e-9 && t < 9.43 - 1e-9 ? [0, 0, 3 * W] : [0, 0, 0]);
+  const hits = bodyHits(run({ push: three }));
+  assert.deepEqual(hits.map(h => h.direction === null), [false, true, false]);
+  const perPx = 0.01; // the timeline's seconds per pixel
+  for (const h of hits) {
+    for (const at of [h.from + 0.001, h.start, (h.from + h.to) / 2]) {
+      const time = snapToMark(at, hits, ['hit'], perPx);
+      assert.equal(time, h.from, 'the press snaps to the mark\'s start');
+      assert.equal(arrowHitAt(hits, time), h.direction ? h : null);
+    }
+  }
 });
 
 test('bodyPush\'s fit is robust: a crash\'s records do not bend it', () => {

@@ -351,7 +351,7 @@ test('grouping by gear, and by a value in steps of a width or between edges', ()
   const e = measure(run, { values: ['motion.speed'], groupBy: { value: 'motion.speed', steps: [36, 54, 60, 72] } });
   assert.deepEqual(e.rows.map(r => r.group['motion.speed_kmh']), [[36, 54], [54, 60], [60, 72]]);
   near(e.rows[0].seconds, want[2], 0.006, 'from 36 to under 54');
-  near(e.outside.seconds, want[0] + want[1] + K.jump.seconds, 0.01, 'under 36, and above 72 in the air');
+  near(e.outside.seconds, want[0] + want[1] + K.jump.seconds + K.landing.stops, 0.01, 'under 36, and above 72 in the air and until the landing stops the fall');
   // the last edge is in: 72 km/h counts in [60, 72]
   const top = measure(run, { values: ['motion.speed'], groupBy: { value: 'motion.speed', steps: [60, 72] } });
   assert.ok(top.rows[0].seconds > 9, 'the steady 72 km/h');
@@ -490,7 +490,7 @@ test('series: at most 500 steps over the range, each with its step\'s lowest and
   const j = series(run, { values: ['motion.gVertical'], range: { time: [at(14), at(15.5)] }, points: 15 });
   const lows = j.rows.map(r => r[3]);
   assert.equal(Math.min(...lows), -1);
-  assert.ok(j.rows.some(r => r[4] === 0.5), 'the landing\'s highest');
+  assert.ok(j.rows.some(r => Math.abs(r[4] - made.known.landing.g) < 0.01), 'the landing\'s highest');
   // by distance; more than 500 points give 500, and the answer says so
   const d = series(run, { values: ['motion.speed'], by: 'distance', points: 1000 });
   assert.equal(d.by, 'distance');

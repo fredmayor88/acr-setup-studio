@@ -840,13 +840,16 @@ export function bodyPush(cols) {
   if (fitted.length < PUSH_MIN_RECORDS) return null;
   // robust: PUSH_FIT_ROUNDS fits, each over the records the one before missed by at most PUSH_FIT_MISS times its median miss
   // (a crash's own records bend a single fit: on a recorded run it took 780 kg for the vertical g where 1098 is right)
-  const row = i => [1, g[i], zf[i], zr[i]];
-  let c = leastSquares(fitted.map(row), fitted.map(i => y[i]));
+  // the fit's rows, [1, g, zf, zr] per record, flat (leastSquaresOf: no array per record)
+  const rows = new Float64Array(n * 4);
+  for (const i of fitted) { rows[i * 4] = 1; rows[i * 4 + 1] = g[i]; rows[i * 4 + 2] = zf[i]; rows[i * 4 + 3] = zr[i]; }
+  let c = leastSquaresOf(rows, 4, y, fitted);
   if (!c) return null;
+  const miss = new Float64Array(fitted.length);
   for (let round = 1; round < PUSH_FIT_ROUNDS; round++) {
-    const miss = fitted.map(i => Math.abs(c[0] + c[1] * g[i] + c[2] * zf[i] + c[3] * zr[i] - y[i]));
+    for (let k = 0; k < fitted.length; k++) { const i = fitted[k]; miss[k] = Math.abs(c[0] + c[1] * g[i] + c[2] * zf[i] + c[3] * zr[i] - y[i]); }
     const cut = PUSH_FIT_MISS * median(miss), kept = fitted.filter((_, k) => miss[k] <= cut);
-    const next = kept.length >= PUSH_MIN_RECORDS ? leastSquares(kept.map(row), kept.map(i => y[i])) : null;
+    const next = kept.length >= PUSH_MIN_RECORDS ? leastSquaresOf(rows, 4, y, kept) : null;
     if (!next) break;
     c = next;
   }

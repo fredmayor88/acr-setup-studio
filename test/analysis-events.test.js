@@ -1,6 +1,6 @@
 // The events of a run (js/analysis/events.js): jumps, landings, stop contact, bottoming out, hits, slides,
 // lock-ups, wheelspin, spins, stalls and the limiter, inside the stage; the page's own detections (telemetry.js marks,
-// hitMarks, slides) give the ones the page shows, so the page and the analysis name the same events. On made-up runs
+// hits.js bodyHits, slides) give the ones the page shows, so the page and the analysis name the same events. On made-up runs
 // (testlib/analysisRun.js), some with columns changed, never on the player's runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,8 @@ import { AnalysisError } from '../js/analysis/errors.js';
 import { EVENT_KINDS, events, eventsAnswer } from '../js/analysis/events.js';
 import { distanceOf, timeOf } from '../js/analysis/along.js';
 import { placeOf } from '../js/analysis/place.js';
-import { allSlides, bodyPush, hitMarks, runMarks, sidewaysScore, slideAt, slides } from '../js/setups/telemetry.js';
+import { allSlides, runMarks, sidewaysScore, slideAt, slides } from '../js/setups/telemetry.js';
+import { bodyHits } from '../js/setups/hits.js';
 import { cornerHolding } from '../js/analysis/corners.js';
 import { weightsOf } from '../js/analysis/along.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
@@ -57,7 +58,7 @@ test('the landing: the largest wheel load within 0.3 s of touching down, times t
   const made = madeRun(), run = open(made);
   const lands = of(events(run).events, 'landing');
   assert.equal(lands.length, 1);
-  near(lands[0].strength, 1.5, 0.02, 'loads 1.5 times at rest');
+  near(lands[0].strength, 1 + made.known.landing.g, 0.02, 'loads 1 + the landing\'s g times at rest');
   assert.equal(lands[0].unit, '× at rest');
   near(run.cols.t[lands[0].from], made.known.landing.from, 0.004, 'touching down');
   // no setup in the file: no model, so no landing; the jump is still there
@@ -70,27 +71,31 @@ test('the landing: the largest wheel load within 0.3 s of touching down, times t
   for (const k of ['stopContact', 'bottomingOut']) assert.ok(r.missing.some(m => m.kind === k), k);
 });
 
-test('stop contact, bottoming out and hits are the page\'s own marks (telemetry.js runMarks, hitMarks), inside the stage', () => {
+test('stop contact, bottoming out and hits are the page\'s own marks (telemetry.js runMarks, hits.js bodyHits), inside the stage', () => {
   // the made-up landing pressed harder: every wheel 4 times its load at rest and its spring far in, so the stops are met
   const made = edited({}, (cols, K) => during(cols, K.landing.from, K.landing.to, i => {
     for (let w = 0; w < 4; w++) { cols.wheelLoad[i * 4 + w] *= 4; cols.suspensionTravel[i * 4 + w] += 0.08; }
   }));
   const run = open(made), { events: list } = events(run);
-  const page = runMarks(run.cols, run.replay.travel, run.car.axles, hitMarks(run.cols, bodyPush(run.cols)),
+  const page = runMarks(run.cols, run.replay.travel, run.car.axles, bodyHits(run.cols),
     { front: run.given.setup.front.rod, rear: run.given.setup.rear.rod });
   const T = run.cols.t, inStage = m => m.from >= T[run.from] && m.from <= T[run.to];
+  // a mark's first record: an event starts there (a hit's mark starts HIT_PAD_S before its first record, between two records)
+  const first = m => T.findIndex(t => t >= m.from - 1e-9);
   for (const [kind, mark] of [['stopContact', 'bump'], ['bottomingOut', 'end'], ['hit', 'hit']]) {
     const marks = page.filter(m => m.kind === mark && inStage(m));
     const ev = of(list, kind);
     // every mark of the page lies in one event of that kind, with its wheel
     for (const m of marks) {
-      const e = ev.find(x => T[x.from] <= m.from + 1e-9 && T[x.to] >= m.from - 1e-9);
+      const e = ev.find(x => x.from <= first(m) && x.to >= first(m));
       assert.ok(e, `${kind}: the page's mark at ${m.from}`);
       if (m.wheel >= 0) assert.ok(e.wheels.includes(['fl', 'fr', 'rl', 'rr'][m.wheel]), `${kind}: wheel ${m.wheel}`);
     }
-    for (const e of ev) assert.ok(marks.some(m => T[e.from] <= m.from + 1e-9 && T[e.to] >= m.from - 1e-9), `${kind}: an event the page does not show`);
+    for (const e of ev) assert.ok(marks.some(m => e.from <= first(m) && e.to >= first(m)), `${kind}: an event the page does not show`);
   }
   assert.ok(of(list, 'stopContact').length >= 1, 'the stops are met');
+  // the loads pressed harder than the landing needs: the tyres push the body more than its movement shows, a hit
+  assert.ok(of(list, 'hit').length >= 1, 'a hit');
   for (const e of of(list, 'stopContact')) assert.equal(e.unit, 'mm');
 });
 
