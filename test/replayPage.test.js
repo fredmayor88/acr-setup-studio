@@ -8034,7 +8034,8 @@ test('drive round 154: the README says the new marks, the three checkboxes with 
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   // drive round 156 (C2): one sentence about the bump stop (was "... fully pressed in. It cannot push back any harder.")
   for (const text of ['the bump stop of a wheel is fully pressed in and cannot push back any harder', 'the body of the car hits something, the ground or an obstacle',
-    'a push on the car that does not come through the tyres', 'a yellow arrow pointing into the car shows the direction of the push', '**Stops**', '**Air**', '**Bottoming out**', '**Body hits**', 'tooltip']) { // drive round 157 (C): Stops and Air
+    'a push on the car that does not come through the tyres', 'a yellow arrow pointing into the car shows the direction of the push',
+    'The arrow is shown for a hit with one clear direction, in a run that holds the tyres\' forces', '**Stops**', '**Air**', '**Bottoming out**', '**Body hits**', 'tooltip']) { // drive round 157 (C): Stops and Air
     assert.ok(readme.includes(text), text);
   }
   assert.ok(!readme.includes('It cannot push back any harder'), 'no "It" that reads as the timeline');

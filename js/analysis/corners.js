@@ -27,7 +27,8 @@
 //   brakingInCorner (the number of the corner before, when its braking begins in that one's exit), radius (m: the
 //   tightest 20 m of its path), degrees (how far its path turns), entryKmh (where it starts to bend), lowestKmh and
 //   lowestAt ({ distance, phase }: where its lowest speed is), exitKmh (at its end), hits (the body's touches and the
-//   landings inside it, a touch and a landing within 0.3 s of each other counted once: events.js hitsAndLandings; its speeds are
+//   landings in it, a touch counted when any of its hits lies in it, a touch and a landing within 0.3 s of each other
+//   counted once: events.js hitsAndLandings; its speeds are
 //   then not a clean corner's), phases: { braking, entry, middle, exit }, whyNot ({ phase: why it is empty }), cut? }].
 //   Each phase is { from, to } (records, both in) or null when it is empty; they follow each other without a gap and
 //   without overlap, from `from` to `to`:
@@ -250,7 +251,7 @@ export function corners(run) {
       if (c.cut === 'end') whyNot.exit = 'the stage\'s records (or the path before a reset of the car) end inside it, so what comes after its tightest part is not known';
       else if (!phases.exit) whyNot.exit = x.nextBraking ? `the braking for corner ${x.nextBraking} begins right after its tightest part` : 'its tightest part reaches its end';
       let hits = 0;
-      for (const i of knocks) if (i >= from && i <= to) hits++;
+      for (const spans of knocks) if (spans.some(([a, b]) => a <= to && b >= from)) hits++;
       const cutEnd = c.cut === 'end', cutStart = c.cut === 'start';
       out.push({
         n: k + 1, side: c.sign > 0 ? 'left' : 'right', x: path.x[c.tight], y: path.y[c.tight], from, to, bendFrom,
