@@ -196,7 +196,7 @@ test('fix round 1: every part the tool changes by itself is named with its old a
         }
         for (const pad of allOptions(grand).map(o => o.id).filter(x => !fit.includes(x)).slice(0, 2)) {
           const m = refusal(() => setupInfo({ car, setup, changes: { [parent.id]: k, [grand.id]: pad } }));
-          const want = caliper === s.values[child.id] ? `(with ${child.id} as it is)` : `(with ${child.id} as it becomes with ${parent.id}, "${caliper}")`;
+          const want = caliper === s.values[child.id] ? `(with ${child.id} as it is)` : `(with ${child.id} as it becomes, "${caliper}", with the new ${parent.id})`;
           assert.ok(m.startsWith(`${grand.id} takes one of its options ${want}: ${fit.map(x => `"${x}"`).join(', ').replace(/, ("[^"]*")$/, ' or $1')}.`), `${slug} ${k} ${pad}: ${m.slice(0, 400)}`);
           refusedPads++;
         }

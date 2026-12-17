@@ -50,6 +50,17 @@ test('a new disc brings a caliper that fits it, and pads of the same grade', () 
   assert.deepEqual(problems(data.params, v), []);
 });
 
+test('settle leaves a missing caliper or pads missing when nothing fits, and changes no other key', () => {
+  const v = { ...tarmac, 'Brakes.Front.Disc': 'Nope' };
+  delete v['Brakes.Front.Caliper'];
+  delete v['Brakes.Front.PadCompound'];
+  const out = settle(data.params, v);
+  assert.ok(!Object.hasOwn(out, 'Brakes.Front.Caliper'), 'no caliper key');
+  assert.ok(!Object.hasOwn(out, 'Brakes.Front.PadCompound'), 'no pads key');
+  assert.deepEqual(Object.keys(out).sort(), Object.keys(v).sort());
+  assert.deepEqual(out, v);
+});
+
 test('an option from another car is caught', () => {
   const v = { ...tarmac, 'Brakes.Front.Disc': 'Nope' };
   assert.deepEqual(problems(data.params, v).map(x => x.id), ['Brakes.Front.Disc', 'Brakes.Front.Caliper']);

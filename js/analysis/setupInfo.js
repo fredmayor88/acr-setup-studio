@@ -221,7 +221,7 @@ function withChanges(params, setup, changes) {
       if (typeof v === 'string' && legal.some(o => o.id === v)) continue;
       unjudged.add(p.id);
       const now = alsoChanged.find(x => x.id === on?.id);
-      const dep = !on ? '' : ` (with ${on.id} ${Object.hasOwn(changes, on.id) ? 'as changed' : now ? `as it becomes with ${on.dependsOn}, "${now.to}"` : 'as it is'})`;
+      const dep = !on ? '' : ` (with ${on.id} ${Object.hasOwn(changes, on.id) ? 'as changed' : now ? `as it becomes, "${now.to}", with the new ${on.dependsOn}` : 'as it is'})`;
       refused.push(legal.length ? `${p.id} takes one of its options${dep}: ${list(legal.map(o => quote(o.id)), 'or')}.` : `${p.id} has no option${dep}.`);
     } else if (p.optionsBy && legal.length && !legal.some(o => o.id === values[p.id])) {
       // not asked for, and no longer fits its part: the one settle keeps (fitting), named in the answer

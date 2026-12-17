@@ -97,7 +97,11 @@ export function step(p, v, dir, mult = 1) {
  */
 export function settle(params, values) {
   const out = { ...values };
-  for (const p of params) if (p.optionsBy) out[p.id] = fitting(p, out);
+  for (const p of params) {
+    if (!p.optionsBy) continue;
+    const v = fitting(p, out);
+    if (v !== out[p.id]) out[p.id] = v; // a missing value that nothing replaces stays missing, not a key set to undefined
+  }
   return out;
 }
 
