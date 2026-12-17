@@ -233,7 +233,8 @@ export const TOOLS = [
       changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }: a number for a '
         + 'setting of a range (one outside the range or between two steps is taken as it is and marked legal: false), one of its options for a '
         + 'setting of options (the answer\'s values list them). Any number of settings in any order, a whole setup included; a value refused is '
-        + 'named with every other one refused.' },
+        + 'named with every other one refused. A caliper is judged with the disc it will have, and pads with that caliper; a caliper or pads not '
+        + 'given that do not fit it are changed by the tool and named in changed.alsoChanged.' },
       against: { type: 'string', description: 'The name of a second setup of the same car to set against this one: a default setup or one of the player\'s own.' },
       againstOwn: OWN('againstOwn'),
       againstRun: { ...RUN, description: 'A second run of the same car, whose setup (the one run_overview names for it) to set against this one, '
@@ -752,7 +753,9 @@ function carSetupsAnswer(car, own) {
     next: 'The tool setup with "car" and "setup" (one of these names) gives every setting of that setup with its legal values: the range and '
       + 'step, or every option, the game takes on its surface. "own": true takes the player\'s own setup where a default one has the same '
       + 'name. With "changes" too (any setting ids, a whole setup included) it checks the values against them.',
-    units: { 'ownSetups.track': 'the stage the setup was saved for, as a run\'s track names it; null: none', 'ownSetups.saved': 'the date and time the '
+    units: { 'ownSetups.surface': 'the surface the setup is for: the one the save file names, else the first surface of the stage it was saved for; null: neither '
+      + 'names one, and the tool setup then takes the car\'s ranges that hold on no particular surface (no surface\'s own range) and the car\'s first tyres',
+      'ownSetups.track': 'the stage the setup was saved for, as a run\'s track names it; null: none', 'ownSetups.saved': 'the date and time the '
       + 'save file holds for it (the game\'s clock as it wrote it)', 'tyres.ofCar': 'the ids the arguments "tyre" take' },
   };
   return Array.isArray(mine) ? fitList(out, 'ownSetups', 'own setups', 'Name one with "setup" all the same: the tool setup finds every own setup by name.') : out;

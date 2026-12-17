@@ -97,14 +97,17 @@ export function step(p, v, dir, mult = 1) {
  */
 export function settle(params, values) {
   const out = { ...values };
-  for (const p of params) {
-    if (!p.optionsBy) continue;
-    const legal = options(p, out);
-    if (!legal.length || legal.some(o => o.id === out[p.id])) continue;
-    const was = allOptions(p).find(o => o.id === out[p.id]);
-    out[p.id] = (was && legal.find(o => o.label === was.label) || legal[0]).id;
-  }
+  for (const p of params) if (p.optionsBy) out[p.id] = fitting(p, out);
   return out;
+}
+
+/** The value of `p` (a setting whose options depend on another) that settle keeps with these values: its own when it is
+ *  one of the options legal now (or none is), else the legal option of the same name, else the first. */
+export function fitting(p, values) {
+  const legal = options(p, values);
+  if (!legal.length || legal.some(o => o.id === values[p.id])) return values[p.id];
+  const was = allOptions(p).find(o => o.id === values[p.id]);
+  return (was && legal.find(o => o.label === was.label) || legal[0]).id;
 }
 
 /** Every value checked against the car's legal values: [{ id, error }]. */

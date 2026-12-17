@@ -130,3 +130,79 @@ test('every car\'s every default setup fits in one answer', () => {
     }
   }
 });
+
+// ---- fix round 1: a refused part never makes the part on it look wrong; a part the tool changes by itself is always named
+
+/** Every chain of the car's settings whose options depend on another: [[parent, child], ...], parents first (the order
+ *  of the car's settings, which settle and the tool follow). */
+const chainsOf = params => params.filter(p => p.dependsOn).map(p => [params.find(q => q.id === p.dependsOn), p]);
+const refusal = fn => { try { fn(); } catch (e) { return e.message; } assert.fail('refused'); };
+
+test('fix round 1: a parent refused: the part on it is not checked, and the refusal says why; no refusal holds an empty list', () => {
+  let chains = 0;
+  for (const [slug, entry] of Object.entries(cars)) {
+    const car = carOf(slug, entry), s = entry.data.setups[0], setup = setupOf(slug, s);
+    const params = paramsForSurface(entry.data.params, s.surface), ids = params.map(p => p.id);
+    for (const [parent, child] of chainsOf(params)) {
+      chains++;
+      assert.ok(ids.indexOf(parent.id) < ids.indexOf(child.id), `${slug}: ${parent.id} before ${child.id}`);
+      // the child as the setup has it, which fits the setup's parent: not named as wrong
+      const m = refusal(() => setupInfo({ car, setup, changes: { [parent.id]: 'none', [child.id]: s.values[child.id] } }));
+      const at = `${slug} ${child.id}: ${m.slice(0, 200)}`;
+      assert.match(m, new RegExp(`^${parent.id.replace(/\./g, '\\.')} takes one of its options( \\(with [^)]*\\))?: "`), at);
+      assert.ok(m.includes(`${child.id} is not checked: its options depend on ${parent.id}, which is refused.`), at);
+      assert.ok(!m.includes(`${child.id} takes one of its options`), at);
+      assert.doesNotMatch(m, /: \.|: $|options[^:]*: or/, at);
+      // the grandchild too (pads on a caliper on a refused disc)
+      const grand = params.find(p => p.dependsOn === child.id);
+      if (grand) {
+        const g = refusal(() => setupInfo({ car, setup, changes: { [parent.id]: 'none', [child.id]: s.values[child.id], [grand.id]: s.values[grand.id] } }));
+        assert.ok(g.includes(`${grand.id} is not checked: its options depend on ${child.id}, which is not checked either.`), `${slug} ${grand.id}: ${g.slice(0, 300)}`);
+        assert.doesNotMatch(g, /: \./);
+      }
+    }
+  }
+  assert.ok(chains >= 20, `${chains} chains`);
+});
+
+test('fix round 1: every part the tool changes by itself is named with its old and new option; a part asked for that cannot stand is refused, not replaced', () => {
+  let replaced = 0, refusedPads = 0, keptPads = 0;
+  for (const [slug, entry] of Object.entries(cars)) {
+    const car = carOf(slug, entry), s = entry.data.setups[0], setup = setupOf(slug, s);
+    const params = paramsForSurface(entry.data.params, s.surface), byId = new Map(params.map(p => [p.id, p]));
+    for (const [parent, child] of chainsOf(params).filter(([q]) => !q.dependsOn)) {
+      const grand = params.find(p => p.dependsOn === child.id);
+      for (const k of options(parent, s.values).map(o => o.id)) {
+        const a = setupInfo({ car, setup, changes: { [parent.id]: k } });
+        // every setting whose value the tool changed without being asked: in changed.values with from and to, and named
+        const by = a.changed.values.filter(v => v.id !== parent.id);
+        for (const v of by) {
+          replaced++;
+          assert.notEqual(v.from, v.to);
+          assert.ok(a.changed.alsoChanged.includes(`${v.id} from "${v.from}" to "${v.to}"`), `${slug} ${k}: ${a.changed.alsoChanged}`);
+        }
+        const after = { ...s.values, [parent.id]: k, ...Object.fromEntries(by.map(v => [v.id, v.to])) };
+        for (const p of params) if (p.id !== parent.id && !by.some(v => v.id === p.id)) assert.equal(after[p.id], s.values[p.id], `${slug} ${k}: ${p.id} unnamed`);
+        if (!by.length) assert.equal(a.changed.alsoChanged, undefined);
+        if (!grand) continue;
+        // the pads asked for with a new disc, the caliper not: judged against the caliper the answer uses
+        const caliper = after[child.id], fit = options(grand, after).map(o => o.id);
+        for (const pad of fit) {
+          const b = setupInfo({ car, setup, changes: { [parent.id]: k, [grand.id]: pad } });
+          assert.equal(b.changed.values.find(v => v.id === grand.id)?.to ?? s.values[grand.id], pad, `${slug} ${k} ${pad}: kept`);
+          assert.ok(!(b.changed.alsoChanged ?? '').includes(`${grand.id} from`), `${slug} ${k} ${pad}: not named as replaced`);
+          assert.ok(!b.changed.values.some(v => v.legal === false && v.id === grand.id), `${slug} ${k} ${pad}: legal`);
+          keptPads++;
+        }
+        for (const pad of allOptions(grand).map(o => o.id).filter(x => !fit.includes(x)).slice(0, 2)) {
+          const m = refusal(() => setupInfo({ car, setup, changes: { [parent.id]: k, [grand.id]: pad } }));
+          const want = caliper === s.values[child.id] ? `(with ${child.id} as it is)` : `(with ${child.id} as it becomes with ${parent.id}, "${caliper}")`;
+          assert.ok(m.startsWith(`${grand.id} takes one of its options ${want}: ${fit.map(x => `"${x}"`).join(', ').replace(/, ("[^"]*")$/, ' or $1')}.`), `${slug} ${k} ${pad}: ${m.slice(0, 400)}`);
+          refusedPads++;
+        }
+      }
+    }
+    assert.ok(byId.size);
+  }
+  assert.ok(replaced > 50 && refusedPads > 50 && keptPads > 50, `${replaced} replaced, ${refusedPads} pads refused, ${keptPads} kept`);
+});

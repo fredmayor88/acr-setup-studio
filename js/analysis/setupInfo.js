@@ -3,8 +3,8 @@
 // motion ratio change along the wheel's travel (the page's suspension bars); the gearing as the Gearing page gives it;
 // the tyres' grip data as raw game values; with some values changed, or against a second setup, the differences.
 // Pure: no browser and no Node. It repeats no calculation: the numbers come from given.js (measuresOf, rakeOf, the
-// page's own), derived.js (rideFrequency, stiffnessProfile, travelEnds, stopOn), model.js (check, options, settle),
-// gearSync.js and gearing.js (the Gearing page's speeds).
+// page's own), derived.js (rideFrequency, stiffnessProfile, travelEnds, stopOn), model.js (check, options, fitting: settle's
+// choice for a part that no longer fits), gearSync.js and gearing.js (the Gearing page's speeds).
 //
 // setupInfo({ car, setup, changes, against, travel }) -> answer
 //   car: run.js carOf's (or a run's car with its slug): { slug, data, game, axles, gearing };
@@ -29,7 +29,7 @@ import { round } from './measurements.js';
 import { axleValues, compoundOf, measuresOf, rakeOf, rodOf } from '../setups/given.js';
 import { rideFrequency, stiffnessAt, stiffnessProfile, stopOn, travelEnds } from '../setups/derived.js';
 import { paramsForSurface } from '../setups/runsetup.js';
-import { allOptions, check, isNumeric, options, problems, settle } from '../setups/model.js';
+import { allOptions, check, fitting, isNumeric, options, problems } from '../setups/model.js';
 import { applyToGearing, recordFromSetups } from '../gearSync.js';
 import { defaultState } from '../state.js';
 import { circumference, gearTops } from '../gearing.js';
@@ -97,7 +97,8 @@ const UNITS = Object.freeze({
     + 'game turns them into a force is not known',
   changed: 'the setup with the values asked for changed: each setting whose value differs from the setup\'s, from and to (legal: false where the new value is outside what '
     + 'the car\'s data takes), and each number at rest that differs, as [before, after]; everyValueLegal: whether every value of the setup '
-    + 'with the changes is one the car\'s data takes, and notLegal the ids of those that are not (the setup\'s own values included)',
+    + 'with the changes is one the car\'s data takes, and notLegal the ids of those that are not (the setup\'s own values included); alsoChanged: '
+    + 'the settings the tool changed by itself because their option does not fit the part it goes on with the changes (a caliper on the disc, pads on the caliper), each from and to',
   against: 'the second setup: the values that differ, each as { id, this (this setup\'s value), other (the second setup\'s) }, and each number '
     + 'at rest that differs, as [this, the second]. The ranges and options in the answer\'s values are this setup\'s (for its surface); '
     + 'the second setup\'s value is legal for its own surface unless otherLegal is false (otherProblem says why)',
@@ -177,11 +178,14 @@ function valuesOf(params, values, def, only, wrong) {
 }
 
 /** The setup with `changes` applied: { values, changedIds (those whose value differs from the setup's, in the settings' order: a whole
- *  setup sent as changes lists its differences), alsoChanged }. A number is taken as it is
- *  (legal: false when the car's data does not take it), unless it cannot be a real value (under half of the lowest or over
- *  twice the highest of a range that starts above 0: refused); an option must be one of the setting's with every change made,
- *  so the order of the keys does not matter (a disc and a caliper that fits only that disc are taken together). Every id
- *  and value refused is named in one refusal, so a whole setup built elsewhere is checked in one call. */
+ *  setup sent as changes lists its differences), alsoChanged (the settings the tool changed by itself: [{ id, from, to }]) }. A
+ *  number is taken as it is (legal: false when the car's data does not take it), unless it cannot be a real value (under half
+ *  of the lowest or over twice the highest of a range that starts above 0: refused). The options are judged in the order of
+ *  the car's settings, where a setting comes after the one its options depend on (as settle goes), so the order of the keys
+ *  does not matter: an option asked for must be one of the setting's with the part it depends on as it will be (changed, as
+ *  it is, or as the tool changes it); one not asked for that no longer fits is changed as settle changes it (model.js fitting) and
+ *  named. A setting whose part was refused is not judged: the refusal says so. Every id and value refused is named in one
+ *  refusal, so a whole setup built elsewhere is checked in one call. */
 function withChanges(params, setup, changes) {
   if (changes === undefined || changes === null) return null;
   if (typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
@@ -201,24 +205,36 @@ function withChanges(params, setup, changes) {
       refused.push(`${id} = ${v} cannot be a real value: its range is ${p.min} to ${p.max}${p.unit ? ` ${p.unit}` : ''}, and a number under half of the lowest or over twice the highest is refused.`);
     } else values[id] = v;
   }
-  // the options against every change made: a caliper is checked with the disc it comes with
-  for (const [id, v] of Object.entries(changes)) {
-    const p = byId.get(id);
-    if (!p || isNumeric(p)) continue;
+  // the options, a part before the part on it: a caliper is judged with the disc it will have, pads with that caliper
+  const unjudged = new Set(), alsoChanged = [];
+  for (const p of params) {
+    if (isNumeric(p) || p.kind === 'bool') continue;
+    const asked = Object.hasOwn(changes, p.id), on = p.dependsOn && byId.get(p.dependsOn);
+    if (on && unjudged.has(on.id)) {
+      unjudged.add(p.id);
+      if (asked) refused.push(`${p.id} is not checked: its options depend on ${on.id}, which ${Object.hasOwn(changes, on.id) && !unjudged.has(on.dependsOn) ? 'is refused' : 'is not checked either'}.`);
+      continue;
+    }
     const legal = options(p, values);
-    if (typeof v !== 'string' || !legal.some(o => o.id === v)) {
-      const dep = p.dependsOn ? ` (with ${p.dependsOn} ${Object.hasOwn(changes, p.dependsOn) ? 'as changed' : 'as it is'})` : '';
-      refused.push(`${id} takes one of its options${dep}: ${list(legal.map(o => quote(o.id)), 'or')}.`);
+    if (asked) {
+      const v = changes[p.id];
+      if (typeof v === 'string' && legal.some(o => o.id === v)) continue;
+      unjudged.add(p.id);
+      const now = alsoChanged.find(x => x.id === on?.id);
+      const dep = !on ? '' : ` (with ${on.id} ${Object.hasOwn(changes, on.id) ? 'as changed' : now ? `as it becomes with ${on.dependsOn}, "${now.to}"` : 'as it is'})`;
+      refused.push(legal.length ? `${p.id} takes one of its options${dep}: ${list(legal.map(o => quote(o.id)), 'or')}.` : `${p.id} has no option${dep}.`);
+    } else if (p.optionsBy && legal.length && !legal.some(o => o.id === values[p.id])) {
+      // not asked for, and no longer fits its part: the one settle keeps (fitting), named in the answer
+      const to = fitting(p, values);
+      alsoChanged.push({ id: p.id, from: values[p.id], to });
+      values[p.id] = to;
     }
   }
   if (refused.length) {
     throw bad(`${refused.join(' ')}${refused.some(x => x.startsWith('The car has no setting')) ? ' The setup\'s values list every setting id.' : ''}`);
   }
-  // a choice that depends on another (calipers on discs, pads on calipers) follows it as in the game
-  const settled = settle(params, values);
   const changedIds = params.map(p => p.id).filter(id => Object.hasOwn(changes, id) && JSON.stringify(values[id]) !== JSON.stringify(setup.values[id]));
-  const alsoChanged = params.filter(p => !changedIds.includes(p.id) && settled[p.id] !== values[p.id]).map(p => p.id);
-  return { values: settled, changedIds, alsoChanged };
+  return { values, changedIds, alsoChanged };
 }
 
 // ------------------------------------------------------------------ the model at rest
@@ -387,7 +403,7 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
   const rest = atRest(car, setup.values, setup.compound);
   const wrong = notLegalOf(params, setup.values);
   const againstIds = against ? params.map(p => p.id).filter(id => JSON.stringify(setup.values[id]) !== JSON.stringify(against.values[id])) : [];
-  const only = changed || against ? new Set([...(changed ? [...changed.changedIds, ...changed.alsoChanged] : []), ...againstIds]) : null;
+  const only = changed || against ? new Set([...(changed ? [...changed.changedIds, ...changed.alsoChanged.map(x => x.id)] : []), ...againstIds]) : null;
   const notes = [];
   if (wrong.size) notes.push(notLegalText([...wrong.keys()], 'This setup\'s'));
   const out = {
@@ -403,7 +419,7 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
   if (changed) {
     const after = atRest(car, changed.values, setup.compound);
     const wrongAfter = notLegalOf(params, changed.values);
-    const ids = [...changed.changedIds, ...changed.alsoChanged];
+    const ids = [...changed.changedIds, ...changed.alsoChanged.map(x => x.id)];
     // a whole setup built elsewhere is checked in one call: whether every value of the setup with the changes is legal, first
     out.changed = {
       everyValueLegal: !wrongAfter.size,
@@ -411,7 +427,9 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
       values: ids.map(id => ({ id, from: setup.values[id] ?? null, to: changed.values[id],
         ...(wrongAfter.has(id) ? { legal: false, problem: wrongAfter.get(id) } : {}) })),
       ...(ids.length ? {} : { same: 'Every value asked for is the setup\'s own: nothing changed.' }),
-      ...(changed.alsoChanged.length ? { alsoChanged: `${list(changed.alsoChanged)} changed with it: the game's options of a part depend on the part it fits.` } : {}),
+      ...(changed.alsoChanged.length ? { alsoChanged: `${list(changed.alsoChanged.map(x => `${x.id} from "${x.from}" to "${x.to}"`))} `
+        + `${changed.alsoChanged.length > 1 ? 'were' : 'was'} changed by the tool: the game's options of a part depend on the part it fits, and the option `
+        + 'before does not fit the part it goes on; the tool took the option of the same name for it, else its first, as the Setups page does.' } : {}),
       atRest: differences(rest.numbers, after.numbers),
     };
     const gearsAfter = gearingOf(car, changed.values, setup.compound);

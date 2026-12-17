@@ -993,6 +993,8 @@ test('setup with a car alone: its default setups, the player\'s own newest first
   assert.equal(a.ownSetups[0].track, `${stage.location} ${stage.name}`);
   assert.equal(a.ownSetups[1].track, null, 'saved for no stage');
   assert.equal(a.ownSetups[0].surface, 'Gravel');
+  // fix round 1: what a surface of null means
+  assert.equal(a.units['ownSetups.surface'], 'the surface the setup is for: the one the save file names, else the first surface of the stage it was saved for; null: neither names one, and the tool setup then takes the car\'s ranges that hold on no particular surface (no surface\'s own range) and the car\'s first tyres');
   assert.match(a.ownSetups[0].saved, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   assert.ok(a.ownSetups[0].saved > a.ownSetups[1].saved);
   assert.deepEqual(a.tyres.ofCar, d.compounds.map(c => c.id));
@@ -1078,4 +1080,22 @@ test('setup: every value of a car with many brake parts changed at once: answere
     for (const k of ['options', 'optionsBy', 'optionLabels']) assert.equal(v[k], undefined, `${v.id} ${k}`);
     if (v.min !== undefined) assert.ok(v.max !== undefined && v.step !== undefined, v.id);
   }
+});
+
+test('fix round 1: an own setup with no surface: null in the car\'s list, and the setup tool then works as its units say', () => {
+  // the i20 Rally2: its springs have a range of their own on gravel
+  const slug = 'hyundai-i20-rally2-2021', d = cars[slug].data, gravel = d.setups.find(x => x.surface === 'Gravel');
+  const save = saveOf([{ slug, name: 'Bare', from: gravel.name, surface: '' }]);
+  const host = hostOf([], { save });
+  const list = ask(host, 'setup', { car: slug });
+  assert.equal(list.ownSetups[0].surface, null);
+  assert.match(list.units['ownSetups.surface'], /null: neither names one/);
+  const a = ask(host, 'setup', { car: slug, setup: 'Bare' });
+  assert.equal(a.setup.surface, null);
+  assert.equal(a.setup.tyresForSurface, d.compounds[0].id, 'the car\'s first tyres');
+  // the ranges of no particular surface: the springs' base range, not gravel's
+  const p = d.params.find(x => x.id === 'Suspensions.Front.SpringStiffness');
+  assert.ok(p.bySurface.Gravel.min !== p.min);
+  const v = a.values.find(x => x.id === p.id);
+  assert.deepEqual([v.min, v.max], [p.min, p.max]);
 });
