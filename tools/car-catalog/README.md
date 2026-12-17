@@ -198,8 +198,8 @@ either real-world specs or raw numeric properties whose per-row schema layout ha
 reverse-engineered).
 
 ```bash
-python car_identity.py                       # every car DT_Cars has a row for
-python car_identity.py --car AudiQuattroGr4   # one row, by its DT_Cars row key
+python tools/car-catalog/car_identity.py                       # every car DT_Cars has a row for
+python tools/car-catalog/car_identity.py --car AudiQuattroGr4   # one row, by its DT_Cars row key
 ```
 
 **Why a new extractor instead of reusing `tagged_rows()`:** `DT_Cars` rows interleave the tags
@@ -251,7 +251,7 @@ bootstrapped this way):
      `DT_Wheels` prefix by grepping that table's row names for the car, since it can differ
      arbitrarily from the folder name, e.g. `AudiQuattroGr4` → `AudiQuattroGr.4`, literal dot).
      The site's exporter (`tools/setup-studio/export_car_data.py`) (step 4 below) imports this same `CARS` table, so one entry serves both.
-2. **Run `python extract_car_catalog.py --car <slug>`** (drop `--car` for a full pass; add
+2. **Run `python tools/car-catalog/extract_car_catalog.py --car <slug>`** (drop `--car` for a full pass; add
    `--dry-run` to preview). With no existing `<slug>.yaml`, it now bootstraps one from scratch
    instead of erroring: the full `parameters:` block from the game files (identical machinery to
    a refresh), plus a header pre-filled from `car_identity.py` (`drivetrain`, `class`, `gearbox`)
@@ -263,7 +263,7 @@ bootstrapped this way):
    bounded set: `Tyre Type`, the six brake-part display strings, the master-cylinder fields, and
    any per-car setting the game leaves at a shared definition default with no previous template
    to inherit it from.
-3. **Run `python ../torque-curves/extract_torque_curves.py`** (it only writes into templates that
+3. **Run `python tools/torque-curves/extract_torque_curves.py`** (it only writes into templates that
    already exist, so this must come *after* step 2). Writes the
    `engine_curve:` block, and **backfills the `max_power`/`max_torque` TODOs** with the engine
    curve's own peaks (clearly labelled `ACR engine-curve peak`, never silently — see

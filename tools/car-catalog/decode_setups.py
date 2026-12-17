@@ -915,8 +915,7 @@ def to_adjustments(values, template_rows, tables, car_keys):
             out[name] = v
     # Base rows only (blank `Surface`). Latent gap: an adjustment that exists *only* as a
     # surface-tagged template row would be dropped from the output and never reported as
-    # unfilled. No car has one today; `extract_default_setups.main` asserts that, so the day it
-    # happens the extraction fails loudly instead of quietly shipping a short setup.
+    # unfilled. No car has one today, and nothing in this repository checks for it.
     wanted = [r['adjustment'] for r in template_rows if not r.get('surface')]
     unfilled = sorted(set(notes) | {n for n in wanted if n not in out})
     return {k: out[k] for k in sorted(out) if k in set(wanted)}, unfilled

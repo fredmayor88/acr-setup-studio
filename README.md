@@ -532,7 +532,7 @@ On a narrow screen the bar collapses to a one-line summary and a button that ope
 
 **Power and torque** has a **kW · hp** switch in its top right corner. The power axis, the
 peak power label and the readout are in hp by default (metric hp, kW × 1.35962, the unit of the
-game-file readers, `tools/torque-curves/extract_torque_curves.py`); on kW they switch to kW. The curves and the percentages do
+car templates in `tools/car-templates/`); on kW they switch to kW. The curves and the percentages do
 not change.
 
 **Shift points** has its own **Rev floor** and **Rev ceiling** over the chart (the ceiling is
@@ -843,6 +843,8 @@ npm run test:build    # the build in tools/setup-studio
 ```
 
 `test:build` needs PyYAML (`pip install pyyaml`): the car template tests read the templates with it.
+On a PC with the game installed it also needs `npm install` run once in `tools/torque-curves`: about
+30 of its tests unpack game files with `ooz-wasm`. Without the game these tests are skipped.
 
 ## Languages
 

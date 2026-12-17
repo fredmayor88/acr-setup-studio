@@ -64,9 +64,8 @@ CAR_MAP = {
                                      "Lancia Delta S4 Evo2 Italtecnica 2021"),
 }
 
-# The display name above titles the chart, and must stay identical to the template's
-# own `car:` field - ../gearing-charts/make_gearing_chart.py titles its charts from
-# that field instead, so a mismatch ships two charts for one car under two names.
+# The display name above titles the chart (drawn only with --charts). Keep it identical to the
+# template's own `car:` field, the name the site shows, so one car has one name.
 
 # Brand palette (yt-writing/brand-palette.md)
 WARM_WHITE, GRAPHITE, DARK_GRAPHITE = "#F5F2EB", "#30353A", "#212529"
