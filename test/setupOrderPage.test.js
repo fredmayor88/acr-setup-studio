@@ -65,7 +65,7 @@ function harness(mine = [own('C', 3), own('B', 2), own('A', 1)], { tall = false 
     localStorage: { getItem: k => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)), removeItem: k => stored.delete(k) },
     renderList: () => { calls.push('renderList'); draw(); if (api.state()?.on) api.placeOrderDrag(); },
     addEventListener: w.add, removeEventListener: w.remove,
-    document: { addEventListener: d.add, removeEventListener: d.remove },
+    document: { addEventListener: d.add, removeEventListener: d.remove, visibilityState: 'visible' },
     requestAnimationFrame: fn => { frames.push(fn); return frames.length; }, cancelAnimationFrame: id => { frames[id - 1] = null; },
     setTimeout: fn => { timers.push(fn); return timers.length; }, innerHeight: 600, scrollBy: (x, y) => calls.push(`scrollBy ${y}`),
     getSelection: () => ({ removeAllRanges() {} }),
@@ -84,11 +84,14 @@ function harness(mine = [own('C', 3), own('B', 2), own('A', 1)], { tall = false 
     tiles: () => tiles, focused: () => focused,
     /** a press on the tile at index i (its middle), by a mouse unless said */
     press: (i, over = {}, at = {}) => api.orderPress(ev({ clientY: 100 + TILE * i + TILE / 2, target: target(at), ...over }), tiles[i].dataset.key),
-    move: (y, x = 150) => fire('pointermove', ev({ clientX: x, clientY: y })),
+    move: (y, x = 150, over = {}) => fire('pointermove', ev({ clientX: x, clientY: y, ...over })),
     up: (y, x = 150) => fire('pointerup', ev({ clientX: x, clientY: y })),
     shown: () => api.ownInOrder().map(s => s.name),
     /** the listeners still on the window, and the document's click listeners */
-    left: () => [...win.values()].flat().length,
+    left: () => [...win.values()].flat().length + [...doc].filter(([k]) => k !== 'click:capture').flatMap(([, v]) => v).length,
+    /** the document's listeners of a type, called */
+    fireDoc: type => { for (const fn of doc.get(type) ?? []) fn({}); },
+    env,
     clicks: () => doc.get('click:capture') ?? [],
     tick: () => { for (const fn of timers.splice(0)) fn(); },
     frame: () => { const fns = frames.splice(0).filter(Boolean); for (const fn of fns) fn(); },
@@ -316,3 +319,106 @@ test('the grip\'s look: among the tile\'s small buttons, at the right edge witho
   assert.match(rule('.setlist .dropline'), /background:var\(--accent\)/);
   assert.match(rule('.setlist.reordering,.setlist.reordering *'), /user-select:none/);
 });
+
+// ---- fix round 1: a drag whose release never reaches the page ends with no change
+
+/** A drag of C (the top tile) to below A, not released: the line shown, the tile dimmed. */
+function dragging(t) {
+  t.press(0);
+  t.move(100 + TILE * 2.7);
+  assert.equal(t.api.state().on, true);
+}
+/** Nothing of a drag left, the order as it was, and a drag after it works as before. */
+function endedWithNoChange(t, what) {
+  assert.equal(t.api.state(), null, `${what}: no drag`);
+  assert.equal(t.left(), 0, `${what}: no listener left`);
+  assert.ok(!t.list.classList.contains('reordering'), what);
+  assert.ok(t.tiles().every(x => !x.classList.contains('dragged')), what);
+  assert.deepEqual(t.shown(), ['C', 'B', 'A'], what);
+  assert.equal(t.stored.size, 0, what);
+  t.press(2); // A to the top
+  t.move(100 + TILE * 2.5 - 10);
+  t.move(100 + TILE * 0.2);
+  t.up(100 + TILE * 0.2);
+  assert.deepEqual(t.shown(), ['A', 'C', 'B'], `${what}: the next drag works`);
+  t.tick();
+  assert.equal(t.left(), 0);
+}
+
+test('fix round 1: the window losing the focus (Alt+Tab) during a drag ends it with no change', () => {
+  const t = harness();
+  dragging(t);
+  t.fire('blur', t.ev());
+  endedWithNoChange(t, 'blur');
+  // the move after it, with no button held, drags nothing
+  const u = harness();
+  dragging(u);
+  u.fire('blur', u.ev());
+  u.move(100 + TILE * 1.2, 150, { buttons: 0 });
+  assert.equal(u.api.state(), null);
+});
+
+test('fix round 1: the page hidden during a drag ends it with no change; shown again, nothing', () => {
+  const t = harness();
+  dragging(t);
+  t.fireDoc('visibilitychange'); // still visible: goes on
+  assert.equal(t.api.state().on, true);
+  t.env.document.visibilityState = 'hidden';
+  t.fireDoc('visibilitychange');
+  t.env.document.visibilityState = 'visible';
+  endedWithNoChange(t, 'hidden');
+});
+
+test('fix round 1: a move of the drag\'s pointer with no button held ends the drag with no change, also after Escape', () => {
+  const t = harness();
+  dragging(t);
+  t.move(100 + TILE * 1.2, 150, { buttons: 1 }); // held: goes on
+  assert.equal(t.api.state().on, true);
+  t.move(100 + TILE * 1.2, 150, { buttons: 0 });
+  endedWithNoChange(t, 'released elsewhere');
+  // after Escape the drag waited for a release that may never come
+  const u = harness();
+  dragging(u);
+  u.fire('keydown', u.ev({ key: 'Escape' }), true);
+  u.move(100 + TILE * 1.2, 150, { buttons: 0 });
+  endedWithNoChange(u, 'Escape, then released elsewhere');
+  // another pointer's move does not end it
+  const v = harness();
+  dragging(v);
+  v.fire('pointermove', v.ev({ pointerId: 7, buttons: 0, clientY: 100 }));
+  assert.equal(v.api.state().on, true);
+  // a press that has not become a drag yet ends the same way (the release went elsewhere): no click catcher
+  const w = harness();
+  w.press(1);
+  w.move(100 + TILE * 1.5, 150, { buttons: 0 });
+  assert.equal(w.api.state(), null);
+  assert.equal(w.left(), 0);
+  assert.deepEqual(w.clicks(), []);
+});
+
+test('fix round 1: a new press while a drag is left over ends that one with no change, then starts its own', () => {
+  const t = harness();
+  dragging(t);
+  const old = t.api.state();
+  t.press(1); // B, by a mouse whose release never came
+  assert.notEqual(t.api.state(), old);
+  assert.equal(t.api.state().key, t.tiles()[1].dataset.key);
+  assert.equal(old.line.parentElement, null, 'the old drag\'s line gone');
+  assert.deepEqual(t.shown(), ['C', 'B', 'A']);
+  t.up(100 + TILE * 1.5); // the new press without movement: a click, as always
+  assert.equal(t.api.state(), null);
+  assert.deepEqual(t.clicks(), [], 'its click goes through to the tile');
+  endedWithNoChange(t, 'a new press');
+  // after Escape too
+  const u = harness();
+  dragging(u);
+  u.fire('keydown', u.ev({ key: 'Escape' }), true);
+  u.press(2);
+  u.move(100 + TILE * 2.5 - 10);
+  u.move(100 + TILE * 0.2);
+  u.up(100 + TILE * 0.2);
+  assert.deepEqual(u.shown(), ['A', 'C', 'B']);
+  u.tick();
+  assert.equal(u.left(), 0);
+});
+

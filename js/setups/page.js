@@ -6689,9 +6689,11 @@ let orderDrag = null;
 const ownTiles = () => [...($('#list')?.querySelectorAll('li[data-key]') ?? [])];
 
 /** A press on an own setup's tile: a mouse anywhere on it but its rename and delete buttons, touch and pen on the grip
- *  only. The window's listeners follow the pointer, wherever it goes and whatever the list draws meanwhile. */
+ *  only. The window's listeners follow the pointer, wherever it goes and whatever the list draws meanwhile. A drag still
+ *  there from before (its release never reached the page) ends first, with no change. */
 function orderPress(e, key) {
-  if (orderDrag || e.button !== 0) return;
+  if (orderDrag) endOrderDrag();
+  if (e.button !== 0) return;
   const grip = Boolean(e.target.closest?.('.grip'));
   if (!grip && (e.pointerType !== 'mouse' || e.target.closest?.('.rename, .delete'))) return;
   if (grip) e.preventDefault(); // no text selected; the grip is no button to click
@@ -6700,11 +6702,15 @@ function orderPress(e, key) {
   addEventListener('pointerup', orderUp);
   addEventListener('pointercancel', orderCancel);
   addEventListener('keydown', orderEscape, true); // before the page's own keys
+  addEventListener('blur', orderLost); // Alt+Tab, a system menu: the release goes elsewhere
+  document.addEventListener('visibilitychange', orderHidden);
 }
 
 function orderMove(e) {
   const d = orderDrag;
-  if (!d || e.pointerId !== d.id || d.cancelled) return;
+  if (!d || e.pointerId !== d.id) return;
+  if (e.buttons === 0) { endOrderDrag(); return; } // released where the page did not see it (also after Escape): no change
+  if (d.cancelled) return;
   d.x = e.clientX;
   d.y = e.clientY;
   if (!d.on) {
@@ -6754,7 +6760,17 @@ function endOrderDrag() {
   removeEventListener('pointerup', orderUp);
   removeEventListener('pointercancel', orderCancel);
   removeEventListener('keydown', orderEscape, true);
+  removeEventListener('blur', orderLost);
+  document.removeEventListener('visibilitychange', orderHidden);
   orderDrag = null;
+}
+
+/** The window lost the focus or the page was hidden during a press: its release will not come here; no change. */
+function orderLost() {
+  if (orderDrag) endOrderDrag();
+}
+function orderHidden() {
+  if (document.visibilityState === 'hidden') orderLost();
 }
 
 /** The click that follows a drag's release, kept from the tile: a drag never selects. It comes in the same turn as the
