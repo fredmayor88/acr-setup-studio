@@ -34,7 +34,7 @@ changed, the whole list takes about two hours.
 1. **Write down what changed.** The new game version (the tools read `ProjectVersion` from the
    install) and the patch notes. Mark which of these the notes name: physics, suspension, tyres,
    a car's data, a new car, a new stage, the setup screen, telemetry. Those sections come first.
-2. **Start clean.** Both repositories and the second checkout committed, so that every difference
+2. **Start clean.** Both repositories committed, so that every difference
    after this is the update's.
 3. **The companion app, five minutes** ("The companion app" → "What to check, in order", steps 1
    to 5): the game is found, a run is recorded, the list shows its stage and car. If this fails,
@@ -56,7 +56,7 @@ changed, the whole list takes about two hours.
 10. **What the update added or removed** ("When an update adds or removes something"): a car, a
     stage, a surface, a tyre, a setting; and the demo runs the site ships.
 11. **Tests** on the PC with the game: `npm test` and `npm run test:build` (the tests that compare
-    the shipped data with the install run only there), and the second checkout's own tests.
+    the shipped data with the install run only there), which include the readers' tests.
 12. **Write it down**: a row in the version log at the end of this file with the game version, the
     app version and what was checked; new test fixtures only if the old ones no longer stand for
     the game; then the site's changelog and the release.
@@ -371,15 +371,14 @@ nothing more. They are the weakest: check them first if a number on the page loo
 ### Rebuild: the steps
 
 The scripts in `game-files/` carry the paths of the PC they were written on in their first lines
-(the game's folder, and a second checkout with the readers they import; the README's "Updating
-after a game patch" says which). Set them first.
+(the game's folder; the readers they import are in this repository's `tools/`). Set them first.
 
 **The order.** Some steps read what an earlier one wrote. Keep this order:
 
 1. The property tables and the schemas (steps 1 and 2 below).
-2. In the second checkout: the game version file and the car templates, both from the new
-   install (`make extract` there; "The Gearing pages and the power and torque curves" says what
-   the templates hold). Read that checkout's diff.
+2. The game version file (`tools/GAME_VERSION`) and the car templates (`tools/car-templates/`), both
+   from the new install: the three commands under the README's "Updating after a game patch"
+   ("The Gearing pages and the power and torque curves" says what the templates hold). Read their diff.
 3. `python tools/setup-studio/export_car_data.py --all`: the gearing data. The Setups build reads the
    Peugeot 206's primary gear from `data/<slug>.json`, and `setups-data/replay-cars.json` takes
    the cars' names from `data/index.json`.
@@ -617,7 +616,7 @@ data would come out the same, with the old default filled in.
 | The game may write a saved setup with no surface (an empty list); the page then takes the first surface of the setup's stage, and the stages' surface lists come from the game's data (`setups-data/<slug>.game.json`). A surface the save names is used as it is. | `setupSurface` in `js/setups/savefile.js`, `useSave` in `js/setups/page.js`. | Save setups in the new game version, some on a stage with two surfaces, and open the file on the page (`?dev`): the setups without a surface show their stage's first surface. |
 | A run file saved before that rule may hold a setup whose surface is the empty text (the page had no surface for it), with the tyres the page picked without one. The page finds the surface: the first same-named setup in its list that has one; else the first surface of the one stage whose name is in the run's track text; else the surface of the car's first default setup. The tyres are then that surface's own. A file that names a surface is read as it is, its tyres included. | `runSetupSurface` in `js/setups/runsetup.js`, `loadedRunChoice` in `js/setups/page.js`. | Open a run file whose setup has the empty text as surface (hand-made, `?dev`): the setup is on screen with a surface. |
 | The save file is a GVAS save with the layout written at the top of `js/setups/savefile.js`; it holds no checksum; values are text (`-2.800000`). Reading and writing back gives the same bytes. | `savefile.js`. | `test/savefile.test.js` on a save from the new version (it runs on the local save where there is one). |
-| The game version in `setups-data/` (`gameVersion`, which the pages name and compare saved setups with) is **not read from the install**: it comes from a `GAME_VERSION` file in the second checkout. The gearing pages do read theirs from the install (`ProjectVersion`). | `build_setups_data.py` (`gameVersion`), `page.js`. | The second checkout writes that file from the install (its `make extract-version`, or `python tools/car-catalog/write_game_version.py` there): do it before the rebuild ("The order", step 2). `test/setupsGame.test.js` checks that both data files of a car name the same version. |
+| The game version in `setups-data/` (`gameVersion`, which the pages name and compare saved setups with) is **not read from the install**: it comes from the `tools/GAME_VERSION` file. The gearing pages do read theirs from the install (`ProjectVersion`). | `build_setups_data.py` (`gameVersion`), `page.js`. | `python tools/car-catalog/write_game_version.py` writes that file from the install: do it before the rebuild ("The order", step 2). `test/setupsGame.test.js` checks that both data files of a car name the same version. |
 | The game's name box takes 15 characters at most (the longest names in a player's save are exactly 15); the page writes no longer name. A name of more than 15 characters already in the file is listed and shown as it is. | `SAVE_NAME_MAX` in `js/setups/page.js` (the dialog's name box, `fitSaveName`, `defaultSaveName`). | In the game, type a long name in the save box of a setup and see where it stops; after an update, change `SAVE_NAME_MAX` if it moved. |
 | Known oddities in the game's data, kept as they are (the README's "Known oddities" lists them). | The data. | Rebuild: see whether an update fixed them. |
 
@@ -665,17 +664,15 @@ made" the reasoning. This section lists what that export takes for true.
 
 1. **The game's files**, read at export time: gear sets, the drivetrain's ratios, the rev limit,
    the steering lock, the tyres, the game version.
-2. **The car templates of the second checkout** (one `car-templates/<slug>.yaml` per car, kept in
-   that repository): the **torque curve**, the car's name, its drivetrain code and the steps of
-   every ratio the setup screen can change. They were read from the game's files earlier, by that
-   checkout's own extract step (`make extract` there: version, catalogs, default setups, power and
-   torque). **The export does not read the curve from the game** (one car excepted, below). An
+2. **The car templates** (one `tools/car-templates/<slug>.yaml` per car): the **torque curve**, the car's name, its drivetrain code and the steps of
+   every ratio the setup screen can change. They were read from the game's files earlier, by the
+   commands under the README's "Updating after a game patch" (version, catalog, engine curves). **The export does not read the curve from the game** (one car excepted, below). An
    export after a game update with the templates not refreshed publishes the old curves and the
    old ratio steps, with no error. Refresh the templates first (Rebuild → "The order", step 2).
 3. **This repository's `setups-data/<slug>.json`**: the engine line under the car's name
    (`engine.layout`, a copy of that file's `engine`).
 
-Also read: `calibration.json` in the second checkout (the speed runs, the fit, per car the rev
+Also read: `tools/gearing-charts/calibration.json` (the speed runs, the fit, per car the rev
 limit of the files and the one measured from telemetry), and `tools/setup-studio/drivetrain_notes.json`
 (the drivetrain pages' prose; those pages are built and not linked).
 
@@ -688,13 +685,13 @@ limit of the files and the one measured from telemetry), and `tools/setup-studio
 | Which ratio the setup screen changes, and its steps | The template's adjustments (`Primary Gear`, `Center Differential Ratio`, `Differential Ratio`, `Center Ratio to Rear`). | A candidate counts only when one of its steps equals a ratio on the driven path; the largest wins. | `final_drive.options`, `final_drive.primaries`, `final_drive.adjustment` |
 | Cars driven through a centre differential (Delta Integrale, Peugeot 206 WRC, Impreza, Xsara WRC, Audi Quattro) | The same chain, the template's adjustments, the list `AVERAGED_AXLE_CARS` in `export_car_data.py`. | The speed follows the mean of the front and the rear branch. The files give no formula: it was measured with speed runs. The Audi has no centre differential and was not measured (`NO_CENTRE_DIFFERENTIAL`). | `final_drive.settings`, `.formula`, `.rows` |
 | Rev limit | The car asset: found by shape, not by name. A float 3000.0 marks the shift-light stages (three or more rising floats between 3000 and 20000); the limiter is a whole number just before them. | The shape stays. A limiter that cannot be read falls back to the telemetry reading or to the last stage + 100, with a `!!` line and exit code 0; the tests then fail because the source is not `game`. | `engine.redline`, `engine.redline_source` |
-| Torque curve | `FC_<Car>_Torque` in the car's vehicle folder, read by the second checkout into the template: found by shape (a count of 4 to 300, then that many keys of 27 bytes with rising rpm between 0 and 20000 and torque between −2000 and 5000 Nm; the longest such run wins; one curve per vehicle folder). | The curve is the engine's final output: boost and air density (`FC_<Car>_Density`) are left out on purpose, and an engine map (three cars have that setting) is not looked at. Torque in Nm, speed in rpm. | `engine.curve` as `[rpm, Nm, kW]`, `engine.curve_source` |
+| Torque curve | `FC_<Car>_Torque` in the car's vehicle folder, read by `tools/torque-curves` into the template: found by shape (a count of 4 to 300, then that many keys of 27 bytes with rising rpm between 0 and 20000 and torque between −2000 and 5000 Nm; the longest such run wins; one curve per vehicle folder). | The curve is the engine's final output: boost and air density (`FC_<Car>_Density`) are left out on purpose, and an engine map (three cars have that setting) is not looked at. Torque in Nm, speed in rpm. | `engine.curve` as `[rpm, Nm, kW]`, `engine.curve_source` |
 | The Peugeot 206 WRC's curve | Its template has none: the export follows the curve path in `DA_Peugeot206WRC`, which points at the Xsara WRC's. | Only this car borrows a curve. The page says so (`engine.curve_from`). | the same, and `engine.curve_from` |
 | Power | Worked out: kW = Nm × rpm / 9549; hp = kW × 1.35962 in the browser. | Nothing from the game. | third number of each curve point |
 | Tyre radius | `DT_Wheels` (the row for the car, the surface and the driven axle names a tyre), then the tyre's asset: three floats in a row that look like width, radius and one more value. | The free radius in metres. A tyre that no longer resolves drops that surface from the car without an error; only a car with no tyre at all stops. | `tyres[surface].free_radius` |
-| Speed in each gear | Worked out in the browser: km/h = rpm × 2π × free radius × factor × 0.06 / (gear × primary × the ratios below). | The factor is **0.9812**, fitted to 15 speed runs on 8 cars. It is typed in three places that the tests hold together: the second checkout's `gearing.py`, `js/gearing.js` (`DEFAULT_FACTOR`) and `calibration.json`. | `defaults.loaded_radius_factor` |
+| Speed in each gear | Worked out in the browser: km/h = rpm × 2π × free radius × factor × 0.06 / (gear × primary × the ratios below). | The factor is **0.9812**, fitted to 15 speed runs on 8 cars. It is typed in three places that the tests hold together: `tools/gearing-charts/gearing.py`, `js/gearing.js` (`DEFAULT_FACTOR`) and `calibration.json`. | `defaults.loaded_radius_factor` |
 | Steering lock | The car asset: the float right after the one float 0.04, doubled. | Exactly one 0.04 in the asset, else the line leaves the page. | `steering_lock` |
-| Car name, drivetrain code | The template (`car:` typed by hand from the game's car screen, `drivetrain:` from `DT_Cars`). | The names in the second checkout's lists and the template agree. | `name`, `axle` |
+| Car name, drivetrain code | The template (`car:` typed by hand from the game's car screen, `drivetrain:` from `DT_Cars`). | The names in the lists of `tools/` and the template agree. | `name`, `axle` |
 | Engine line (type, size, induction, place) | `DT_Cars` and the Blueprint, through `tools/build_setups_data.py` (the row on the engine in "The body, ride height and the crew"). | That build ran before `--engine-layout`. | `engine.layout` |
 | Game version | `ProjectVersion` in `acr/Config/DefaultGame.ini` inside the paks. | An unreadable version stops the export before anything is written. | `data/index.json` → `game_version` |
 
@@ -719,8 +716,8 @@ limit of the files and the one measured from telemetry), and `tools/setup-studio
 
 ### Checks after the export
 
-1. Read the export's output: every `!!` line. A rev limit that moved also fails the second
-   checkout's test until `game_rpm` in `calibration.json` is brought in line.
+1. Read the export's output: every `!!` line. A rev limit that moved also fails the test
+   `tools/setup-studio/tests/test_calibration.py` until `game_rpm` in `calibration.json` is brought in line.
 2. `git diff --stat data/ car-changelogs.json`, then `git diff data/index.json` and each changed
    car: `gear_sets`, `final_drive`, `tyres`, `engine.redline`, `engine.curve`, `steering_lock`.
    `car-changelogs.json` gets one entry per car on the first export of a new game version, saying
@@ -729,7 +726,7 @@ limit of the files and the one measured from telemetry), and `tools/setup-studio
 3. No car lost a tyre surface: the README's script under "Updating after a game patch".
 4. **Each changed curve against the game's own car screen**: the peak power and torque the screen
    shows against the page's (a test compares the page's peak power with the template's noted
-   figure when the second checkout is present).
+   figure).
 5. **One top speed in the game**: the Stratos, gear set 1, top gear, stock final drive, dry tarmac
    reads 214 km/h at its 8500 rev limit. A drift with unchanged ratios is the tyre: fit the factor
    again as the README says, and change it in all three places.
@@ -933,7 +930,7 @@ it, and the tests pass with the old value. Go through every row after a game upd
 | The share-link keys of the settings | `js/setups/sharelink.js` | a setting is added: it has no key | "When an update adds or removes something" |
 | The test fixtures: recordings of 0.7 | `test/fixtures/replay-*.bin` | the game's packets change; the tests still pass on the old packets | Drive first; cut new fixtures only then (`tools/make_replay_fixture.mjs`) |
 
-### The second checkout (read by the builds, kept in its own repository)
+### The readers and templates in `tools/` (read by the builds)
 
 | What | It feeds | It is wrong when |
 |---|---|---|
@@ -956,9 +953,9 @@ it, and the tests pass with the old value. Go through every row after a game upd
 
 ### A new car
 
-1. **The second checkout first.** Add the car to its four lists (the save ids, the catalog's car
+1. **The readers in `tools/` first.** Add the car to their four lists (the save ids, the catalog's car
    map, the gearing assets, the torque curves' car map), make its template (the car's name is
-   typed from the game's car screen), then `make extract` there. Without the lists no build here
+   typed from the game's car screen), then run the three commands under the README's "Updating after a game patch". Without the lists no build here
    sees the car, and none of them reports a car it does not know.
 2. **The gearing export** (`export_car_data.py --all`): the car must appear in `data/index.json`
    and get its folder. It needs an entry in `tools/setup-studio/drivetrain_notes.json` (a test holds
@@ -1002,7 +999,7 @@ it, and the tests pass with the old value. Go through every row after a game upd
 ### A new setting on the setup screen
 
 - It reaches `setups-data/<slug>.json` by itself when the car's setup asset gives it a range.
-- It needs by hand: its unit (the second checkout's mapping), its text key, a share-link key
+- It needs by hand: its unit (`tools/car-catalog/mapping.py`), its text key, a share-link key
   (`js/setups/sharelink.js`), and a place among the sections.
 - Save a setup in the game and open the file on the page (`?dev`): every key must be known
   (`js/setups/savefile.js`).

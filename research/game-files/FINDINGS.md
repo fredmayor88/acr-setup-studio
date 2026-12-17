@@ -9,8 +9,8 @@ was found.
 
 ## How the files decode
 
-- Assets are IoStore (`.utoc`/`.ucas`, Oodle). `extract.py` reuses acr-setup-engineer's
-  `iostore.py` + `ooz_unpack.mjs` (read-only use; nothing there is changed).
+- Assets are IoStore (`.utoc`/`.ucas`, Oodle). `extract.py` reuses
+  `tools/torque-curves/iostore.py` + `ooz_unpack.mjs`.
 - Properties are **unversioned**: the files hold no property names. The schemas come from
   `acr.exe` itself: UE codegen leaves every struct's and class's property table in `.rdata`
   (name, type, offset, order). `reflect.py` dumps all of them (~24,600 lists) to
@@ -26,7 +26,7 @@ was found.
 | Suspension hardpoints | `DA_LanciaStratosHF_Suspension_Front` / `_Rear` | custom suspension (`0x1497a9fb0`) |
 | Tyre width, radius, mass | `Data/Vehicles/Common/Tires/**/DA_Pirelli*` | `TyreCompoundData.Data` = `TyreData` |
 | Disc diameter, thickness, effective radius | `Data/Vehicles/Common/Discs/DA_*` | `BrakeDiscData` |
-| Setup ranges and default presets | `Data/CarSetups/DA_LanciaStratosHFPresets` | already decoded by acr-setup-engineer |
+| Setup ranges and default presets | `Data/CarSetups/DA_LanciaStratosHFPresets` | already decoded by `tools/car-catalog/decode_setups.py` |
 | Player setups | `%LOCALAPPDATA%\acr\Saved\SaveGames\CarSetupsDataSaveSlot.sav` | GVAS; parser in acr-setup-engineer `scripts/parse_acr_save.py` |
 
 ## Stratos numbers (decoded, `stratos/*.json`)

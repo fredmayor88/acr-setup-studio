@@ -489,8 +489,8 @@ Both data files are built on a machine with the game installed, in this order:
    of its row. The track and the tyre
    widths are read from the game's files by this same step (the values the next step writes into
    the `.game.json`). The page's floor is the lanes, and ride height the lowest lane at each
-   axle (**Ride height** above). Needs an acr-setup-engineer checkout
-   next to this one (only imported, never changed).
+   axle (**Ride height** above). It imports the game-file readers in `tools/car-catalog`,
+   `tools/gearing-charts` and `tools/torque-curves` of this repo.
 2. `node tools/build_setups_game.mjs`: `setups-data/<slug>.game.json` (the car itself), with the
    same reader the tests check against the Python decode. `test/setupsGame.test.js` fails when
    the install no longer matches the shipped file.
@@ -532,7 +532,7 @@ On a narrow screen the bar collapses to a one-line summary and a button that ope
 
 **Power and torque** has a **kW · hp** switch in its top right corner. The power axis, the
 peak power label and the readout are in hp by default (metric hp, kW × 1.35962, the unit of the
-car catalogue in acr-setup-engineer); on kW they switch to kW. The curves and the percentages do
+game-file readers, `tools/torque-curves/extract_torque_curves.py`); on kW they switch to kW. The curves and the percentages do
 not change.
 
 **Shift points** has its own **Rev floor** and **Rev ceiling** over the chart (the ceiling is
@@ -676,18 +676,23 @@ game and a rebuild, both in [`research/game-assumptions.md`](research/game-assum
 check after a game update").
 
 Everything the site publishes is built by `tools/setup-studio/` in this repo. How a car is read from
-the game files stays in acr-setup-engineer: the build imports those readers (`skill_path.py` puts
-them on the path) and never writes there.
+the game files is in this repo too: `tools/car-catalog`, `tools/gearing-charts` and
+`tools/torque-curves` (`tools/setup-studio/readers_path.py` puts them on the path). The car
+templates are in `tools/car-templates/`, and the game version they carry is in `tools/GAME_VERSION`.
 
-1. Check out `acr-setup-engineer` **as a sibling of this repo**:
+1. From this repo, with the game installed, refresh what the export reads. Run `npm install` once in
+   `tools/torque-curves` first: it installs `ooz-wasm`, the Oodle unpacker.
 
+   ```bash
+   python tools/car-catalog/write_game_version.py
+   python tools/car-catalog/extract_car_catalog.py
+   python tools/torque-curves/extract_torque_curves.py
    ```
-   parent/
-     acr-setup-engineer/
-     acr-setup-studio/
-   ```
 
-2. From this repo, with the game installed:
+   They write `tools/GAME_VERSION`, then the parameters of the templates in `tools/car-templates/`,
+   then the engine curves in the same templates.
+
+2. Then run the export, with the game installed:
 
    ```bash
    python tools/setup-studio/export_car_data.py --all
@@ -709,7 +714,7 @@ them on the path) and never writes there.
    existing files, without the game, and leaves every other byte as it was.
 
    What the exporter reads besides the game files:
-   - `calibration.json`, in `acr-setup-engineer/tools/gearing-charts/`: per car, the game's rev limiter (`game_rpm`, which the fit uses) and
+   - `calibration.json`, in `tools/gearing-charts/`: per car, the game's rev limiter (`game_rpm`, which the fit uses) and
      the telemetry reading kept as a cross-check (with its date, game version and the
      shift-light value it was measured against), the speed runs and the fit. The runs and cars
      of the fit are also written to `data/index.json` as `fit`, which the gearing page's rolling
@@ -724,8 +729,9 @@ them on the path) and never writes there.
 3. Check the result before committing:
    - The export prints `!! <slug>: telemetry measured … the game files say …` when a stored
      telemetry reading is 100 rpm or more from the game's limiter. The site uses the game's.
-     If a patch moves a limiter, the acr-setup-engineer test
-     `test_every_car_has_a_game_limiter_and_the_fit_uses_the_one_installed` fails: update that
+     If a patch moves a limiter, the test
+     `test_every_car_has_a_game_limiter_and_the_fit_uses_the_one_installed`
+     (`tools/setup-studio/tests/test_calibration.py`) fails: update that
      car's `game_rpm` in `calibration.json` and refit (below).
    - New cars appear in `data/index.json` and have their own folder.
    - No car lost a surface. Three cars legitimately have four tyre entries instead of five
@@ -755,8 +761,8 @@ them on the path) and never writes there.
      drive, dry tarmac should read 214 km/h. If it has drifted, the rolling factor needs
      refitting rather than the code changing: add the new top speeds to `calibration.json`, run
      `python tools/gearing-charts/calibration.py` to refit, set `LOADED_RADIUS_FACTOR` in
-     `tools/gearing-charts/gearing.py` to the printed value (the acr-setup-engineer tests and
-     `tools/setup-studio/tests` here fail until the two agree), and set `DEFAULT_FACTOR` in this repo's `js/gearing.js` to the same
+     `tools/gearing-charts/gearing.py` to the printed value (the tests in
+     `tools/setup-studio/tests` fail until the two agree), and set `DEFAULT_FACTOR` in this repo's `js/gearing.js` to the same
      value (`node --test` fails until it matches).
    - `node tools/build_game_labels.mjs`: the game's own words, in each language it has, for the labels
      the site shows from the game (*Languages*, *The game's labels*). Read its report and `git diff lang/`.
@@ -833,8 +839,10 @@ copy rules (formulas written out, no personal names).
 
 ```bash
 node --test
-npm run test:build    # the build in tools/setup-studio (needs the acr-setup-engineer checkout)
+npm run test:build    # the build in tools/setup-studio
 ```
+
+`test:build` needs PyYAML (`pip install pyyaml`): the car template tests read the templates with it.
 
 ## Languages
 
@@ -1081,6 +1089,7 @@ a language of `LANGS`.
 | `tools/setup-studio/` | The site build: `export_car_data.py` (data and every generated page), `drivetrain_page.py`, `changelog.py`, `layout.py` (the head pieces every generated page shares: the theme and language scripts, the analytics guard), `drivetrain_notes.json`, and its tests. |
 | `tools/build_setups_data.py` | The Setups tab's data, `setups-data/<slug>.json`, with `tools/body_mesh.py` (the underside of the body, from the game's mesh). |
 | `tools/build_setups_game.mjs` | The car itself for the Setups tab, `setups-data/<slug>.game.json`, and `setups-data/replay-cars.json`. |
+| `tools/car-catalog/`, `tools/gearing-charts/`, `tools/torque-curves/` | The game-file readers the build imports (see their READMEs), `tools/car-templates/` (one YAML file per car: its parameters, its engine curve) and `tools/GAME_VERSION`. `tools/gearing-charts/calibration.json` holds the speed runs of the rolling-radius fit. The three commands under *Updating after a game patch* refresh them. |
 | `setups-data/` | The Setups tab's data: per car `<slug>.json` (ranges, steps, options, the game's default setups, the body) and `<slug>.game.json` (geometry, tyres, discs, stages), and `replay-cars.json`. Generated. Never edit by hand. |
 | `tools/devserver.mjs` | Local server for the Setups tab (port 8123): this repo, and the local save file, read only. Never used by the deployed site. |
 | `js/setups/demoruns.js` | The demo runs of the site: which entries of `demo-runs/index.json` are for a car, and fetching and gunzipping a demo. Pure. |
