@@ -61,8 +61,6 @@ const TYRE = { type: 'string', description: 'The id of the tyres that were fitte
 const OWN_OF = { own: 'setup', otherOwn: 'otherSetup', againstOwn: 'against' };
 const OWN = key => ({ type: 'boolean', description: `true to take the player's own setup named in "${OWN_OF[key]}" when the car also has a default `
   + `setup of that name (the answer says when both exist); without it, false: the default setup. Send true only together with "${OWN_OF[key]}".` });
-const TYRE_CONFIRMED = { type: 'string', description: 'Only after a refusal that names a value here: ask the player again which tyres were '
-  + 'fitted, and when the player is sure, send that value. Never without asking the player.' };
 const VALUES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MOST_VALUES, description: `1 to ${MOST_VALUES} measurement ids from `
   + 'list_measurements, such as ["motion.speed", "tyre.load"]. A value of each wheel comes in four parts (fl, fr, rl, rr), of each axle in two.' };
 const RANGE = { type: 'object', description: 'Part of the stage, one of: { "time": [from, to] } seconds from the stage\'s start, { "distance": [from, to] } '
@@ -124,7 +122,6 @@ export const TOOLS = [
       stats: { type: 'array', items: { type: 'string', enum: [...STATS] }, description: 'Which statistics (default mean, min and max).' },
       road: ROAD,
       tyre: TYRE,
-      tyreConfirmed: TYRE_CONFIRMED,
     }, ['run', 'values']),
   },
   {
@@ -139,7 +136,6 @@ export const TOOLS = [
       by: { type: 'string', enum: ['time', 'distance'], description: 'Steps of time (default) or of distance.' },
       road: ROAD,
       tyre: TYRE,
-      tyreConfirmed: TYRE_CONFIRMED,
     }, ['run', 'values']),
   },
   {
@@ -185,7 +181,6 @@ export const TOOLS = [
       ...PLAIN_RUN_ARGS,
       road: ROAD,
       tyre: TYRE,
-      tyreConfirmed: TYRE_CONFIRMED,
       most: { type: 'integer', minimum: 1, description: `How many places of each kind to list (default ${MOST_PLACES}).` },
     }, ['run', 'road', 'tyre']),
   },
@@ -206,7 +201,6 @@ export const TOOLS = [
       range: { type: 'object', description: 'Only part of the stage: { "distance": [from, to] } in metres along the first run from its stage\'s start.' },
       road: ROAD,
       tyre: TYRE,
-      tyreConfirmed: TYRE_CONFIRMED,
     }, ['run', 'other']),
   },
   {
@@ -285,8 +279,7 @@ function argsOf(tool, argsJson) {
   for (const [k, v] of Object.entries(args)) {
     if (!given(v)) continue;
     const p = props[k];
-    // tyreConfirmed true or false is let through: grip.js answers it as left out
-    if (!TYPES[p.type](v) && !(k === 'tyreConfirmed' && typeof v === 'boolean')) throw bad(`"${k}" is ${TYPE_TEXT[p.type]}: ${p.description}`);
+    if (!TYPES[p.type](v)) throw bad(`"${k}" is ${TYPE_TEXT[p.type]}: ${p.description}`);
     if (p.enum && !p.enum.includes(v)) throw bad(`"${k}" is one of ${list(p.enum.map(quote), 'or')}, not ${quote(v)}.`);
     if (p.type === 'integer' && ((given(p.minimum) && v < p.minimum) || (given(p.maximum) && v > p.maximum))) {
       throw bad(`"${k}" is a whole number from ${p.minimum}${given(p.maximum) ? ` to ${p.maximum}` : ''}, not ${v}.`);

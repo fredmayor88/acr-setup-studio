@@ -1,7 +1,7 @@
 // Two runs of the same stage, side by side: where along the stage the second run gained or lost time on the first,
 // at the same place on the ground, and any measurements of both at those places. Pure: no browser and no Node.
 //
-// compareRuns(a, b, { values, points, range, road, tyre, tyreConfirmed }) -> answer
+// compareRuns(a, b, { values, points, range, road, tyre }) -> answer
 //   a, b: run.js Runs of the same stage (their track names equal; else bad-request). Different cars may be compared: the
 //   answer says so. Each needs the game's stage clock (else not-known).
 //
@@ -50,7 +50,7 @@ export const STAND_M = 0.01; // a car that moved less than this stood (m): a poi
 export const MATCH_GAP_M = 5; // two matches further apart along the line than this: nothing is known between them (m)
 export const CHECK_S = 0.05; // the difference at a finish both runs hold equals the stage times' within this (s)
 const CELL_M = 16; // the grid that finds the line's points near a place: a cell (m), wider than OFF_LINE_M
-const KEYS = ['values', 'points', 'range', 'road', 'tyre', 'tyreConfirmed'];
+const KEYS = ['values', 'points', 'range', 'road', 'tyre'];
 
 const bad = text => new AnalysisError('bad-request', text);
 const secs = v => roundTo(v, 3);

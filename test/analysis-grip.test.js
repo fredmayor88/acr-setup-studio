@@ -10,10 +10,10 @@ import { listMeasurements, measurement, valuesOf } from '../js/analysis/measurem
 import { measure, series } from '../js/analysis/query.js';
 import { compareRuns } from '../js/analysis/compare.js';
 import { answer } from '../js/analysis/tools.js';
-import { slideShares } from '../js/analysis/slide.js';
+import { slideShares, tyreRadiusCheck } from '../js/analysis/slide.js';
 import { GAP_S, holesWhy } from '../js/analysis/along.js';
 import { EVENT_KINDS, events } from '../js/analysis/events.js';
-import { HALF_LEAST_S, LIMIT_S, NOTE_CONFIRMED_MOST, NOTE_MOST, PLACE_S, ROADS, SPREAD_MOST_PCT, gripUsed, limitReached, unusedGrip } from '../js/analysis/grip.js';
+import { FITS_FROM, FITS_TO, HALF_LEAST_S, LIMIT_S, NOTE_MOST, PLACE_S, ROADS, SPREAD_MOST_PCT, gripUsed, limitReached, tyreCheck, unusedGrip } from '../js/analysis/grip.js';
 import { allCarData, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
 
@@ -225,15 +225,13 @@ test('a place is 0.5 s or more above 30 km/h, throttle under 95 %, both axles\' 
   const half = unusedGrip(window(7.0, 7.5), DRY);
   assert.equal(allPlaces(half).length, 1, '0.5 s');
   near(allPlaces(half)[0].seconds, 0.5, 1e-9, 'its seconds');
-  // under 2 s of places: the forces are not checked against the run's own highest, and the note says so
-  assert.match(half.note, /under 2 s of places, the TarmacMedium tyres could not be checked by the run's forces/);
   // the throttle at 95 % is none; just under it, one place
   assert.equal(allPlaces(unusedGrip(window(7.0, 8.0, 0.95), DRY)).length, 0, 'throttle at 95 %');
   assert.equal(allPlaces(unusedGrip(window(7.0, 8.0, 0.9499), DRY)).length, 1, 'throttle at 94.99 %');
   // the made-up corner (slide share 0.37 on both axles) is none
   assert.equal(allPlaces(unusedGrip(window(8.6, 12.3), DRY)).length, 0, 'the corner at a slide share of 0.37');
-  // the same corner at half the slip angle (0.19) and half the force across (else its forces, the run's highest, would not
-  // fit these tyres: see the check below): a place, in corner 1
+  // the same corner at half the slip angle (0.19, 1.95 degrees) and half the force across (else its forces would not fit
+  // these tyres: see the tyre check by forces below): a place, in corner 1
   const gentle = unusedGrip(edited({ step: 0.01 }, flatOut(cols => each(cols, 8.5, 12.4, i => {
     cols.gas[i] = 0.45;
     for (let k = 0; k < 4; k++) { cols.slipAngle[i * 4 + k] /= 2; cols.fy[i * 4 + k] /= 2; }
@@ -334,20 +332,23 @@ test('each place says where, how long, how near the limit, the speed, the pedals
   assert.equal(a.limit.front.reached, true);
   assert.equal(a.limit.rear.halvesApartPct, 0);
   plain(a.note, 'note');
-  // The note keeps the road and the tyres as named, what a place is, the other reasons, the straights, the wrong
-  // tyres the check does not notice and what the rule was tested on, in at most 1200 characters
+  // The note keeps the road and the tyres as named, what a place is, the other reasons, the straights, the check by
+  // forces and what the rule was tested on, in at most 1200 characters
   assert.equal(NOTE_MOST, 1200);
   assert.ok(a.note.length <= NOTE_MOST, `${a.note.length} characters`);
   for (const words of [/dry road and the TarmacMedium tyres the player named: the game records neither/, /A place is 0\.5 s or more/, /on a straight\./,
     /crest/, /a jump or rough ground/, /narrow road/, /next corner/, /waiting for the car to turn/, /throttle, not grip/,
-    /does not notice a tarmac tyre named for a gravel run/, /tested on \d+ dry tarmac and \d+ gravel recordings, whose tyres were assumed, not recorded/,
+    /could not be checked by the run's forces: under 1 s at slip angles of 1 to 2 degrees\./,
+    /tested on 20 dry tarmac and 4 gravel recordings; the player named the tyres of 3 of them, the others' tyres were assumed\./,
     /On a straight with the brake off, the tyres stay far from their limit even at full throttle, so what is left there is throttle, not grip\./]) {
     assert.match(a.note, words);
   }
   assert.doesNotMatch(a.note, /halves|spread|99th percentile|least-squares/, 'how the fields are worked out is in units');
-  assert.ok(a.forcesUnderPct >= 95);
-  for (const k of ['gripUsed', 'forceOverLoad', 'pedals', 'halvesApartPct', 'spreadPct', 'noGripUsed', 'forcesUnderPct']) plain(`The ${k}: ${a.units[k]}.`, k);
-  assert.match(a.units.forcesUnderPct, /99th percentile/);
+  assert.equal(a.rule, 'slide-share');
+  assert.deepEqual(a.tyreCheck, { forces: 'not-checked', ratio: {} }, 'the made-up run has no slip angle of 1 to 2 degrees');
+  assert.deepEqual(Object.keys(a), ['run', 'known', 'road', 'tyre', 'rule', 'inCorners', 'onStraights', 'total', 'limit', 'tyreCheck', 'units', 'note']);
+  for (const k of ['gripUsed', 'forceOverLoad', 'pedals', 'halvesApartPct', 'spreadPct', 'noGripUsed', 'rule', 'tyreCheck']) plain(`The ${k}: ${a.units[k]}.`, k);
+  assert.ok(!('forcesUnderPct' in a.units));
   assert.match(a.units.gripUsed, /"at the limit"/);
   assert.doesNotMatch(JSON.stringify(a), /time lost|lost time|NaN|undefined/);
   // most: the first n of each list only, and the note says how many there are
@@ -420,8 +421,7 @@ test('an axle that never reached its limit: its force over its load at each plac
   assert.ok(Number.isNaN(V[at(run, 7.7) * 2 + 1]), 'rear: none');
   const asked = measure(run, { values: ['axle.gripUsed'], range: { time: [7.2 - run.cols.t[run.from], 8.2 - run.cols.t[run.from]] }, ...DRY });
   assert.match(asked.note, /There is no axle\.gripUsed at the rear: the rear axle never reached its limit/);
-  // neither axle at its limit (the made-up run): the force over the load of both; by hand 600 N over 2000 N, 0.3 (well
-  // under the made-up run's own highest, so the forces fit the tyres)
+  // neither axle at its limit (the made-up run): the force over the load of both; by hand 600 N over 2000 N, 0.3
   const none = unusedGrip(edited({}, cols => each(cols, 6.9, 8.6, (i, t) => {
     if (t >= 7.0 - 1e-9) { cols.gas[i] = 0.3; cols.steerAngle[i] = 0; }
     for (let k = 0; k < 4; k++) { const j = i * 4 + k; cols.wheelLoad[j] = 2000; cols.fy[j] = 600; cols.fx[j] = 0; cols.slipAngle[j] = 0; cols.slipRatio[j] = 0; }
@@ -434,172 +434,133 @@ test('an axle that never reached its limit: its force over its load at each plac
   assert.ok(!('gripUsed' in p));
 });
 
-test('the forces at the places checked against the run\'s own highest force over load: where they do not fit, not known', () => {
-  // the made-up corner at half its slip angle (slide share 0.19: a place), but with the run's highest forces in it: 1.1 x
-  // the load across, as if the tyres named had far wider limits than the ones that made these forces
-  const run = edited({ step: 0.01 }, flatOut(cols => each(cols, 8.5, 12.4, i => {
-    cols.gas[i] = 0.45;
-    for (let k = 0; k < 4; k++) { const j = i * 4 + k; cols.slipAngle[j] /= 2; cols.fy[j] = -1.1 * cols.wheelLoad[j]; cols.fx[j] = 0; }
-  })));
-  const a = unusedGrip(run, DRY);
-  assert.equal(a.known, false);
-  plain(a.why, 'why');
-  assert.match(a.why, /do not fit the TarmacMedium tyres/);
-  assert.match(a.why, /99th percentile/);
-  // The table's grip values say the same, and a question has them missing with that reason
-  for (const id of ['tyre.slideShare', 'axle.slideShare', 'axle.gripUsed']) {
-    throwsCode(() => valuesOf(run, measurement(id), DRY), 'not-known', id, ['do not fit the TarmacMedium tyres']);
-  }
-  const asked = measure(run, { values: ['axle.slideShare', 'motion.speed'], ...DRY });
-  assert.match(asked.missing[0].why, /do not fit/);
-  assert.doesNotMatch(asked.note ?? '', /as given/);
-  // under 2 s of places (one place of 0.5 s): the check cannot judge, the values are given, and the note says the tyres
-  // could not be checked by the forces
-  const short = edited({ step: 0.01 }, flatOut(cols => each(cols, 7.0, 7.5, i => { cols.gas[i] = 0.3; })));
-  assert.ok(valuesOf(short, measurement('axle.slideShare'), DRY).length > 0);
-  assert.match(measure(short, { values: ['axle.slideShare'], ...DRY }).note, /could not be checked by the run's forces/);
-  const s = unusedGrip(short, DRY);
-  assert.match(s.note, /could not be checked by the run's forces/);
-  assert.ok(!('forcesUnderPct' in s));
-  assert.ok(s.note.length <= NOTE_MOST);
-});
-
-// the made-up corner at a slide share of 0.19 with the run's highest forces in it (as in the test above), no axle at its
-// limit: a wrong tyre, or the right one on a run that never came near its limit
-const cautiousFile = () => editedFile({ step: 0.01 }, flatOut(cols => each(cols, 8.5, 12.4, i => {
-  cols.gas[i] = 0.45;
-  for (let k = 0; k < 4; k++) { const j = i * 4 + k; cols.slipAngle[j] /= 2; cols.fy[j] = -1.1 * cols.wheelLoad[j]; cols.fx[j] = 0; }
-})));
-/** A host as the app gives it, with these run files only. */
-const hostWith = files => ({
-  runs: () => files.map((f, k) => ({ name: f.name, size: f.bytes.length, modified: Date.UTC(2026, 11, 16, 10, k) })),
-  runBytes: name => files.find(f => f.name === name)?.bytes ?? null,
-  cars: () => Object.keys(carData), carData: slug => carData[slug] ?? null, setups: slug => carData[slug]?.data.setups ?? null,
-  saveBytes: () => null, log: () => {},
-});
-
-test('a run that stayed far under the limit: the refusal names the value to send once the player confirmed, and only that value answers', () => {
-  const file = cautiousFile(), run = open(file);
-  const no = unusedGrip(run, DRY);
-  assert.equal(no.known, false);
-  plain(no.why, 'why');
-  const value = no.tyreConfirmedValue;
-  assert.match(value, /^TarmacMedium \d+ %$/, 'the tyre\'s id and the percentage');
-  const pct = Number(value.split(' ')[1]);
-  assert.ok(pct < 95);
-  assert.match(no.why, /Either other tyres were fitted, or the whole run stayed far under these tyres' limit\. Ask the player again which tyres were fitted\./);
-  assert.ok(no.why.endsWith(`Only when the player is sure that these were, ask again with "tyreConfirmed": "${value}".`), no.why);
-  assert.ok(no.why.includes(`for only ${pct} % of the time`));
-  // set ahead of time, or anything but that value: the same refusal
-  for (const sent of [true, false, '', 'yes', 'TarmacMedium', `TarmacMedium ${pct + 1} %`, `TarmacSoft ${pct} %`]) {
-    assert.deepEqual(unusedGrip(run, { ...DRY, tyreConfirmed: sent }), no, JSON.stringify(sent));
-  }
-  throwsCode(() => unusedGrip(run, { ...DRY, tyreConfirmed: 78 }), 'bad-request', 'a number', ['"tyreConfirmed"', 'text']);
-  throwsCode(() => unusedGrip(run, { ...DRY, tyreConfirmed: { v: 1 } }), 'bad-request', 'an object', ['"tyreConfirmed"']);
-  // the value named: the answer, which says it rests on the player's word only, without the sentence on the tyres the
-  // check does not notice
-  const yes = unusedGrip(run, { ...DRY, tyreConfirmed: value });
-  assert.equal(yes.known, true);
-  assert.equal(yes.tyreConfirmed, value);
-  assert.equal(yes.forcesUnderPct, pct);
-  assert.ok(yes.inCorners.length === 1 && yes.inCorners[0].corner === 1);
-  assert.ok(yes.note.includes(`The run's forces could not confirm the TarmacMedium tyres: only ${pct} % of the places' time is under 70 % of the `
-    + 'run\'s highest force over load. Tyres of another kind look the same, so this answer rests only on the player\'s word.'), yes.note);
-  assert.doesNotMatch(yes.note, /does not notice/);
-  assert.ok(yes.note.length <= NOTE_CONFIRMED_MOST && NOTE_CONFIRMED_MOST === 1400, `${yes.note.length} characters`);
-  plain(yes.note, 'note');
-  assert.deepEqual(unusedGrip(run, { ...DRY, tyreConfirmed: `  ${value.replace(' ', '  ')} ` }).tyreConfirmed, value, 'spaces aside');
-
-  // the table: the refusal names the value too, as a field of its own
-  assert.throws(() => valuesOf(run, measurement('axle.slideShare'), { ...DRY, tyreConfirmed: true }), e => {
-    assert.equal(e.code, 'not-known');
-    assert.ok(e.message.includes(`"tyreConfirmed": "${value}"`), e.message);
-    assert.deepEqual(e.fields, { tyreConfirmedValue: value });
-    return true;
-  });
-  const C = { ...DRY, tyreConfirmed: value };
-  assert.ok(valuesOf(run, measurement('axle.slideShare'), C).length > 0);
-  const m0 = measure(run, { values: ['axle.slideShare', 'motion.speed'], ...DRY });
-  assert.deepEqual(m0.missing.map(x => [x.value, x.tyreConfirmedValue]), [['axle.slideShare', value]]);
-  // measure, series and compare_runs: the same in short
-  const SHORT = `The run's forces could not confirm the TarmacMedium tyres (only ${pct} % of the places' time under 70 % of the run's highest `
-    + 'force over load): these grip values rest only on the player\'s word.';
-  const m1 = measure(run, { values: ['axle.slideShare'], ...C });
-  assert.ok(m1.note.includes(SHORT), m1.note);
-  assert.ok(!('missing' in m1));
-  assert.ok(series(run, { values: ['tyre.slideShare'], points: 5, ...C }).note.includes(SHORT));
-  assert.ok(compareRuns(run, open(cautiousFile()), { values: ['axle.slideShare'], points: 5, ...C }).note.includes(SHORT));
-  throwsCode(() => measure(run, { values: ['axle.slideShare'], ...DRY, tyreConfirmed: 1 }), 'bad-request', 'measure: a number', ['"tyreConfirmed"']);
-  assert.deepEqual(measure(run, { values: ['axle.slideShare'], ...DRY, tyreConfirmed: true }), measure(run, { values: ['axle.slideShare'], ...DRY }), 'true is as left out');
-
-  // through the tools: true is answered as left out (the refusal naming the value), a number is a bad request, the value answers
-  const host = hostWith([file]), ask = args => JSON.parse(answer('unused_grip', JSON.stringify({ run: file.name, ...DRY, ...args }), host));
-  const t0 = ask({ tyreConfirmed: true });
-  assert.equal(t0.known, false);
-  assert.equal(t0.tyreConfirmedValue, value);
-  assert.equal(ask({ tyreConfirmed: 5 }).error, 'bad-request');
-  const t1 = ask({ tyreConfirmed: value });
-  assert.equal(t1.known, true);
-  assert.equal(t1.tyreConfirmed, value);
-  const tm = JSON.parse(answer('measure', JSON.stringify({ run: file.name, values: ['axle.slideShare'], ...DRY }), host));
-  assert.equal(tm.missing[0].tyreConfirmedValue, value);
-});
-
-test('where the check passes or is not made, "tyreConfirmed" is ignored and not echoed', () => {
-  const run = limitRun();
-  const plainAnswer = unusedGrip(run, DRY);
-  assert.equal(plainAnswer.known, true);
-  for (const sent of [true, 'TarmacMedium 50 %']) {
-    const a = unusedGrip(run, { ...DRY, tyreConfirmed: sent });
-    assert.deepEqual(a, plainAnswer, JSON.stringify(sent));
-    assert.ok(!('tyreConfirmed' in a));
-  }
-  const m = measure(run, { values: ['axle.slideShare'], ...DRY, tyreConfirmed: 'TarmacMedium 50 %' });
-  assert.deepEqual(m, measure(run, { values: ['axle.slideShare'], ...DRY }));
-  assert.doesNotMatch(m.note, /player's word/);
-});
-
-test('"tyreConfirmed" never overrules the wheels\' size, nor a run that reached the named tyres\' limit and still fails the check', () => {
-  // the wheels' size: the gravel tyres are 1.5 and 3 mm larger than the made-up wheels roll on
-  const size = unusedGrip(open(madeRun()), { road: 'dry', tyre: 'GravelMedium', tyreConfirmed: 'GravelMedium 0 %' });
-  assert.equal(size.known, false);
-  assert.match(size.why, /does not fit the GravelMedium tyres/);
-  assert.ok(!('tyreConfirmedValue' in size));
-  // the limit run, both axles at the limit in the corner, and on the straight after it (12.7 to 14.3 s) forces of 1.25 x
-  // the load at no slip, the run's highest: that place is far over 70 % of them, so the check fails, though the tyres'
-  // limit was reached: the run contradicts itself with these tyres, and no value answers it
-  const run = edited({}, cols => {
-    each(cols, 8.6, 12.3, (i, t) => {
-      for (let k = 0; k < 4; k++) {
-        const j = i * 4 + k, load = swing(t);
-        cols.wheelLoad[j] = load; cols.slipAngle[j] = -(k < 2 ? LIM.front : LIM.rear).tyre.grip.limitAngle / DEG; cols.slipRatio[j] = 0; cols.fx[j] = 0;
-        cols.fy[j] = -mu(load) * load;
+// The tyre check by forces: on the straight after the made-up corner (72 km/h) every tyre given a slip angle of 1.5
+// degrees, no slip ratio and a force across of slope x tan(1.5 degrees) x its load, so the check's slope is the one asked
+// for, per axle. With the made-up run's tyres (TarmacMedium) the ratio is slope x K, K = tan(limit angle) / (muY0 x
+// gammaY) from the car's data for each axle's tyres; by the wheels' size (0.296 m) only TarmacSoft, TarmacHard and TarmacWet
+// can be named beside it. span: [from, to) s of t per axle; [12.5, 13.49) is 0.99 s of stage time, [12.5, 13.51) 1.01 s.
+const K = Object.fromEntries(['TarmacSoft', 'TarmacMedium', 'TarmacHard', 'TarmacWet'].map(id => [id, Object.fromEntries(['front', 'rear'].map(ax => {
+  const g = carData['lancia-stratos'].game.car.compounds[id][ax].tyre.grip;
+  return [ax, Math.tan(g.limitAngle / DEG) / (g.muY0 * g.gammaY)];
+}))]));
+const ONE_AND_A_HALF = 1.5 / DEG;
+function slopeFile(slope, span = {}) {
+  return editedFile({}, cols => AXLES_.forEach((ax, a) => {
+    const [from, to] = span[ax] ?? [12.5, 14.2];
+    each(cols, from, to, i => {
+      for (const k of [a * 2, a * 2 + 1]) {
+        const j = i * 4 + k;
+        cols.slipAngle[j] = -ONE_AND_A_HALF; cols.slipRatio[j] = 0; cols.fx[j] = 0;
+        cols.fy[j] = slope[ax] * Math.tan(ONE_AND_A_HALF) * cols.wheelLoad[j];
       }
     });
-    each(cols, 12.7, 14.3, i => { for (let k = 0; k < 4; k++) { const j = i * 4 + k; cols.fy[j] = 1.25 * cols.wheelLoad[j]; cols.fx[j] = 0; cols.slipAngle[j] = 0; cols.slipRatio[j] = 0; } });
-  });
-  assert.equal(limitReached(run, DRY).front.reached, true);
-  const no = unusedGrip(run, DRY);
+  }));
+}
+const AXLES_ = ['front', 'rear'];
+const slopeRun = (slope, span) => open(slopeFile(slope, span));
+/** The slopes that give tyre `id` the ratio h on both axles. */
+const slopeFor = (h, id = TYRE) => ({ front: h / K[id].front, rear: h / K[id].rear });
+
+test('the tyre check by forces: the slope at slip angles of 1 to 2 degrees against the named tyres; fits, does not fit, not checked', () => {
+  assert.deepEqual([FITS_FROM, FITS_TO], [0.5, 1.2]);
+  // fits: every tyre of the same size fits too, and the answer says it rests on the player's word
+  const run = slopeRun({ front: 15, rear: 15 }), c = tyreCheck(run, TYRE);
+  assert.equal(c.state, 'fits');
+  near(c.ratio.front, 15 * K.TarmacMedium.front, 0.006, 'front');
+  near(c.ratio.rear, 15 * K.TarmacMedium.rear, 0.006, 'rear');
+  assert.deepEqual(c.alsoFit, ['TarmacSoft', 'TarmacHard', 'TarmacWet']);
+  assert.equal(c.text, 'The wheels\' size and the forces fit the TarmacMedium tyres, and also TarmacSoft, TarmacHard and TarmacWet: which of '
+    + 'them was fitted rests on the player\'s word.');
+  const a = unusedGrip(run, DRY);
+  assert.equal(a.known, true);
+  assert.deepEqual(a.tyreCheck, { forces: 'fits', ratio: c.ratio, alsoFit: ['TarmacSoft', 'TarmacHard', 'TarmacWet'] });
+  assert.ok(a.note.includes(c.text));
+  plain(a.note, 'note');
+  assert.ok(a.note.length <= NOTE_MOST, `${a.note.length} characters`);
+  // the wet tyres alone fit (slope 8): alsoFit empty, and the sentence says no other tyre fits
+  const wet = tyreCheck(slopeRun({ front: 8, rear: 8 }), 'TarmacWet');
+  assert.equal(wet.state, 'fits');
+  assert.deepEqual(wet.alsoFit, []);
+  assert.equal(wet.text, 'The wheels\' size and the forces fit the TarmacWet tyres, and no other tyres of this car.');
+  // does not fit: refused with the ratios, and the tyres that would fit; grip used and unused grip are not known
+  const low = slopeRun({ front: 8, rear: 8 }), no = unusedGrip(low, DRY);
   assert.equal(no.known, false);
-  plain(no.why, 'why');
-  assert.match(no.why, /Yet the front and rear axles reached these tyres' limit for 2 s or more, so the run contradicts itself with these tyres: other tyres were most likely fitted\. Ask the player which tyres were fitted\.$/);
-  assert.doesNotMatch(no.why, /tyreConfirmed/);
-  assert.ok(!('tyreConfirmedValue' in no));
-  const pct = no.why.match(/for only (\d+) %/)[1];
-  for (const sent of [true, `TarmacMedium ${pct} %`]) assert.deepEqual(unusedGrip(run, { ...DRY, tyreConfirmed: sent }), no, String(sent));
-  assert.throws(() => valuesOf(run, measurement('axle.gripUsed'), { ...DRY, tyreConfirmed: `TarmacMedium ${pct} %` }), e => {
-    assert.equal(e.code, 'not-known'); assert.match(e.message, /most likely fitted/); assert.equal(e.fields, undefined); return true;
-  });
+  plain(no.why, 'refused');
+  const r = tyreCheck(low, TYRE);
+  assert.equal(r.state, 'does-not-fit');
+  assert.equal(no.why, `The forces in this run do not fit the TarmacMedium tyres: at slip angles of 1 to 2 degrees the tyres' force grew `
+    + `${r.ratio.front.toFixed(2)} (front) and ${r.ratio.rear.toFixed(2)} (rear) times as fast as expected of these tyres; 0.5 to 1.2 fits. `
+    + 'By the wheels\' size and the forces, TarmacWet would fit. Ask the player again which tyres were fitted. If these were, on a road they '
+    + 'are not made for, this check was not tested for that. Until then grip used and unused grip are not known for this run.');
+  assert.doesNotMatch(no.why, /most likely/);
+  for (const id of ['tyre.slideShare', 'axle.slideShare', 'axle.gripUsed']) {
+    throwsCode(() => valuesOf(low, measurement(id), DRY), 'not-known', id, ['do not fit the TarmacMedium tyres']);
+  }
+  const asked = measure(low, { values: ['axle.slideShare', 'motion.speed'], ...DRY });
+  assert.match(asked.missing[0].why, /do not fit/);
+  assert.deepEqual(Object.keys(asked.missing[0]), ['value', 'why']);
+  assert.doesNotMatch(asked.note ?? '', /as given/);
+  // none of the car's other tyres fits either
+  const high = tyreCheck(slopeRun({ front: 30, rear: 30 }), TYRE);
+  assert.equal(high.state, 'does-not-fit');
+  assert.deepEqual(high.alsoFit, []);
+  assert.match(high.text, /fits\. None of this car's other tyres fits either\. Ask the player again/);
+  // not checked: no slip angle of 1 to 2 degrees in the made-up run; the answer is given and says so
+  const none = tyreCheck(open(madeRun()), TYRE);
+  assert.deepEqual(none, { state: 'not-checked', ratio: {}, text: 'The TarmacMedium tyres could not be checked by the run\'s forces: under 1 s '
+    + 'at slip angles of 1 to 2 degrees.' });
+  assert.ok(valuesOf(open(madeRun()), measurement('axle.slideShare'), DRY).length > 0);
+  assert.match(measure(open(madeRun()), { values: ['axle.slideShare'], ...DRY }).note, /could not be checked by the run's forces/);
+  // the wheels' size comes first: a tyre it rules out is not checked by the forces
+  const gravel = unusedGrip(run, { road: 'dry', tyre: 'GravelMedium' });
+  assert.match(gravel.why, /^The wheels' size in this run does not fit the GravelMedium tyres/);
+});
+
+test('the tyre check: an axle counts with 1 s; axles that disagree fit; both limits at their edges', () => {
+  // 0.99 s on both axles: no axle counts, not checked; 1.01 s on the front alone: the front counts
+  const short = tyreCheck(slopeRun({ front: 8, rear: 8 }, { front: [12.5, 13.49], rear: [12.5, 13.49] }), TYRE);
+  assert.equal(short.state, 'not-checked');
+  assert.ok(!('alsoFit' in short));
+  const front = tyreCheck(slopeRun({ front: 8, rear: 15 }, { front: [12.5, 13.51], rear: [12.5, 13.49] }), TYRE);
+  assert.equal(front.state, 'does-not-fit', 'the front alone counts, and it is under 0.5');
+  assert.deepEqual(Object.keys(front.ratio), ['front']);
+  assert.match(front.text, /grew \d\.\d\d \(front\) times as fast/);
+  // the axles disagree: one under 0.5 and the other within, or one under and the other over: fits
+  for (const [f, rr] of [[8, 15], [8, 30], [15, 30]]) {
+    const c = tyreCheck(slopeRun({ front: f, rear: rr }), TYRE);
+    assert.equal(c.state, 'fits', `${f} / ${rr}`);
+  }
+  // the edges: 0.501 and 1.199 fit, 0.499 and 1.201 do not
+  for (const [h, state] of [[0.501, 'fits'], [0.499, 'does-not-fit'], [1.199, 'fits'], [1.201, 'does-not-fit']]) {
+    const c = tyreCheck(slopeRun(slopeFor(h)), TYRE);
+    assert.equal(c.state, state, String(h));
+  }
+});
+
+test('the wheels\' size: 1.5 mm on a driven axle, 1 mm on the other', () => {
+  // the made-up Stratos drives its rear wheels: rear wheels 1.4 mm larger than the tyres' radius fit, the front ones not
+  const bigger = (front, rear) => open(editedFile({}, cols => {
+    for (let j = 0; j < cols.wheelAngularSpeed.length; j++) {
+      const r = 0.296, by = (j % 4) < 2 ? front : rear;
+      cols.wheelAngularSpeed[j] *= r / (r + by);
+    }
+  }));
+  const rearOnly = tyreRadiusCheck(bigger(0, 0.0014), TYRE);
+  assert.equal(rearOnly.rear.state, 'fits');
+  assert.equal(rearOnly.front.state, 'fits');
+  assert.equal(tyreRadiusCheck(bigger(0, 0.0016), TYRE).rear.state, 'contradicts');
+  assert.equal(tyreRadiusCheck(bigger(0.0014, 0), TYRE).front.state, 'contradicts');
+  assert.equal(tyreRadiusCheck(bigger(0.0009, 0), TYRE).front.state, 'fits');
 });
 
 test('the measurement table: tyre.slideShare, axle.slideShare and axle.gripUsed need "road" and "tyre", and say so without them', () => {
   const run = limitRun();
   for (const id of ['tyre.slideShare', 'axle.slideShare', 'axle.gripUsed']) {
     const m = measurement(id);
-    assert.deepEqual([...m.args], ['road', 'tyre', 'tyreConfirmed'], id);
+    assert.deepEqual([...m.args], ['road', 'tyre'], id);
     throwsCode(() => valuesOf(run, m), 'not-known', `${id} without arguments`, ['"road"', '"tyre"']);
     throwsCode(() => valuesOf(run, m, { road: 'wet', tyre: TYRE }), 'not-known', `${id} on a wet road`);
-    assert.deepEqual(listMeasurements({ search: id }).find(x => x.id === id).args, ['road', 'tyre', 'tyreConfirmed'], `${id} listed with its arguments`);
+    assert.deepEqual(listMeasurements({ search: id }).find(x => x.id === id).args, ['road', 'tyre'], `${id} listed with its arguments`);
   }
   const S = slideShares(run, TYRE);
   assert.deepEqual(valuesOf(run, measurement('tyre.slideShare'), DRY), S.wheel);
@@ -661,12 +622,12 @@ test('a run recorded every 0.06 s lies in holes: its limit, grip, measures and e
 });
 
 test('compare_runs gives the notes about the arguments for the second run too, each sentence beginning "The second run: "', () => {
-  // the second run stayed far under the limit and the player confirmed its tyres: its note has two sentences
-  const a = open(madeRun()), b = open(cautiousFile()), word = { ...DRY, tyreConfirmed: unusedGrip(b, DRY).tyreConfirmedValue };
-  const ask = { values: ['axle.slideShare'], points: 5, ...word };
-  const own = measure(b, { values: ['axle.slideShare'], ...word }).note;
+  // the second run checked by its forces: its note has two sentences
+  const a = open(madeRun()), b = slopeRun({ front: 15, rear: 15 });
+  const ask = { values: ['axle.slideShare'], points: 5, ...DRY };
+  const own = measure(b, { values: ['axle.slideShare'], ...DRY }).note;
   const c = compareRuns(a, b, ask);
-  const first = measure(a, { values: ['axle.slideShare'], ...word }).note.split('. ')[0];
+  const first = measure(a, { values: ['axle.slideShare'], ...DRY }).note.split('. ')[0];
   assert.ok(c.note.includes(first), c.note);
   const sentences = own.split(/(?<=\.) (?=[A-Z0-9"])/);
   assert.ok(sentences.length >= 2, own);

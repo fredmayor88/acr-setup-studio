@@ -88,7 +88,7 @@ test('the tools, their descriptions and inputs', () => {
       assert.doesNotMatch(p.description, /\baverage\b|\bshould\b|\btry\b/i, `${t.name}.${k}`);
       // one description per argument, the same in every tool that takes it
       // the setup tool's run, car and setup say what they mean there
-      if (['run', 'car', 'setup', 'road', 'tyre', 'tyreConfirmed'].includes(k) && t.name !== 'setup') {
+      if (['run', 'car', 'setup', 'road', 'tyre'].includes(k) && t.name !== 'setup') {
         if (shared[k]) assert.deepEqual(p, shared[k], `${t.name}.${k} is the same as elsewhere`);
         else shared[k] = p;
       }
@@ -98,12 +98,6 @@ test('the tools, their descriptions and inputs', () => {
   assert.deepEqual(shared.road.enum, [...ROADS]);
   for (const k of ['road', 'tyre']) assert.match(shared[k].description, /ask the player/i, k);
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
-  // The player's word on the tyres, wherever "tyre" is an argument, never set by the AI program on its own
-  for (const t of TOOLS) if (t.name !== 'setup') assert.equal('tyreConfirmed' in t.input.properties, 'tyre' in t.input.properties, t.name);
-  // A text the refusal names, so it cannot be set ahead of time
-  assert.equal(shared.tyreConfirmed.type, 'string');
-  assert.equal(shared.tyreConfirmed.description, 'Only after a refusal that names a value here: ask the player again which tyres were fitted, '
-    + 'and when the player is sure, send that value. Never without asking the player.');
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
   // said once, in the tool to start with: only the stage counts, and every time is stage time
   const once = 'only the driving between the start line and the finish counts, and every time is the stage time the player sees';
@@ -551,8 +545,8 @@ test('an empty text in an optional text argument counts as left out, and the ans
   };
   const speed = ask(host, 'measure', { run: made.name, values: ['motion.speed'] });
   assert.equal(speed.emptyLeftOut, undefined, 'only when one came empty');
-  assert.deepEqual(said(ask(host, 'measure', { run: made.name, values: ['motion.speed'], car: '', setup: '', tyre: '', road: '', tyreConfirmed: '' }),
-    ['car', 'setup', 'tyre', 'road', 'tyreConfirmed']), speed);
+  assert.deepEqual(said(ask(host, 'measure', { run: made.name, values: ['motion.speed'], car: '', setup: '', tyre: '', road: '' }),
+    ['car', 'setup', 'tyre', 'road']), speed);
   assert.deepEqual(said(ask(host, 'list_runs', { search: '' }), ['search']), ask(host, 'list_runs', {}));
   assert.deepEqual(said(ask(host, 'list_measurements', { group: '', search: '' }), ['group', 'search']), ask(host, 'list_measurements', {}));
   const c = ask(host, 'compare_runs', { run: made.name, other: made.name, otherCar: '', otherSetup: '', points: 5 });

@@ -21,7 +21,7 @@ export function pastTheLinks(e) {
 
 export class AnalysisError extends Error {
   /** code: one of ERROR_CODES (any other is a mistake in the code: TypeError); message: the sentence for the AI program;
-   *  fields: an object of values the answer carries beside the message (such as tyreConfirmedValue), or none */
+   *  fields: an object of values the answer carries beside the message, or none */
   constructor(code, message, fields) {
     if (!ERROR_CODES.includes(code)) throw new TypeError(`Not an analysis error code: ${code}`);
     super(message);

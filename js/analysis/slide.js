@@ -25,11 +25,13 @@
 // rule that is not known, which is why the spec gives these for dry roads only.
 import { AnalysisError } from './errors.js';
 import { wheelAlong } from '../setups/telemetry.js';
+import { drivenWheels } from './groups/drivetrain.js';
 
 export const SLIDE_SMOOTH_S = 0.1; // the box an axle's share is smoothed over (s)
 const DEG = Math.PI / 180;
 // tyreRadiusCheck (limits written down before the check was run on the recorded runs)
-export const RADIUS_FIT_M = 0.001; // the radius rolled on fits the tyre's when within this of it (m)
+export const RADIUS_FIT_M = 0.001; // the radius rolled on fits the tyre's when within this of it (m) ...
+export const RADIUS_FIT_DRIVEN_M = 0.0015; // ... and within this on a driven axle (m)
 export const RADIUS_LEAST = 200; // fewer steady wheel-records on an axle: not known
 const STEADY_KMH = 30; // a steady wheel-record: the car at this speed or more,
 const STEADY_SLIP_RATIO = 0.02; // the slip ratio within this either way,
@@ -83,18 +85,22 @@ function rolledRadii(run) {
 // cosine: a slope of 5 % is 0.13 %, 0.4 mm of a 320 mm radius, which put the radius 0.4 to 0.5 mm under the data's on
 // most recorded runs before). With the run's likely tyre the radius measured here is within 0.20 mm of the data's on
 // every axle of the 26 recorded runs, except the Stratos's rear on its two gravel runs (+0.39 mm with 1909 records and
-// +0.65 mm with 860). With the limit at RADIUS_FIT_M (1 mm) the check rules out tyres more than about 1 mm larger or
-// smaller than the ones fitted, not tyres of the same size.
+// +0.65 mm with 860). A driven axle reads too large on hard runs: on nine runs of the Stratos with the tyres the player
+// named, its rear 0.55 mm over (gravel), 0.73 and 0.97 mm (snow), while the undriven front stayed within 0.18 mm. So the limit
+// is RADIUS_FIT_DRIVEN_M (1.5 mm) on a driven axle (groups/drivetrain.js drivenWheels) and RADIUS_FIT_M (1 mm) on the
+// other: the check rules out tyres more than that larger or smaller than the ones fitted, not tyres of the same size. The
+// wider limit lets through tyres the check by forces (grip.js tyreCheck) refuses, so it goes only with that check.
 /**
  * Whether the wheels' size in the run fits tyre `tyre` (a compound id of the car's data), per axle: { front, rear: {
  * measured (m, NaN when not known), data (the tyre's radius, m; NaN when the car's data lacks it), records (steady
- * wheel-records), state: 'fits' (within RADIUS_FIT_M) | 'contradicts' | 'not-known' (fewer than RADIUS_LEAST, or no radius
+ * wheel-records), state: 'fits' (within RADIUS_FIT_M, RADIUS_FIT_DRIVEN_M on a driven axle) | 'contradicts' | 'not-known' (fewer than RADIUS_LEAST, or no radius
  * in the car's data), why (with 'not-known' only: the reason in a sentence) } }. Needs the car's data and the tyres' slip.
  */
 export function tyreRadiusCheck(run, tyre) {
   run.need('car');
   run.need('tyres');
-  const comp = compoundFor(run, tyre), rolled = rolledRadii(run);
+  const comp = compoundFor(run, tyre), rolled = rolledRadii(run), wheels = drivenWheels(run.car.data);
+  const driven = AXLES.filter((_, a) => wheels.includes(a * 2));
   return Object.fromEntries(AXLES.map(ax => {
     const measured = rolled[ax].radius, given = comp[ax]?.tyre?.radius, data = given > 0 ? given : Number.NaN, records = rolled[ax].records;
     if (Number.isNaN(data)) {
@@ -105,7 +111,8 @@ export function tyreRadiusCheck(run, tyre) {
       return [ax, { measured, data, records, state: 'not-known',
         why: `Fewer than ${RADIUS_LEAST} records of the ${ax} wheels roll steadily in this run (${records}), so the radius they roll on is not known.` }];
     }
-    return [ax, { measured, data, records, state: Math.abs(measured - data) <= RADIUS_FIT_M ? 'fits' : 'contradicts' }];
+    const limit = driven.includes(ax) ? RADIUS_FIT_DRIVEN_M : RADIUS_FIT_M;
+    return [ax, { measured, data, records, state: Math.abs(measured - data) <= limit ? 'fits' : 'contradicts' }];
   }));
 }
 
