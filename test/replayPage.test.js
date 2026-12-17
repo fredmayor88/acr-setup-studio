@@ -184,8 +184,8 @@ test('the alert box is scrolled to once, when a run just opened warns and the bo
   // set when a run is shown, except the one kept and restored after a reload; a run that cannot be drawn ends it
   assert.match(body('useReplay'), /\{ choose = false, kept = false, file = null \} = \{\}/);
   assert.match(body('useReplay'), /RP\.reveal = !kept;/);
-  assert.match(body('restoreReplay'), /useReplay\([^\n]*\{ kept: true \}\);/);
-  assert.equal((src.match(/\{ kept: true \}/g) ?? []).length, 1, 'only the restore');
+  assert.match(body('restoreReplay'), /useReplay\([^\n]*\{ kept: true, file: kept\.file \}\);/);
+  assert.equal((src.match(/\{ kept: true\b/g) ?? []).length, 1, 'only the restore');
   assert.match(body('replayFrame'), /RP\.failed = key;\s*RP\.reveal = false;/);
 });
 
@@ -2094,9 +2094,10 @@ test('drive round 38: a run is saved to a file and opened again, all in the page
   assert.ok(!/(?:S|RL|RP)\.[a-zA-Z]*(?:handle|file|save)[a-zA-Z]* =/i.test(save + open + take), 'nothing stored in S, RL or RP');
   assert.ok(!/store\.|localStorage/.test(save), 'nothing in store or localStorage from the save');
   assert.ok(!/localStorage|store\.put|DF\.name/.test(open + take), 'nothing about the opened file is kept');
-  // task 42: the file's name only goes to openRunBytes, for the line that shows it with the run (S.replay.file); the browser keeps none
+  // task 42: no file handle and no path is kept; the file's name goes to openRunBytes for the line that shows it with the run
+  // (S.replay.file), and is kept with the kept run only, as its name alone
   assert.deepEqual(open.match(/[^\n]*file\.name[^\n]*/g).map(l => l.trim()), ['await openRunBytes(() => file.arrayBuffer(), file.name);']);
-  assert.doesNotMatch(body('keepReplay'), /file/);
+  assert.deepEqual(body('keepReplay').match(/\bfile[\w.]*\b[^,\n]*/g), ['file: fileNameOnly(R.file)']);
   // the lines go with a new file, a run loaded or closed, the list opening or closing
   for (const name of ['useReplay', 'closeReplay']) {
     assert.match(body(name), /DF\.error = '';\s*DF\.saveError = '';\s*DF\.saved = '';\s*DF\.loading = 0;/, name);
@@ -2135,7 +2136,7 @@ async function runState({ replay = {}, ...rest } = {}) {
  */
 async function saveRunCall(S, { on = true, dir = RUNS_DIR, write = async name => ({ name, path: `${RUNS_DIR}\\${name}` }) } = {}) {
   const { runFileName, encodeRun, RUN_FILE_EXT } = await import('../js/setups/runfile.js');
-  const log = { sent: [], warned: [], lines: 0, shown: 0, focus: 0, selection: null, selected: 0, lost: 0, all: 0, fileLines: [] };
+  const log = { sent: [], warned: [], lines: 0, shown: 0, focus: 0, selection: null, selected: 0, lost: 0, all: 0, fileLines: [], keptFiles: [] };
   let dlg = null;
   const h = (tag, attrs = {}, ...kids) => {
     const n = { tag, attrs, kids: kids.flat().filter(k => k != null && k !== false), value: attrs.value, disabled: false, open: false, textContent: '',
@@ -2169,9 +2170,9 @@ async function saveRunCall(S, { on = true, dir = RUNS_DIR, write = async name =>
     runsDir: () => dir,
     writeRun: async (name, bytes) => { log.sent.push({ name, bytes, disabled: parts()?.submit.disabled }); return write(name, bytes); },
   };
-  const saveRun = pageFunction('S', 'DF', 'COMPANION', 'companion', 'showSaveError', 'showRunFile', 'runFileName', 'encodeRun', 'RUN_FILE_EXT',
+  const saveRun = pageFunction('S', 'DF', 'COMPANION', 'companion', 'showSaveError', 'showRunFile', 'keepReplay', 'runFileName', 'encodeRun', 'RUN_FILE_EXT',
     'h', 'document', 'console', 'say', 'loseCompanion', 'renderAll', `${body('fileNameOnly')}\n${body('saveRun')}\nreturn saveRun;`)(S, DF, on, on ? companion : null,
-    () => { log.lines++; }, () => { log.fileLines.push(S.replay?.file); },
+    () => { log.lines++; }, () => { log.fileLines.push(S.replay?.file); }, () => { log.keptFiles.push(S.replay?.file); },
     runFileName, encodeRun, RUN_FILE_EXT, h, { body: { append: d => { dlg = d; } } }, { warn: (...a) => log.warned.push(a) },
     (el, t, bad) => { el.textContent = t; el.bad = !!bad; },
     async () => { log.lost++; dlg?.close(); }, () => { log.all++; }); // the page's loseCompanion closes any dialog.savedlg
@@ -3957,8 +3958,8 @@ test('drive round 61: opening a file puts its setup on screen through pick (aske
   assert.ok(pick.indexOf('if (!own) return false;') < asked && asked < pick.indexOf('S.current = {'));
   // the app's runs have no setup; the kept run brings its own back and selects nothing
   assert.match(body('loadRun'), /useReplay\(\{ cols, run: \{ track: d\.track, started: d\.started, app \} \}\);/);
-  assert.match(body('restoreReplay'), /useReplay\(\{ cols: kept\.cols, run: \{ track: kept\.track, started: new Date\(kept\.started\), app: appVersionText\(kept\.app\) \}, setup: readRunSetup\(kept\.setup\) \}, \{ kept: true \}\);/);
-  assert.match(body('keepReplay'), /cols: sentColumns\(R\.cols\),\s*setup: R\.setup, app: R\.run\.app, keptAt: Date\.now\(\) \};/); // drive round 146: keptAt
+  assert.match(body('restoreReplay'), /useReplay\(\{ cols: kept\.cols, run: \{ track: kept\.track, started: new Date\(kept\.started\), app: appVersionText\(kept\.app\) \}, setup: readRunSetup\(kept\.setup\) \}, \{ kept: true, file: kept\.file \}\);/);
+  assert.match(body('keepReplay'), /cols: sentColumns\(R\.cols\),\s*setup: R\.setup, app: R\.run\.app, file: fileNameOnly\(R\.file\), keptAt: Date\.now\(\) \};/); // drive round 146: keptAt; task 42 (fix round 1): the file's name
   assert.match(src, /const REPLAY_KEPT_VERSION = 1;/, 'an old kept run reads as one without a setup');
   // no new counted event
   assert.deepEqual([...open.matchAll(/trackEvent\(('[^']*')\)/g)].map(m => m[1]), ["'setups-replay-open-file'"]);
@@ -6288,7 +6289,7 @@ test('drive round 137: a kept run carries the version through keepReplay and res
   const { appVersionText } = await import('../js/setups/runfile.js');
   let put;
   const S = { game: { replay: { carModel: 'c' } }, replay: { cols: { n: 1 }, setup: null, run: { track: 't', started: new Date(5), app: '0.2.1' } } };
-  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabRunKey', 'sentColumns', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'), c => c);
+  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabRunKey', 'sentColumns', `${body('fileNameOnly')}\n${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'), c => c);
   await new Promise(r => setTimeout(r)); // drive round 146: put once the tab's key is known
   assert.equal(put.app, '0.2.1');
   const restored = async kept => {
@@ -6511,7 +6512,7 @@ test('drive round 139: a kept run carries stageMs (the columns are kept whole); 
   let put;
   const cols = { n: 2, stageMs: Int32Array.from([0, 5]) };
   const S = { game: { replay: { carModel: 'c' } }, replay: { cols, setup: null, run: { track: 't', started: new Date(5), app: null } } };
-  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabRunKey', 'sentColumns', `${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'), c => c);
+  pageFunction('S', 'store', 'REPLAY_KEPT_VERSION', 'console', 'tabRunKey', 'sentColumns', `${body('fileNameOnly')}\n${body('keepReplay')}\nkeepReplay();`)(S, { put: async (k, v) => { put = v; } }, 1, console, Promise.resolve('replay:t'), c => c);
   await new Promise(r => setTimeout(r)); // drive round 146: put once the tab's key is known
   assert.equal(put.cols.stageMs, cols.stageMs);
   const { stageTimes, stageResult } = await import('../js/setups/telemetry.js');
@@ -7290,7 +7291,7 @@ const makeTab = ({ store, session, navigator, carModel = 'c', wait = 20, abortSi
   const S = { game: { replay: { carModel } }, replay: null };
   const noop = () => {};
   const code = `${DEMO_PRELUDE()}${pageConst('TAB_ID_KEY')}${pageConst('TAB_LOCK')}let tabRunKey = Promise.resolve(store.REPLAY_KEY);
-${body('holdLock')}\n${body('waitLock')}\n${body('removeLeft')}\n${body('copyKept')}\n${body('claimTab')}\n${body('keepReplay')}\n${body('restoreReplay')}
+${body('holdLock')}\n${body('waitLock')}\n${body('removeLeft')}\n${body('copyKept')}\n${body('claimTab')}\n${body('fileNameOnly')}\n${body('keepReplay')}\n${body('restoreReplay')}
 ${body('forgetKeptReplay')}\n${body('closeReplay')}
 return { start: () => { tabRunKey = claimTab(S.game.replay.carModel); return tabRunKey; }, keep: keepReplay, restore: restoreReplay, close: closeReplay };`;
   const t = pageFunction(...TAB_NAMES, code)(store, session, navigator, S, 1, () => null, a => a, r => { S.replay = r; shown.push(r); },
@@ -9220,7 +9221,7 @@ test('drive round 163: one source of the sentences: the help panel\'s lines are 
   assert.ok(!/average/i.test(shown(body('readoutTexts'))));
 });
 
-const KEYS164 = 742; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old run save and the nine of the new one; task 8 (S3): the four texts of the runs folder's list, and (fix round 1) the app's failure to hand over a file; and the two of the note beside the language switcher; task 2 of the MCP plan: less the sentence of the spin's floor of 20 km/h; and the sentence that only the slides between the start and the finish count; task 39 (fix round 2): the hit arrow's four sentences; task 42: Copy the file name
+const KEYS164 = 743; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old run save and the nine of the new one; task 8 (S3): the four texts of the runs folder's list, and (fix round 1) the app's failure to hand over a file; and the two of the note beside the language switcher; task 2 of the MCP plan: less the sentence of the spin's floor of 20 km/h; and the sentence that only the slides between the start and the finish count; task 39 (fix round 2): the hit arrow's four sentences; task 42: Copy the file name, and (fix round 1) Copied!
 test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');
@@ -9491,102 +9492,233 @@ test('every run the page shows is made ready in one place (useReplay); what is k
 // ------------------------------------------------------------------ task 42: the loaded run's file name, at the panel's bottom
 
 /**
- * runFileLine and copyRunFile on stand-ins: a DOM of plain objects, the clipboard answering `write(text)` (none: no
- * clipboard), the selection and the timers logged. -> { line(R), log, timers }
+ * runFileLine, copyRunFile and showCopied on stand-ins: a DOM of plain objects (getElementById finds the newest check
+ * mark), the clipboard answering `write(text)` (none: no clipboard), the selection, the timers and a clock logged; the
+ * run R is S.replay. -> { line(), R, log, timers, clock, keyboard(on), fire(): runs the newest timer }
  */
-function runFileCall({ write = async () => {}, clipboard = true } = {}) {
-  const log = { written: [], selected: [], cleared: 0 }, timers = [];
-  const h = (tag, attrs = {}, ...kids) => ({ tag, attrs, kids: kids.flat().filter(k => k != null && k !== false), hidden: attrs.hidden === true });
+function runFileCall({ write = async () => {}, clipboard = true, file = RUN_NAME } = {}) {
+  const log = { written: [], selected: [], cleared: 0, hides: 0 }, timers = [], clock = { now: 1000 };
+  let current = null, status = null;
+  const h = (tag, attrs = {}, ...kids) => {
+    const n = { tag, attrs, kids: kids.flat().filter(k => k != null && k !== false), _hidden: attrs.hidden === true };
+    Object.defineProperty(n, 'hidden', { get: () => n._hidden, set: v => { if (v && !n._hidden) log.hides++; n._hidden = v; } });
+    if (attrs.id === 'runfilecheck') current = n;
+    if (attrs.id === 'runfilestatus') status = n;
+    return n;
+  };
+  const R = { file }, S = { replay: R };
   const window = { getSelection: () => ({ selectAllChildren: n => log.selected.push(n) }) };
   const navigator = clipboard ? { clipboard: { writeText: text => { log.written.push(text); return write(text); } } } : {};
-  const make = pageFunction('h', 'window', 'navigator', 'setTimeout', 'clearTimeout', 'COPIED_ICON',
-    `${src.match(/const COPIED_MS = [^\n]*\n/)[0]}${src.match(/const COPY_DRAG_PX = [^\n]*\n/)[0]}let copiedTimer = 0;\n`
-    + `${body('runFileLine')}\n${body('copyRunFile')}\nreturn runFileLine;`);
-  const line = make(h, window, navigator, (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, () => { log.cleared++; }, '<svg check/>');
-  return { line, log, timers };
+  const document = { getElementById: id => ({ runfilecheck: current, runfilestatus: status })[id] ?? null };
+  const made = pageFunction('h', 'window', 'navigator', 'setTimeout', 'clearTimeout', 'COPIED_ICON', 'S', 'document', 'Date',
+    `let focusByKeyboard = false;\n${src.match(/const COPIED_MS = [^\n]*\n/)[0]}${src.match(/const COPY_DRAG_PX = [^\n]*\n/)[0]}let copiedTimer = 0;\n`
+    + `${src.match(/const copiedLeft = [^\n]*\n/)[0]}${body('runFileLine')}\n${body('copyRunFile')}\n${body('showCopied')}\n`
+    + 'return { runFileLine, keyboard: on => { focusByKeyboard = on; } };')(
+    h, window, navigator, (fn, ms) => { timers.push({ fn, ms, live: true }); return timers.length; },
+    id => { log.cleared++; if (timers[id - 1]) timers[id - 1].live = false; }, '<svg check/>', S, document, { now: () => clock.now });
+  const fire = () => { const t = timers.at(-1); assert.ok(t?.live, 'a live timer'); t.live = false; t.fn(); };
+  return { line: (r = R) => made.runFileLine(r), keyboard: made.keyboard, R, S, log, timers, clock, fire };
 }
-const fileParts = line => ({ text: line.kids[0], check: line.kids[1] });
-const click = (text, at = [5, 5], to = at) => {
+const fileParts = line => ({ text: line.kids[0], check: line.kids[1], said: line.kids[2] });
+const click = (text, at = [5, 5], to = at, detail = 1) => {
   text.attrs.onpointerdown({ clientX: at[0], clientY: at[1] });
-  text.attrs.onclick({ clientX: to[0], clientY: to[1] });
+  text.attrs.onclick({ clientX: to[0], clientY: to[1], detail });
 };
+const keyOn = (text, key) => { const e = { key, prevented: false, preventDefault() { e.prevented = true; } }; text.attrs.onkeydown(e); return e; };
 const RUN_NAME = 'Made Up Car - Some Stage - Test 2026-12-17 10-00 3m01.234s.acrdrive';
 
 test('task 42: the file name\'s line: none without a file; else the whole name as text, a click copies it, "Copy the file name" its title, no button', () => {
   const { line } = runFileCall();
   for (const R of [null, {}, { file: null }, { file: '' }]) assert.equal(line(R), null, JSON.stringify(R));
-  const el = line({ file: RUN_NAME });
+  const el = line();
   assert.deepEqual(el.attrs, { class: 'runfile', id: 'runfile' });
-  const { text, check } = fileParts(el);
-  assert.equal(el.kids.length, 2);
+  const { text, check, said } = fileParts(el);
+  assert.equal(el.kids.length, 3);
   assert.deepEqual([text.tag, text.kids], ['span', [RUN_NAME]], 'the whole name, as one text');
   assert.deepEqual([text.attrs.class, text.attrs.id, text.attrs.role, text.attrs.tabindex, text.attrs.title, text.attrs['aria-label']],
     ['runfilename', 'runfilename', 'button', '0', 'Copy the file name', `Copy the file name: ${RUN_NAME}`]);
-  assert.deepEqual([check.attrs.class, check.attrs['aria-hidden'], check.hidden, check.attrs.html], ['runfilecheck', 'true', true, '<svg check/>']);
-  // nothing in it is a button element of its own
-  assert.ok(!JSON.stringify(el).includes('"tag":"button"'));
+  assert.deepEqual([check.attrs.class, check.attrs['aria-hidden'], check.hidden], ['runfilecheck', 'true', true]);
+  assert.deepEqual(check.kids.map(k => [k.attrs.class, k.attrs.html ?? k.kids[0]]), [['runfileicon', '<svg check/>'], ['runfileword', 'Copied!']],
+    'the mark, then the word');
+  assert.deepEqual([said.attrs.class, said.attrs.id, said.attrs.role, said.kids, said.textContent], ['runfilestatus', 'runfilestatus', 'status', [], undefined],
+    'a status line for readers, empty when drawn');
+  assert.ok(!JSON.stringify(el).includes('"tag":"button"'), 'no button element of its own');
   assert.ok(!/runfilecopy|COPY_ICON\b/.test(src + css), 'no copy button');
 });
 
-test('task 42: a click selects the name and copies exactly it; a check mark for 1.5 s; a drag that starts on it copies nothing', async () => {
-  const { line, log, timers } = runFileCall();
-  const { text, check } = fileParts(line({ file: RUN_NAME }));
+test('task 42: a click selects the name and copies exactly it; "✓ Copied!" for 1.5 s, said once to a reader; a drag that starts on it copies nothing', async () => {
+  const { line, log, timers, clock, fire } = runFileCall();
+  const { text, check, said } = fileParts(line());
   click(text);
   await nextTurn();
   assert.deepEqual(log.written, [RUN_NAME], 'exactly the name');
   assert.deepEqual(log.selected, [text], 'and selected whole');
-  assert.equal(check.hidden, false, 'the check mark');
-  assert.equal(timers.length, 1);
-  assert.equal(timers[0].ms, 1500);
-  timers[0].fn();
-  assert.equal(check.hidden, true, 'gone after 1.5 s');
-  // a press moved further than 4 px before it is let go: a selection, no copy
+  assert.equal(check.hidden, false, 'the check mark and its word');
+  assert.equal(said.textContent, 'Copied!', 'the status line says it');
+  assert.deepEqual(timers.map(t => t.ms), [1500]);
+  clock.now += 1500;
+  fire();
+  assert.equal(check.hidden, true, 'mark and word gone after 1.5 s');
+  assert.equal(said.textContent, '', 'and the status line empty again');
+  // a press moved further than 4 px before it is let go: a selection, no copy; a small shake is still a click
   click(text, [5, 5], [40, 6]);
   await nextTurn();
-  assert.deepEqual(log.written, [RUN_NAME], 'no second copy');
-  // a small shake of the hand is still a click
+  assert.equal(log.written.length, 1, 'no copy after a drag');
   click(text, [5, 5], [7, 7]);
   await nextTurn();
   assert.equal(log.written.length, 2);
 });
 
+test('task 42: a press kept from before (let go elsewhere, or cancelled) does not swallow a later click', async () => {
+  const { line, log } = runFileCall();
+  const { text } = fileParts(line());
+  // pressed on the name, let go elsewhere: no click on the name; then a click a reader or the keyboard makes (detail 0, at 0, 0)
+  text.attrs.onpointerdown({ clientX: 50, clientY: 50 });
+  text.attrs.onclick({ clientX: 0, clientY: 0, detail: 0 });
+  await nextTurn();
+  assert.equal(log.written.length, 1, 'copied');
+  // a touch that ends in pointercancel: the next click counts on its own
+  text.attrs.onpointerdown({ clientX: 50, clientY: 50 });
+  text.attrs.onpointercancel({});
+  text.attrs.onclick({ clientX: 200, clientY: 200, detail: 1 });
+  await nextTurn();
+  assert.equal(log.written.length, 2, 'copied');
+});
+
+test('task 42: two quick copies start the 1.5 s again; the mark goes once, at the end', async () => {
+  const { line, log, clock, fire, timers } = runFileCall();
+  const { text, check } = fileParts(line());
+  click(text);
+  await nextTurn();
+  clock.now += 600;
+  click(text);
+  await nextTurn();
+  assert.equal(timers.filter(t => t.live).length, 1, 'one timer left');
+  assert.equal(timers.at(-1).ms, 1500, 'the whole 1.5 s from the second copy');
+  assert.equal(check.hidden, false);
+  clock.now += 1500;
+  fire();
+  assert.equal(check.hidden, true);
+  assert.equal(log.hides, 1, 'hidden once');
+  assert.equal(log.cleared, 3, 'each copy and the end clear the timer before them');
+  assert.equal(timers.filter(t => t.live).length, 0, 'no timer left');
+});
+
+test('task 42: the check mark survives a new drawing of the bar within its 1.5 s; the timer never touches the removed line', async () => {
+  const { line, clock, fire } = runFileCall();
+  const first = fileParts(line());
+  click(first.text);
+  await nextTurn();
+  clock.now += 500;
+  const again = fileParts(line()); // renderReplayBar draws the row again
+  assert.equal(again.check.hidden, false, 'still shown, 1 s left');
+  assert.equal(again.said.textContent, undefined, 'not said a second time');
+  clock.now += 1000;
+  fire();
+  assert.equal(again.check.hidden, true, 'the line on the page: its mark goes at 1.5 s');
+  assert.equal(first.check.hidden, false, 'the removed one is not touched');
+  assert.equal(fileParts(line()).check.hidden, true, 'a drawing after the 1.5 s has none');
+  // another run on screen: a copy of the old one's line draws nothing on the new one
+  const other = runFileCall();
+  const old = fileParts(other.line());
+  other.S.replay = { file: 'Other.acrdrive' };
+  const now = fileParts(other.line(other.S.replay));
+  click(old.text);
+  await nextTurn();
+  assert.equal(now.check.hidden, true);
+  assert.equal(other.timers.length, 0);
+});
+
 test('task 42: when the clipboard refuses, or there is none, the name stays selected and no check mark shows', async () => {
   for (const opts of [{ write: async () => { throw new Error('NotAllowedError'); } }, { clipboard: false }]) {
-    const { line, log, timers } = runFileCall(opts);
-    const { text, check } = fileParts(line({ file: RUN_NAME }));
+    const { line, log, timers, R } = runFileCall(opts);
+    const { text, check, said } = fileParts(line());
     click(text);
     await nextTurn();
     assert.deepEqual(log.selected, [text], 'selected, for Ctrl+C');
-    assert.equal(check.hidden, true, 'nothing says it was copied');
-    assert.equal(timers.length, 0);
+    assert.equal(check.hidden, true, 'no mark and no word');
+    assert.equal(said.textContent, undefined, 'nothing said');
+    assert.deepEqual([timers.length, R.copiedAt], [0, undefined]);
   }
 });
 
-test('task 42: by keyboard: the name takes the focus, Enter or Space copies as a click does, other keys do nothing', async () => {
-  const { line, log } = runFileCall();
-  const { text, check } = fileParts(line({ file: RUN_NAME }));
+test('task 42: by keyboard: Enter or Space copy when the focus came by Tab; after a mouse click Space is the replay\'s (play and pause)', async () => {
+  const { keyForReplay } = await import('../js/setups/telemetry.js');
+  const { line, log, keyboard } = runFileCall();
+  const { text, check } = fileParts(line());
   assert.equal(text.attrs.tabindex, '0');
-  const press = key => { const e = { key, prevented: false, preventDefault() { e.prevented = true; } }; text.attrs.onkeydown(e); return e; };
-  assert.equal(press('a').prevented, false);
+  // focused by the mouse (a click on the name): the name takes no key, and the replay takes Space, as on any other spot
+  keyboard(false);
+  for (const key of [' ', 'Enter']) assert.equal(keyOn(text, key).prevented, false, JSON.stringify(key));
   await nextTurn();
   assert.deepEqual(log.written, []);
+  assert.equal(keyForReplay({ tag: 'SPAN', type: '', editable: false, inPlayer: false, inDialog: false, byKeyboard: false }), true,
+    'Space plays and pauses');
+  assert.doesNotMatch(src.slice(src.indexOf("h('div', { class: 'replayctl' }"), src.indexOf("h('div', { class: 'replaychecks'")), /runFileLine/,
+    'the name is not among the player\'s controls');
+  // focused by Tab: Enter and Space copy (and the page neither scrolls nor plays); other keys do nothing
+  keyboard(true);
+  assert.equal(keyOn(text, 'a').prevented, false);
   for (const key of ['Enter', ' ']) {
-    assert.equal(press(key).prevented, true, `${JSON.stringify(key)}: the page does not scroll`);
+    assert.equal(keyOn(text, key).prevented, true, `${JSON.stringify(key)}: taken`);
     await nextTurn();
   }
   assert.deepEqual(log.written, [RUN_NAME, RUN_NAME]);
   assert.equal(check.hidden, false);
 });
 
-test('task 42: which name: the picked file\'s, the app folder\'s file\'s, the name a save answered; never a folder; none for a recorded run, a demo or a run kept in the browser', async () => {
+/**
+ * keepReplay and restoreReplay on stand-ins: the browser's store as a Map under one tab key; useReplay sets S.replay as
+ * the page's does (its file through fileNameOnly). -> { keep(R), restore(), S, saved(): the kept value, used }
+ */
+function keptCall() {
+  const kept = new Map(), used = [];
+  const S = { game: { replay: { carModel: 'Lancia Stratos HF' } }, replay: null };
+  const store = { put: async (k, v) => { kept.set(k, v); }, get: async k => kept.get(k) ?? null, remove: async k => { kept.delete(k); } };
+  const only = pageFunction(`${body('fileNameOnly')}\nreturn fileNameOnly;`)();
+  const page = pageFunction('S', 'store', 'tabRunKey', 'REPLAY_KEPT_VERSION', 'sentColumns', 'fileNameOnly', 'useReplay', 'appVersionText',
+    'readRunSetup', 'renderAll', 'console', `let replayRun = 0;\n${DEMO_PRELUDE()}${body('keepReplay')}\n${body('restoreReplay')}\nreturn { keepReplay, restoreReplay };`)(
+    S, store, Promise.resolve('tab'), 7, cols => cols, only,
+    (d, o) => { used.push([d, o]); S.replay = { cols: d.cols, run: d.run, file: only(o.file) }; }, v => v, v => v, () => {}, { warn() {} });
+  const keep = async R => { S.replay = R; page.keepReplay(); await nextTurn(); };
+  return { keep, restore: async () => { S.replay = null; await page.restoreReplay(); }, S, saved: () => kept.get('tab'), used, set: v => kept.set('tab', v) };
+}
+
+test('task 42: the name is kept with the kept run and comes back after a reload; a kept run without a name shows no line', async () => {
+  const k = keptCall(), { line } = runFileCall();
+  const run = { cols: { n: 3 }, run: { track: 'T', started: new Date(2026, 11, 17, 10), app: null }, setup: null };
+  await k.keep({ ...run, file: RUN_NAME });
+  assert.equal(k.saved().file, RUN_NAME, 'kept with the run');
+  await k.restore();
+  assert.equal(k.S.replay.file, RUN_NAME);
+  assert.equal(fileParts(line(k.S.replay)).text.kids[0], RUN_NAME, 'shown again');
+  // never a path, even if one came in
+  await k.keep({ ...run, file: 'D:\\Sim\\Runs\\x.acrdrive' });
+  assert.equal(k.saved().file, 'x.acrdrive');
+  // recorded, a demo: kept without one; kept by an older page: no field at all. No line
+  for (const file of [null, undefined]) {
+    await k.keep({ ...run, file });
+    assert.equal(k.saved().file, null);
+    await k.restore();
+    assert.equal(line(k.S.replay), null);
+  }
+  const older = { ...k.saved() };
+  delete older.file;
+  k.set(older);
+  await k.restore();
+  assert.equal(k.S.replay.file, null);
+  assert.equal(line(k.S.replay), null);
+  // the name is a field of the kept run, so it goes and is replaced with it (forgetKeptReplay removes the one value)
+  assert.match(body('forgetKeptReplay'), /store\.remove\(key\)/);
+});
+
+test('task 42: which name: the picked file\'s, the app folder\'s file\'s; never a folder; none for a recorded run or a demo', async () => {
   const only = pageFunction(`${body('fileNameOnly')}\nreturn fileNameOnly;`)();
   assert.equal(only('a.acrdrive'), 'a.acrdrive');
   assert.equal(only('C:\\Users\\Someone\\Runs\\a b.acrdrive'), 'a b.acrdrive', 'a Windows path: its last part');
   assert.equal(only('/home/someone/runs/a.acrdrive'), 'a.acrdrive');
   for (const v of [null, undefined, '', 'C:\\Runs\\', 3]) assert.equal(only(v), null, String(v));
-  // useReplay keeps it with the run, as only the name
   assert.match(body('useReplay'), /S\.replay\.file = fileNameOnly\(file\);/);
-  // opened by hand and from the app's folder: their names (the harness above runs both: see task 8 (S3))
   const bytes = await runFileBytes();
   const picked = await openRunFileCall(await runState(), { on: false, picked: [{ name: 'Picked one.acrdrive',
     arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }] });
@@ -9597,57 +9729,71 @@ test('task 42: which name: the picked file\'s, the app folder\'s file\'s, the na
   app.parts().files[1].attrs.onclick();
   await nextTurn();
   assert.equal(app.log.used[0][1].file, RUN_FILES[1].name, 'the name the app lists it under');
-  // a recorded run of the list, a demo run, a run kept in the browser: no name given (no line), never runFileName's proposal
+  // a recorded run of the list, a demo run: no name given (no line), never runFileName's proposal
   assert.match(body('loadRun'), /useReplay\(\{ cols, run: \{ track: d\.track, started: d\.started, app \} \}\);/);
   assert.match(body('openDemoRun'), /setup: decoded\.setup \}, \{ choose: true \}\);/);
-  assert.match(body('restoreReplay'), /\{ kept: true \}\);/);
   assert.doesNotMatch(body('runFileLine') + body('useReplay'), /runFileName/);
 });
 
-test('task 42: after a save the line shows the name the app answered, in place; a failed save changes nothing', async () => {
-  const S = await runState({ replay: { file: 'Opened.acrdrive' } });
+test('task 42: after a save the line shows the name the app answered, kept with the run; an answer without a name: no line; a failed save changes nothing', async () => {
+  const S = await runState({ replay: { file: 'Opened.acrdrive', copiedAt: 5 } });
   const r = await saveRunCall(S, { write: async name => ({ name: name.replace('.acrdrive', ' (2).acrdrive'), path: 'p' }) });
   r.saveRun();
   r.parts().input.value = 'My run';
   await r.parts().press();
   assert.equal(S.replay.file, 'My run (2).acrdrive', 'the name the app answered, not the one typed');
+  assert.equal(S.replay.copiedAt, null, 'the check mark of the old name goes');
   assert.deepEqual(r.log.fileLines, ['My run (2).acrdrive'], 'the line drawn again once');
+  assert.deepEqual(r.log.keptFiles, ['My run (2).acrdrive'], 'kept with the run');
+  // an answer with an empty name: the true name is not known, so no line (not the old one)
+  const E = await runState({ replay: { file: 'Opened.acrdrive' } });
+  const e = await saveRunCall(E, { write: async () => ({ name: '', path: 'p' }) });
+  e.saveRun();
+  await e.parts().press();
+  assert.equal(E.replay.file, null);
+  assert.deepEqual(e.log.fileLines, [null]);
   // a failure: the name and the line as they were
   const F = await runState({ replay: { file: 'Opened.acrdrive' } });
-  const f = await saveRunCall(F, { write: async () => { const e = new Error('x'); e.code = 'failed'; throw e; } });
+  const f = await saveRunCall(F, { write: async () => { const x = new Error('x'); x.code = 'failed'; throw x; } });
   f.saveRun();
   await f.parts().press();
   assert.equal(F.replay.file, 'Opened.acrdrive');
-  assert.deepEqual(f.log.fileLines, []);
-  // showRunFile replaces the line in the row, or takes it away
-  const row = { kids: [], prepend(n) { this.kids.unshift(n); } }, old = { removed: 0, remove() { this.removed++; } };
-  const show = pageFunction('S', 'document', 'runFileLine', `${body('showRunFile')}\nreturn showRunFile;`);
+  assert.deepEqual([f.log.fileLines, f.log.keptFiles], [[], []]);
+  // showRunFile replaces the line in the row, or takes it away, and draws the check mark from the run
+  const row = { kids: [], prepend(n) { this.kids.unshift(n); } }, old = { removed: 0, remove() { this.removed++; } }, copied = [];
+  const show = pageFunction('S', 'document', 'runFileLine', 'showCopied', `${body('showRunFile')}\nreturn showRunFile;`);
   const doc = { getElementById: id => ({ replaychecks: row, runfile: old })[id] ?? null };
-  show({ replay: { file: 'b.acrdrive' } }, doc, R => (R?.file ? { line: R.file } : null))();
-  assert.deepEqual([old.removed, row.kids], [1, [{ line: 'b.acrdrive' }]]);
-  show({ replay: { file: null } }, doc, () => null)();
+  const R1 = { file: 'b.acrdrive' };
+  show({ replay: R1 }, doc, R => (R?.file ? { line: R.file } : null), R => copied.push(R))();
+  assert.deepEqual([old.removed, row.kids, copied], [1, [{ line: 'b.acrdrive' }], [R1]]);
+  show({ replay: { file: null } }, doc, () => null, () => {})();
   assert.equal(old.removed, 2);
 });
 
-test('task 42: the line is the first thing in the marks\' row, the panel\'s bottom line; quiet, cut at its end, one click selects it all', () => {
+test('task 42: the line is the first thing in the marks\' row; quiet, cut at its end, one click selects it all; never under about 12 characters', () => {
   assert.match(body('renderReplayBar'), /h\('div', \{ class: 'replaychecks', id: 'replaychecks' \},\s*\/\/[^\n]*\n\s*runFileLine\(R\),/);
-  const rule = sel => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.]/g, '\\.')}\\{([^}]*)\\}`))?.[1] ?? '';
+  const rule = sel => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.()]/g, '\\$&')}\\{([^}]*)\\}`))?.[1] ?? '';
   assert.match(rule('.runfilename'), /user-select:all/);
   assert.match(rule('.runfilename'), /overflow:hidden;text-overflow:ellipsis;white-space:nowrap/);
   assert.match(rule('.runfilename'), /color:var\(--muted-text\)/);
-  assert.match(rule('.runfile'), /min-width:0/);
+  assert.match(rule('.runfile'), /min-width:12ch/);
+  assert.match(rule('.runfile'), /flex:1 1 12ch/);
   assert.match(rule('.runfile'), /margin-right:auto/);
-  assert.ok(css.includes('\n.replaychecks .exag{flex:none}\n'), 'the checkboxes keep their width, the name gives way');
-  // the line goes with the run: it is drawn from S.replay only, which Close empties and each new run replaces
-  assert.match(body('closeReplay'), /S\.replay = null;/);
-  assert.match(body('useReplay'), /S\.replay = \{ cols, run, setup,/);
+  assert.ok(css.includes('\n.replaychecks .exag{flex:none}\n'), 'the checkboxes keep their width');
+  assert.match(rule('.runfilecheck'), /^flex:none;.*white-space:nowrap/, 'the word never shrinks or wraps');
+  assert.match(rule('.runfilename'), /min-width:0;flex:0 1 auto/, 'the name gives way');
+  assert.match(rule('.runfilestatus'), /position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset\(50%\)/);
+  // with a name the row may wrap: the name first, on a line of its own above the checkboxes where both do not fit
+  assert.match(rule('.replaychecks:has(.runfile)'), /height:auto;min-height:20px;flex-wrap:wrap/);
+  assert.deepEqual(rule('.replaychecks').match(/height:[^;]*/g), ['height:20px'], 'without a name the row is as before');
 });
 
-test('task 42: "Copy the file name" in the six languages', () => {
-  const want = { de: 'Dateinamen kopieren', es: 'Copiar el nombre del archivo', fr: 'Copier le nom du fichier', it: 'Copia il nome del file',
-    ja: 'ファイル名をコピー', zh: '复制文件名' };
-  for (const [l, v] of Object.entries(want)) {
+test('task 42: "Copy the file name" and "Copied!" in the six languages', () => {
+  const want = { de: ['Dateinamen kopieren', 'Kopiert!'], es: ['Copiar el nombre del archivo', '¡Copiado!'],
+    fr: ['Copier le nom du fichier', 'Copié\u00a0!'], it: ['Copia il nome del file', 'Copiato!'], ja: ['ファイル名をコピー', 'コピーしました'], zh: ['复制文件名', '已复制'] };
+  for (const [l, [copy, copied]] of Object.entries(want)) {
     const t = JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
-    assert.equal(t['Copy the file name'], v, l);
+    assert.equal(t['Copy the file name'], copy, l);
+    assert.equal(t['Copied!'], copied, l);
   }
 });

@@ -3212,8 +3212,7 @@ function useReplay({ cols, run, setup = null }, { choose = false, kept = false, 
   RP.viewPointer = null; // drive round 157: the pointer over the view and the snap point on a track, from before
   RP.trackSnap = null;
   S.replay = { cols, run, setup, replay: null, marks: [], hits: null, check: null, states: null, time: cols.t[0] ?? 0, playing: false, dir: 1, speed: replaySpeed() };
-  // task 42: the name of the file the run came from (null: recorded, a demo, or kept in the browser, which keeps no file's name;
-  // runFileLine)
+  // task 42: the name of the file the run came from (null: recorded, a demo, kept without one; runFileLine), never a path
   S.replay.file = fileNameOnly(file);
   S.replay.lengthM = runLengthM(cols); // the length shown in the player's row, once per run
   S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) }; // the game's stage clock (null: the run has none), once per run
@@ -3341,12 +3340,13 @@ async function claimTab(carModel) {
   }
 }
 
-/** Keep the run in the browser, under this tab's key: its columns, car, stage, start, the setup its file held (null: none)
- *  and when it was kept (keptAt, drive round 146). */
+/** Keep the run in the browser, under this tab's key: its columns, car, stage, start, the setup its file held (null: none),
+ *  the name of the file it came from (task 42: the name only, never a path; null: none) and when it was kept (keptAt, drive
+ *  round 146). */
 function keepReplay() {
   const R = S.replay;
   const value = { version: REPLAY_KEPT_VERSION, carModel: S.game.replay.carModel, track: R.run.track, started: R.run.started.getTime(), cols: sentColumns(R.cols),
-    setup: R.setup, app: R.run.app, keptAt: Date.now() };
+    setup: R.setup, app: R.run.app, file: fileNameOnly(R.file), keptAt: Date.now() };
   tabRunKey.then(key => store.put(key, value))
     .catch(e => console.warn('The run could not be kept in the browser:', e));
 }
@@ -3372,7 +3372,7 @@ async function restoreReplay() {
   if (kept?.carModel !== S.game.replay.carModel) return;
   try {
     // its setup comes back too (a run kept before setups were saved has none); the setup on screen stays
-    useReplay({ cols: kept.cols, run: { track: kept.track, started: new Date(kept.started), app: appVersionText(kept.app) }, setup: readRunSetup(kept.setup) }, { kept: true });
+    useReplay({ cols: kept.cols, run: { track: kept.track, started: new Date(kept.started), app: appVersionText(kept.app) }, setup: readRunSetup(kept.setup) }, { kept: true, file: kept.file });
   } catch (e) {
     console.warn('The kept run could not be shown:', e);
     S.replay = null;
@@ -3814,7 +3814,10 @@ function saveRun() {
         dlg.close();
         if (S.replay !== R) return; // closed or replaced meanwhile: nothing to say on this page
         DF.saved = done.name;
-        R.file = fileNameOnly(done.name) ?? R.file; // task 42: the run's file is now the one written, under the name the app answered
+        // task 42: the run's file is now the one written, under the name the app answered (none: not known, no line); kept with the run
+        R.file = fileNameOnly(done.name);
+        R.copiedAt = null;
+        keepReplay();
         showRunFile();
         showSaveError();
       } catch (e) {
@@ -4178,47 +4181,73 @@ function fileNameOnly(name) {
 const COPIED_MS = 1500;
 // a press that moves further than this before it is let go is a drag (a selection), not a click that copies (px)
 const COPY_DRAG_PX = 4;
+// the one timer that ends the check mark; it finds the mark by its id when it runs, so it never touches a removed line
 let copiedTimer = 0;
 
 /**
  * The line with the run file's name, at the left end of the row of the marks' checkboxes (the panel's bottom line):
- * null when the run did not come from a file (recorded and not saved, a demo run). One click on the name, or Enter or
- * Space on it, selects it whole and copies it (copyRunFile); a drag that starts on it copies nothing. Cut with an
- * ellipsis at its end on screen when it does not fit (app.css .runfilename); the copy is always the whole name.
+ * null when the run did not come from a file (recorded and not saved, a demo run, a run kept without a name). One click
+ * on the name selects it whole and copies it (copyRunFile); a drag that starts on it copies nothing. Enter or Space copy
+ * only when the keyboard put the focus there (focusByKeyboard): after a mouse click Space plays and pauses, as
+ * everywhere else outside a field. Cut with an ellipsis at its end on screen when it does not fit (app.css
+ * .runfilename); the copy is always the whole name. The check mark is drawn from R.copiedAt, so a new drawing of the bar
+ * within COPIED_MS keeps it.
  */
 function runFileLine(R) {
   const name = R?.file;
   if (!name) return null;
   const label = tr('Copy the file name');
-  const check = h('span', { class: 'runfilecheck', id: 'runfilecheck', 'aria-hidden': 'true', hidden: true, html: COPIED_ICON });
+  // the mark and the word "Copied!" after a copy that worked; a reader hears the word once, from runfilestatus (empty when drawn)
+  const check = h('span', { class: 'runfilecheck', id: 'runfilecheck', 'aria-hidden': 'true', hidden: !(copiedLeft(R) > 0) },
+    h('span', { class: 'runfileicon', html: COPIED_ICON }), h('span', { class: 'runfileword' }, tr('Copied!')));
+  const said = h('span', { class: 'runfilestatus', id: 'runfilestatus', role: 'status' });
   let down = null;
   const text = h('span', { class: 'runfilename', id: 'runfilename', role: 'button', tabindex: '0', title: label, 'aria-label': `${label}: ${name}`,
     onpointerdown: e => { down = [e.clientX, e.clientY]; },
+    onpointercancel: () => { down = null; },
     onclick: e => {
-      const moved = down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > COPY_DRAG_PX;
+      // a click made by a reader or the keyboard (detail 0) has no press of its own: a press kept from before does not count
+      const moved = e.detail !== 0 && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > COPY_DRAG_PX;
       down = null;
-      if (!moved) copyRunFile(name, text, check);
+      if (!moved) copyRunFile(R, text);
     },
     onkeydown: e => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if ((e.key !== 'Enter' && e.key !== ' ') || !focusByKeyboard) return;
       e.preventDefault();
-      copyRunFile(name, text, check);
+      copyRunFile(R, text);
     } }, name);
-  return h('div', { class: 'runfile', id: 'runfile' }, text, check);
+  return h('div', { class: 'runfile', id: 'runfile' }, text, check, said);
 }
 
-/** Select the name whole, then put it on the clipboard; after a copy that worked, the check mark for COPIED_MS. When the
- *  clipboard refuses (or there is none), the name stays selected, for Ctrl+C, and no check mark shows. */
-async function copyRunFile(name, text, check) {
+/** How long the run's check mark has still to show (ms; 0 or less: none). */
+const copiedLeft = R => (R?.copiedAt == null ? 0 : COPIED_MS - (Date.now() - R.copiedAt));
+
+/** Select the name whole, then put it on the clipboard; after a copy that worked, the check mark for COPIED_MS from now
+ *  (a second copy starts them again), with the word "Copied!", which a reader hears from the status line. When the
+ *  clipboard refuses (or there is none), the name stays selected, for Ctrl+C, and no mark and no word show. */
+async function copyRunFile(R, text) {
   window.getSelection?.()?.selectAllChildren(text);
   try {
-    await navigator.clipboard.writeText(name);
+    await navigator.clipboard.writeText(R.file);
   } catch {
     return;
   }
-  check.hidden = false;
+  R.copiedAt = Date.now();
+  showCopied(R);
+  const said = S.replay === R && document.getElementById('runfilestatus');
+  if (said) said.textContent = tr('Copied!');
+}
+
+/** The check mark and its word on the page as R.copiedAt says (the status line emptied when they go), and the timer that ends it; for the run on screen only. */
+function showCopied(R) {
   clearTimeout(copiedTimer);
-  copiedTimer = setTimeout(() => { check.hidden = true; }, COPIED_MS);
+  copiedTimer = 0;
+  if (S.replay !== R) return;
+  const left = copiedLeft(R), check = document.getElementById('runfilecheck');
+  if (check) check.hidden = !(left > 0);
+  const said = left > 0 ? null : document.getElementById('runfilestatus');
+  if (said) said.textContent = '';
+  if (left > 0) copiedTimer = setTimeout(() => showCopied(R), left);
 }
 
 /** The file name's line again, in place (after a save gave the run a file, or another name). */
@@ -4228,6 +4257,7 @@ function showRunFile() {
   document.getElementById('runfile')?.remove();
   const line = runFileLine(S.replay);
   if (line) row.prepend(line);
+  showCopied(S.replay);
 }
 
 /** A step button: one sample each press, repeated while it is held. */
