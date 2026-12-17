@@ -1,4 +1,14 @@
 {
  "version": 1,
- "runs": []
+ "runs": [
+  {
+   "id": "stratos-wales",
+   "file": "stratos-wales.acrdrive.gz",
+   "carModel": "Lancia Stratos HF",
+   "track": "Wales Hafren Forest",
+   "lengthM": 6474.8,
+   "seconds": 270.2,
+   "bytes": 32522888
+  }
+ ]
 }

@@ -379,7 +379,8 @@ The site can ship a few runs to try the replay with. They are in `demo-runs/`: `
 shown: id, car model, stage, length, seconds and size of each) and one `<id>.acrdrive.gz` per entry, a run file
 gzipped. With no run open, the row under the 3D view shows the demos of the page's car at its right end, with or without
 the app. A demo is fetched only when its link is clicked, never before, and it opens as a picked file does. It sends the
-demo events named under "What the page counts" above. The list is empty until a demo is added.
+demo events named under "What the page counts" above. Today there is one: the Lancia
+Stratos on Wales Hafren Forest.
 
 `node tools/demo_runs.mjs` keeps the folder (no dependencies; `--dir <folder>` uses another folder):
 
@@ -396,7 +397,7 @@ name from the player's own save file, so `--setup-name` is required when the run
 the start (it becomes 12:00:00 UTC on the same date, or the time given with `--started <ISO time>`). The columns are copied as
 they are. The car model must be one the site replays (`setups-data/replay-cars.json`).
 
-A run is about 110 KB per second of driving, about 70 KB once gzipped, so a 3 minute demo is about 12 MB. GitHub refuses
+A run is about 181 KB per second of driving, about 120 KB once gzipped, so a 3 minute demo is about 22 MB. GitHub refuses
 files over 100 MB.
 
 ### Companion app

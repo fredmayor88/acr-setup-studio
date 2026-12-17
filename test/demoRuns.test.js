@@ -362,14 +362,13 @@ test('the tool: no command or --help gives the usage; a wrong command gives it w
 
 // ------------------------------------------------------------------ the shipped folder
 
-test('the shipped folder: check passes (today an empty list and no other file); *.gz is binary in .gitattributes', () => {
+test('the shipped folder: check passes, every file is in the list; *.gz is binary in .gitattributes', () => {
   const r = spawnSync(process.execPath, [TOOL, 'check'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const idx = JSON.parse(readFileSync(join(ROOT, 'demo-runs', 'index.json'), 'utf8'));
   assert.equal(idx.version, 1);
-  assert.deepEqual(idx.runs, [], 'the list is empty in this round');
-  assert.deepEqual(readdirSync(join(ROOT, 'demo-runs')), ['index.json']);
-  assert.equal(readFileSync(join(ROOT, 'demo-runs', 'index.json'), 'utf8'), '{\n "version": 1,\n "runs": []\n}\n');
+  assert.deepEqual(idx.runs.map(d => [d.id, d.carModel, d.track]), [['stratos-wales', 'Lancia Stratos HF', 'Wales Hafren Forest']]);
+  assert.deepEqual(readdirSync(join(ROOT, 'demo-runs')).sort(), ['index.json', ...idx.runs.map(d => d.file)].sort());
   assert.match(readFileSync(join(ROOT, '.gitattributes'), 'utf8'), /^\*\.gz binary$/m);
 });
 
@@ -383,7 +382,7 @@ test('the README describes the demo runs: the folder, the commands, the renamed 
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8').replace(/\s+/g, ' ');
   for (const text of ['### Demo runs', 'A demo is fetched only when its link is clicked', 'node tools/demo_runs.mjs add', 'node tools/demo_runs.mjs remove',
     'node tools/demo_runs.mjs move', 'node tools/demo_runs.mjs list', 'node tools/demo_runs.mjs check', '--setup-name', '12:00:00 UTC',
-    'about 70 KB once gzipped', 'GitHub refuses files over 100 MB']) assert.ok(readme.includes(text), text);
+    'about 120 KB once gzipped', 'GitHub refuses files over 100 MB']) assert.ok(readme.includes(text), text);
 });
 
 test('fetchDemo: a signal aborted while the body arrives rejects, and the bytes are not gunzipped', async () => {
