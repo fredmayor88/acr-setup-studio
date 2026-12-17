@@ -25,7 +25,7 @@ import { CompanionError, connectFailure, createCompanion, permissionState, refus
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
 import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox, runLine, runs, noRunText, otherCarLine, dragSpan, followSpan, gAt, gearText, ggClamp, ggHandScale, ggStagePoints, ggScale, ggSpan, ggWheel, ground, join, mapAround, mapPick, runMarks, recordTime, trackPick, keyForReplay, typingIn, clickUndo, fastDoubleClick, mapPan, mapReach, mapZoom, panSpan, playKey,
-  playStep, runLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
+  playStep, runLengthM, runDistances, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlipAround,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptRunsText, MAP_PUSH_GAP, mapPush, clockText,
   END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark, readyColumns, sentColumns } from './telemetry.js';
@@ -3216,6 +3216,7 @@ function useReplay({ cols, run, setup = null }, { choose = false, kept = false, 
   // task 42: the name of the file the run came from (null: recorded, a demo, kept without one; runFileLine), never a path
   S.replay.file = fileNameOnly(file);
   S.replay.lengthM = runLengthM(cols); // the length shown in the player's row, once per run
+  S.replay.distances = runDistances(cols); // task 48: the path driven to each record, for a press on a mark (seekTo), once per run
   S.replay.stage = { times: stageTimes(cols), result: stageResult(cols) }; // the game's stage clock (null: the run has none), once per run
   S.errors = {}; // the setup is locked now: a field's unfinished text is dropped, and the field shows the setup's value
   RL.state = 'closed';
@@ -4506,15 +4507,15 @@ function togglePlay(dir = 1) {
   updateReplayControls();
 }
 
-/** The time at a pointer on the timeline, within the visible span; drive round 156: near a shown pink or yellow mark, the
- *  mark's start (snapToMark), held inside the run. */
+/** The time at a pointer on the timeline, within the visible span; drive round 156: near a shown pink or yellow mark,
+ *  task 48: where the car was MARK_LEAD_M (3 m) before the mark's start (snapToMark), held inside the run. */
 function seekTo(e) {
   const R = S.replay;
   if (!R?.replay) return;
   const r = e.currentTarget.getBoundingClientRect(), width = r.width || 1;
   const f = Math.max(0, Math.min(1, (e.clientX - r.left) / width));
   const from = RP.zoom ? RP.zoom.from : R.cols.t[0], to = RP.zoom ? RP.zoom.to : R.cols.t[R.cols.n - 1];
-  const time = snapToMark(from + f * (to - from), R.marks, shownMarkKinds(), (to - from) / width);
+  const time = snapToMark(from + f * (to - from), R.marks, shownMarkKinds(), (to - from) / width, R.cols, R.distances);
   R.time = Math.max(R.cols.t[0], Math.min(R.cols.t[R.cols.n - 1], time));
   RP.dirty = true;
   updateReplayControls();

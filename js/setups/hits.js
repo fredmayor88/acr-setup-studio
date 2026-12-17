@@ -268,9 +268,9 @@ export function hitForceText(N, inKN) {
 
 /**
  * The hit whose arrow the replay shows at `time` (s, the recording's time shown): the newest hit whose mark has begun
- * (its `from`, where a press or a drag on the mark puts the time: telemetry.js snapToMark), while `time` is within
- * ARROW_MIN_S or the mark's length (to - from), whichever is longer, of its `from`, and only when it has a direction
- * (hits from the push up alone have none). A newer hit takes the place of an older one at once, also one without a
+ * (its `from`; a press or a drag on the mark lands 3 m before it, telemetry.js snapToMark, so the arrow shows when the
+ * replay reaches the mark), while `time` is within ARROW_MIN_S or the mark's length (to - from), whichever is longer,
+ * of its `from`, and only when it has a direction (hits from the push up alone have none). A newer hit takes the place of an older one at once, also one without a
  * direction (then none shows). It depends on `time` alone: the same playing, paused, after a press, a drag or a step,
  * forwards or backwards. -> the hit | null
  */

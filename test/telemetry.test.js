@@ -10,7 +10,7 @@ import { pinRoom, keptRunsText, VIEW_MIN_WIDTH, PIN_MARGIN, PIN_LEAST } from '..
 import { dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, VIEW_WINDOW_MARGIN, mapPush, MAP_PUSH_GAP, clockText } from '../js/setups/telemetry.js';
 import { ggWheel, ggHandScale, GG_SCALE_MIN, GG_SCALE_MAX, GG_SCALE_STEP } from '../js/setups/telemetry.js';
 import { bodyPush, hitMarks, PUSH_SPAN, PUSH_MEAN, PUSH_MIN_KMH, PUSH_MIN_RECORDS, HIT_SHARE, HIT_JOIN_S, HIT_PAD_S } from '../js/setups/telemetry.js';
-import { snapToMark, MARK_SNAP_PX, HIT_MARK_H, HIT_MARK_MIN_W, END_MARK_MIN_W } from '../js/setups/telemetry.js';
+import { snapToMark, markNear, timeBefore, MARK_LEAD_M, MARK_LEAD_MAX_S, MARK_SNAP_PX, HIT_MARK_H, HIT_MARK_MIN_W, END_MARK_MIN_W } from '../js/setups/telemetry.js';
 
 const still = () => readFileSync(new URL('./fixtures/replay-still.bin', import.meta.url));
 // The records of the still fixture as separate copies, so a test can drop, repeat or change one.
@@ -3650,54 +3650,154 @@ test('drive round 156 (C1): bodyPush: a record with a NaN load and a repeated ti
   for (let i = 0; i < run.n; i++) assert.ok(Number.isFinite(r.push[i]), `run: record ${i}: ${r.push[i]}`);
 });
 
-test('drive round 156 (B): snapToMark: a pink or yellow mark shown, within MARK_SNAP_PX of its drawn span: its start; else the time', () => {
+test('drive round 156 (B): markNear: a pink or yellow mark shown, within MARK_SNAP_PX of its drawn span (task 48: the mark, which snapToMark lands before); else none', () => {
+  // the mark's start, or the time when none counts: what snapToMark gave before task 48, the same choice of mark
+  const pick = (time, marks, kinds, spp, px) => markNear(time, marks, kinds, spp, px)?.from ?? time;
   assert.deepEqual([MARK_SNAP_PX, HIT_MARK_H, HIT_MARK_MIN_W, END_MARK_MIN_W], [5, 12, 4, 3]);
   const all = ['air', 'bump', 'end', 'hit'], spp = 1 / 128, px = 5 * spp; // 128 px a second
   const hit = { kind: 'hit', wheel: -1, from: 5, to: 5.25, peak: 9000 };
   // inside the drawn span
-  for (const t of [5, 5.125, 5.25]) assert.equal(snapToMark(t, [hit], all, spp), 5, `at ${t}`);
+  for (const t of [5, 5.125, 5.25]) assert.equal(pick(t, [hit], all, spp), 5, `at ${t}`);
   // just inside and just outside 5 px on each side
-  assert.equal(snapToMark(5 - px + 1e-6, [hit], all, spp), 5, 'left, just inside');
-  assert.equal(snapToMark(5 - px - 1e-6, [hit], all, spp), 5 - px - 1e-6, 'left, just outside');
-  assert.equal(snapToMark(5.25 + px - 1e-6, [hit], all, spp), 5, 'right, just inside');
-  assert.equal(snapToMark(5.25 + px + 1e-6, [hit], all, spp), 5.25 + px + 1e-6, 'right, just outside');
-  assert.equal(snapToMark(5.25 + px, [hit], all, spp), 5, 'exactly 5 px counts');
+  assert.equal(pick(5 - px + 1e-6, [hit], all, spp), 5, 'left, just inside');
+  assert.equal(pick(5 - px - 1e-6, [hit], all, spp), 5 - px - 1e-6, 'left, just outside');
+  assert.equal(pick(5.25 + px - 1e-6, [hit], all, spp), 5, 'right, just inside');
+  assert.equal(pick(5.25 + px + 1e-6, [hit], all, spp), 5.25 + px + 1e-6, 'right, just outside');
+  assert.equal(pick(5.25 + px, [hit], all, spp), 5, 'exactly 5 px counts');
   // px given
-  assert.equal(snapToMark(5 - 8 * spp, [hit], all, spp, 10), 5, '10 px');
-  assert.equal(snapToMark(5 - 8 * spp, [hit], all, spp), 5 - 8 * spp, '8 px off, 5 px wide');
+  assert.equal(pick(5 - 8 * spp, [hit], all, spp, 10), 5, '10 px');
+  assert.equal(pick(5 - 8 * spp, [hit], all, spp), 5 - 8 * spp, '8 px off, 5 px wide');
   // two marks near: the nearer wins
   const end = { kind: 'end', wheel: 2, from: 5.5, to: 5.75 };
-  assert.equal(snapToMark(5.25 + 2 * spp, [hit, end], all, spp), 5, 'nearer the hit');
-  assert.equal(snapToMark(5.5 - 2 * spp, [hit, end], all, spp), 5.5, 'nearer the end mark');
-  assert.equal(snapToMark(5.5 - 2 * spp, [end, hit], all, spp), 5.5, 'the order of the marks does not matter');
+  assert.equal(pick(5.25 + 2 * spp, [hit, end], all, spp), 5, 'nearer the hit');
+  assert.equal(pick(5.5 - 2 * spp, [hit, end], all, spp), 5.5, 'nearer the end mark');
+  assert.equal(pick(5.5 - 2 * spp, [end, hit], all, spp), 5.5, 'the order of the marks does not matter');
   // the same distance (both 0, the time in both): the one whose start is nearer the time
   const long = { kind: 'hit', wheel: -1, from: 4, to: 6, peak: 9000 };
-  assert.equal(snapToMark(5.625, [long, end], all, spp), 5.5);
-  assert.equal(snapToMark(5.625, [end, long], all, spp), 5.5);
+  assert.equal(pick(5.625, [long, end], all, spp), 5.5);
+  assert.equal(pick(5.625, [end, long], all, spp), 5.5);
   // the same distance on either side: the start nearer the time
   const before = { kind: 'hit', wheel: -1, from: 4.5, to: 5 - 4 * spp, peak: 9000 }, after = { kind: 'end', wheel: 0, from: 5 + 4 * spp, to: 6 };
-  assert.equal(snapToMark(5, [before, after], all, spp), 5 + 4 * spp);
-  assert.equal(snapToMark(5, [after, before], all, spp), 5 + 4 * spp);
+  assert.equal(pick(5, [before, after], all, spp), 5 + 4 * spp);
+  assert.equal(pick(5, [after, before], all, spp), 5 + 4 * spp);
   // air and bump marks never, whatever kinds holds
-  for (const kind of ['air', 'bump']) assert.equal(snapToMark(5.1, [{ kind, wheel: 0, from: 5, to: 5.25 }], all, spp), 5.1, kind);
+  for (const kind of ['air', 'bump']) assert.equal(pick(5.1, [{ kind, wheel: 0, from: 5, to: 5.25 }], all, spp), 5.1, kind);
   // a kind not in kinds never
-  assert.equal(snapToMark(5.1, [hit], ['air', 'bump', 'end'], spp), 5.1, 'hits not shown');
-  assert.equal(snapToMark(5.6, [end], ['hit'], spp), 5.6, 'end marks not shown');
-  assert.equal(snapToMark(5.1, [hit, end], [], spp), 5.1, 'none shown');
-  assert.equal(snapToMark(5.1, [], all, spp), 5.1, 'no mark');
+  assert.equal(pick(5.1, [hit], ['air', 'bump', 'end'], spp), 5.1, 'hits not shown');
+  assert.equal(pick(5.6, [end], ['hit'], spp), 5.6, 'end marks not shown');
+  assert.equal(pick(5.1, [hit, end], [], spp), 5.1, 'none shown');
+  assert.equal(pick(5.1, [], all, spp), 5.1, 'no mark');
   // a mark shorter than its least width: the drawn width (4 px a hit, 3 px an end mark)
   const short = { kind: 'hit', wheel: -1, from: 3, to: 3 + spp / 8, peak: 9000 };
-  assert.equal(snapToMark(3 + 9 * spp - 1e-6, [short], all, spp), 3, 'a hit drawn 4 px wide');
-  assert.equal(snapToMark(3 + 9 * spp + 1e-6, [short], all, spp), 3 + 9 * spp + 1e-6);
+  assert.equal(pick(3 + 9 * spp - 1e-6, [short], all, spp), 3, 'a hit drawn 4 px wide');
+  assert.equal(pick(3 + 9 * spp + 1e-6, [short], all, spp), 3 + 9 * spp + 1e-6);
   const dot = { kind: 'end', wheel: 1, from: 3, to: 3 };
-  assert.equal(snapToMark(3 + 8 * spp - 1e-6, [dot], all, spp), 3, 'an end mark drawn 3 px wide');
-  assert.equal(snapToMark(3 + 8 * spp + 1e-6, [dot], all, spp), 3 + 8 * spp + 1e-6);
+  assert.equal(pick(3 + 8 * spp - 1e-6, [dot], all, spp), 3, 'an end mark drawn 3 px wide');
+  assert.equal(pick(3 + 8 * spp + 1e-6, [dot], all, spp), 3 + 8 * spp + 1e-6);
   // zoomed in (fewer seconds a pixel): the same 5 px are a shorter time
-  assert.equal(snapToMark(4.97, [hit], all, 0.01), 5, '3 px off at 100 px a second');
-  assert.equal(snapToMark(4.97, [hit], all, 0.001), 4.97, '30 px off at 1000 px a second');
-  assert.equal(snapToMark(4.997, [hit], all, 0.001), 5, '3 px off at 1000 px a second');
+  assert.equal(pick(4.97, [hit], all, 0.01), 5, '3 px off at 100 px a second');
+  assert.equal(pick(4.97, [hit], all, 0.001), 4.97, '30 px off at 1000 px a second');
+  assert.equal(pick(4.997, [hit], all, 0.001), 5, '3 px off at 1000 px a second');
   // seconds a pixel not a number over 0: the time
-  for (const bad of [0, -0.01, NaN, Infinity, undefined, null, '0.01']) assert.equal(snapToMark(5.1, [hit], all, bad), 5.1, String(bad));
+  for (const bad of [0, -0.01, NaN, Infinity, undefined, null, '0.01']) assert.equal(pick(5.1, [hit], all, bad), 5.1, String(bad));
+});
+
+/** Task 48: a run at a speed per record (km/h; speedKmh[i] covers the step from record i - 1 to i, as in runDistances),
+ *  its times t. -> { cols, D: runDistances } */
+function leadRun(t, kmh) {
+  const n = t.length, cols = { n, t: Float64Array.from(t), speedKmh: Float32Array.from(t, (_, i) => kmh(t[i], i)) };
+  return { cols, D: runDistances(cols) };
+}
+/** The distance at time x, linear between the records around it (no distance across a hole). */
+function distanceAt({ cols, D }, x) {
+  let j = 0;
+  while (j + 1 < cols.n && cols.t[j + 1] <= x) j++;
+  if (j + 1 >= cols.n || cols.t[j + 1] - cols.t[j] > RECORD_GAP_S) return D[j];
+  return D[j] + (D[j + 1] - D[j]) * (x - cols.t[j]) / (cols.t[j + 1] - cols.t[j]);
+}
+const steps = (n, dt = 0.01) => Array.from({ length: n }, (_, i) => i * dt);
+
+test('task 48: timeBefore: the latest time the car was MARK_LEAD_M (3 m) along its path before, at most MARK_LEAD_MAX_S (3 s) back, not before the run or across a hole', () => {
+  assert.deepEqual([MARK_LEAD_M, MARK_LEAD_MAX_S], [3, 3]);
+  // a steady 72 km/h (20 m/s): 3 m is 0.15 s, on a record and between two records
+  const steady = leadRun(steps(1001), () => 72);
+  near(timeBefore(steady.cols, steady.D, 5, 3), 4.85, 1e-9, 'on a record');
+  near(timeBefore(steady.cols, steady.D, 5.005, 3), 4.855, 1e-9, 'between two records');
+  near(timeBefore(steady.cols, steady.D, 5, 1), 4.95, 1e-9, '1 m');
+  assert.equal(timeBefore(steady.cols, steady.D, 5, 0), 5, '0 m: the time itself');
+  // a changing speed: 36 km/h (10 m/s) up to 2 s, then 108 km/h (30 m/s): 1.5 m after 2 s, the other 1.5 m before
+  const two = leadRun(steps(1001), x => (x <= 2 + 1e-9 ? 36 : 108));
+  near(timeBefore(two.cols, two.D, 2.05, 3), 1.85, 1e-9, 'across the change of speed');
+  near(timeBefore(two.cols, two.D, 3, 3), 2.9, 1e-9, 'after it');
+  // speeding up the whole time: the distance at the landing is 3 m less, and the latest such time
+  const up = leadRun(steps(1001), x => 20 + 30 * x);
+  for (const x of [1, 4.567, 9]) {
+    const at = timeBefore(up.cols, up.D, x, 3);
+    near(distanceAt(up, x) - distanceAt(up, at), 3, 1e-9, `speeding up, at ${x}`);
+  }
+  // a stand before the mark: 3 s back at most; creeping too
+  const stand = leadRun(steps(1001), x => (x > 2 && x <= 5.5 + 1e-9 ? 0 : 72));
+  near(timeBefore(stand.cols, stand.D, 5.5, 3), 2.5, 1e-9, 'stood for 3.5 s');
+  near(timeBefore(stand.cols, stand.D, 4, 3), 1.85, 1e-9, 'stood for 2 s: 3 m before the stand, within 3 s');
+  near(timeBefore(stand.cols, stand.D, 5.6, 3), 2.6, 1e-9, '2 m since the stand: 3 s back');
+  const creep = leadRun(steps(1001), () => 1);
+  near(timeBefore(creep.cols, creep.D, 6, 3), 3, 1e-9, 'creeping at 1 km/h');
+  // the run's start: never before the first record
+  const late = leadRun(steps(1001).map(x => x + 100), () => 72);
+  assert.equal(timeBefore(late.cols, late.D, 100.1, 3), 100, '2 m after the start');
+  near(timeBefore(late.cols, late.D, 100.15, 3), 100, 1e-9, 'exactly 3 m after it');
+  near(timeBefore(late.cols, late.D, 100.2, 3), 100.05, 1e-9);
+  // a hole in the recording (0.5 s, over RECORD_GAP_S): not across it, the first record after it
+  const holed = leadRun(steps(1001).map(x => (x > 3 + 1e-9 ? x + 0.49 : x)), () => 72); // 3.00, then 3.50
+  assert.equal(timeBefore(holed.cols, holed.D, 3.55, 3), holed.cols.t[301], '1 m after the hole: its first record');
+  near(holed.cols.t[301], 3.5, 1e-9, 'the first record after the hole');
+  near(timeBefore(holed.cols, holed.D, 3.7, 3), 3.55, 1e-9, '4 m after it: not the hole\'s business');
+  near(timeBefore(holed.cols, holed.D, 3, 3), 2.85, 1e-9, 'before the hole');
+  // a time inside the hole: the distance stands there, and the landing is the same as at its first record
+  near(timeBefore(holed.cols, holed.D, 3.2, 3), 2.85, 1e-9, 'in the hole');
+});
+
+test('task 48: snapToMark: a counting mark lands MARK_LEAD_M before its start (timeBefore); no mark near, the pointer\'s time; a press that moves stays', () => {
+  const all = ['end', 'hit'], spp = 1 / 128, px = 5 * spp;
+  const hit = { kind: 'hit', wheel: -1, from: 5, to: 5.25, peak: 9000 };
+  const { cols, D } = leadRun(steps(1001), () => 72);
+  for (const x of [5 - px + 1e-6, 5, 5.1, 5.25, 5.25 + px]) near(snapToMark(x, [hit], all, spp, cols, D), 4.85, 1e-9, `at ${x}`);
+  assert.equal(snapToMark(5 - px - 1e-6, [hit], all, spp, cols, D), 5 - px - 1e-6, 'no mark near');
+  assert.equal(snapToMark(5.1, [hit], ['end'], spp, cols, D), 5.1, 'hits not shown');
+  // a press, then a move by one pixel: the same place, no jump; held still: where it landed
+  const first = snapToMark(5.1, [hit], all, spp, cols, D);
+  assert.equal(snapToMark(5.1 + spp, [hit], all, spp, cols, D), first);
+  assert.equal(snapToMark(5.1, [hit], all, spp, cols, D), first);
+  // the px argument as before
+  near(snapToMark(5 - 8 * spp, [hit], all, spp, cols, D, 10), 4.85, 1e-9, '10 px');
+  // the result inside the run: a mark 1 m after the run's start lands on the first record
+  assert.equal(snapToMark(0.05, [{ kind: 'end', wheel: 0, from: 0.05, to: 0.1 }], all, spp, cols, D), 0);
+  // the choice of the mark is markNear's: the nearer one
+  const end = { kind: 'end', wheel: 1, from: 5.5, to: 5.6 };
+  near(snapToMark(5.5 - 2 * spp, [hit, end], all, spp, cols, D), 5.35, 1e-9, 'nearer the end mark');
+});
+
+test('task 48: a recorded run (replay-run.bin): a press on each body hit lands 3 m before it, also by the positions driven', async () => {
+  const { readyColumns } = await import('../js/setups/telemetry.js');
+  const { bodyHits } = await import('../js/setups/hits.js');
+  const cols = readyColumns(columns(readFileSync(new URL('./fixtures/replay-run.bin', import.meta.url))));
+  const hits = bodyHits(cols), D = runDistances(cols), P = cols.tyreContactPoint, T = cols.t;
+  assert.equal(hits.length, 4);
+  const below = x => { let i = 0; while (i + 1 < cols.n && T[i + 1] <= x) i++; return i; };
+  const between = (x, f) => { const i = below(x), k = (x - T[i]) / (T[i + 1] - T[i]), a = f(i), b = f(i + 1); return a.map((v, j) => v + (b[j] - v) * k); };
+  // the place seen from above: the middle of the four contact points (x, z), as the map takes it
+  const place = i => [0, 2].map(k => (P[i * 12 + k] + P[i * 12 + 3 + k] + P[i * 12 + 6 + k] + P[i * 12 + 9 + k]) / 4);
+  for (const h of hits) {
+    const land = snapToMark(h.from + 0.01, hits, ['hit'], 0.06, cols, D); // 60 ms a pixel: about the whole run on 1000 px
+    assert.ok(land < h.from && land >= T[0], `${land} before ${h.from}`);
+    near(between(h.from, i => [D[i]])[0] - between(land, i => [D[i]])[0], 3, 1e-6, `by runDistances, hit at ${h.from}`);
+    // the path through the recorded places, from the landing to the mark
+    let path = 0, last = between(land, place);
+    for (let i = below(land) + 1; T[i] <= h.from; i++) { const q = place(i); path += Math.hypot(q[0] - last[0], q[1] - last[1]); last = q; }
+    const end = between(h.from, place);
+    path += Math.hypot(end[0] - last[0], end[1] - last[1]);
+    near(path, 3, 0.05, `by the places, hit at ${h.from}`);
+  }
 });
 
 test('drive round 154 (A3): wheelStates: 3 the bump stop fully pressed in, 4 a hit on the body (all four wheels), 4 over 3 over 1 over 2; `kinds` leaves kinds out; the default is all four', () => {

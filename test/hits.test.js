@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrowHitAt, ARROW_MIN_S, bodyHits, carAxes, forcePush, fullStep, hitsFromForces, BEFORE_KMH, FULL_STEP_S, JOIN_GAP_S,
   LEAST_CHANGE, PEAK_SHARE, STEADY } from '../js/setups/hits.js';
-import { bodyPush, hitMarks, HIT_PAD_S, leastSquares, median, PUSH_FIT_MISS, PUSH_FIT_ROUNDS, snapToMark } from '../js/setups/telemetry.js';
+import { bodyPush, hitMarks, HIT_PAD_S, leastSquares, median, PUSH_FIT_MISS, PUSH_FIT_ROUNDS, snapToMark, runDistances } from '../js/setups/telemetry.js';
 
 const G = 9.81, MASS = 1100, STEP = 0.003;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} not within ${tol} of ${b}`);
@@ -206,20 +206,23 @@ test('arrowHitAt: the newest hit with a direction, from its mark\'s start for AR
   assert.deepEqual(times.map(t => arrowHitAt(hits, t)), [b, b, a, null]);
 });
 
-test('a press or a drag on a hit\'s mark shows that hit\'s arrow at once; on a mark without a direction, none (not the hit before\'s)', () => {
+test('a press or a drag on a hit\'s mark lands 3 m before it (task 48), before its arrow; the arrow shows from the mark\'s start; on a mark without a direction, none (not the hit before\'s)', () => {
   // three hits 0.2 s apart, the middle one of several pushes
   const W = MASS * G, three = t => (t > 9 - 1e-9 && t < 9.03 - 1e-9 ? [-3 * W, 0, 0]
     : t > 9.2 - 1e-9 && t < 9.215 - 1e-9 ? [-3 * W, 0, 0] : t > 9.23 - 1e-9 && t < 9.245 - 1e-9 ? [0, 0, -3 * W]
       : t > 9.4 - 1e-9 && t < 9.43 - 1e-9 ? [0, 0, 3 * W] : [0, 0, 0]);
-  const hits = bodyHits(run({ push: three }));
+  const cols = run({ push: three }), hits = bodyHits(cols), D = runDistances(cols);
   assert.deepEqual(hits.map(h => h.direction === null), [false, true, false]);
   const perPx = 0.01; // the timeline's seconds per pixel
+  const at = x => { let i = 0; while (cols.t[i + 1] <= x) i++; return D[i] + (D[i + 1] - D[i]) * (x - cols.t[i]) / (cols.t[i + 1] - cols.t[i]); };
   for (const h of hits) {
-    for (const at of [h.from + 0.001, h.start, (h.from + h.to) / 2]) {
-      const time = snapToMark(at, hits, ['hit'], perPx);
-      assert.equal(time, h.from, 'the press snaps to the mark\'s start');
-      assert.equal(arrowHitAt(hits, time), h.direction ? h : null);
+    for (const x of [h.from + 0.001, h.start, (h.from + h.to) / 2]) {
+      const time = snapToMark(x, hits, ['hit'], perPx, cols, D);
+      assert.ok(Math.abs(at(h.from) - at(time) - 3) < 1e-6, `the press lands 3 m before the mark's start: ${at(h.from) - at(time)} m`);
+      assert.notEqual(arrowHitAt(hits, time), h, 'its arrow is not shown yet');
     }
+    // played on to the mark's start: its arrow, at once
+    assert.equal(arrowHitAt(hits, h.from), h.direction ? h : null);
   }
 });
 

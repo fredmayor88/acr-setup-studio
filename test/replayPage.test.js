@@ -7979,11 +7979,12 @@ test('drive round 156 (A): the yellow marks 12 px high at H - 18 - strip, at lea
   assert.match(b, /'--bg'/);
 });
 
-/** Drive round 156: seekTo called as the page calls it: a timeline 500 css px wide at x 100, a run from 0 to 10 s, the
- *  marks given, `snap` in snapToMark's place. -> { time: the time set, calls: snap's arguments }. */
+/** Drive round 156: seekTo called as the page calls it: a timeline 500 css px wide at x 100, a run from 0 to 10 s (task 48:
+ *  a record every 0.01 s at 72 km/h, 20 m/s, its distances as the load of a run keeps them), the marks given, `snap` in
+ *  snapToMark's place. -> { time: the time set, calls: snap's arguments }. */
 function seekRun({ clientX, zoom = null, marks = [], kinds = ['end', 'hit'], snap = T.snapToMark }) {
-  const calls = [], n = 11, cols = { n, t: Float64Array.from({ length: n }, (_, i) => i) };
-  const R = { replay: {}, cols, marks, time: 0 };
+  const calls = [], n = 1001, cols = { n, t: Float64Array.from({ length: n }, (_, i) => i / 100), speedKmh: new Float32Array(n).fill(72) };
+  const R = { replay: {}, cols, distances: T.runDistances(cols), marks, time: 0 };
   const spy = (...a) => { calls.push(a); return snap(...a); };
   const e = { clientX, currentTarget: { getBoundingClientRect: () => ({ left: 100, width: 500 }), clientWidth: 500 } };
   pageFunction('S', 'RP', 'snapToMark', 'shownMarkKinds', 'updateReplayControls', 'e', `${body('seekTo')}\nseekTo(e);`)(
@@ -7991,7 +7992,7 @@ function seekRun({ clientX, zoom = null, marks = [], kinds = ['end', 'hit'], sna
   return { time: R.time, calls, R };
 }
 
-test('drive round 156 (B): seekTo passes the pointer\'s time through snapToMark with R.marks, shownMarkKinds() and the seconds a pixel of the span shown; the result held inside the run', () => {
+test('drive round 156 (B): seekTo passes the pointer\'s time through snapToMark with R.marks, shownMarkKinds(), the seconds a pixel of the span shown and (task 48) the run\'s distances; the result held inside the run', () => {
   const marks = [{ kind: 'hit', wheel: -1, from: 6, to: 6.2, peak: 9000 }];
   // the whole run: 10 s over 500 px
   let r = seekRun({ clientX: 350, marks, snap: t => t });
@@ -8001,7 +8002,11 @@ test('drive round 156 (B): seekTo passes the pointer\'s time through snapToMark 
   assert.equal(given, r.R.marks);
   assert.deepEqual(kinds, ['end', 'hit']);
   assert.ok(Math.abs(spp - 10 / 500) < 1e-12, `seconds a pixel ${spp}`);
-  assert.equal(r.calls[0].length, 4, 'px left at its default');
+  // task 48: the run and its distances, kept once per run (not worked out here)
+  assert.equal(r.calls[0][4], r.R.cols);
+  assert.equal(r.calls[0][5], r.R.distances);
+  assert.equal(r.calls[0].length, 6, 'px left at its default');
+  assert.doesNotMatch(body('seekTo'), /runDistances/);
   // zoomed: 2 s over 500 px
   r = seekRun({ clientX: 350, zoom: { from: 4, to: 6 }, snap: t => t });
   assert.ok(Math.abs(r.calls[0][0] - 5) < 1e-9);
@@ -8013,8 +8018,12 @@ test('drive round 156 (B): seekTo passes the pointer\'s time through snapToMark 
   assert.equal(seekRun({ clientX: 350, snap: () => 7.5 }).time, 7.5);
   assert.equal(seekRun({ clientX: 350, snap: () => -3 }).time, 0);
   assert.equal(seekRun({ clientX: 350, snap: () => 42 }).time, 10);
-  // with the real snapToMark: 2 px before the hit (0.04 s), the hit's start; 10 px before, the pointer's time
-  assert.equal(seekRun({ clientX: 100 + (6 - 0.04) * 50, marks }).time, 6);
+  // with the real snapToMark: 2 px before the hit (0.04 s), task 48: 3 m before the hit's start (0.15 s at 20 m/s); 10 px
+  // before, the pointer's time
+  assert.ok(Math.abs(seekRun({ clientX: 100 + (6 - 0.04) * 50, marks }).time - 5.85) < 1e-9);
+  assert.ok(Math.abs(seekRun({ clientX: 100 + 6.1 * 50, marks }).time - 5.85) < 1e-9, 'inside the mark: the same place');
+  // a mark 1 m after the run's start: the first record, inside the run
+  assert.equal(seekRun({ clientX: 100 + 0.05 * 50, marks: [{ kind: 'end', wheel: 0, from: 0.05, to: 0.1 }] }).time, 0);
   assert.ok(Math.abs(seekRun({ clientX: 100 + (6 - 0.2) * 50, marks }).time - 5.8) < 1e-9);
   // hits not shown: no snap
   assert.ok(Math.abs(seekRun({ clientX: 100 + (6 - 0.04) * 50, marks, kinds: ['end'] }).time - 5.96) < 1e-9);
@@ -8022,6 +8031,14 @@ test('drive round 156 (B): seekTo passes the pointer\'s time through snapToMark 
   assert.equal(seekRun({ clientX: 0, snap: t => t }).time, 0);
   assert.equal(seekRun({ clientX: 900, snap: t => t }).time, 10);
   assert.match(src, /import \{[^}]*\bsnapToMark\b[^}]*\} from '\.\/telemetry\.js'/);
+});
+
+test('task 48: the load of a run keeps its distances once, for a press on a mark; the time a press sets', () => {
+  const load = src.slice(src.indexOf('S.replay = { cols, run, setup'), src.indexOf('fillSlideList(cols); // the list of the slides'));
+  assert.match(load, /S\.replay\.distances = runDistances\(cols\);/);
+  assert.equal([...src.matchAll(/\brunDistances\(/g)].length, 1, 'only there');
+  assert.match(src, /import \{[^}]*\brunDistances\b[^}]*\} from '\.\/telemetry\.js'/);
+  assert.match(body('seekTo'), /snapToMark\(from \+ f \* \(to - from\), R\.marks, shownMarkKinds\(\), \(to - from\) \/ width, R\.cols, R\.distances\)/);
 });
 
 test('drive round 154 (C): every checkbox of the page sits in a label with a title; the panel of values\' two have theirs', () => {
@@ -8083,7 +8100,9 @@ test('drive round 154: the README says the new marks, the three checkboxes with 
 test('drive round 156: the README says the snapping to a mark in the replay\'s part', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   const replay = readme.slice(readme.indexOf('- **Replay a run**'), readme.indexOf('**Save…**'));
-  assert.ok(replay.includes('A click or a drag on the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to the start of that mark'));
+  // task 48: 3 m before the mark, no longer its start
+  assert.ok(replay.includes('A click or a drag on the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to where the car was 3 m before that mark, along the path it drove (at most 3 s back, and not back across a gap in the recording)'));
+  assert.ok(!replay.includes('goes to the start of that mark'));
   // drive round 157 (C): two checkboxes
   assert.ok(replay.includes('not to the marks of **Stops** or **Air**, nor to marks that are hidden'));
 });

@@ -224,8 +224,9 @@ checked in the game; what differs on the other cars is listed under "What differ
   pointing into the car shows the direction of the push, longer when the hit changed the car's speed more, with the force
   of the hit next to it. The arrow is shown for a hit with one clear direction, in a run that holds the tyres' forces.
   A click or a drag on
-  the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to the start of that
-  mark; not to the marks of **Stops** or **Air**, nor to marks that are hidden. Four checkboxes in
+  the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to where the car was
+  3 m before that mark, along the path it drove (at most 3 s back, and not back across a gap in the recording), so
+  playing on shows the car come to it; not to the marks of **Stops** or **Air**, nor to marks that are hidden. Four checkboxes in
   the bar's bottom right corner, left of the ?, show or hide the marks and the same colours on the tracks:
   **Stops** (on the bump stop) and **Air** (in the air), both off at first, and **Bottoming out** and **Body hits**, both on at
   first; the choices are kept. Each has a small bar in the colour of its marks. A click on a track in the 3D view jumps to the moment its wheel was at that place, and a dot shows the place while the pointer is within 10 px of a track; playing goes on, or stays paused. Every checkbox of the 3D view has a tooltip that says what it does. Keys

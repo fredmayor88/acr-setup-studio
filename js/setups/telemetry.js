@@ -896,18 +896,32 @@ export function hitMarks(cols, fit) {
 export const HIT_MARK_H = 12; // a hit mark's height
 export const HIT_MARK_MIN_W = 4; // a hit mark's least width
 export const END_MARK_MIN_W = 3; // an end mark's least width
-export const MARK_SNAP_PX = 5; // a press or drag on the timeline this close to a shown end or hit mark goes to its start
+export const MARK_SNAP_PX = 5; // a press or drag on the timeline this close to a shown end or hit mark lands before it
+// task 48: a press on a mark lands where the car was this far before it along its path (m), the same for every car, so
+// playing shows the car come to the place; at most this far back in time (s), for a car that stood or crept before it
+export const MARK_LEAD_M = 3, MARK_LEAD_MAX_S = 3;
 
 /**
- * Drive round 156: the time a press or drag on the timeline sets, `time` being the pointer's. Only the marks whose kind is
- * in `kinds` count, and of those only 'end' and 'hit'. A mark's drawn span runs from its `from` to `from` +
+ * Drive round 156: the time a press or drag on the timeline sets, `time` being the pointer's: near a mark (markNear),
+ * task 48: MARK_LEAD_M before the mark's `from` along the path driven (timeBefore, with `distances` = runDistances(cols),
+ * worked out once per run); else `time`. A press and a drag take the same rule, so a press that moves a pixel or is held
+ * still on a mark stays where it landed.
+ */
+export function snapToMark(time, marks, kinds, secondsPerPx, cols, distances, px = MARK_SNAP_PX) {
+  const m = markNear(time, marks, kinds, secondsPerPx, px);
+  return m ? timeBefore(cols, distances, m.from, MARK_LEAD_M) : time;
+}
+
+/**
+ * The mark a press or drag on the timeline at `time` (the pointer's) counts for. Only the marks whose kind is in `kinds`
+ * count, and of those only 'end' and 'hit'. A mark's drawn span runs from its `from` to `from` +
  * max(to - from, its least width (END_MARK_MIN_W, HIT_MARK_MIN_W) × secondsPerPx); the distance of `time` to it is 0
  * inside that span, else the distance to its nearer end, and the mark counts when that is at most px × secondsPerPx.
- *  -> the `from` of the counting mark with the least distance (equal distances: the one whose `from` is nearest to
- *     `time`, then the earlier one); `time` when no mark counts or secondsPerPx is not a finite number over 0.
+ *  -> the counting mark with the least distance (equal distances: the one whose `from` is nearest to `time`, then the
+ *     earlier one); null when no mark counts or secondsPerPx is not a finite number over 0.
  */
-export function snapToMark(time, marks, kinds, secondsPerPx, px = MARK_SNAP_PX) {
-  if (!(typeof secondsPerPx === 'number' && Number.isFinite(secondsPerPx) && secondsPerPx > 0)) return time;
+export function markNear(time, marks, kinds, secondsPerPx, px = MARK_SNAP_PX) {
+  if (!(typeof secondsPerPx === 'number' && Number.isFinite(secondsPerPx) && secondsPerPx > 0)) return null;
   let best = null, bestD = Infinity;
   for (const m of marks || []) {
     if ((m.kind !== 'end' && m.kind !== 'hit') || !kinds?.includes(m.kind)) continue;
@@ -917,7 +931,7 @@ export function snapToMark(time, marks, kinds, secondsPerPx, px = MARK_SNAP_PX) 
     const off = Math.abs(m.from - time), bestOff = best ? Math.abs(best.from - time) : Infinity;
     if (d < bestD || (d === bestD && (off < bestOff || (off === bestOff && m.from < best.from)))) { best = m; bestD = d; }
   }
-  return best ? best.from : time;
+  return best;
 }
 
 // ------------------------------------------------------------------ what ground() and travel() share
@@ -1862,6 +1876,32 @@ export function runDistances(cols) {
  *  sidewaysScore and of the length the player shows. */
 export function runLengthM(cols) {
   return cols.n > 0 ? runDistances(cols)[cols.n - 1] : 0;
+}
+
+/**
+ * Task 48: the latest time at or before `time` at which the car was `metres` along its path before the place it is at
+ * `time`: distances = runDistances(cols), linear between two records (as runDistances counts a step), and flat across a
+ * hole (a step over SLIDE_HOLE_S, or a negative one). At most MARK_LEAD_MAX_S before `time` (a car that stood or crept),
+ * never before the first record, and never back across a hole: then the first record after it. -> s
+ */
+export function timeBefore(cols, distances, time, metres) {
+  const T = cols.t, D = distances, n = cols.n;
+  if (!(metres > 0) || !(n > 0)) return time;
+  const step = i => T[i] - T[i - 1] >= 0 && T[i] - T[i - 1] <= SLIDE_HOLE_S; // the step to record i is counted
+  let j = 0; // the last record at or before `time`
+  for (let lo = 0, hi = n - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (T[m] <= time) { j = m; lo = m + 1; } else hi = m - 1; }
+  if (!(T[0] <= time)) return time;
+  const least = time - MARK_LEAD_MAX_S;
+  let t1 = time, d1 = j + 1 < n && step(j + 1) ? D[j] + (D[j + 1] - D[j]) * (time - T[j]) / (T[j + 1] - T[j]) : D[j];
+  const want = d1 - metres;
+  for (let i = j; ; i--) {
+    // the piece from record i to (t1, d1), on which the distance rises linearly
+    if (D[i] <= want) return Math.max(least, T[i] + (want - D[i]) / (d1 - D[i]) * (t1 - T[i]));
+    if (T[i] <= least) return least;
+    if (i === 0) return T[0];
+    if (!step(i)) return Math.max(least, T[i]); // a hole: the first record after it
+    t1 = T[i]; d1 = D[i];
+  }
 }
 
 /** A length in metres as the player shows it: kilometres, one decimal, then km ('12.4 km').
