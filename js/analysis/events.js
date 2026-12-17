@@ -18,9 +18,13 @@
 //   - stopContact, bottomingOut (need the model): the page's bump stop and fully pressed stop marks; the marks of
 //     several wheels at once are one event. strength: how far the most pressed wheel's travel goes past where its
 //     stop starts to touch (stopContact) or is fully pressed (bottomingOut) (mm).
-//   - hit: the page's body hit marks (hits.js bodyHits: a push on the body that does not come through the tyres). strength:
-//     the largest push (N): its size in any direction on a run with the tyres' forces recorded with the full step, the
-//     push up alone on any other run; wheels [].
+//   - hit: the page's body hit marks (hits.js bodyHits: a push on the body that does not come through the tyres); wheels [].
+//     touch: the number of its touch (touchesOf: hits whose starts are less than TOUCH_S after the end of the hit before
+//     are one touch, as a car bouncing along a wall hits it several times). On a run with the tyres' forces recorded with
+//     the full step: strength the speed change the hit gave the car (km/h; sorting and thinning go by it), duration (s),
+//     speedBeforeKmh, speedChangeKmh, impulse (N s), meanForce (N, impulse / duration), peakForce (N), and pushedFrom
+//     { word, angle, up } (pushWord) or, for a hit of several pushes, severalPushes: true. On any other run: strength the
+//     largest push up (N), and the rest not known (hitsWhy says why).
 //   - slide: the page's slides (telemetry.js allSlides, the stage's only): the ones its list shows (slides: 1 point or
 //     more) and those that end with the car standing (failed, 0 points); slides under 1 point are not listed but count
 //     in slidePoints. strength: the largest angle between where the
@@ -73,7 +77,7 @@ import { AnalysisError } from './errors.js';
 import { distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
 import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, allSlides, marks, runMarks, sidewaysScore, slideAt, slidePoints, slides, wheelHasLoad, wheelSlipRatio } from '../setups/telemetry.js';
-import { bodyHits } from '../setups/hits.js';
+import { bodyHits, fullStep, medianStep } from '../setups/hits.js';
 import { bumpStopTravel } from '../setups/replay.js';
 import { fixed } from './format.js';
 
@@ -163,12 +167,12 @@ function overlapping(perWheel) {
   return out.map(p => ({ a: p.a, b: p.b, wheels: [...p.ws].sort() }));
 }
 
-/** The records of the stage where the body was hit or the car landed after a jump, one per knock: a hit and a
- *  landing (or two of either) at most LANDING_S apart are one (a landing often hits the body as well). corners.js counts
- *  them. */
+/** The records of the stage where the body was hit or the car landed after a jump, one per knock: a touch (its first hit,
+ *  touchesOf) and a landing (or two of either) at most LANDING_S apart are one (a landing often hits the body as well).
+ *  corners.js counts them. */
 export function hitsAndLandings(run) {
   return run.memo('events:knocks', () => {
-    const T = run.cols.t, all = [...hitsOf(run).map(m => recordAt(T, m.from)), ...jumpsOf(run).map(j => j.b)].sort((a, b) => a - b), out = [];
+    const T = run.cols.t, all = [...touchesOf(run).map(t => t.from), ...jumpsOf(run).map(j => j.b)].sort((a, b) => a - b), out = [];
     for (const i of all) if (!out.length || T[i] - T[out[out.length - 1]] > LANDING_S + 1e-9) out.push(i);
     return out;
   });
@@ -198,6 +202,67 @@ function pageMarks(run) {
   return run.memo('events:marks', () => runMarks(run.cols, run.replay.travel, run.car.axles, hitsOf(run), rodsOf(run)));
 }
 const hitsOf = run => run.memo('events:hits', () => bodyHits(run.cols));
+
+export const TOUCH_S = 1; // a hit that starts less than this after the end of the hit before belongs to its touch (s)
+const PUSH_WORDS = ['front', 'left front', 'left', 'left rear', 'rear', 'right rear', 'right', 'right front'];
+
+/** The side a push came from as a word: "below" when it points 45 degrees up or more, "above" when 45 down or more, else
+ *  one of PUSH_WORDS, 45 degrees each, centred on its angle seen from above (0 front, 90 left, 180 rear, -90 right). */
+export function pushWord(angle, up) {
+  if (up >= 45) return 'below';
+  if (up <= -45) return 'above';
+  return PUSH_WORDS[((Math.round(angle / 45) % 8) + 8) % 8];
+}
+
+/** Why a hit's side and speed change are not known in this run (the push up alone), or null when they are. */
+export function hitsWhy(run) {
+  const cols = run.cols;
+  if (fullStep(cols)) return null;
+  if (!cols.fx || !cols.fy) {
+    return 'This run\'s file does not hold the tyres\' forces (an older app recorded it), so a hit is found from the push up on the car '
+      + 'alone: the side it came from, its speed change and its force are not known.';
+  }
+  return `This run was recorded with ${fixed(1000 * medianStep(cols), 1)} ms between records, too far apart to tell a hit's side and speed change, `
+    + 'so a hit is found from the push up on the car alone: the side it came from, its speed change and its force are not known.';
+}
+
+/** The stage's hits with their touch: [{ hit (hits.js), a, b (records: its mark's first and last), touch (1, 2, ...) }]. */
+function stageHits(run) {
+  return run.memo('events:stageHits', () => {
+    const T = run.cols.t, out = [];
+    let touch = 0, end = -Infinity;
+    for (const hit of hitsOf(run)) {
+      const a = recordAt(T, hit.from);
+      if (!inStage(run, a)) continue;
+      const start = hit.start ?? hit.from, last = hit.last !== undefined ? T[hit.last] : hit.to;
+      if (!(start - end < TOUCH_S)) touch++;
+      end = Math.max(end, last);
+      out.push({ hit, a, b: Math.min(recordAt(T, hit.to), run.cols.n - 1), touch });
+    }
+    return out;
+  });
+}
+
+/**
+ * The stage's touches: [{ touch, from (record of its first hit), time (s of stage time there), hits, hardest }], hardest
+ * the hit of the touch with the largest speed change (with the tyres' forces) or the largest push up (without).
+ */
+export function touchesOf(run) {
+  return run.memo('events:touches', () => {
+    const out = [], T = timeOf(run);
+    for (const h of stageHits(run)) {
+      let t = out[out.length - 1];
+      if (!t || t.touch !== h.touch) out.push((t = { touch: h.touch, from: h.a, time: T[h.a], hits: 0, hardest: h.hit }));
+      t.hits++;
+      const size = x => x.speedChange ?? x.peak;
+      if (size(h.hit) > size(t.hardest)) t.hardest = h.hit;
+    }
+    return out;
+  });
+}
+
+/** A hit's pushedFrom, or null for a hit of several pushes (or of the push up alone). */
+const pushedFromOf = hit => (hit.direction ? { word: pushWord(hit.direction.angle, hit.direction.up), angle: hit.direction.angle, up: hit.direction.up } : null);
 
 /** The spins of the stage (see the top of this file): [{ from, to, peak }] records and degrees. */
 export function spins(run) {
@@ -250,9 +315,12 @@ const KINDS = {
   stopContact: run => stopEvents(run, 'stopContact', 'bump', 'bump'),
   bottomingOut: run => stopEvents(run, 'bottomingOut', 'end', 'bumpFull'),
   hit(run) {
-    const T = run.cols.t;
-    return hitsOf(run).map(m => ({ a: recordAt(T, m.from), b: recordAt(T, m.to), peak: m.peak })).filter(m => inStage(run, m.a))
-      .map(m => eventOf(run, 'hit', m.a, Math.min(m.b, run.cols.n - 1), m.peak, 'N', []));
+    return stageHits(run).map(({ hit, a, b, touch }) => {
+      if (hit.speedChange === undefined) return eventOf(run, 'hit', a, b, hit.peak, 'N', [], { touch });
+      const kmh = hit.speedChange * 3.6, from = pushedFromOf(hit);
+      return eventOf(run, 'hit', a, b, kmh, 'km/h', [], { touch, duration: hit.duration, speedBeforeKmh: hit.speedBefore, speedChangeKmh: kmh,
+        impulse: hit.impulse, meanForce: hit.meanForce, peakForce: hit.peakForce, ...(from ? { pushedFrom: from } : { severalPushes: true }) });
+    });
   },
   slide(run) {
     const listed = new Set(slides(run.cols, Infinity).map(s => s.from));
@@ -404,14 +472,15 @@ export function events(run, { kinds } = {}) {
   return { events: list, missing };
 }
 
-const STRENGTH_DIGITS = { m: 1, '× at rest': 2, mm: 1, N: 0, '°': 1, '%': 1 };
+const STRENGTH_DIGITS = { m: 1, '× at rest': 2, mm: 1, N: 0, '°': 1, '%': 1, 'km/h': 1 };
 // what `strength` is for each kind, with its unit and sign, for the answer's units
 const STRENGTH_TEXT = {
   jump: 'm: the metres flown, measured from above; never negative',
   landing: '× at rest: the largest load of a wheel within 0.3 s of touching down, over that wheel\'s load at rest; never negative',
   stopContact: 'mm: how far the most pressed wheel\'s travel goes past where its bump stop starts to touch; never negative',
   bottomingOut: 'mm: how far the most pressed wheel\'s travel goes past where its bump stop is fully pressed; never negative',
-  hit: 'N: the largest push up on the body; never negative',
+  hit: 'km/h: the speed change the hit gave the car (speedChangeKmh), on a run with the tyres\' forces; on a run without them N: the largest '
+    + 'push up on the body. Never negative',
   slide: '°: the largest angle between where the car points and where it goes, 0 to 90',
   lockUp: '%: the size of the largest slip of its wheels, without its sign (the slip ratio of a locked wheel is negative); never over 100',
   wheelspin: '%: the largest slip of its wheels; positive, as the slip ratio of a spinning wheel',
@@ -445,6 +514,45 @@ export function slidePointsOf(run) {
 export const SLIDE_POINTS_TEXT = 'Each sideways metre counts once at a slide angle of 10 degrees and twice at 20, less when the angle goes up and '
   + 'down more than once; only the stage counts.';
 const counted = (n, kind) => `${n} ${n === 1 ? SINGULAR[kind] : PLURAL[kind]}`;
+
+// the hits: what a touch is, and the notes an answer with a hit gives once
+export const TOUCH_TEXT = `A touch is a hit with the hits whose starts are less than ${TOUCH_S} s after the end of the hit before: a car bouncing `
+  + 'along a wall or a bank hits it several times in one touch, so count the touches, not the hits.';
+export const HIT_NOTES = Object.freeze([
+  'A hit\'s push holds the friction too, so a wall straight at the car\'s left side reads as a push from the left front. What was hit is not '
+    + 'known, nor where on the body.',
+  'peakForce depends on the 3 ms between two records and can be higher in truth; meanForce and speedChangeKmh are the ones to compare.',
+  'A car can bounce back off what it hit, so a speed change can be larger than the speed before: 30 km/h before and 40 km/h of change means it '
+    + 'left at 10 km/h the other way.',
+]);
+// a hit's fields, for the answer's units (hits asked for or counted)
+export const HIT_UNITS = Object.freeze({
+  touch: 'the number of the touch the hit belongs to (touches)',
+  duration: 's, from the record before its first to its last',
+  speedBeforeKmh: 'km/h, the car\'s speed just before the hit',
+  speedChangeKmh: 'km/h, the change of the car\'s speed the hit alone gave it (its impulse over the car\'s mass, the mass worked out from the run '
+    + 'itself); what the speedometer shows differs, as the tyres work at the same time',
+  impulse: 'N s, the push over the hit\'s time', meanForce: 'N, the impulse over the duration: the force spread evenly over the hit\'s time',
+  peakForce: 'N, the largest push in one record',
+  pushedFrom: 'the side the push came from: angle in degrees seen from above (0 from the front, 90 from the left, 180 from the rear, -90 from the '
+    + 'right), up how many degrees the push points up (negative: down), word: "below" from 45 degrees up, "above" from 45 degrees down, else '
+    + 'front, left front, left, left rear, rear, right rear, right or right front (45 degrees each)',
+  severalPushes: 'true: the push turned during the hit, from more than one side, so no one side is right for it and pushedFrom is not given; '
+    + 'its impulse and speed change are the size of the sum of its pushes',
+  touches: `${TOUCH_TEXT} Each: its number, its first hit's time (s from the stage's start), how many hits, and its hardest hit's speedChangeKmh and `
+    + 'pushedFrom (or severalPushes); speed changes are not added up, as they point different ways. Without the tyres\' forces: largestPushUp (N)',
+});
+
+/** The touches of the run, as the answers list them (touchesOf). */
+export function touchesAnswer(run) {
+  return touchesOf(run).map(t => {
+    const h = t.hardest, from = pushedFromOf(h), out = { touch: t.touch, time: fixed(t.time, 3), hits: t.hits };
+    if (h.speedChange === undefined) return { ...out, largestPushUp: sig3(h.peak) };
+    return { ...out, speedChangeKmh: fixed(h.speedChange * 3.6, 1), ...(from ? { pushedFrom: roundedFrom(from) } : { severalPushes: true }) };
+  });
+}
+const sig3 = v => (Number.isFinite(v) ? Number(v.toPrecision(3)) : null);
+const roundedFrom = f => ({ word: f.word, angle: fixed(f.angle, 0), up: fixed(f.up, 0) });
 
 /** The events tool's answer (see the top of this file). */
 export function eventsAnswer(run, request = {}, { cornerOf } = {}) {
@@ -485,23 +593,36 @@ export function eventsAnswer(run, request = {}, { cornerOf } = {}) {
     notes.push(`Wheels nearly stopped ${handbrake === 1 ? '1 time' : `${handbrake} times`} without the brake pedal; these are not listed as lock-ups: `
       + 'the handbrake is not in the game\'s data, so whether it was pulled is not known.');
   }
+  // the hits: their touches beside their count, and the notes once when one is listed
+  const hitsCounted = (counts.hit ?? 0) > 0, hitShown = shown.some(e => e.kind === 'hit');
+  const touches = hitsCounted ? touchesAnswer(run) : null;
+  if (hitsCounted) notes.push(`${counted(counts.hit, 'hit')} in ${touches.length === 1 ? '1 touch' : `${touches.length} touches`} (touches says what a touch is).`);
+  if (hitShown) notes.push(...(hitsWhy(run) ? [hitsWhy(run)] : HIT_NOTES));
   if (run.why('stage')) notes.push(run.why('stage'));
   if (run.stageNote) notes.push(run.stageNote);
+  const listed = shown.map(e => ({
+    kind: e.kind, x: fixed(e.x, 1), y: fixed(e.y, 1), time: fixed(e.time, 3), distance: fixed(e.distance, 1), seconds: fixed(e.seconds, 3),
+    strength: e.strength === null ? null : fixed(e.strength, STRENGTH_DIGITS[e.unit] ?? 2), unit: e.unit, wheels: e.wheels, ...(e.launch ? { launch: true } : {}),
+    ...(e.kind === 'gearChange' ? { fromGear: e.fromGear, toGear: e.toGear, rpmLeft: fixed(e.rpmLeft, 0), rpmIn: fixed(e.rpmIn, 0) } : {}),
+    ...(e.kind === 'hit' ? { touch: e.touch, ...(e.unit === 'km/h' ? {
+      duration: fixed(e.duration, 3), speedBeforeKmh: fixed(e.speedBeforeKmh, 1), speedChangeKmh: fixed(e.speedChangeKmh, 1), impulse: sig3(e.impulse),
+      meanForce: sig3(e.meanForce), peakForce: sig3(e.peakForce), ...(e.pushedFrom ? { pushedFrom: roundedFrom(e.pushedFrom) } : { severalPushes: true }),
+    } : {}) } : {}),
+    ...(e.kind === 'slide' ? {
+      points: fixed(e.points, 1), ...(e.stopped ? { stopped: true } : {}), kmh: fixed(e.kmh, 1), topKmh: fixed(e.topKmh, 1),
+      ...(cornerOf ? { corner: cornerOf(run, e.from, e.to) } : {}), side: e.side, throttle: fixed(100 * e.throttle, 0), brake: fixed(100 * e.brake, 0),
+    } : {}),
+  }));
+  // the hits' fields: the units of those the listed hits hold, and of the touches
+  const hitKeys = new Set(listed.filter(e => e.kind === 'hit').flatMap(e => Object.keys(e)));
+  const hitUnits = hitsCounted ? Object.fromEntries(Object.entries(HIT_UNITS).filter(([k]) => k === 'touches' || hitKeys.has(k))) : {};
   return {
-    run: run.name, ...(slidesCounted ? { slidePoints: slidePointsOf(run) } : {}), counts,
-    events: shown.map(e => ({
-      kind: e.kind, x: fixed(e.x, 1), y: fixed(e.y, 1), time: fixed(e.time, 3), distance: fixed(e.distance, 1), seconds: fixed(e.seconds, 3),
-      strength: e.strength === null ? null : fixed(e.strength, STRENGTH_DIGITS[e.unit] ?? 2), unit: e.unit, wheels: e.wheels, ...(e.launch ? { launch: true } : {}),
-      ...(e.kind === 'gearChange' ? { fromGear: e.fromGear, toGear: e.toGear, rpmLeft: fixed(e.rpmLeft, 0), rpmIn: fixed(e.rpmIn, 0) } : {}),
-      ...(e.kind === 'slide' ? {
-        points: fixed(e.points, 1), ...(e.stopped ? { stopped: true } : {}), kmh: fixed(e.kmh, 1), topKmh: fixed(e.topKmh, 1),
-        ...(cornerOf ? { corner: cornerOf(run, e.from, e.to) } : {}), side: e.side, throttle: fixed(100 * e.throttle, 0), brake: fixed(100 * e.brake, 0),
-      } : {}),
-    })),
+    run: run.name, ...(slidesCounted ? { slidePoints: slidePointsOf(run) } : {}), counts, ...(touches ? { touches } : {}),
+    events: listed,
     missing,
     units: { x: 'm', y: 'm', time: 's from the stage\'s start', distance: 'm from the stage\'s start', seconds: 's',
       strength: Object.fromEntries(kindsOf(request.kinds).filter(k => STRENGTH_TEXT[k]).map(k => [k, STRENGTH_TEXT[k]])),
-      ...(slidesCounted ? SLIDE_UNITS : {}) },
+      ...(slidesCounted ? SLIDE_UNITS : {}), ...hitUnits },
     ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }

@@ -27,7 +27,7 @@ import { carOf, namedSetup, openRun } from './run.js';
 import { GROUPS, MEASUREMENTS, listMeasurements, measurement, valuesOf } from './measurements.js';
 import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, MOST_VALUES, STATS, measure, series } from './query.js';
 import { CORNER_PHASES, bendsLeftOut, cornerHolding, corners, cornersAnswer } from './corners.js';
-import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, NOT_LISTED_TEXT, SLIDE_COUNT_TEXT, SLIDE_POINTS_TEXT, eventsAnswer, slidePointsOf } from './events.js';
+import { EVENT_KINDS, HIT_UNITS, MANY_KINDS, MOST_EVENTS, NOT_LISTED_TEXT, SLIDE_COUNT_TEXT, SLIDE_POINTS_TEXT, eventsAnswer, slidePointsOf } from './events.js';
 import { MOST_SHIFTS, shifts, shiftsAnswer } from './shifts.js';
 import { MOST_PLACES, ROADS, ROAD_MEANS, SNOW_TYRES, unusedGrip } from './grip.js';
 import { tyreGameNames } from './slide.js';
@@ -151,7 +151,8 @@ export const TOOLS = [
     description: 'The events of a run, each with its time, distance, place, length, strength and wheels: jumps, landings, stop contact, '
       + `bottoming out, hits, slides (with the page's points for each, and the run's total), lock-ups, wheelspin, spins, stalls, the limiter. `
       + `${MANY_KINDS.join(' and ')} are counted, and listed `
-      + `only when asked for by kind. At most ${MOST_EVENTS} unless asked otherwise: the strongest of each kind in turn (slides: the most points).`,
+      + `only when asked for by kind. At most ${MOST_EVENTS} unless asked otherwise: the strongest of each kind in turn (slides: the most points). `
+      + 'A hit gives the speed change it gave the car and the side the push came from; hits close together are one touch.',
     input: object({
       ...RUN_ARGS,
       kinds: { type: 'array', items: { type: 'string', enum: [...EVENT_KINDS] }, description: 'Only these kinds of event.' },
@@ -630,6 +631,7 @@ function overview(run, own) {
   if (leftOut) out.cornersLeftOut = leftOut;
   const ev = eventsAnswer(run, { most: 1 });
   out.events = ev.counts;
+  if (ev.touches) out.hitTouches = ev.touches;
   if (ev.slidePoints) out.slidePoints = ev.slidePoints.total;
   if (ev.missing.length) {
     const byWhy = new Map();
@@ -643,6 +645,7 @@ function overview(run, own) {
     'stage.seconds': 's of stage time from the stage\'s start to its end in this run (time_s when the run holds its start and finish)', 'check.largestDifference_mm': 'mm, the largest of the four springs\' difference',
     ...('slidePoints' in out ? { slidePoints: `the sum of every slide's points, the page's sideways score (null: under 100 m of the stage driven); events lists the slides with theirs. ${NOT_LISTED_TEXT} ${SLIDE_POINTS_TEXT}` } : {}),
     ...('slide' in (out.events ?? {}) ? { 'events.slide': SLIDE_COUNT_TEXT } : {}),
+    ...(out.hitTouches ? { hitTouches: HIT_UNITS.touches } : {}),
     ...(out.check?.brakeBiasInStage ? { 'check.brakeBiasInStage': 'time: s from the stage\'s start; bias: the front brake bias in percent, as brakes.bias' } : {}) };
   return out;
 }

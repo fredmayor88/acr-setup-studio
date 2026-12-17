@@ -215,7 +215,9 @@ checked in the game; what differs on the other cars is listed under "What differ
   over it to zoom, with Shift to move it left and right, or drag it with the right mouse button; the ? in the panel's corner says what it shows.
   Along the bottom it also marks where the bump stop of a wheel is fully pressed in and cannot push back any harder.
   In a row of its own just above the bottom one it marks where the body of the car hits something, the ground or
-  an obstacle: the page finds it from a push up on the car that does not come through the tyres. A click or a drag on
+  an obstacle: the page finds it from a push on the car that does not come through the tyres. In the 3D view a yellow arrow
+  pointing into the car shows the direction of the push, longer when the hit changed the car's speed more, with the force
+  of the hit next to it. A click or a drag on
   the timeline within 5 px of a mark where a bump stop is fully pressed in or of a body hit goes to the start of that
   mark; not to the marks of **Stops** or **Air**, nor to marks that are hidden. Four checkboxes in
   the bar's bottom right corner, left of the ?, show or hide the marks and the same colours on the tracks:

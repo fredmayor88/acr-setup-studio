@@ -26,8 +26,8 @@
 //   starts to bend), length (m from there to its end), brakingFrom ({ distance, time } where its braking starts, or null),
 //   brakingInCorner (the number of the corner before, when its braking begins in that one's exit), radius (m: the
 //   tightest 20 m of its path), degrees (how far its path turns), entryKmh (where it starts to bend), lowestKmh and
-//   lowestAt ({ distance, phase }: where its lowest speed is), exitKmh (at its end), hits (the body hits and landings
-//   inside it, a hit and a landing within 0.3 s of each other counted once: events.js hitsAndLandings; its speeds are
+//   lowestAt ({ distance, phase }: where its lowest speed is), exitKmh (at its end), hits (the body's touches and the
+//   landings inside it, a touch and a landing within 0.3 s of each other counted once: events.js hitsAndLandings; its speeds are
 //   then not a clean corner's), phases: { braking, entry, middle, exit }, whyNot ({ phase: why it is empty }), cut? }].
 //   Each phase is { from, to } (records, both in) or null when it is empty; they follow each other without a gap and
 //   without overlap, from `from` to `to`:
@@ -74,7 +74,7 @@ export const SPED_UP_KMH = 3; // braking: going back from a bend, a speed this f
 export const MIDDLE_CURVE = 0.8; // the middle phase: the bend's tightest part, its curvature (over 20 m) at least this share of the tightest
 const CORNERS_PLACES = 'A corner\'s time and distance are where it starts to bend; brakingFrom is where its braking starts; lowestAt '
   + 'is where its lowest speed is, and in which phase.';
-const HITS_NOTE = 'A corner with hits (a body hit or a landing inside it) was not driven cleanly: its speeds are not those of a clean corner.';
+const HITS_NOTE = 'A corner with hits (a touch of the body, the hits less than 1 s apart counted once, or a landing inside it) was not driven cleanly: its speeds are not those of a clean corner.';
 const BRAKING_BEFORE_NOTE = 'brakingInCorner names the corner before in which this corner\'s braking begins: that corner\'s exit ends there.';
 export const CORNERS_NOTE = 'The corners are found on this run\'s own path, so their numbers belong to this run alone: two runs of the same '
   + 'stage are compared by place (x and y, or the distance from the start), not by number.';
