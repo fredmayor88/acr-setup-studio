@@ -407,8 +407,16 @@ export function setupInfo({ car, setup, changes, against, travel = false }) {
     };
     const gearsOther = gearingOf(car, against.values, against.compound);
     if (JSON.stringify(gearsOther) !== JSON.stringify(out.gearing)) out.against.gearing = gearsOther;
-    if (against.compound !== setup.compound) out.against.tyresForSurface = against.compound;
+    if (against.compound !== setup.compound) {
+      out.against.tyresForSurface = against.compound;
+      out.against.tyresNote = `The two setups are worked out on different tyres, ${setup.compound} and ${against.compound}: the tyres' stiffness and `
+        + 'squash, and with them the ride heights and the rake, differ partly because of the tyres, not because of the settings.';
+    }
     if (wrongOther.size) notes.push(notLegalText([...wrongOther.keys()], 'The second setup\'s'));
+    if (!againstIds.length) {
+      out.against.same = against.compound === setup.compound ? 'No value of the two setups differs: they are the same setup.'
+        : 'No value of the two setups differs; only the tyres the Setups page picks for their surfaces do, and the numbers at rest that differ come from them.';
+    }
   }
   if (notes.length) out.legalNote = notes.join(' ');
   const keys = keysIn(out);

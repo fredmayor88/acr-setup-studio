@@ -194,7 +194,8 @@ export const TOOLS = [
       + 'times and otherBehind_s, the second run\'s time less the first\'s at the same place (positive: the second run is slower so far); '
       + 'per corner of the first run, the time the second run lost in it (negative: gained); and any values of both side by side. Different '
       + `cars may be compared. A record further than ${OFF_LINE_M} m from the first run's line is not compared. road and tyre count for both runs: `
-      + 'ask the player whether both had the same road and tyres; if not, leave the grip values out here and ask measure or series of each run.',
+      + 'ask the player whether both had the same road and tyres; if not, leave the grip values out here and ask measure or series of each run. '
+      + 'The tool setup with againstRun gives the differences of the two runs\' setups.',
     input: object({
       ...RUN_ARGS,
       other: { ...RUN, description: `The second run, the one set against the first. ${RUN.description}` },
@@ -214,7 +215,8 @@ export const TOOLS = [
       + 'it at rest, as the site\'s Setups page shows it (weight on each axle, ride height, rake, wheel rate, motion ratio, ride frequency, '
       + 'camber, toe, free travel to each stop, tyre stiffness), the gearing (top speed per gear), the tyres\' grip data as raw game values, '
       + 'and what is not known. Give a run (its setup) or a car and a setup name. Optionally with some values changed, or against a second '
-      + 'setup: then the differences. It gives the model at rest, not how the car would behave on the road.',
+      + 'setup, by name (against) or the setup of a second run (againstRun): then the differences. It gives the model at rest, not how the car '
+      + 'would behave on the road.',
     input: object({
       run: { ...RUN, description: `The run whose setup to give (the one run_overview names). Or give car and setup without a run. ${RUN.description}` },
       car: { ...CAR, description: 'The car\'s id, such as "lancia-stratos", when no run is given (with setup); with a run only when its answer asks for it.' },
@@ -228,6 +230,8 @@ export const TOOLS = [
         + 'setting of options (the answer\'s values list them).' },
       against: { type: 'string', description: 'The name of a second setup of the same car to set against this one: a default setup or one of the player\'s own.' },
       againstOwn: OWN('againstOwn'),
+      againstRun: { ...RUN, description: 'A second run of the same car, whose setup (the one run_overview names for it) to set against this one, '
+        + `in place of "against". ${RUN.description}` },
       alongTravel: { type: 'boolean', description: 'true to add how the spring\'s rate at the wheel and the motion ratio change along each wheel\'s '
         + 'travel where no stop touches, every 10 mm, up to the free travel to each stop the answer gives at rest (default false; it takes a '
         + 'few seconds more).' },
@@ -647,9 +651,9 @@ function overview(run, own) {
 
 function setupAnswer(host, args) {
   const cars = carsOf(host), own = ownOf(host, cars);
-  let car, setup, tag;
+  let car, setup, tag, first = null;
   if (given(args.run)) {
-    const run = runOf(host, args.run, { car: args.car, setup: args.setup, own: args.own });
+    const run = first = runOf(host, args.run, { car: args.car, setup: args.setup, own: args.own });
     run.need('car');
     if (!run.setup) throw new AnalysisError('not-known', run.why('model'));
     car = { slug: run.slug, ...run.car };
@@ -674,14 +678,54 @@ function setupAnswer(host, args) {
     if (!ids.includes(args.tyre)) throw bad(`The ${car.slug} has no tyres "${args.tyre}"; its tyres are ${list(ids.map(quote))}.`);
     setup = { ...setup, compound: args.tyre };
   }
-  const against = given(args.against) ? namedSetup(car, own.bySlug[car.slug] ?? [], args.against, args.againstOwn === true) : null;
+  if (given(args.againstRun) && given(args.against)) {
+    throw bad('"against" names a second setup and "againstRun" a second run whose setup to take: give one of them.');
+  }
+  const other = given(args.againstRun) ? otherRun(host, args.againstRun, car) : null;
+  const against = given(args.against) ? namedSetup(car, own.bySlug[car.slug] ?? [], args.against, args.againstOwn === true)
+    : other ? { ...other.setup } : null;
   const info = setupInfo({ car, setup, changes: args.changes, against, travel: args.alongTravel === true });
   info.setup = { ...info.setup, ...without(tag, ['name']) };
   if (against?.both) info.against.setup.alsoNamed = bothText(against.name, against.from, '"againstOwn"');
+  if (other) info.against = { run: args.againstRun, ...info.against, setup: { ...info.against.setup, ...without(setupTag(other), ['name']) } };
   const out = given(args.run) ? { run: args.run, ...info } : info;
   if (!given(args.tyre) && setup.compound === startCompound(car.data, setup.surface)) out.tyresNote = 'The tyres are the ones the Setups page picks for the setup\'s surface; the game does not record which were fitted.';
-  if (own.note) out.note = own.note;
+  const notes = [];
+  if (other) {
+    const offFirst = notDriven(first), offOther = notDriven(other);
+    if (offFirst || offOther) {
+      notes.push(`The check of ${offFirst && offOther ? 'both runs says their setups are' : offFirst ? 'the first run says its setup is' : 'the second run says its setup is'} `
+        + 'most likely not the one driven, so this may not be a comparison of the setups that were driven.');
+    }
+    const moved = [first, other].map(r => (r && (biasInStage(r)?.length ?? 0) > 1));
+    if (moved[0] || moved[1]) {
+      notes.push(`The brake bias was moved during the stage in ${moved[0] && moved[1] ? 'both runs' : moved[0] ? 'the first run' : 'the second run'}: `
+        + 'the setup\'s value is the one it was saved with; run_overview of that run gives brakeBiasInStage.');
+    }
+  }
+  if (own.note) notes.push(own.note);
+  if (notes.length) out.note = notes.join(' ');
   return out;
+}
+
+/** Whether a run's check says its setup is most likely not the one driven (by the springs or the brake bias). */
+const notDriven = run => !!run?.check && (run.check.state === 'off' || run.check.bias === 'off');
+
+/** The second run of the setup tool (againstRun), opened as run_overview opens it: its setup is the one set against the first
+ *  (of the car `car`). A car name that fits several cars takes `car` when it is one of them. Throws AnalysisError. */
+function otherRun(host, name, car) {
+  let run = runOf(host, name, {}, 'againstRun');
+  if (!run.slug) {
+    const slugs = Object.entries(carsOf(host)).filter(([, c]) => c?.game?.car?.replay?.carModel === run.carModel).map(([s]) => s);
+    if (slugs.includes(car.slug)) run = runOf(host, name, { car: car.slug }, 'againstRun');
+  }
+  if (!run.slug) throw new AnalysisError('not-known', `The second run ("${name}") has no setup to set against this one: ${run.why('car')}`);
+  if (run.slug !== car.slug) {
+    throw bad(`The second run ("${name}") was driven with the ${run.slug}, and this setup is of the ${car.slug}: only setups of one car can be set `
+      + 'against each other.');
+  }
+  if (!run.setup) throw new AnalysisError('not-known', `The second run ("${name}") has no setup to set against this one: ${run.why('model')}`);
+  return run;
 }
 
 // ------------------------------------------------------------------ the answer
@@ -790,7 +834,7 @@ export function answer(tool, argsJson, host = globalThis.host) {
     const text = JSON.stringify(out);
     if (text.length > MOST_CHARACTERS) {
       // setup: the arguments that make its answer long, when they were sent
-      const long = tool === 'setup' ? ['alongTravel', 'against'].filter(k => given(args[k]) && args[k] !== false) : [];
+      const long = tool === 'setup' ? ['alongTravel', 'against', 'againstRun'].filter(k => given(args[k]) && args[k] !== false) : [];
       throw bad(`The answer would hold ${text.length} characters, more than the ${MOST_CHARACTERS} one answer can. Ask for less`
         + `${long.length ? `: ${list(long.map(quote), 'or')} ${long.length === 1 ? 'makes' : 'make'} it long, so leave ${long.length === 1 ? 'it' : 'one'} out or ask for ${long.length === 1 ? 'it' : 'each'} in a call of its own` : ''}.`);
     }

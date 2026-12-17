@@ -102,7 +102,8 @@ test('the tools, their descriptions and inputs', () => {
   assert.match(TOOLS.find(t => t.name === 'unused_grip').description, /on a wet road \(TarmacWet tyres only\) and on snow \(FullSnow only\)/);
   assert.match(TOOLS.find(t => t.name === 'unused_grip').description, /furthest under their limit \(on a wet road or snow: under the run's highest force\) for longest first/);
   assert.ok(TOOLS.find(t => t.name === 'compare_runs').description.endsWith('road and tyre count for both runs: ask the player whether both had the '
-    + 'same road and tyres; if not, leave the grip values out here and ask measure or series of each run.'));
+    + 'same road and tyres; if not, leave the grip values out here and ask measure or series of each run. The tool setup with againstRun gives the '
+    + 'differences of the two runs\' setups.'));
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
   // said once, in the tool to start with: only the stage counts, and every time is stage time
@@ -814,4 +815,118 @@ test('measure with a value that is not given answers it as missing with its reas
   const a = ask(hostOf(), 'measure', { run: made.name, values: ['motion.speed', 'tyre.wear', 'suspension.antiRollBarForce'] });
   assert.equal(a.error, undefined, JSON.stringify(a));
   assert.deepEqual(a.missing.map(m => m.value), ['tyre.wear', 'suspension.antiRollBarForce']);
+});
+
+// ---- setup with againstRun: the setups of two runs
+
+test('setup with againstRun: the second run\'s setup set against the first, as against gives it, with the second run named and checked', () => {
+  const tarmac = madeRun(), gravel = madeRun({ setup: 'Gravel · Balanced', driven: 'Gravel · Balanced' });
+  const host = hostOf([tarmac, gravel]);
+  const a = ask(host, 'setup', { run: tarmac.name, againstRun: gravel.name });
+  const named = ask(host, 'setup', { run: tarmac.name, against: 'Gravel · Balanced' });
+  // the same comparison as against gives, the values that differ as this / other, the numbers at rest, gearing and tyres
+  assert.deepEqual(a.values, named.values);
+  assert.deepEqual(a.against.values, named.against.values);
+  assert.deepEqual(a.against.atRest, named.against.atRest);
+  assert.deepEqual(a.against.gearing, named.against.gearing);
+  assert.equal(a.against.tyresForSurface, named.against.tyresForSurface);
+  assert.ok(a.against.values.length > 0);
+  // other tyres for the other surface: said, as part of the differences at rest comes from them
+  assert.equal(a.against.tyresNote, 'The two setups are worked out on different tyres, TarmacSoft and GravelSoft: the tyres\' stiffness and squash, '
+    + 'and with them the ride heights and the rake, differ partly because of the tyres, not because of the settings.');
+  assert.equal(named.against.tyresNote, a.against.tyresNote);
+  // and what setup of a run says of the second: its run, the setup's source, the check
+  assert.equal(a.against.run, gravel.name);
+  assert.deepEqual(Object.keys(a.against).slice(0, 2), ['run', 'setup']);
+  assert.equal(a.against.setup.name, 'Gravel · Balanced');
+  assert.equal(a.against.setup.source, 'saved with the run');
+  assert.equal(a.against.setup.check, 'fits');
+  assert.equal(a.setup.check, 'fits');
+  assert.doesNotMatch(a.note, /check|brake bias/, 'both fit, no bias moved: only the save file\'s note');
+  // a car and a setup name against a run: the same
+  const byName = ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced', againstRun: gravel.name });
+  assert.deepEqual(byName.against, a.against);
+  // the description says it, and compare_runs points to it
+  const input = TOOLS.find(t => t.name === 'setup').input.properties;
+  assert.match(input.againstRun.description, /^A second run of the same car, whose setup \(the one run_overview names for it\)/);
+  assert.match(TOOLS.find(t => t.name === 'setup').description, /\(againstRun\)/);
+  assert.match(TOOLS.find(t => t.name === 'compare_runs').description, /setup with againstRun gives the differences of the two runs' setups\.$/);
+});
+
+test('setup with againstRun: not with against; the same setups give an empty list and one sentence; another car is refused naming both', () => {
+  const tarmac = madeRun(), gravel = madeRun({ setup: 'Gravel · Balanced', driven: 'Gravel · Balanced' });
+  const mini = madeRun({ slug: 'mini-cooper-s-1964', setup: cars['mini-cooper-s-1964'].data.setups[0].name });
+  const host = hostOf([tarmac, gravel, mini]);
+  refused(ask(host, 'setup', { run: tarmac.name, againstRun: gravel.name, against: 'Gravel · Balanced' }), 'bad-request', 'both',
+    ['"against"', '"againstRun"', 'give one of them']);
+  refused(ask(host, 'setup', { run: tarmac.name, againstRun: 'C:\\runs\\x.acrdrive' }), 'bad-request', 'a path', ['"againstRun" is the run\'s file name']);
+  refused(ask(host, 'setup', { run: tarmac.name, againstRun: 'none.acrdrive' }), 'unknown-run', 'no such run', ['list_runs']);
+  // the same run twice: a plain answer, nothing differs
+  const same = ask(host, 'setup', { run: tarmac.name, againstRun: tarmac.name });
+  assert.deepEqual([same.values, same.against.values, same.against.atRest], [[], [], {}]);
+  assert.equal(same.against.same, 'No value of the two setups differs: they are the same setup.');
+  // the same with against, by name
+  assert.equal(ask(host, 'setup', { run: tarmac.name, against: 'Tarmac · Balanced' }).against.same, same.against.same);
+  assert.equal(ask(host, 'setup', { run: tarmac.name, againstRun: gravel.name }).against.same, undefined);
+  // another car
+  refused(ask(host, 'setup', { run: tarmac.name, againstRun: mini.name }), 'bad-request', 'another car', ['mini-cooper-s-1964', STRATOS, 'one car']);
+});
+
+test('setup with againstRun: a second run without a setup says why, as run_overview does; a car name of two cars takes the first setup\'s car', () => {
+  const tarmac = madeRun(), none = madeRun({ setup: null, track: 'No setup stage' });
+  const host = hostOf([tarmac, none]);
+  const why = ask(host, 'run_overview', { run: none.name }).setup.why;
+  const a = ask(host, 'setup', { run: tarmac.name, againstRun: none.name });
+  refused(a, 'not-known', 'no setup', [`The second run ("${none.name}") has no setup to set against this one: ${why}`]);
+  // a second car sending the same car name, with the same settings: the run's car is not told by its setup, so the first one's is taken
+  const twin = { ...cars, 'stratos-twin': cars[STRATOS] };
+  const twins = hostOf([tarmac, madeRun({ setup: 'Gravel · Balanced', driven: 'Gravel · Balanced' })], { cars: () => Object.keys(twin), carData: s => twin[s] ?? null });
+  const gravelName = madeRun({ setup: 'Gravel · Balanced', driven: 'Gravel · Balanced' }).name;
+  const t = ask(twins, 'setup', { run: tarmac.name, car: STRATOS, againstRun: gravelName });
+  assert.equal(t.against.setup.name, 'Gravel · Balanced');
+  assert.equal(t.car, STRATOS);
+  const u = ask(twins, 'setup', { car: 'stratos-twin', setup: 'Tarmac · Balanced', againstRun: gravelName });
+  assert.equal(u.car, 'stratos-twin');
+  assert.equal(u.against.setup.name, 'Gravel · Balanced');
+});
+
+test('setup with againstRun: a setup most likely not driven, or a brake bias moved in the stage, is said plainly in the note', () => {
+  const tarmac = madeRun();
+  const wrongMade = madeRun({ setup: 'Tarmac · Balanced', driven: 'Gravel · Balanced' }); // its file says tarmac, the springs say gravel
+  const wrong = remade(wrongMade, decodeRun(wrongMade.bytes).cols, { minutes: 3 }); // a name of its own
+  const K = tarmac.known.stage;
+  // the brake bias moved half way through the stage; and one off from the start (the springs fit)
+  const movedCols = decodeRun(tarmac.bytes).cols, offCols = decodeRun(tarmac.bytes).cols;
+  for (let i = K.from + Math.floor((K.to - K.from) / 2); i < movedCols.n; i++) movedCols.brakeBias[i] += 0.03;
+  for (let i = 0; i < offCols.n; i++) offCols.brakeBias[i] += 0.1;
+  const moved = remade(tarmac, movedCols, { minutes: 5 }), off = remade(tarmac, offCols, { minutes: 9 });
+  const host = hostOf([tarmac, wrong, moved, off]);
+  // a file's setup the check refuses is no setup of the run: the same reason as run_overview
+  const refusedWhy = ask(host, 'run_overview', { run: wrong.name }).setup.why;
+  refused(ask(host, 'setup', { run: tarmac.name, againstRun: wrong.name }), 'not-known', 'refused', [refusedWhy]);
+  // its brake bias off: used all the same, and said
+  const a = ask(host, 'setup', { run: tarmac.name, againstRun: off.name });
+  assert.equal(a.against.setup.brakeBias, 'does not fit');
+  assert.match(a.note, /^The check of the second run says its setup is most likely not the one driven, so this may not be a comparison of the setups that were driven\./);
+  // the first run with a setup named that does not fit
+  const b = ask(host, 'setup', { run: wrong.name, setup: 'Tarmac · Balanced', againstRun: off.name });
+  assert.equal(b.setup.check, 'does not fit');
+  assert.match(b.note, /^The check of both runs says their setups are most likely not the one driven/);
+  // the bias moved in the first run's stage: the setup's value stays, and run_overview is named for the values in the stage
+  const c = ask(host, 'setup', { run: moved.name, againstRun: tarmac.name });
+  assert.match(c.note, /^The brake bias was moved during the stage in the first run: the setup's value is the one it was saved with; run_overview of that run gives brakeBiasInStage\./);
+  assert.ok(ask(host, 'run_overview', { run: moved.name }).check.brakeBiasInStage.length > 1);
+  assert.deepEqual(c.against.values, []);
+  assert.doesNotMatch(ask(host, 'setup', { run: tarmac.name, againstRun: off.name }).note, /moved/);
+});
+
+test('setup with againstRun: the size limit names it as one of the arguments that make the answer long', () => {
+  const slug = 'lancia-delta-integrale-evoluzione-1992', long = 'L'.repeat(1500);
+  const data = { ...cars[slug].data, setups: cars[slug].data.setups.map((s, k) => (k ? s : { ...s, name: `${s.name} ${long}` })) };
+  const mine = { ...cars, [slug]: { ...cars[slug], data } };
+  const other = madeRun({ slug, setup: cars[slug].data.setups.at(-1).name });
+  const host = hostOf([other], { carData: s => mine[s] ?? null, setups: s => mine[s]?.data.setups ?? null });
+  const changes = Object.fromEntries(data.params.filter(p => typeof p.min === 'number' && p.max > p.min).map(p => [p.id, p.max]));
+  const both = ask(host, 'setup', { car: slug, setup: data.setups[0].name, againstRun: other.name, alongTravel: true, changes });
+  refused(both, 'bad-request', 'both', ['"alongTravel" or "againstRun" make it long']);
 });
