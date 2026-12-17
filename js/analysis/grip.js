@@ -105,7 +105,11 @@ import { WHEEL_SURE_MS, wheelAlong } from '../setups/telemetry.js';
 import { fixed, list, quoted } from './format.js';
 import { PEDAL_ON } from './groups/driver.js';
 
-export const ROADS = Object.freeze(['dry', 'wet', 'snow', 'unknown']);
+// the road as the player gives it, which the game does not send (neither the surface nor the weather): the argument
+// "road" of every tool that takes it (unused_grip, the grip values, shifts), each value with what it stands for
+export const ROAD_MEANS = Object.freeze({ dry: 'for dry tarmac and dry gravel', wet: 'for a wet road', snow: 'for a snowy road',
+  unknown: 'when the player does not know' });
+export const ROADS = Object.freeze(Object.keys(ROAD_MEANS));
 export const PLACE_S = 0.5; // a place: at least this long (s)
 export const PLACE_KMH = 30; // ... above this speed (km/h)
 export const PLACE_THROTTLE = 0.95; // ... with the throttle under this (0 to 1)

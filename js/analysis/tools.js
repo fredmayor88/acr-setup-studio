@@ -29,7 +29,7 @@ import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, MOST_VALUES, STATS, measu
 import { CORNER_PHASES, bendsLeftOut, cornerHolding, corners, cornersAnswer } from './corners.js';
 import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, NOT_LISTED_TEXT, SLIDE_COUNT_TEXT, SLIDE_POINTS_TEXT, eventsAnswer, slidePointsOf } from './events.js';
 import { MOST_SHIFTS, shifts, shiftsAnswer } from './shifts.js';
-import { MOST_PLACES, ROADS, unusedGrip } from './grip.js';
+import { MOST_PLACES, ROADS, ROAD_MEANS, unusedGrip } from './grip.js';
 import { OFF_LINE_M, compareRuns } from './compare.js';
 import { notLegal, setupInfo } from './setupInfo.js';
 import { distanceOf, timeOf } from './along.js';
@@ -53,8 +53,8 @@ const CAR = { type: 'string', description: 'Only when an answer asks for it: the
 const SETUP = { type: 'string', description: 'A setup to use in place of the one saved with the run, by its name: one of the car\'s default setups, such '
   + 'as "Tarmac · Balanced", or one of the player\'s own setups from the game\'s save file. Name one when run_overview says the saved '
   + 'setup is missing or does not fit, after asking the player which setup was driven. It is used even when the check says it does not fit.' };
-const ROAD = { type: 'string', enum: [...ROADS], description: 'Whether the road was dry, wet or snowy: "dry" for dry tarmac and dry gravel, '
-  + '"unknown" when the player does not know. The game does not record it: ask the player, never guess.' };
+const ROAD = { type: 'string', enum: [...ROADS], description: `Whether the road was dry, wet or snowy: ${ROADS.map(r => `"${r}" ${ROAD_MEANS[r]}`).join(', ')}. `
+  + 'The game does not record it: ask the player, never guess.' };
 const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids), or '
   + '"unknown". The game does not record it: ask the player, never guess.' };
 // "own" and its kin belong to the argument that names the setup (OWN_OF): without it they are a bad request
@@ -166,10 +166,12 @@ export const TOOLS = [
     description: 'The gear changes of a run, judged where the records allow it. Each upshift: the revs at the lift and the push just after '
       + 'against just before (early, late, no clear difference or right at the limiter, else why it is not judged; a shift not judged may '
       + 'have been any of them). Each downshift: the '
-      + 'highest revs after it against the limit. Naturally aspirated cars: stretches at full throttle in too high a gear. A summary per '
+      + 'highest revs after it against the limit. Naturally aspirated cars: stretches at full throttle in too high a gear. Upshifts are '
+      + 'judged and too high a gear is given only on a dry road, which the game does not record: ask the player first. A summary per '
       + `pair of gears first, then at most ${MOST_SHIFTS} items, the clearest first.`,
     input: object({
       ...RUN_ARGS,
+      road: ROAD,
       most: { type: 'integer', minimum: 1, description: `How many shifts and stretches to list at most (default ${MOST_SHIFTS}).` },
     }, ['run']),
   },

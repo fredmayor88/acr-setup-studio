@@ -733,8 +733,9 @@ CHECKS.push({
   },
 });
 
-// C30: the upshifts shifts.js judges early or late, against a second way: the car's recorded forward acceleration
-// (accG lengthways, the median over the same records as the push) after over before. It must lie on the same side of 1
+// C30: the upshifts shifts.js judges early or late (the road given as dry, as for C25), against a
+// second way: the car's recorded forward acceleration (accG lengthways, the median over the same records as the push)
+// after over before. It must lie on the same side of 1
 // as the judgement (early under, late over), and is counted as clear beyond 3 % (under SHIFT_CONFIRM_LOW, over
 // SHIFT_CONFIRM_HIGH); on the other side by more than 3 % the judgement is contradicted. The acceleration is taken at a
 // higher speed after the shift, so the air's drag lowers it there: that helps an early judgement and works against a late
@@ -760,7 +761,7 @@ CHECKS.push({
     + 'moved by 0.05 s; every early one with room under the limit',
   applies: run => run.why('tyres') || (!run.car?.gearing && 'the car has no gearing data'),
   run(run) {
-    const s = shifts(run), A = run.cols.accG, rpm = run.cols.rpms, car = s.car, curve = run.car.gearing.engine.curve;
+    const s = shifts(run, { road: 'dry' }), A = run.cols.accG, rpm = run.cols.rpms, car = s.car, curve = run.car.gearing.engine.curve;
     const out = [], bad = [];
     const c = run.cols, T = c.t, L = car.limit_rpm, W = drivenWheels(run.car.data), push = k => W.reduce((sum, w) => sum + c.fx[k * 4 + w], 0);
     const inDrive = k => c.gas[k] >= FULL_THROTTLE && c.clutch[k] >= CLUTCH_CLOSED;
@@ -847,7 +848,7 @@ CHECKS.push({
       for (let k = i; k < n && T[k] - T[i] <= 1 && same; k++) same = c.gear[k] === c.gear[i];
       if (same) most = Math.max(most, c.rpms[i]);
     }
-    const high = shifts(run).tooHighGear.stretches ?? [], W = drivenWheels(run.car.data), slip = wheelSlipRatio(c);
+    const high = shifts(run, { road: 'dry' }).tooHighGear.stretches ?? [], W = drivenWheels(run.car.data), slip = wheelSlipRatio(c);
     const push = i => W.reduce((sum, w) => sum + c.fx[i * 4 + w], 0);
     const steady = i => c.gas[i] >= FULL_THROTTLE && c.clutch[i] >= CLUTCH_CLOSED && c.brake[i] < 0.05 && W.every(w => Math.abs(slip[i * 4 + w]) < DRIVEN_SLIP);
     const bad = [], seen = [];

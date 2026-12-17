@@ -18,7 +18,9 @@
 //   - The pedals run 0 to 1 (full throttle: FULL_THROTTLE or more, as the game rarely sends exactly 1); the slip ratio is
 //     telemetry.js wheelSlipRatio's (the wheel's speed at its tread less the ground's, over the ground's).
 //
-// shifts(run) -> { upshifts, downshifts, tooHighGear: { stretches } | { why }, car } (records and plain numbers):
+// shifts(run, { road? }) -> { upshifts, downshifts, tooHighGear: { stretches } | { why }, car, ground, road } (records and
+//   plain numbers). road: one of grip.js ROADS, as the player gives it (the game sends neither the road's surface nor the
+//   weather), or null; downshifts are measured the same way on every road.
 //   - every gear change of events.js between two forward gears.
 //   - an upshift: from, to (gears as the dashboard shows them), at (its first record out of the old gear), lift (the
 //     last record of full throttle in the LIFT_LOOK_S before it, else where the throttle starts to fall), liftRpm,
@@ -38,12 +40,14 @@
 //     BACK_MOST_S. On both sides, over the times measured widened by MOVE_S: full throttle (a turbo car since
 //     AFTER_TURBO_S[0] before the time looked at before), clutch closed, driven slip under DRIVEN_SLIP, no brake
 //     (events.js BRAKE_ON), no hole (along.js GAP_S), and no lift, brake or gear change within CALM_AFTER_S after the
-//     drive is back (or until the time looked at ends). On loose ground (surfaceOf) the numbers stand without a judgement.
+//     drive is back (or until the time looked at ends). Judged only on a dry road (the player's word: road) on ground
+//     known to be tarmac (surfaceOf); on loose ground ('loose'), on a road not given as dry or on ground not known
+//     ('surface') the numbers stand without a judgement. The limiter's cut the same.
 //   - a downshift: from, to, at, rpmBefore (the last record in the old gear), peakRpm (the most within PEAK_AFTER_S after
 //     the clutch closes in the new gear, closing within BACK_MOST_S), overLimit_pct (when the peak passes OVER_LIMIT of
 //     the limit), or notJudged.
 //   - tooHighGear (naturally aspirated cars with their own curve, no engine map, the setup's gears matching the run's
-//     revs and wheel speeds, on ground known to be tarmac; else { why }): stretches of STRETCH_S or more at full throttle, clutch closed, no brake, driven slip
+//     revs and wheel speeds, on a dry road and ground known to be tarmac; else { why }): stretches of STRETCH_S or more at full throttle, clutch closed, no brake, driven slip
 //     under DRIVEN_SLIP, faster than STRETCH_KMH, in gear 2 or higher, where the next lower gear would push LOW_GEAR_MORE
 //     times as hard or more by the curve and the gears (the curve's torque at its revs times its ratio, over the same
 //     for the gear in), would turn at least LOW_GEAR_ROOM_RPM under the limit, and would need no more grip than the run
@@ -52,8 +56,8 @@
 //   - car: { limit_rpm (the red line), turbo, own (the curve is the car's own and no engine map), gears (the setup's
 //     ratios, gear 1 first, or null), gearsWhy, atLimiter: the pairs [from, to] whose next gear the curve puts
 //     AT_LIMITER_WEAKER or weaker at the limit }.
-// shiftsAnswer(run, { most? }) -> the shifts tool's answer: the summary per pair of gears (first how many of its upshifts
-//   are judged, of how many), then the upshifts, the
+// shiftsAnswer(run, { road?, most? }) -> the shifts tool's answer: without road it opens with what to ask the player
+//   (ask); the summary per pair of gears (first how many of its upshifts are judged, of how many), then the upshifts, the
 //   downshifts and the stretches in too high a gear, the clearest first, at most `most` (MOST_SHIFTS) in all: a longer
 //   list is thinned kind by kind in turn, as events.js does.
 
@@ -67,7 +71,8 @@ import { wheelSlipRatio } from '../setups/telemetry.js';
 import { applyToGearing, recordFromSetups } from '../gearSync.js';
 import { defaultState } from '../state.js';
 import { fdValue } from '../charts/ladder.js';
-import { fixed } from './format.js';
+import { fixed, list, quoted } from './format.js';
+import { ROADS } from './grip.js';
 
 export const FULL_THROTTLE = 0.99; // full throttle: the pedal at this or more (0 to 1)
 export const CLUTCH_CLOSED = 0.999; // the clutch closed: at this or more (1 closed)
@@ -120,6 +125,7 @@ export const REASONS = Object.freeze({
   loose: 'Loose ground: the numbers are given without a judgement, as an earlier shift can be right where the tyres have little grip.',
   surface: 'The road\'s surface is not known (the game does not send it, the run\'s track matches no single stage of the car, and '
     + 'no setup is known), so the numbers are given without a judgement.',
+  // with a road other than dry, or none, surface says that instead (roadWhy)
   limiter: `The revs were at the limiter (${AT_LIMIT * 100} % of it, then falling by more than ${LIMITER_FALL * 100} % before the lift), `
     + 'which cuts the push before the lift, so whether the shift was late is not known.',
   nearLimiter: `The revs were still rising at the lift and would have reached ${AT_LIMIT * 100} % of the limit within the time the shift `
@@ -127,6 +133,34 @@ export const REASONS = Object.freeze({
   unsteady: `The push was not steady: with the times measured moved by ${MOVE_S} s, the push after falls on the other side of `
     + `${EARLY_PCT} or ${LATE_PCT} % of before.`,
 });
+
+export const ASK_ROAD = 'Ask the player whether the road was dry, wet or snowy, then call again with road.';
+const ROAD_WORD = { wet: 'wet', snow: 'snowy' };
+
+/** Why upshifts are not judged on a road other than dry (wet, snow, unknown or not given): reason surface's sentence. */
+export function roadWhy(road) {
+  if (ROAD_WORD[road]) {
+    return `The road was ${ROAD_WORD[road]}, as the player said: an earlier shift can be right where the tyres have less grip, so the numbers `
+      + 'are given without a judgement.';
+  }
+  return 'Whether the road was dry, wet or snowy is not known (the game does not send it), so the numbers are given without a judgement: '
+    + 'ask the player.';
+}
+
+/** Why too high a gear is not known on a road other than dry. */
+function roadTooHigh(road) {
+  if (ROAD_WORD[road]) {
+    return `The road was ${ROAD_WORD[road]}, as the player said: a lower gear's extra push can turn into wheelspin where the tyres have less `
+      + 'grip, so too high a gear is not known.';
+  }
+  return 'Whether the road was dry is not known (the game does not send it), so too high a gear is not known: ask the player.';
+}
+
+/** Why the upshifts of a run on this road and ground stand without a judgement: 'surface', 'loose', or null (judged). */
+function heldBack(road, ground) {
+  if (road !== 'dry' || ground.loose === null) return 'surface';
+  return ground.loose ? 'loose' : null;
+}
 
 /** The first record at or after recorded time s from record `from` on (n when none). */
 function recordAt(T, s, from = 0) {
@@ -247,7 +281,7 @@ function holeIn(T, a, b) {
 }
 
 /** One upshift (see the top of this file). */
-function upshiftOf(run, e, car, drive, ground) {
+function upshiftOf(run, e, car, drive, held) {
   const { n, t: T, gas, clutch, brake, gear: G, rpms } = run.cols, i = e.from, j = e.to;
   // the lift: the last record of full throttle, else where the throttle starts to fall
   let lift = i - 1;
@@ -280,8 +314,7 @@ function upshiftOf(run, e, car, drive, ground) {
   // not the engine's, so neither the share nor the time without drive is given
   if (out.limiterCut) {
     const cut = { ...out, before: [preFrom, preTo] };
-    if (ground.loose === null) return { ...cut, notJudged: 'surface' };
-    if (ground.loose) return { ...cut, notJudged: 'loose' };
+    if (held) return { ...cut, notJudged: held };
     return car.atLimiter.some(([a, b]) => a === out.from && b === out.to) ? { ...cut, judgement: 'right at the limiter' } : { ...cut, notJudged: 'limiter' };
   }
   for (let k = fullFrom; k <= preTo; k++) if (!(gas[k] >= FULL_THROTTLE)) return not('throttle');
@@ -313,8 +346,7 @@ function upshiftOf(run, e, car, drive, ground) {
   while (up < n - 1 && drive.push[up] < NO_DRIVE_BACK * after && T[up] - T[back] < NO_DRIVE_BACK_S) up++;
   const noDrive = drive.push[drop] < NO_DRIVE_DROP * before && drive.push[up] >= NO_DRIVE_BACK * after ? timeOf(run)[up] - timeOf(run)[drop] : null;
   const measured = { ...out, pushAfter_pct: pct, noDrive_s: noDrive, before: [preFrom, preTo], after: [postFrom, postTo] };
-  if (ground.loose === null) return { ...measured, notJudged: 'surface' };
-  if (ground.loose) return { ...measured, notJudged: 'loose' };
+  if (held) return { ...measured, notJudged: held };
   const judgement = sideOf(pct);
   // early needs room under the limit: the revs, carried on at their rise just before the lift for the time the shift
   // took (the lift to the new gear), stay under AT_LIMIT of it
@@ -376,13 +408,14 @@ function downshiftOf(run, e, car) {
 }
 
 /** The stretches in too high a gear (see the top of this file), or { why }. */
-function tooHighGearOf(run, car, drive, ground) {
+function tooHighGearOf(run, car, drive, ground, road) {
   if (!car.limit_rpm) return { why: car.why };
   if (car.turbo) return { why: `The ${run.slug} has a turbo: its push after a downshift depends on the turbo's pressure, which the game does not send, so too high a gear is not known.` };
   if (car.borrowed) return { why: `The ${run.slug}'s torque curve is borrowed from the ${car.borrowed}, so too high a gear is not known.` };
   if (car.mapped) return { why: `The ${run.slug} has an engine map that its torque curve leaves out, so too high a gear is not known.` };
   if (!drive.known) return { why: run.why('tyres') ?? REASONS.tyres };
   if (!car.gears) return { why: car.gearsWhy };
+  if (road !== 'dry') return { why: roadTooHigh(road) };
   if (ground.loose === null) return { why: 'The road\'s surface is not known, so too high a gear is not known.' };
   if (ground.loose) return { why: 'Loose ground: a lower gear\'s extra push can turn into wheelspin where the tyres have little grip, so too high a gear is not known.' };
   const { n, t: T, gas, clutch, brake, gear: G, rpms, speedKmh: V } = run.cols, curve = run.car.gearing.engine.curve, L = car.limit_rpm;
@@ -415,14 +448,16 @@ function tooHighGearOf(run, car, drive, ground) {
   return { stretches };
 }
 
-/** The run's shifts (see the top of this file). */
-export function shifts(run) {
-  return run.memo('shifts', () => {
+/** The run's shifts on the road given (see the top of this file). */
+export function shifts(run, { road = null } = {}) {
+  road = road ?? null;
+  return run.memo(`shifts:${road}`, () => {
     const car = carOf(run), drive = driveOf(run), ground = surfaceOf(run);
     const changes = events(run, { kinds: ['gearChange'] }).events.filter(e => e.fromGear >= 1 && e.toGear >= 1);
-    const upshifts = changes.filter(e => e.toGear > e.fromGear).map(e => upshiftOf(run, e, car, drive, ground));
-    const downshifts = changes.filter(e => e.toGear < e.fromGear).map(e => downshiftOf(run, e, car));
-    return { upshifts, downshifts, tooHighGear: tooHighGearOf(run, car, drive, ground), car, ground };
+    const upshifts = changes.filter(e => e.toGear > e.fromGear).map(e => upshiftOf(run, e, car, drive, heldBack(road, ground)));
+    // the downshifts need no road
+    const downshifts = run.memo('shifts:down', () => changes.filter(e => e.toGear < e.fromGear).map(e => downshiftOf(run, e, car)));
+    return { upshifts, downshifts, tooHighGear: tooHighGearOf(run, car, drive, ground, road), car, ground, road };
   });
 }
 
@@ -445,15 +480,19 @@ function clearness(x) {
 
 /** The shifts tool's answer (see the top of this file). */
 export function shiftsAnswer(run, request = {}) {
-  if (!request || typeof request !== 'object' || Array.isArray(request)) throw bad('A question about shifts is { "most": n }, optional.');
-  const extra = Object.keys(request).filter(k => k !== 'most');
-  if (extra.length) throw bad(`A question about shifts takes "most" only, not ${extra.map(k => `"${k}"`).join(', ')}.`);
+  if (!request || typeof request !== 'object' || Array.isArray(request)) throw bad('A question about shifts is { "road": "dry", "most": n }, both optional.');
+  const extra = Object.keys(request).filter(k => k !== 'most' && k !== 'road');
+  if (extra.length) throw bad(`A question about shifts takes "road" and "most" only, not ${extra.map(k => `"${k}"`).join(', ')}.`);
+  const road = request.road ?? null;
+  if (road !== null && !ROADS.includes(road)) {
+    throw bad(`"road" is ${list(quoted(ROADS), 'or')}: whether the road was dry, which the game does not send, so ask the player.`);
+  }
   const most = request.most ?? MOST_SHIFTS;
   if (!Number.isInteger(most) || most < 1) throw bad('"most" is how many shifts and stretches to list at most, a whole number from 1.');
   const holes = holesWhy(run);
   if (holes) throw new AnalysisError('not-known', holes);
   if (!run.car?.gearing) run.need('car');
-  const s = shifts(run), car = s.car, Tm = timeOf(run), D = distanceOf(run), P = placeOf(run), { corner } = cornerKeys(run);
+  const s = shifts(run, { road }), car = s.car, Tm = timeOf(run), D = distanceOf(run), P = placeOf(run), { corner } = cornerKeys(run);
   const placed = a => ({ time: fixed(Tm[a], 3), distance: fixed(D[a], 1), x: fixed(P.x[a], 1), y: fixed(P.y[a], 1), corner: corner[a] > 0 ? corner[a] : null });
 
   // the summary: per pair of gears
@@ -499,8 +538,11 @@ export function shiftsAnswer(run, request = {}) {
     notes.push(`This run has ${s.upshifts.length} upshifts, ${s.downshifts.length} downshifts and ${stretches.length} stretches in too high a gear; `
       + `the ${most} clearest are listed, kind by kind in turn.`);
   }
+  if (road !== null && road !== 'unknown') notes.push(`The road was ${ROAD_WORD[road] ?? road}, as the player said: the game does not record it.`);
   if (s.ground.loose !== null) {
-    notes.push(`The ground is taken as ${s.ground.loose ? 'loose' : 'tarmac'} from the ${s.ground.from === 'stage' ? `stage ${s.ground.name}` : `setup's surface (${s.ground.name})`}: the game does not send it.`);
+    const kind = s.ground.loose ? 'loose' : 'tarmac';
+    notes.push(s.ground.from === 'stage' ? `The ground is taken as ${kind} from the stage ${s.ground.name}: the game does not send it.`
+      : `The ground is taken as ${kind} from the setup: the setup is for ${s.ground.name}; the road itself is not recorded.`);
   }
   if (run.why('stage')) notes.push(run.why('stage'));
   if (run.stageNote) notes.push(run.stageNote);
@@ -527,11 +569,11 @@ export function shiftsAnswer(run, request = {}) {
     rpmFrom: fixed(x.rpmFrom, 0), rpmTo: fixed(x.rpmTo, 0), harder_pct: Math.round(x.harder_pct / 5) * 5 });
 
   return {
-    run: run.name, car: carPart,
+    ...(road === null ? { ask: ASK_ROAD } : {}), run: run.name, road, car: carPart,
     summary: { upshifts: summary, downshifts: downSummary, tooHighGear: s.tooHighGear.why ? null : stretches.length },
     upshifts: ups.map(up), downshifts: downs.map(down),
     tooHighGear: s.tooHighGear.why ? { notKnown: s.tooHighGear.why } : highs.map(high),
-    ...(used.size ? { reasons: Object.fromEntries([...used].map(k => [k, REASONS[k]])) } : {}),
+    ...(used.size ? { reasons: Object.fromEntries([...used].map(k => [k, k === 'surface' && road !== 'dry' ? roadWhy(road) : REASONS[k]])) } : {}),
     rules: {
       upshift: `pushAfter_pct: the driven wheels' push along the wheel from ${AFTER_S[0]} to ${AFTER_S[1]} s after the drive is back `
         + `(turbo cars ${AFTER_TURBO_S[0]} to ${AFTER_TURBO_S[1]} s), in % of the push from ${BEFORE_S[0]} to ${BEFORE_S[1]} s before the lift. `

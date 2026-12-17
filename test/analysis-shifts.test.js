@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openRun } from '../js/analysis/run.js';
 import { AnalysisError } from '../js/analysis/errors.js';
-import { AFTER_S, AT_LIMITER_WEAKER, MOST_SHIFTS, REASONS, shifts, shiftsAnswer } from '../js/analysis/shifts.js';
+import { AFTER_S, ASK_ROAD, AT_LIMITER_WEAKER, MOST_SHIFTS, REASONS, shifts, shiftsAnswer } from '../js/analysis/shifts.js';
 import { timeOf } from '../js/analysis/along.js';
 import { allCarData, cutCols, madeRun } from '../testlib/analysisRun.js';
 import { encodeRun } from '../js/setups/runfile.js';
@@ -66,7 +66,8 @@ function upshift(cols, { at, from = 3, to = 4, rpm = 7000, push = 4000, after = 
   });
   during(cols, until, 99, i => { if (cols.gear[i] !== 1) cols.gear[i] = to + 1; });
 }
-const upAt = (run, s) => shifts(run).upshifts.find(u => Math.abs(run.cols.t[u.at] - s) < 0.01);
+const DRY = { road: 'dry' };
+const upAt = (run, s) => shifts(run, DRY).upshifts.find(u => Math.abs(run.cols.t[u.at] - s) < 0.01);
 const downAt = (run, s) => shifts(run).downshifts.find(d => Math.abs(run.cols.t[d.at] - s) < 0.01);
 
 test('an upshift: the push after against before; early, late, no clear difference', () => {
@@ -123,6 +124,8 @@ test('the limiter: a cut only where the revs reach 99 % of the limit and then fa
   assert.equal(r.judgement, 'right at the limiter');
   assert.equal(r.pushAfter_pct, null);
   assert.equal(r.noDrive_s, null);
+  // on a wet road the same cut stands without a judgement
+  assert.equal(shifts(alfa, { road: 'wet' }).upshifts.find(x => x.at === r.at).notJudged, 'surface');
 });
 
 test('early needs room under the limit, and every judgement holds with the times measured moved by 0.05 s', () => {
@@ -214,13 +217,60 @@ test('on loose ground and where the ground is not known the numbers stand withou
   // too high a gear: not known on loose ground, nor where the ground is not known (never an empty list)
   const slug = 'lancia-stratos', gears = gearsOf(slug, 'Tarmac · Balanced');
   const fits = opts => open(edited({ slug, ...opts }, cols => revsFromWheels(cols, gears)));
-  assert.match(shiftsAnswer(fits({ track: 'Wales Hafren South' })).tooHighGear.notKnown, /^Loose ground: .* so too high a gear is not known\.$/);
-  assert.ok(Array.isArray(shiftsAnswer(fits({})).tooHighGear), 'tarmac: a list');
+  assert.match(shiftsAnswer(fits({ track: 'Wales Hafren South' }), DRY).tooHighGear.notKnown, /^Loose ground: .* so too high a gear is not known\.$/);
+  assert.ok(Array.isArray(shiftsAnswer(fits({}), DRY).tooHighGear), 'tarmac: a list');
   const run = fits({});
   run.memo('shifts:surface', () => ({ loose: null, from: null, name: null }));
-  assert.match(shiftsAnswer(run).tooHighGear.notKnown, /surface is not known/);
+  assert.match(shiftsAnswer(run, DRY).tooHighGear.notKnown, /surface is not known/);
   // the setup's surface where no stage is named
   assert.deepEqual(shifts(open(madeRun())).ground, { loose: false, from: 'setup', name: 'Tarmac' });
+});
+
+test('the road comes from the player: upshifts judged and too high a gear given only on a dry road and tarmac ground', () => {
+  const scene = opts => open(edited(opts, cols => upshift(cols, { at: 8, after: 3200 })));
+  const slug = 'lancia-stratos', gears = gearsOf(slug, 'Tarmac · Balanced');
+  const fits = opts => open(edited({ slug, ...opts }, cols => revsFromWheels(cols, gears)));
+  // without road: the numbers without a judgement, and the answer opens with what to ask
+  const run = scene({}), none = upAt(run, 8), plain = shifts(run).upshifts.find(u => u.at === none.at);
+  assert.deepEqual([plain.notJudged, plain.judgement], ['surface', null]);
+  near(plain.pushAfter_pct, 80, 1e-6, 'the number stands');
+  const a = shiftsAnswer(run);
+  assert.deepEqual(Object.keys(a).slice(0, 3), ['ask', 'run', 'road']);
+  assert.equal(a.ask, 'Ask the player whether the road was dry, wet or snowy, then call again with road.');
+  assert.equal(a.ask, ASK_ROAD);
+  assert.equal(a.road, null);
+  assert.match(a.reasons.surface, /^Whether the road was dry, wet or snowy is not known .* ask the player\.$/);
+  assert.match(shiftsAnswer(fits({})).tooHighGear.notKnown, /^Whether the road was dry is not known .* ask the player\.$/);
+  assert.match(shiftsAnswer(run, { road: 'unknown' }).reasons.surface, /is not known/);
+  assert.equal('ask' in shiftsAnswer(run, { road: 'unknown' }), false);
+  // wet and snowy: the same, said so
+  for (const [road, word] of [['wet', 'wet'], ['snow', 'snowy']]) {
+    const w = shiftsAnswer(run, { road });
+    assert.equal('ask' in w, false, road);
+    assert.equal(w.road, road);
+    assert.ok(w.upshifts.every(u => u.judgement === null && u.notJudged === 'surface'), road);
+    assert.match(w.reasons.surface, new RegExp(`^The road was ${word}, as the player said: an earlier shift can be right where the tyres have less grip`));
+    assert.match(w.note, new RegExp(`The road was ${word}, as the player said: the game does not record it\\.`));
+    assert.match(shiftsAnswer(fits({}), { road }).tooHighGear.notKnown, new RegExp(`^The road was ${word}, as the player said: .* too high a gear is not known\\.$`));
+  }
+  // dry with a tarmac setup: judged; the note calls the surface the setup's, not the road's
+  assert.equal(upAt(run, 8).judgement, 'early');
+  assert.match(shiftsAnswer(run, DRY).note, /The ground is taken as tarmac from the setup: the setup is for Tarmac; the road itself is not recorded\./);
+  assert.ok(Array.isArray(shiftsAnswer(fits({}), DRY).tooHighGear));
+  // dry with a gravel setup: loose ground
+  const gravel = scene({ setup: 'Gravel · Balanced' });
+  assert.equal(upAt(gravel, 8).notJudged, 'loose');
+  assert.match(shiftsAnswer(gravel, DRY).note, /the setup is for Gravel; the road itself is not recorded/);
+  // a stage that names another surface than the setup: the stage's
+  const turini = scene({ setup: 'Gravel · Balanced', track: 'France Col de Turini' });
+  assert.deepEqual(shifts(turini).ground, { loose: false, from: 'stage', name: 'Col de Turini' });
+  assert.equal(upAt(turini, 8).judgement, 'early');
+  assert.equal(upAt(scene({ track: 'Wales Hafren South' }), 8).notJudged, 'loose');
+  // the downshifts need no road
+  assert.strictEqual(shifts(run).downshifts, shifts(run, DRY).downshifts);
+  // a road that is not one of the four
+  assert.throws(() => shiftsAnswer(run, { road: 'damp' }), e => e instanceof AnalysisError && e.code === 'bad-request'
+    && e.message.includes('"dry", "wet", "snow" or "unknown"') && /ask the player/.test(e.message));
 });
 
 test('a downshift: the most revs within 0.5 s after the clutch closes, over the limit when past 1 % over it', () => {
@@ -255,7 +305,7 @@ test('too high a gear: naturally aspirated with its own curve, the lower gear pu
     during(cols, 8, 9.5, i => { cols.gear[i] = 5; cols.gas[i] = 1; cols.clutch[i] = 1; cols.brake[i] = 0; for (const w of [2, 3]) { cols.fx[i * 4 + w] = 750; cols.slipRatio[i * 4 + w] = 0.02; } });
     revsFromWheels(cols, gears);
   });
-  const run = open(made), s = shifts(run);
+  const run = open(made), s = shifts(run, DRY);
   assert.deepEqual(s.car.gears.map(r => +r.toFixed(9)), gears.map(r => +r.toFixed(9)));
   const list = s.tooHighGear.stretches;
   assert.equal(list.length, 1, JSON.stringify(list));
@@ -266,7 +316,7 @@ test('too high a gear: naturally aspirated with its own curve, the lower gear pu
   const r = c.rpms[x.from], more = torque(curve, r * gears[2] / gears[3]) * gears[2] / (torque(curve, r) * gears[3]);
   assert.ok(more >= 1.15, `the made-up stretch needs a lower gear 15 % harder: ${more}`);
   near(x.harder_pct, 100 * (more - 1), 0.5, 'how much harder');
-  const a = shiftsAnswer(run);
+  const a = shiftsAnswer(run, DRY);
   assert.equal(a.tooHighGear[0].harder_pct % 5, 0, 'rounded to 5 %');
   assert.equal(a.tooHighGear[0].harder_pct, Math.round(100 * (more - 1) / 5) * 5);
   // the same push, too strong for the grip the run used at full throttle: none there (the run's own acceleration
@@ -276,7 +326,7 @@ test('too high a gear: naturally aspirated with its own curve, the lower gear pu
     revsFromWheels(cols, gears);
   }));
   const strongRun = y => strong.cols.t[y.to] >= 8 && strong.cols.t[y.from] < 9.5;
-  assert.deepEqual(shifts(strong).tooHighGear.stretches.filter(y => strongRun(y)), []);
+  assert.deepEqual(shifts(strong, DRY).tooHighGear.stretches.filter(y => strongRun(y)), []);
   // with wheelspin: none
   const spin = open(edited({}, cols => {
     during(cols, 8, 9.5, i => { cols.gear[i] = 5; cols.gas[i] = 1; cols.clutch[i] = 1; cols.brake[i] = 0; for (const w of [2, 3]) { cols.fx[i * 4 + w] = 750; cols.slipRatio[i * 4 + w] = 0.02; } });
@@ -284,7 +334,7 @@ test('too high a gear: naturally aspirated with its own curve, the lower gear pu
     revsFromWheels(cols, gears);
   }));
   // the spin cuts the stretch: 8 to 8.4 s is too short, 8.6 to 9.5 s stays
-  const pieces = shifts(spin).tooHighGear.stretches.map(y => [spin.cols.t[y.from], spin.cols.t[y.to]]);
+  const pieces = shifts(spin, DRY).tooHighGear.stretches.map(y => [spin.cols.t[y.from], spin.cols.t[y.to]]);
   assert.equal(pieces.length, 1, JSON.stringify(pieces));
   near(pieces[0][0], 8.6, 0.01, 'after the spin');
 });
@@ -335,7 +385,7 @@ test('the answer: the summary per pair of gears, the reasons explained once, the
     // a second upshift, not judged for wheelspin
     upshift(cols, { at: 10.5, from: 4, to: 5, after: 4400, until: 12.4, each: (i, t) => { if (t > 11.0 && t < 11.05) cols.slipRatio[i * 4 + 2] = 0.3; } });
   });
-  const run = open(made), a = shiftsAnswer(run), s = shifts(run);
+  const run = open(made), a = shiftsAnswer(run, DRY), s = shifts(run, DRY);
   const pairs = a.summary.upshifts.map(p => p.gears);
   assert.deepEqual(pairs, [...new Set(s.upshifts.map(u => `${u.from}>${u.to}`))].sort());
   const p34 = a.summary.upshifts.find(p => p.gears === '3>4'), p45 = a.summary.upshifts.find(p => p.gears === '4>5');
@@ -359,7 +409,7 @@ test('the answer: the summary per pair of gears, the reasons explained once, the
   assert.match(a.note, /a corner right ahead, one gear change less/);
   assert.doesNotMatch(JSON.stringify(a), /\b(soften|stiffen|raise|increase|reduce|improve)\b/i);
   // thinned: one item, the clearest upshift
-  const one = shiftsAnswer(run, { most: 1 });
+  const one = shiftsAnswer(run, { road: 'dry', most: 1 });
   assert.equal(one.upshifts.length + one.downshifts.length + (Array.isArray(one.tooHighGear) ? one.tooHighGear.length : 0), 1);
   assert.equal(one.upshifts[0].judgement, 'early');
   assert.match(one.note, /the 1 clearest are listed/);
@@ -372,7 +422,7 @@ test('the shifts tool answers through tools.js, within the size of every answer'
   const made = edited({}, cols => upshift(cols, { at: 8, after: 3200 }));
   const host = { runs: () => [{ name: made.name, size: made.bytes.length, modified: 0 }], runBytes: n => (n === made.name ? made.bytes : null),
     cars: () => Object.keys(carData), carData: slug => carData[slug] ?? null, saveBytes: () => null, log: () => {} };
-  const a = JSON.parse(answer('shifts', JSON.stringify({ run: made.name }), host));
+  const a = JSON.parse(answer('shifts', JSON.stringify({ run: made.name, road: 'dry' }), host));
   assert.equal(a.error, undefined, JSON.stringify(a));
   assert.equal(a.run, made.name);
   assert.ok(a.upshifts.some(u => u.judgement === 'early'));
