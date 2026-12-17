@@ -116,7 +116,7 @@ test('a slide gives the page\'s points, its speeds, corner, side and pedals; sli
   const made = turned(K => [[K.corner.to + 0.3, K.corner.to + 1.3, 25]]), run = open(made);
   const a = eventsAnswer(run, { kinds: ['slide'] }, { cornerOf });
   assert.equal(Object.keys(a)[1], 'slidePoints', 'at the top');
-  assert.deepEqual(a.slidePoints, { total: Number(sidewaysScore(run.cols).total.toFixed(1)),
+  assert.deepEqual(a.slidePoints, { total: Number(sidewaysScore(run.cols).total.toFixed(1)), notListed: 0,
     text: 'Each sideways metre counts once at a slide angle of 10 degrees and twice at 20, less when the angle goes up and down more than once; only the stage counts.' });
   const [e] = a.events, [s] = events(run, { kinds: ['slide'] }).events, page = allSlides(run.cols).find(x => x.from === s.from);
   assert.equal(e.points, Number(page.score.toFixed(1)));
@@ -134,7 +134,7 @@ test('a slide gives the page\'s points, its speeds, corner, side and pedals; sli
   assert.equal(e.side, 'left');
   assert.equal(e.corner, cornerHolding(run, s.from, s.to).corner);
   assert.equal(e.strength, Number(page.peak.toFixed(1)));
-  for (const k of ['points', 'stopped', 'kmh', 'topKmh', 'corner', 'side', 'throttle', 'brake', 'slidePoints']) assert.equal(typeof a.units[k], 'string', k);
+  for (const k of ['points', 'stopped', 'kmh', 'topKmh', 'corner', 'side', 'throttle', 'brake', 'slidePoints', 'counts.slide']) assert.equal(typeof a.units[k], 'string', k);
   // the nose to the right: right
   const right = open(turned(K => [[K.corner.to + 0.3, K.corner.to + 1.3, -25]]));
   assert.equal(eventsAnswer(right, { kinds: ['slide'] }).events[0].side, 'right');
@@ -159,6 +159,15 @@ test('a slide that ends with the car standing is listed with 0 points and stoppe
   const one = eventsAnswer(two, { kinds: ['slide'], most: 1 });
   assert.deepEqual(one.events.map(x => x.points), [long.points]);
   assert.match(one.note, /\(slides: the most points\)/);
+  // thinned, but every slide listed (one slide, two lock-ups, two listed): the note does not name the slides' order
+  const mix = open(turned(K => [[K.corner.to + 0.3, K.corner.to + 1.3, 25]], (cols, K) => {
+    during(cols, K.braking.from + 0.2, K.braking.from + 0.5, i => { cols.slipRatio[i * 4] = -1; });
+    during(cols, K.braking.from + 0.8, K.braking.from + 1.1, i => { cols.slipRatio[i * 4] = -1; });
+  }));
+  const cut = eventsAnswer(mix, { kinds: ['slide', 'lockUp'], most: 2 });
+  assert.deepEqual([cut.counts.slide, cut.counts.lockUp, cut.events.length], [1, 2, 2], JSON.stringify(cut.counts));
+  assert.match(cut.note, /strongest are listed, kind by kind in turn\./);
+  assert.doesNotMatch(cut.note, /\(slides/);
 });
 
 test('lock-ups: a wheel with load at -90 % slip or less for at least 0.05 s; the wheels that lock together are one event; strength the largest lock in percent', () => {

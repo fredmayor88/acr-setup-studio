@@ -358,6 +358,22 @@ test('slide points: events at the top with the slides, run_overview the total, c
   const c = ask(host, 'compare_runs', { run: made.name, other: slid.name, points: 10 });
   assert.deepEqual(c.slidePoints, { run: 0, other: ev.slidePoints.total });
   assert.match(c.units.slidePoints, /sideways score of its stage/);
+  assert.equal(ev.slidePoints.notListed, 0);
+  assert.match(ev.units.slidePoints, /Slides under 1 point are not listed \(the page's list leaves them out\) but count in the total\./);
+  assert.match(o.units.slidePoints, /Slides under 1 point are not listed/);
+  assert.match(o.units['events.slide'], /stopped, 0 points\) included/);
+  // and a small slide as well, under 1 point: counted in the total, not listed
+  const cols2 = decodeRun(made.bytes).cols;
+  for (let i = 0; i < cols2.n; i++) {
+    if (cols2.t[i] >= from && cols2.t[i] < from + 1) cols2.heading[i] -= 25 * Math.PI / 180;
+    if (cols2.t[i] >= from + 3 && cols2.t[i] < from + 3.4) cols2.heading[i] -= 7 * Math.PI / 180;
+  }
+  const small = remade(made, cols2, { minutes: 3 });
+  const ev2 = ask(hostOf([made, small]), 'events', { run: small.name, kinds: ['slide'] });
+  const listed = Number(ev2.events.reduce((a, e) => a + e.points, 0).toFixed(1));
+  assert.equal(ev2.slidePoints.notListed, 1);
+  assert.equal(ev2.events.length, 1);
+  assert.ok(ev2.slidePoints.total > listed, `${ev2.slidePoints.total} against ${listed}`);
 });
 
 test('compare_runs: the run against itself, a piece cut out, a gap in the recording', () => {
