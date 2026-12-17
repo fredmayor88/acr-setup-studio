@@ -1,4 +1,5 @@
-// CarSetupsDataSaveSlot.sav: read every setup in it, add one (or add one in place of another), remove one, rename one.
+// CarSetupsDataSaveSlot.sav: read every setup in it, add one (or add one in place of another), remove one, rename one,
+// move one.
 //
 // The file is a GVAS save. Everything up to the FString "CarSetupsSaveGameData" is a header
 // this module copies untouched; it holds no checksum (it is identical in saves with different
@@ -12,9 +13,11 @@
 //     int32 n + n (FString key, FString value)          e.g. Wheels.FrontLeft.Camber = -2.800000
 //
 // parse(serialize(parse(bytes))) is byte-identical to the input (test/savefile.test.js checks it
-// on the local save). Writing *adds* a setup, last in its car's list; when it takes the place of one the player
-// named the same, that one setup is left out. Removing leaves one setup out, and renaming changes one setup's name in
-// place; a car left with no setup stays in the file with an empty list. Every other setup in the file stays as it is.
+// on the local save). The game lists a car's setups in the order of its list here (seen on ACR 0.7), so the page shows
+// them in that order too. Writing *adds* a setup, last in its car's list; when it takes the place of one the player
+// named the same, it goes in that one's place, as the game does when it saves over a setup. Removing leaves one setup
+// out, renaming changes one setup's name in place, and moving puts one setup next to another of its car; a car left with
+// no setup stays in the file with an empty list. Every other setup in the file stays as it is.
 
 import { tr } from '../i18n.js';
 
@@ -218,9 +221,10 @@ export function sameNamed(save, carId, name, prefer) {
  * Add a setup. `values` is one value per axle (param ids), `meta` = { name, track, surface,
  * carId, version, author?, template?, unedited?, replace? }. `unedited`: this car's own settings the game
  * writes and the page does not edit ({ key: value }), on top of the ones every car has. The template is a save setup of the same car whose key
- * order and unedited keys are copied (the newest one when not given). `replace`: a save setup of this car in
- * `save`; the new setup is added last, as always, and that one setup is left out. A `replace` that is not in the
- * car's list changes nothing. Returns a new save; the input is not modified.
+ * order and unedited keys are copied (the newest one when not given). The new setup is added last in the car's list (the
+ * game lists it last). `replace`: a save setup of this car in `save`; the new setup takes its place in the list, and
+ * that one setup is left out. A `replace` that is not in the car's list is not left out (the new setup is added last).
+ * Returns a new save; the input is not modified.
  */
 export function addSetup(save, params, values, meta, now = new Date()) {
   const next = { head: save.head, version: save.version, cars: save.cars.map(c => ({ ...c, setups: [...c.setups] })) };
@@ -238,8 +242,7 @@ export function addSetup(save, params, values, meta, now = new Date()) {
   const kept = template ? Object.fromEntries(template.params.map(([k, v]) => [text(k), v])) : {};
   const pairs = keys.map(k => [k, written.get(k) ?? kept[k] ?? unedited[k]]).filter(([, v]) => v !== undefined);
   const at = meta.replace ? car.setups.indexOf(meta.replace) : -1;
-  if (at >= 0) car.setups.splice(at, 1);
-  car.setups.push({
+  car.setups.splice(at >= 0 ? at : car.setups.length, at >= 0 ? 1 : 0, {
     flags: 2, marker: 255, one: 1,
     name: meta.name, author: meta.author ?? (template ? template.author : ''), ticks: dateToTicks(now),
     version: meta.version, car: meta.carId, track: meta.track,
@@ -247,6 +250,24 @@ export function addSetup(save, params, values, meta, now = new Date()) {
     params: pairs,
   });
   return next;
+}
+
+/**
+ * The save with the save setup `setup` taken out of its car's list and put next to `before` (just above it) or `after`
+ * (just below it), another setup of the same car's list: the order the game lists them in. Every setup keeps its bytes;
+ * only its car's order changes, and every other car is untouched. A `setup` or neighbour in no list, a neighbour of
+ * another car, or the setup itself as its neighbour changes nothing. Returns a new save; the input is not modified.
+ */
+export function moveSetup(save, setup, { before, after } = {}) {
+  const next = setups => ({ head: save.head, version: save.version, cars: save.cars.map(c => ({ ...c, setups: setups(c) })) });
+  const near = before ?? after;
+  return next(c => {
+    const list = [...c.setups];
+    if (near === setup || !list.includes(setup) || !list.includes(near)) return list;
+    list.splice(list.indexOf(setup), 1);
+    list.splice(list.indexOf(near) + (before ? 0 : 1), 0, setup);
+    return list;
+  });
 }
 
 /**

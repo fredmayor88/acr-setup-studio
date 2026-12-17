@@ -20,7 +20,7 @@ import { ORBIT_KEYS, View3D, layout as viewLayout } from './view3d.js';
 import { AxleSim, BodySim, HAND_REACH_DOWN } from './dynamics.js';
 import { Corner } from './kinematics.js';
 import { changed, check, decimals, format, isNumeric, options, parse, problems, rangeTip, settle, step } from './model.js';
-import { addSetup, carSetups, listSetups, parseSave, removeSetup, renameSetup, sameNamed, serializeSave } from './savefile.js';
+import { addSetup, carSetups, listSetups, moveSetup, parseSave, removeSetup, renameSetup, sameNamed, serializeSave } from './savefile.js';
 import { CompanionError, connectFailure, createCompanion, permissionState, refusalText, saveChanged, saveThrough,
   connectsOnLoad, watchPermission } from './companion.js';
 import * as store from './store.js';
@@ -31,7 +31,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
   END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark, readyColumns, sentColumns } from './telemetry.js';
 import { arrowHitAt, bodyHits, hitForceText } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
-import { ORDER_KEY, inOrder, moved, readOrder, writeOrder } from './setupOrder.js';
+import { moved } from './setupOrder.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -816,8 +816,8 @@ function savedSetupIn(save, key) {
 // A delete or a rename of a setup of the game's file is under way: a second press or submit does nothing.
 let listEditing = false;
 
-/** Deleting and renaming are offered only while the page can write the game's file: the app is connected and the list
- *  comes from the game's file, not from a file the player picked. */
+/** Deleting, renaming and (task 49) moving are offered only while the page can write the game's file: the app is
+ *  connected and the list comes from the game's file, not from a file the player picked. */
 const canEditList = () => COMPANION && S.comp.state === 'connected' && Boolean(S.saveFile?.fromGame);
 
 /** The file the app just wrote becomes the page's copy of it, as after a save. */
@@ -991,6 +991,53 @@ async function renameInGame(key, old, name, msg) {
       : tr('Not renamed: {0}', e.reason ?? e.code ?? e.message), true);
     return false;
   }
+}
+
+/**
+ * Move the setup `key` to its place in `list` (the own setups in the new order) in the game's file as it is now, through
+ * the app, never while the game runs: next to the same neighbour as on the screen (the one above it, or below it when it
+ * goes to the top), both found by time and name, so a file the game changed meanwhile still gets the place the player
+ * saw. Shown at once; the list goes back to the file's order when it fails. The moved setup or its neighbour gone from
+ * the file: nothing written, the list read again. No message when it worked; a refusal says why where a delete's does.
+ * The setup on screen and its unsaved changes stay. `focus`: the grip keeps the focus (the arrow keys).
+ */
+async function moveInGame(list, key, focus) {
+  const at = list.findIndex(s => ownKey(s) === key);
+  const place = at > 0 ? { after: ownKey(list[at - 1]) } : { before: ownKey(list[1]) };
+  const gone = new Error('gone');
+  listEditing = true;
+  movedOrder = list.map(ownKey);
+  renderList();
+  if (focus) focusGrip(key);
+  try {
+    const written = await saveThrough(companion, fresh => {
+      const base = parseSave(fresh);
+      const setup = savedSetupIn(base, key), near = savedSetupIn(base, place.after ?? place.before);
+      if (!setup || !near) throw gone; // nothing is written
+      const bytes = serializeSave(moveSetup(base, setup, place.after ? { after: near } : { before: near }));
+      parseSave(bytes); // never hand over something this reader could not read back
+      return bytes;
+    });
+    movedOrder = null;
+    useWritten(written);
+    S.saved = '';
+    renderAll();
+  } catch (e) {
+    movedOrder = null;
+    if (e === gone) {
+      await readListAgain();
+    } else if (!(await editFailed(e))) {
+      S.saved = e.code === 'game-running'
+        ? sentences(tr('Not moved: the game is running.'), tr('Close the game, then move it again.'))
+        : tr('Not moved: {0}', e.reason ?? e.code ?? e.message);
+      S.savedKind = 'bad';
+      renderStatus();
+      renderList();
+    }
+  } finally {
+    listEditing = false;
+  }
+  if (focus) focusGrip(key);
 }
 
 /** The link to the app's latest release: on the companion line, and after the line under a run's timeline that says
@@ -6624,9 +6671,10 @@ function renderList() {
   // one key per form: made in an older game or not, one value not legal or several
   const madeIn = (version, bad) => (!bad ? tr('Made in ACR {0}', version)
     : bad > 1 ? tr('Made in ACR {0}: {1} values no longer legal', version, bad) : tr('Made in ACR {0}: {1} value no longer legal', version, bad));
-  // task 45: the player's own order of their setups, with two or more (with or without the app); S.mine keeps its own
-  const ordered = S.mine.length > 1;
-  const mine = (ordered ? ownInOrder() : S.mine).map(s => {
+  // task 49: the player's setups in the order of the game's file, the order the game lists them in (S.mine keeps its own,
+  // newest first); with two or more, a grip to move one, only where rename and delete are: a move writes the file
+  const ordered = editable && S.mine.length > 1;
+  const mine = ownInOrder().map(s => {
     const key = s.time.getTime() + s.name;
     const v = saveSetupValues(S.data, paramsFor, s);
     const bad = problems(paramsFor(s.surface), v).length;
@@ -6657,23 +6705,33 @@ function renderList() {
 
 // ------------------------------------------------------------------ the order of Your setups
 
-// task 45: the player puts their own setups in the order they like, kept in the browser per car (setupOrder.js). Only the
-// list on the page: the game's file is never changed by it, and S.mine keeps its order (newest first), which listForRun
-// and showSaved rely on. A mouse drags a tile; touch and pen drag its grip only (a finger on a tile still scrolls the list);
-// the arrow keys move it from the focused grip.
-const ORDER_STORE = ORDER_KEY(slug);
+// task 45, task 49: the player puts their own setups in the order they like. The game lists a car's setups in the order of
+// its list in the save file, so the list shows that order, and a move writes the file through the app as a rename does
+// (moveInGame, in the companion section beside deleteClicked and renameInGame), only while the page can write it
+// (canEditList). S.mine keeps its own order (newest first), which listForRun and showSaved rely on. A mouse drags a
+// tile; touch and pen drag its grip only (a finger on a tile still scrolls the list); the arrow keys move it from the
+// focused grip.
 const DRAG_PX = 4; // a press becomes a drag after this much movement; less is a click, which selects the setup
 const EDGE_PX = 32; // a drag this close to the top or bottom edge of what scrolls scrolls it
 const EDGE_STEP_MOST = 14; // px per frame at most
 
-/** The player's own setups in the order kept for this car (newest first without one). */
-const ownInOrder = () => inOrder(S.mine, readOrder(localStorage.getItem(ORDER_STORE)));
+/** An own setup's key: its time and name, as the list's tiles and the file know it. */
+const ownKey = s => s.time.getTime() + s.name;
 
-/** Keep this order of the own setups (entries of setups that are gone are dropped with it) and show it. */
-function keepOrder(list) {
-  localStorage.setItem(ORDER_STORE, writeOrder(list));
-  renderList();
+// while a move is being written: the keys in the order shown (the move on the screen at once); null: the file's order
+let movedOrder = null;
+
+/** The player's own setups in the order of the game's file (first on top), or while a move is written, in its order (a
+ *  setup the move did not know of, from a read of the file meanwhile, last). A new list. */
+function ownInOrder() {
+  const list = [...S.mine].sort((a, b) => a.index - b.index);
+  if (!movedOrder) return list;
+  const at = s => { const i = movedOrder.indexOf(ownKey(s)); return i < 0 ? Infinity : i; };
+  return list.sort((a, b) => at(a) - at(b));
 }
+
+/** Focus the grip of the setup `key` in the list as it is drawn now. */
+const focusGrip = key => ownTiles().find(t => t.dataset.key === key)?.querySelector('.grip')?.focus();
 
 /** The grip of an own setup's tile: its title, and the keys it takes for the keyboard. */
 function gripButton(name, key) {
@@ -6693,7 +6751,7 @@ const ownTiles = () => [...($('#list')?.querySelectorAll('li[data-key]') ?? [])]
  *  there from before (its release never reached the page) ends first, with no change. */
 function orderPress(e, key) {
   if (orderDrag) endOrderDrag();
-  if (e.button !== 0) return;
+  if (e.button !== 0 || listEditing) return; // task 49: not while a move, a rename or a delete is written
   const grip = Boolean(e.target.closest?.('.grip'));
   if (!grip && (e.pointerType !== 'mouse' || e.target.closest?.('.rename, .delete'))) return;
   if (grip) e.preventDefault(); // no text selected; the grip is no button to click
@@ -6794,9 +6852,9 @@ function orderUp(e) {
   endOrderDrag();
   quietClick();
   if (gap < 0 || d.x < r.left || d.x > r.right) return;
-  const list = ownInOrder(), from = list.findIndex(s => s.time.getTime() + s.name === key);
+  const list = ownInOrder(), from = list.findIndex(s => ownKey(s) === key);
   const to = gap > from ? gap - 1 : gap;
-  if (from >= 0 && to !== from) keepOrder(moved(list, from, to));
+  if (from >= 0 && to !== from && !listEditing && canEditList()) moveInGame(moved(list, from, to), key, false); // its own place: nothing written
 }
 
 /** The pointer taken by the browser (a touch turned into a scroll, a lost window): no change. */
@@ -6828,16 +6886,17 @@ function orderScroll() {
   placeOrderDrag();
 }
 
-/** ArrowUp and ArrowDown on a setup's grip: one place up or down, and the focus on that setup's grip in the list drawn
- *  again. The keys stop here: the replay and the 3D view take arrow keys on the page. */
+/** ArrowUp and ArrowDown on a setup's grip: one place up or down, one write for each (moveInGame), and the focus on that
+ *  setup's grip in the list drawn again. The keys stop here: the replay and the 3D view take arrow keys on the page. A
+ *  key pressed while a write is under way does nothing. */
 function gripKey(e, key) {
   if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
   e.preventDefault();
   e.stopPropagation();
-  const list = ownInOrder(), from = list.findIndex(s => s.time.getTime() + s.name === key), to = from + (e.key === 'ArrowUp' ? -1 : 1);
+  if (listEditing || !canEditList()) return;
+  const list = ownInOrder(), from = list.findIndex(s => ownKey(s) === key), to = from + (e.key === 'ArrowUp' ? -1 : 1);
   if (from < 0 || to < 0 || to >= list.length) return;
-  keepOrder(moved(list, from, to));
-  ownTiles().find(t => t.dataset.key === key)?.querySelector('.grip')?.focus();
+  moveInGame(moved(list, from, to), key, true);
 }
 
 // ------------------------------------------------------------------ tooltips and warnings

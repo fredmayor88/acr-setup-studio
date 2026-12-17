@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { addSetup, dateToTicks, fromSave, listSetups, parseSave, removeSetup, renameSetup, sameNamed, serializeSave, setupSurface,
+import { addSetup, dateToTicks, fromSave, listSetups, moveSetup, parseSave, removeSetup, renameSetup, sameNamed, serializeSave, setupSurface,
   ticksToDate, toSave, valuesFromSave } from '../js/setups/savefile.js';
 import { problems } from '../js/setups/model.js';
 
@@ -140,7 +140,7 @@ test('sameNamed: the setup of that car with exactly that name, the latest one, o
   assert.equal(sameNamed(save, 'OtherCar', 'Base'), null);
 });
 
-test('addSetup with replace: one setup of the car goes, the new one is last, everything else is as it was', () => {
+test('addSetup with replace: one setup of the car goes, the new one takes its place (task 49), everything else is as it was', () => {
   const save = ROUND140();
   const before = serializeSave(save);
   const gravel = data.setups.find(s => s.surface === 'Gravel').values;
@@ -149,11 +149,11 @@ test('addSetup with replace: one setup of the car goes, the new one is last, eve
   const next = addSetup(save, data.params, gravel, { ...meta, replace: old }, new Date('2026-12-10T12:00:00Z'));
   assert.equal(next.cars[0].setups.length, save.cars[0].setups.length, 'the same number of setups');
   assert.ok(!next.cars[0].setups.includes(old));
-  const last = next.cars[0].setups.at(-1);
-  assert.equal(last.name, 'Alpha');
-  assert.equal(ticksToDate(last.ticks).toISOString(), '2026-12-10T12:00:00.000Z');
+  const put = next.cars[0].setups[2]; // task 49: in the place of the one it replaces, as the game does when it saves over one
+  assert.equal(put.name, 'Alpha');
+  assert.equal(ticksToDate(put.ticks).toISOString(), '2026-12-10T12:00:00.000Z');
   const ser = s => JSON.stringify(s, (k, v) => (typeof v === 'bigint' ? String(v) : v));
-  assert.deepEqual(next.cars[0].setups.slice(0, -1).map(ser), [0, 1, 3].map(i => ser(save.cars[0].setups[i])), 'the others, in order');
+  assert.deepEqual(next.cars[0].setups.filter((_, i) => i !== 2).map(ser), [0, 1, 3].map(i => ser(save.cars[0].setups[i])), 'the others, in order');
   assert.equal(ser(next.cars[1]), ser(save.cars[1]), 'the other car is untouched');
   assert.deepEqual(serializeSave(save), before, 'the input save still holds the old setup');
   assert.ok(save.cars[0].setups.includes(old));
@@ -163,6 +163,7 @@ test('addSetup with replace: one setup of the car goes, the new one is last, eve
   // a setup that is not in the car's list (here another car's) is not removed: the new setup is only added
   const only = addSetup(save, data.params, gravel, { ...meta, replace: save.cars[1].setups[0] });
   assert.equal(only.cars[0].setups.length, save.cars[0].setups.length + 1);
+  assert.equal(only.cars[0].setups.at(-1).name, 'Alpha', 'a new setup is added last');
   assert.equal(only.cars[1].setups.length, save.cars[1].setups.length);
   assert.equal(addSetup(save, data.params, gravel, { ...meta, replace: { ...old } }).cars[0].setups.length, save.cars[0].setups.length + 1);
 });
@@ -295,4 +296,70 @@ test('task 5: carSetups: a car\'s setups of the save as the page lists them (use
   assert.deepEqual(carSetups(save, 'Nobody', stages), []);
   const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
   assert.match(page, /\n {2}S\.mine = carSetups\(S\.save, S\.data\.saveId, S\.stages\);\n/);
+});
+
+// ---- task 49: the order of a car's setups is the order the game lists them in
+
+const LANCIA = save => listSetups({ cars: [save.cars[0]] }).map(x => `${x.name}${x.time.getUTCDate()}`);
+
+test('task 49: addSetup with replace keeps the place, also for the first and the last; a new setup goes last', () => {
+  const gravel = data.setups.find(x => x.surface === 'Gravel').values;
+  const meta = { name: 'New', track: 'Hafren', surface: 'Gravel', carId: 'LanciaStratosHF', version: '0.7.0.1' };
+  const when = new Date('2026-12-10T12:00:00Z');
+  for (const [i, want] of [[0, ['New10', 'Beta2', 'Alpha9', 'Base4']], [3, ['Alpha3', 'Beta2', 'Alpha9', 'New10']], [1, ['Alpha3', 'New10', 'Alpha9', 'Base4']]]) {
+    const save = ROUND140();
+    const next = addSetup(save, data.params, gravel, { ...meta, replace: save.cars[0].setups[i] }, when);
+    assert.deepEqual(LANCIA(parseSave(serializeSave(next))), want, `replacing the setup at ${i}`);
+  }
+  const save = ROUND140();
+  assert.deepEqual(LANCIA(addSetup(save, data.params, gravel, meta, when)), ['Alpha3', 'Beta2', 'Alpha9', 'Base4', 'New10']);
+});
+
+test('task 49: moveSetup puts one setup before or after another of its car; only the order changes, byte for byte', () => {
+  const save = ROUND140();
+  const before = serializeSave(save);
+  const [a1, b1, a2, base] = save.cars[0].setups;
+  const sorted = list => list.map(b => b.join()).sort();
+  const cases = [
+    [base, { before: a1 }, ['Base4', 'Alpha3', 'Beta2', 'Alpha9'], 'to the top'],
+    [a1, { after: base }, ['Beta2', 'Alpha9', 'Base4', 'Alpha3'], 'to the bottom'],
+    [a1, { after: a2 }, ['Beta2', 'Alpha9', 'Alpha3', 'Base4'], 'down, in the middle'],
+    [base, { after: b1 }, ['Alpha3', 'Beta2', 'Base4', 'Alpha9'], 'up, in the middle'],
+    [a2, { before: base }, ['Alpha3', 'Beta2', 'Alpha9', 'Base4'], 'its own place'],
+    [a2, { after: b1 }, ['Alpha3', 'Beta2', 'Alpha9', 'Base4'], 'its own place, from above'],
+  ];
+  for (const [setup, place, want, what] of cases) {
+    const next = moveSetup(save, setup, place);
+    const bytes = serializeSave(next);
+    assert.deepEqual(LANCIA(parseSave(bytes)), want, what);
+    assert.equal(bytes.length, before.length, what);
+    assert.deepEqual(sorted(setupBytes(next)[0]), sorted(setupBytes(save)[0]), `${what}: every setup's bytes the same`);
+    assert.deepEqual(setupBytes(next)[1], setupBytes(save)[1], `${what}: the other car untouched`);
+    assert.deepEqual(next.head, save.head);
+    if (want.join() === LANCIA(save).join()) assert.deepEqual(bytes, before, `${what}: the same file`);
+  }
+  // moved and moved back: the file as it was
+  assert.deepEqual(serializeSave(moveSetup(moveSetup(save, base, { before: a1 }), base, { after: a2 })), before);
+  assert.deepEqual(serializeSave(moveSetup(moveSetup(save, a1, { after: base }), a1, { before: b1 })), before);
+  // the input is not modified
+  assert.deepEqual(serializeSave(save), before);
+  assert.deepEqual(save.cars[0].setups, [a1, b1, a2, base]);
+  // nothing changes: a setup or a neighbour in no list, a neighbour of another car, the setup itself
+  for (const [setup, place] of [[{ ...a1 }, { after: base }], [a1, { after: { ...base } }], [a1, { before: save.cars[1].setups[0] }], [a1, { after: a1 }], [a1, {}]]) {
+    assert.deepEqual(serializeSave(moveSetup(save, setup, place)), before);
+  }
+});
+
+test('task 49: moveSetup on the local save: every car\'s first setup to the bottom and back, byte for byte', { skip: !have && 'no local save' }, () => {
+  const u8 = new Uint8Array(readFileSync(SAVE));
+  const save = parseSave(u8);
+  for (const car of save.cars.filter(c => c.setups.length > 1)) {
+    const [first] = car.setups, last = car.setups.at(-1);
+    const there = moveSetup(save, first, { after: last });
+    const bytes = serializeSave(there);
+    assert.equal(bytes.length, u8.length);
+    assert.notDeepEqual(bytes, u8);
+    const back = parseSave(bytes), c = back.cars[save.cars.indexOf(car)];
+    assert.deepEqual(serializeSave(moveSetup(back, c.setups.at(-1), { before: c.setups[0] })), u8);
+  }
 });

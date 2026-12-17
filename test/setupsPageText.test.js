@@ -239,7 +239,7 @@ test('renderStatus: the file picker\'s hint, the file\'s line in its four forms,
 });
 
 /** renderList's body, with own setups given as [{ name, version, bad }] (bad: how many values are not legal); `kept`: the order
- *  of the own setups the browser keeps (task 45), as their names (none: newest first, as given). */
+ *  ownInOrder gives them in (task 49: the game's file's), as their names (none: as given). */
 function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`, pick = () => {}, rename = () => {}, remove = () => {}, kept = null } = {}) {
   let out = null;
   const time = new Date(2026, 11, 7, 14, 5);
@@ -3596,8 +3596,8 @@ test('drive round 140: a save with the line showing leaves one setup of that nam
     return sf.listSetups(sf.parseSave(out));
   };
   const replaced = await go(true);
-  assert.deepEqual(replaced.map(x => x.name), ['Keep', 'Mine'], 'one setup of that name, last');
-  assert.equal(replaced[1].raw['Wheels.FrontLeft.Toe'], '0.000700', 'the new values');
+  assert.deepEqual(replaced.map(x => x.name), ['Mine', 'Keep'], 'one setup of that name, in its place (task 49: the game keeps it there)');
+  assert.equal(replaced[0].raw['Wheels.FrontLeft.Toe'], '0.000700', 'the new values');
   const added = await go(false);
   assert.deepEqual(added.map(x => x.name), ['Mine', 'Keep', 'Mine'], 'without the line, as today: added, also under a name in the file');
 });
@@ -3812,30 +3812,37 @@ test('drive round 143: renderList puts a rename and a delete button beside each 
   assert.equal(none(S0, { companion: false }).length, 0, 'development mode');
 });
 
-test('task 45: renderList shows the own setups in the kept order, with a grip on each from two of them, with or without the app', () => {
-  const two = [{ name: 'A', version: '0.7.1.0' }, { name: 'B', version: '0.7.1.0' }, { name: 'C', version: '0.7.1.0' }];
-  const tiles = r => find(r.out[1], n => n.tag === 'li' && n.attrs['data-key']);
-  const plain = listRun(two, {}, { kept: ['C', 'A', 'B'] });
-  const lis = tiles(plain);
-  assert.deepEqual(lis.map(li => text(find(li, n => n.attrs?.class === 't')[0])), ['C', 'A', 'B'], 'the kept order');
-  assert.deepEqual(lis.map(li => li.attrs['data-key']), ['C', 'A', 'B'].map(n => plain.time.getTime() + n));
-  assert.deepEqual(lis.map(li => li.attrs.class), ['ordered', 'ordered', 'ordered'], 'no app: the grip alone');
+test('task 49: renderList shows the own setups in the order ownInOrder gives (the game\'s file\'s); a grip from two of them only where rename and delete are', () => {
+  const three = [{ name: 'A', version: '0.7.1.0' }, { name: 'B', version: '0.7.1.0' }, { name: 'C', version: '0.7.1.0' }];
+  const tiles = r => find(r.out[1], n => n.tag === 'li').slice(1); // after the game default
+  const connected = { comp: { state: 'connected' }, saveFile: { fromGame: true } };
+  const app = listRun(three, connected, { companion: true, kept: ['C', 'A', 'B'] });
+  const lis = tiles(app);
+  assert.deepEqual(lis.map(li => text(find(li, n => n.attrs?.class === 't')[0])), ['C', 'A', 'B'], 'ownInOrder\'s order');
+  assert.deepEqual(lis.map(li => li.attrs['data-key']), ['C', 'A', 'B'].map(n => app.time.getTime() + n));
+  assert.deepEqual(lis.map(li => li.attrs.class), ['ordered editable', 'ordered editable', 'ordered editable']);
+  assert.deepEqual(lis[0].kids.slice(1).map(b => b.attrs.class), ['rowact grip', 'rowact rename', 'rowact delete'], 'the grip left of rename and delete');
   const grip = lis[0].kids[1];
-  assert.deepEqual([grip.tag, grip.attrs.type, grip.attrs.class, grip.attrs.title, grip.attrs['aria-label'], grip.attrs.html],
-    ['button', 'button', 'rowact grip', 'Drag to change the order', 'Change the order of C: up and down arrow keys', 'GRIP']);
+  assert.deepEqual([grip.tag, grip.attrs.type, grip.attrs.title, grip.attrs['aria-label'], grip.attrs.html],
+    ['button', 'button', 'Drag to change the order', 'Change the order of C: up and down arrow keys', 'GRIP']);
   assert.equal(typeof lis[0].attrs.onpointerdown, 'function', 'a press on the tile may become a drag');
-  assert.equal(find(plain.out[1], n => n.tag === 'ul' && n.attrs.class === 'mine').length, 1);
-  // connected: the grip left of rename and delete
-  const app = listRun(two, { comp: { state: 'connected' }, saveFile: { fromGame: true } }, { companion: true });
-  assert.deepEqual(tiles(app)[0].kids.slice(1).map(b => b.attrs.class), ['rowact grip', 'rowact rename', 'rowact delete']);
+  assert.equal(find(app.out[1], n => n.tag === 'ul' && n.attrs.class === 'mine').length, 1);
+  // without the app, or with a file opened by hand: the same order, no grip and no drag
+  for (const [S0, o, what] of [[{}, {}, 'no app'], [{ comp: { state: 'connected' }, saveFile: { name: 'x.sav' } }, { companion: true }, 'a file opened by hand'],
+    [{ comp: { state: 'idle' }, saveFile: { fromGame: true } }, { companion: true }, 'the app not connected']]) {
+    const r = listRun(three, S0, { ...o, kept: ['C', 'A', 'B'] });
+    const li = tiles(r);
+    assert.deepEqual(li.map(x => text(find(x, n => n.attrs?.class === 't')[0])), ['C', 'A', 'B'], what);
+    assert.deepEqual(li.map(x => [x.attrs.class, x.attrs['data-key'], x.attrs.onpointerdown, x.kids.length]), [[null, null, null, 1], [null, null, null, 1], [null, null, null, 1]], what);
+    assert.equal(find(r.out[1], n => /grip/.test(n.attrs?.class ?? '')).length, 0, what);
+  }
   // one own setup: nothing to order, the tile as before
-  const one = listRun([{ name: 'A', version: '0.7.1.0' }], { comp: { state: 'connected' }, saveFile: { fromGame: true } }, { companion: true });
-  const li = find(one.out[1], n => n.tag === 'li')[1];
+  const one = listRun([{ name: 'A', version: '0.7.1.0' }], connected, { companion: true });
+  const li = tiles(one)[0];
   assert.equal(li.attrs.class, 'editable');
   assert.equal(li.attrs['data-key'], null);
   assert.equal(li.attrs.onpointerdown, null);
   assert.equal(find(one.out[1], n => /grip/.test(n.attrs?.class ?? '')).length, 0);
-  assert.equal(find(listRun([{ name: 'A', version: '0.7.1.0' }]).out[1], n => /grip/.test(n.attrs?.class ?? '')).length, 0);
 });
 
 /** A made-up save of two cars: Car (Alpha, Beta, Gamma, one value each) and Other (Delta). */

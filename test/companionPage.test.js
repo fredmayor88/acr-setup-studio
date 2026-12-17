@@ -242,8 +242,8 @@ test('drive round 143: the tiles of Your setups get a rename and a delete button
   // offered on the player's own setups only: the one place the actions are built is the own setups' map
   assert.equal([...list.matchAll(/editable \?/g)].length, 1);
   assert.match(list, /const editable = canEditList\(\);/);
-  // (task 45: in the order the player keeps, from two own setups on)
-  assert.match(list, /const mine = \(ordered \? ownInOrder\(\) : S\.mine\)\.map\(s => \{[\s\S]*editable \? \[rowAction\('rename'[\s\S]*rowAction\('delete'/);
+  // (task 49: in the order of the game's file)
+  assert.match(list, /const mine = ownInOrder\(\)\.map\(s => \{[\s\S]*editable \? \[rowAction\('rename'[\s\S]*rowAction\('delete'/);
   assert.match(list, /const fromLink = S\.links\.map\(e => item\(\{ kind: 'link', key: e\.key \}, e\.name, tr\('From a link'\)\)\);/);
   assert.match(list, /const fromRun = runEntries\(\)\.map\(e => item\(\{ kind: 'run', key: e\.key \}, e\.name, tr\('From the run file'\)\)\);/);
   assert.match(list, /const defaults = S\.data\.setups\.map\(s => item\(\{ kind: 'default', key: s\.name \}, shownName\([^\n]*\n\s*`\$\{tr\('Game default'\)\} · ACR \$\{S\.data\.gameVersion\}`\)\);/);
