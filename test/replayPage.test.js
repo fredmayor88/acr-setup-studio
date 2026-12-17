@@ -7,6 +7,7 @@ import * as i18n from '../js/i18n.js';
 import { charUnits } from '../js/svg.js';
 import { playKey, clickUndo, fastDoubleClick } from '../js/setups/telemetry.js';
 import * as T from '../js/setups/telemetry.js';
+import { arrowHitAt } from '../js/setups/hits.js';
 
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
 const tele = readFileSync(new URL('../js/setups/telemetry.js', import.meta.url), 'utf8');
@@ -7770,24 +7771,38 @@ test('drive round 154 (B): the three keys, and shownMarkKinds: Stops, air only w
   assert.deepEqual(kinds({ 'acr-setup-studio-marks-bottom': 'x', 'acr-setup-studio-marks-hits': 'shown' }), ['end', 'hit']);
 });
 
+test('the hit arrow: drawMoment hands the view the newest hit with a direction at the time shown, only while Body hits is ticked', () => {
+  const lines = body('drawMoment').match(/\n {2}const knock = [^\n]*\n {2}const hit = [^\n]*\n/)?.[0];
+  assert.ok(lines, 'the two lines');
+  assert.match(body('drawMoment'), /view\.set\(\{ [^\n]*\bhit, /);
+  const hitAt = (kinds, R) => pageFunction('shownMarkKinds', 'arrowHitAt', 'R', `${lines}\nreturn hit;`)(() => kinds, arrowHitAt, R);
+  const hit = { start: 10, duration: 0.02, speedChange: 2, direction: { unit: [0, -1, 0], angle: 0, up: 90 } };
+  const R = { hits: [hit], time: 10.1 };
+  assert.deepEqual(hitAt(['end', 'hit'], R), { from: [0, -1, 0], kmh: 7.2 });
+  assert.equal(hitAt(['end'], R), null, 'Body hits unticked');
+  assert.equal(hitAt(['end', 'hit'], { ...R, time: 10.31 }), null, 'after 0.3 s');
+  assert.equal(hitAt(['end', 'hit'], { ...R, time: 9.9 }), null, 'before it');
+  assert.match(src, /import \{ arrowHitAt, bodyHits \} from '\.\/hits\.js';/);
+});
+
 test('drive round 154 (B): rebuildReplay hands runMarks the replay\'s travel, the axles, the body hits (worked out once per run) and the setup\'s rods, and makes the states of the shown kinds', () => {
   const axle = (bump, bumpFull) => ({ stopTravels: () => ({ bump, bumpFull, bumpEnd: 0.09, droop: -0.05, droopEnd: -0.07 }) });
   const S = { axles: { front: axle(0.05, 0.07), rear: axle(0.06, null) }, game: {}, current: { values: {} } };
   const hits = [{ kind: 'hit', wheel: -1, from: 0.5, to: 0.6, peak: 9000 }];
   const merged = [{ kind: 'bump', wheel: 0, from: 0.2, to: 0.3 }, hits[0], { kind: 'end', wheel: 1, from: 0.55, to: 0.7 }, { kind: 'air', wheel: 2, from: 0.9, to: 1 }];
-  const calls = { marks: [], push: 0, hit: 0, states: [] };
+  const calls = { marks: [], hit: 0, states: [] };
   const fns = {
     replayGiven: () => ({ setup: { front: { rod: 0.001 }, rear: { rod: -0.002 } } }), buildReplay: () => ({ travel: 'replay travel' }),
     // the merging moved to telemetry.js runMarks (tested in telemetry.test.js), so the analysis' events use it too
     runMarks: (...a) => { calls.marks.push(a); return merged; },
-    bodyPush: cols => { calls.push++; return { cols }; },
-    hitMarks: (cols, fit) => { calls.hit++; assert.equal(fit.cols, cols); return hits; },
+    // hits.js bodyHits: the rule by what the run holds (tested in hits.test.js)
+    bodyHits: cols => { calls.hit++; assert.equal(cols, R.cols); return hits; },
     checkSetup: () => 'check', wheelStates: (...a) => { calls.states.push(a); return 'states'; }, replayKey: () => 'key',
   };
   const kept = {};
   const rebuild = R => pageFunction('S', 'RP', 'localStorage', 'R0', ...Object.keys(fns), `${MARK_KEYS()}${body('shownMarkKinds')}\n${body('rebuildReplay')}\nS.replay = R0; rebuildReplay();`)(
     S, {}, { getItem: k => kept[k] ?? null }, R, ...Object.values(fns));
-  const R = { cols: { n: 2, t: [0, 1] }, hits: null };
+  let R = { cols: { n: 2, t: [0, 1] }, hits: null };
   rebuild(R);
   // the setup's steering rods (its toe) move the stops' places, as on the standing bar
   assert.deepEqual(calls.marks, [[R.cols, 'replay travel', S.axles, hits, { front: 0.001, rear: -0.002 }]]);
@@ -7800,17 +7815,19 @@ test('drive round 154 (B): rebuildReplay hands runMarks the replay\'s travel, th
   kept['acr-setup-studio-marks-stops'] = 'shown';
   kept['acr-setup-studio-marks-air'] = 'shown'; // drive round 157 (C): the two boxes
   rebuild(R);
-  assert.deepEqual([calls.push, calls.hit], [1, 1], 'once per run');
+  assert.equal(calls.hit, 1, 'once per run');
   assert.equal(calls.marks[1][3], hits);
   assert.deepEqual(calls.states[1][2], ['air', 'bump', 'end', 'hit']);
   // a new run starts without them
   assert.match(body('useReplay'), /S\.replay = \{ cols, run, setup, replay: null, marks: \[\], hits: null, /);
-  rebuild({ cols: { n: 2, t: [0, 1] }, hits: null });
-  assert.deepEqual([calls.push, calls.hit], [2, 2]);
+  R = { cols: { n: 2, t: [0, 1] }, hits: null };
+  rebuild(R);
+  assert.equal(calls.hit, 2);
   // all built before any is set, as before
   const b = body('rebuildReplay');
   assert.ok(b.indexOf('wheelStates(') < b.indexOf('R.replay ='), 'built before any is set');
-  for (const f of ['bodyPush', 'hitMarks', 'runMarks']) assert.match(src, new RegExp(String.raw`import \{[^}]*\b${f}\b[^}]*\} from '\./telemetry\.js'`), f);
+  assert.match(src, new RegExp(String.raw`import \{[^}]*\brunMarks\b[^}]*\} from '\./telemetry\.js'`));
+  assert.match(src, /import \{[^}]*\bbodyHits\b[^}]*\} from '\.\/hits\.js'/);
 });
 
 /** Drive round 154: drawTimeline called on a recording canvas, 1000 x 40 px, a run of 10 s, the time now at 5 s, with this

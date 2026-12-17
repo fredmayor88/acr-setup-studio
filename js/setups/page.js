@@ -28,7 +28,8 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
   playStep, runLengthM, distanceText, sidewaysScore, slideAt, slidePoints, slideBlock, slideRing, slideScale, slides, speedStep, travel, wheelStates, wheelTurns, zoomSpan,
   ggPieceStarts, ggPlace, pileOffsets, slidePlace, stageResult, stageTimes, travelDotUnit, travelDots, travelTimes, weightPoints, wheelSlipAround,
   VIEW_MIN_WIDTH, VIEW_WINDOW_MARGIN, dragViewEdges, keepViewEdges, keptViewEdges, viewHandlesShown, PIN_LEAST, PIN_MARGIN, pinRoom, keptRunsText, MAP_PUSH_GAP, mapPush, clockText,
-  bodyPush, hitMarks, END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark, readyColumns, sentColumns } from './telemetry.js';
+  END_MARK_MIN_W, HIT_MARK_H, HIT_MARK_MIN_W, snapToMark, readyColumns, sentColumns } from './telemetry.js';
+import { arrowHitAt, bodyHits } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
@@ -3159,7 +3160,7 @@ function rebuildReplay() {
   // what replay.js needs: the car, its axles, the setup and the tyres on screen (given.js)
   const R = S.replay, given = replayGiven({ car: S.game, axles: S.axles, values: S.current.values, compound: S.compound });
   const replay = buildReplay(R.cols, given);
-  const hits = R.hits ?? hitMarks(R.cols, bodyPush(R.cols));
+  const hits = R.hits ?? bodyHits(R.cols);
   // on a live axle a bump mark is where the axle reaches its stop, between its two wheels' travels (telemetry.js runMarks)
   const mk = runMarks(R.cols, replay.travel, S.axles, hits, { front: given.setup.front.rod, rear: given.setup.rear.rod });
   const check = checkSetup(R.cols, given);
@@ -4862,7 +4863,11 @@ function drawMoment() {
   // which the view draws the ride heights; left out else
   const rideGround = document.getElementById('ridebox')?.checked ? { front: {}, rear: {} } : null;
   if (rideGround) for (const wh of mo.wheels) rideGround[wh.w][wh.side] = wh.ground;
-  view.set({ car: S.game, axles, pose: mo.pose, steer, under, ground: road, travel: motion, accel: g, arrows, brake: R.cols.brake[mo.index], spin, ...(rideGround ? { rideGround } : {}) });
+  // the newest hit on the body as an arrow, while Body hits is ticked (hits.js arrowHitAt: only one with a direction, for
+  // ARROW_MIN_S or its length from its start, by the time shown alone)
+  const knock = shownMarkKinds().includes('hit') ? arrowHitAt(R.hits, R.time) : null;
+  const hit = knock ? { from: knock.direction.unit, kmh: knock.speedChange * 3.6 } : null;
+  view.set({ car: S.game, axles, pose: mo.pose, steer, under, ground: road, travel: motion, accel: g, arrows, hit, brake: R.cols.brake[mo.index], spin, ...(rideGround ? { rideGround } : {}) });
   // the weight bars: the shares on the front tyres and on the left tyres, averaged over WEIGHT_WINDOW_S around the record
   // drawn, from the recorded loads (the Tyre column keeps the moment's own)
   const weight = [R.cols.t, R.cols.wheelLoad, mo.index, WEIGHT_WINDOW_S];

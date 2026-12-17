@@ -114,7 +114,7 @@ function sameAnswers(made) {
  *  at tS, with the car already moving: the records between the standstill and the start are wild too. */
 function eventfulRun(tS) {
   const base = madeRun({ engineOff: [[13.9, 14.1]] }), K = base.known, cols = { ...base.cols }, T = cols.t;
-  for (const k of ['stageMs', 'slipRatio', 'steerAngle', 'heading', 'wheelLoad', 'suspensionTravel', 'accG']) cols[k] = cols[k].slice();
+  for (const k of ['stageMs', 'slipRatio', 'steerAngle', 'heading', 'wheelLoad', 'suspensionTravel', 'velocity']) cols[k] = cols[k].slice();
   const during = (a, b, fn) => { for (let i = 0; i < cols.n; i++) if (T[i] >= a - 1e-9 && T[i] < b - 1e-9) fn(i, T[i]); };
   during(0, 99, i => { if (cols.stageMs[i] !== K.stage.ms) cols.stageMs[i] = T[i] < tS ? 0 : Math.floor((T[i] - tS) * 100 + 1e-9) * 10; });
   during(K.stage.finish, 99, i => { cols.stageMs[i] = Math.round((K.stage.finish - tS) * 1000); });
@@ -122,7 +122,9 @@ function eventfulRun(tS) {
   during(7.6, 8.4, (i, t) => { cols.steerAngle[i] = 0.3 * Math.sin(2 * Math.PI * (t - 7.6) / 0.4); }); // steering reversals
   during(K.corner.to + 0.3, K.corner.to + 1.3, i => { cols.heading[i] -= 25 * Math.PI / 180; }); // a slide
   during(K.landing.from, K.landing.to, i => { for (let w = 0; w < 4; w++) { cols.wheelLoad[i * 4 + w] *= 4; cols.suspensionTravel[i * 4 + w] += 0.08; } });
-  during(12.6, 12.65, i => { cols.accG[i * 3 + 1] += 1; }); // a hit: the body pushed up, the tyres' loads unchanged
+  // two hits (hits.js): the body pushed to the right by 1 m/s in 30 ms and back 70 ms later, the tyres' forces unchanged
+  const shove = t => Math.min(1, Math.max(0, (t - 12.6) / 0.03)) - Math.min(1, Math.max(0, (t - 12.7) / 0.03));
+  during(12.6, 12.75, (i, t) => { const h = base.cols.heading[i]; cols.velocity[i * 3] -= shove(t) * Math.cos(h); cols.velocity[i * 3 + 2] -= shove(t) * Math.sin(h); });
   during(15.2, 15.6, i => { cols.heading[i] += Math.PI; }); // a spin
   during(K.braking.from + 0.2, K.braking.from + 0.5, i => { cols.slipRatio[i * 4] = -1; cols.slipRatio[i * 4 + 1] = -1; }); // a lock-up
   return remade(base, cols);

@@ -730,9 +730,78 @@ export const PUSH_SPAN = 3; // records each way for the springs' acceleration
 export const PUSH_MEAN = 2; // the push is smoothed over this many records each way
 export const PUSH_MIN_KMH = 5; // at this speed or slower: a record is not in the fit, and does not count as a hit (km/h)
 export const PUSH_MIN_RECORDS = 100; // fewer records to fit: no push
+export const PUSH_FIT_ROUNDS = 5; // the fit is made this many times, each leaving out the records the one before missed most
+export const PUSH_FIT_MISS = 6; // left out: a record missed by more than this many times the median miss
 export const HIT_SHARE = 0.25; // a push of at least this share of the car's weight is a hit
 export const HIT_JOIN_S = 0.1; // a counting record at most this long after a group's last one joins that group (s)
 export const HIT_PAD_S = 0.02; // a hit mark runs this long before its first record and after its last (s)
+
+/**
+ * The least-squares solution b of rows · b ≈ y (rows: arrays of one length p), by its normal equations and Gaussian
+ * elimination with partial pivoting. -> b (p numbers) | null: no row, or a pivot under 1e-9 in size.
+ */
+export function leastSquares(rows, y) {
+  if (!rows.length) return null;
+  const p = rows[0].length, X = new Float64Array(rows.length * p), idx = new Array(rows.length);
+  rows.forEach((x, k) => { X.set(x, k * p); idx[k] = k; });
+  return leastSquaresOf(X, p, y, idx);
+}
+
+/**
+ * leastSquares over flat rows, without making an array per row: row i is X[i * p] to X[i * p + p - 1], its value y[i],
+ * and only the rows whose numbers are in idx count. -> b (p numbers) | null: no row, or a pivot under 1e-9 in size.
+ */
+export function leastSquaresOf(X, p, y, idx) {
+  if (!idx.length) return null;
+  const A = Array.from({ length: p }, () => new Array(p).fill(0)), r = new Array(p).fill(0);
+  for (const i of idx) {
+    const o = i * p;
+    for (let a = 0; a < p; a++) {
+      r[a] += X[o + a] * y[i];
+      for (let b = 0; b < p; b++) A[a][b] += X[o + a] * X[o + b];
+    }
+  }
+  for (let a = 0; a < p; a++) {
+    let best = a;
+    for (let q = a + 1; q < p; q++) if (Math.abs(A[q][a]) > Math.abs(A[best][a])) best = q;
+    if (!(Math.abs(A[best][a]) >= 1e-9)) return null;
+    [A[a], A[best]] = [A[best], A[a]];
+    [r[a], r[best]] = [r[best], r[a]];
+    for (let q = a + 1; q < p; q++) {
+      const f = A[q][a] / A[a][a];
+      for (let k = a; k < p; k++) A[q][k] -= f * A[a][k];
+      r[q] -= f * r[a];
+    }
+  }
+  const b = new Array(p).fill(0);
+  for (let a = p - 1; a >= 0; a--) {
+    let s = r[a];
+    for (let k = a + 1; k < p; k++) s -= A[a][k] * b[k];
+    b[a] = s / A[a][a];
+  }
+  return b;
+}
+
+/** The median of a list of numbers (the lower middle one of an even count); NaN for none. By selection on a copy (the
+ *  fits ask for it many times over a run's records), not by sorting. */
+export function median(xs) {
+  if (!xs.length) return NaN;
+  const a = Float64Array.from(xs), k = (a.length - 1) >> 1;
+  let lo = 0, hi = a.length - 1;
+  while (lo < hi) {
+    const pivot = a[(lo + hi) >> 1];
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (a[i] < pivot) i++;
+      while (a[j] > pivot) j--;
+      if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else break;
+  }
+  return a[k];
+}
 
 /**
  * Drive round 154: the push up on the body that does not come through the tyres, per record. While nothing but the tyres
@@ -740,10 +809,13 @@ export const HIT_PAD_S = 0.02; // a hit mark runs this long before its first rec
  * the body shows as vertical g the loads do not explain. With y the sum of the four loads, g the vertical g
  * (accG[i * 3 + 1]) and zf, zr the sums of the front and rear wheels' travel accelerations (each a second difference over
  * PUSH_SPAN records each way), a least-squares fit y = b0 + b1 g + b2 zf + b3 zr over the usable records with all four
- * loads over 0 and a speed over PUSH_MIN_KMH; then e = the fit less y on every usable record, and push the mean of e over
- * the usable records within PUSH_MEAN each way (0 with none).
+ * loads over 0 and a speed over PUSH_MIN_KMH, made robust: PUSH_FIT_ROUNDS fits in all, each over the records the one
+ * before missed by at most PUSH_FIT_MISS times the median miss (a round with fewer than PUSH_MIN_RECORDS such records, or
+ * whose pivot fails, ends it with the fit before); then e = the fit less y on every usable record, and push the mean of e
+ * over the usable records within PUSH_MEAN each way (0 with none). js/setups/hits.js uses it for runs without the tyres'
+ * forces, or recorded with a longer step.
  *  -> { push: Float32Array(n) (N), weight: b0 (N) } | null: a column missing, fewer than PUSH_MIN_RECORDS records to fit,
- *     a pivot under 1e-9 in size, or b0 not over 0.
+ *     a pivot of the first fit under 1e-9 in size, or b0 not over 0.
  */
 export function bodyPush(cols) {
   const { n, t: T, suspensionTravel: X, wheelLoad: L, accG: G, speedKmh: V } = cols;
@@ -760,37 +832,23 @@ export function bodyPush(cols) {
     zr[i] = dd(2) + dd(3);
     usable[i] = Number.isFinite(y[i]) && Number.isFinite(g[i]) && Number.isFinite(zf[i]) && Number.isFinite(zr[i]) ? 1 : 0;
   }
-  // the normal equations of the fit, A b = r, over the usable records with four loads, moving
-  const A = [0, 1, 2, 3].map(() => [0, 0, 0, 0]), r = [0, 0, 0, 0];
-  let count = 0;
+  // the records the fit is over: usable, four loads, moving
+  const fitted = [];
   for (let i = 0; i < n; i++) {
-    if (!usable[i] || !(L[i * 4] > 0 && L[i * 4 + 1] > 0 && L[i * 4 + 2] > 0 && L[i * 4 + 3] > 0) || !(V[i] > PUSH_MIN_KMH)) continue;
-    const row = [1, g[i], zf[i], zr[i]];
-    for (let p = 0; p < 4; p++) {
-      r[p] += row[p] * y[i];
-      for (let q = 0; q < 4; q++) A[p][q] += row[p] * row[q];
-    }
-    count++;
+    if (usable[i] && L[i * 4] > 0 && L[i * 4 + 1] > 0 && L[i * 4 + 2] > 0 && L[i * 4 + 3] > 0 && V[i] > PUSH_MIN_KMH) fitted.push(i);
   }
-  if (count < PUSH_MIN_RECORDS) return null;
-  // Gaussian elimination with partial pivoting
-  for (let p = 0; p < 4; p++) {
-    let best = p;
-    for (let q = p + 1; q < 4; q++) if (Math.abs(A[q][p]) > Math.abs(A[best][p])) best = q;
-    if (!(Math.abs(A[best][p]) >= 1e-9)) return null;
-    [A[p], A[best]] = [A[best], A[p]];
-    [r[p], r[best]] = [r[best], r[p]];
-    for (let q = p + 1; q < 4; q++) {
-      const f = A[q][p] / A[p][p];
-      for (let k = p; k < 4; k++) A[q][k] -= f * A[p][k];
-      r[q] -= f * r[p];
-    }
-  }
-  const c = [0, 0, 0, 0];
-  for (let p = 3; p >= 0; p--) {
-    let s = r[p];
-    for (let k = p + 1; k < 4; k++) s -= A[p][k] * c[k];
-    c[p] = s / A[p][p];
+  if (fitted.length < PUSH_MIN_RECORDS) return null;
+  // robust: PUSH_FIT_ROUNDS fits, each over the records the one before missed by at most PUSH_FIT_MISS times its median miss
+  // (a crash's own records bend a single fit: on a recorded run it took 780 kg for the vertical g where 1098 is right)
+  const row = i => [1, g[i], zf[i], zr[i]];
+  let c = leastSquares(fitted.map(row), fitted.map(i => y[i]));
+  if (!c) return null;
+  for (let round = 1; round < PUSH_FIT_ROUNDS; round++) {
+    const miss = fitted.map(i => Math.abs(c[0] + c[1] * g[i] + c[2] * zf[i] + c[3] * zr[i] - y[i]));
+    const cut = PUSH_FIT_MISS * median(miss), kept = fitted.filter((_, k) => miss[k] <= cut);
+    const next = kept.length >= PUSH_MIN_RECORDS ? leastSquares(kept.map(row), kept.map(i => y[i])) : null;
+    if (!next) break;
+    c = next;
   }
   if (!(c[0] > 0)) return null;
   const e = new Float64Array(n);

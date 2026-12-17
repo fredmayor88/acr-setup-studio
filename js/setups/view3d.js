@@ -755,6 +755,12 @@ const polyline = (pts, kind, width) => pts.slice(1).map((b, i) => ({ a: pts[i], 
  *                (travelLabel).
  *   scene.arrows true: the two arrows above (scene.travel and scene.accel) and their labels are drawn; false or
  *                missing: neither arrow nor label (drive round 117: the Arrows checkbox, off at first).
+ *   scene.hit    { from: [x, y, z], kmh } | null: with a pose and the car's collision boxes, a hit on the body (hits.js):
+ *                from, a unit vector in the body frame towards the side the push came from; kmh, the speed change it
+ *                gave the car. An arrow pointing into the car, its tip on the box around the collision boxes where the
+ *                line from the box's middle along `from` leaves it (so a push from below ends under the car), its length
+ *                hitArrowLength(kmh), placed with the body; `--gforce` coloured, as the hit marks, on an edge of the
+ *                view's background (hitArrowSegs). Not tied to the Arrows checkbox.
  * And for the car's floor and its ride heights (drive round 121), at rest, in press and lift and in a replay:
  *   scene.car.floorLanes [{ x, profile: [{ z, y }] }] | null: the floor, five lanes between the wheels (derived.js
  *                floorLanes, drive round 129; the page gives every car them), each drawn as a line along the car at its
@@ -1050,6 +1056,8 @@ export function buildScene(scene) {
       segs.push({ a: P(x0 + s * 0.45 * w, y, z), b: P(x0 + s * 0.85 * w, y, z), kind: 'brake', width: 2 + 3 * scene.brake });
     }
   }
+  // a hit on the body: an arrow into the car from the side the push came from (with a pose only)
+  if (pose) segs.push(...hitArrowSegs(scene));
   // the g: an arrow flat on the ground, 1.5 m per g, where the tyres push the car (with a pose only)
   if (pose && scene.arrows && scene.accel) {
     const { lat, long } = scene.accel, len = Math.hypot(lat, long) * ACCEL_M_PER_G;
@@ -1129,6 +1137,52 @@ export function travelLabel(scene) {
   if (!scene.pose || !scene.arrows || !scene.travel || !Number.isFinite(scene.travel.angle)) return null;
   const [x, , z] = scene.travel.dir, d = TRAVEL_ARROW + TRAVEL_LABEL;
   return { text: `${Math.round(scene.travel.angle)}°`, at: [d * x, 0, d * z] };
+}
+
+// the hit arrow (scene.hit): its length grows with the square root of the speed change, so the weakest hit kept (0.2 km/h)
+// is still an arrow you can see, and the largest stays on the screen at the view's first zoom (about 1.5 m at 23 km/h)
+export const HIT_ARROW_M = 0.31; // m per square root of km/h
+export const HIT_ARROW_MIN_M = 0.35, HIT_ARROW_MAX_M = 1.6; // m
+const HIT_HEAD = 0.2, HIT_WIDTH = 2.5, HIT_EDGE = 6; // m; px: the line, and the background's edge under it
+
+/** The hit arrow's length (m) for a speed change of kmh: HIT_ARROW_M × its square root, held within HIT_ARROW_MIN_M and
+ *  HIT_ARROW_MAX_M. */
+export function hitArrowLength(kmh) {
+  return Math.min(HIT_ARROW_MAX_M, Math.max(HIT_ARROW_MIN_M, HIT_ARROW_M * Math.sqrt(Math.max(0, kmh))));
+}
+
+/**
+ * The hit arrow of scene.hit (see buildScene), in the body frame and placed with the body (bodyPoint): one segment from
+ * the arrow's tail to its tip, of the view's background, HIT_EDGE wide, carrying as its core the four strokes of the head's
+ * edge, then the shaft and the four strokes in `bodyhit` (HIT_WIDTH wide), so the arrow is drawn as one piece, over an
+ * edge that keeps it apart from the lines behind it. The head has four strokes, HIT_HEAD long (half the arrow when it is
+ * shorter than twice that), at the travel arrow's angle round the shaft: the push points any way in three dimensions, and
+ * two strokes in one plane would be seen edge on from some sides. [] without a pose, scene.hit, collision boxes, or a
+ * usable `from` or `kmh`.
+ */
+export function hitArrowSegs(scene) {
+  const hit = scene.hit, boxes = scene.car?.boxes;
+  if (!scene.pose || !hit || !boxes?.length || !Number.isFinite(hit.kmh)) return [];
+  const l = Math.hypot(...(hit.from ?? []));
+  if (!(l > 0)) return [];
+  const u = hit.from.map(x => x / l);
+  // the box around the collision boxes, and where the line from its middle along u leaves it
+  const lo = [0, 1, 2].map(k => Math.min(...boxes.map(b => b.centre[k] - b.half[k])));
+  const hi = [0, 1, 2].map(k => Math.max(...boxes.map(b => b.centre[k] + b.half[k])));
+  const mid = [0, 1, 2].map(k => (lo[k] + hi[k]) / 2);
+  let reach = Infinity;
+  for (let k = 0; k < 3; k++) if (Math.abs(u[k]) > 1e-12) reach = Math.min(reach, (hi[k] - lo[k]) / 2 / Math.abs(u[k]));
+  const len = hitArrowLength(hit.kmh), head = len < 2 * HIT_HEAD ? len / 2 : HIT_HEAD;
+  const tip = mid.map((m, k) => m + reach * u[k]), tail = tip.map((t, k) => t + len * u[k]);
+  const [p, q] = across(u), c = Math.cos(TRAVEL_HEAD_ANGLE), s = Math.sin(TRAVEL_HEAD_ANGLE);
+  const ends = [p, q, p.map(x => -x), q.map(x => -x)].map(w => tip.map((t, k) => t + head * (c * u[k] + s * w[k])));
+  const P = bodyPoint(scene), at = x => P(x[0], x[1], x[2]);
+  const strokes = ends.map(e => ({ a: at(tip), b: at(e) }));
+  return [{ a: at(tail), b: at(tip), kind: 'backdrop', width: HIT_EDGE, core: [
+    ...strokes.map(st => ({ ...st, kind: 'backdrop', width: HIT_EDGE })),
+    { a: at(tail), b: at(tip), kind: 'bodyhit', width: HIT_WIDTH },
+    ...strokes.map(st => ({ ...st, kind: 'bodyhit', width: HIT_WIDTH })),
+  ] }];
 }
 
 /** Two unit vectors at right angles to n (a unit vector). */

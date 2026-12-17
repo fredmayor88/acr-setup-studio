@@ -2760,3 +2760,79 @@ test('drive round 157: the view\'s overlay is called at the end of each draw, ov
     assert.equal(seen.length, 0);
   });
 });
+
+// ------------------------------------------------------------------ the hit arrow (scene.hit, hits.js)
+
+const within = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
+
+test('the hit arrow: into the car, its tip where the line from the middle of the box round the collision boxes leaves it, placed with the body', () => {
+  const { hitArrowSegs, hitArrowLength } = view3d;
+  const boxes = scene.car.boxes, P = bodyAt(scene);
+  const lo = [0, 1, 2].map(k => Math.min(...boxes.map(b => b.centre[k] - b.half[k])));
+  const hi = [0, 1, 2].map(k => Math.max(...boxes.map(b => b.centre[k] + b.half[k])));
+  const middle = [0, 1, 2].map(k => (lo[k] + hi[k]) / 2);
+  const arrow = (from, kmh, pose = IDENTITY) => hitArrowSegs({ ...scene, pose, hit: { from, kmh } });
+  for (const [from, tipAt] of [
+    [[1, 0, 0], [hi[0], middle[1], middle[2]]], // from the left: on the left side
+    [[-1, 0, 0], [lo[0], middle[1], middle[2]]],
+    [[0, 0, 1], [middle[0], middle[1], hi[2]]], // from the front: on the nose
+    [[0, 0, -1], [middle[0], middle[1], lo[2]]],
+    [[0, -1, 0], [middle[0], lo[1], middle[2]]], // a push up, from below: under the car
+  ]) {
+    const segs = arrow(from, 23);
+    assert.equal(segs.length, 1, 'one piece');
+    const [s] = segs, len = hitArrowLength(23);
+    near(s.b, P(...tipAt), 1e-9, `tip from ${from}`);
+    near(s.a, P(...tipAt.map((x, k) => x + len * from[k])), 1e-9, `tail from ${from}`);
+    assert.equal(s.kind, 'backdrop');
+    // the core: four strokes' edges, then the shaft and the four strokes in the hit marks' yellow
+    assert.deepEqual(s.core.map(c => c.kind), ['backdrop', 'backdrop', 'backdrop', 'backdrop', 'bodyhit', 'bodyhit', 'bodyhit', 'bodyhit', 'bodyhit']);
+    near(s.core[4].a, s.a, 1e-12, 'the shaft');
+    near(s.core[4].b, s.b, 1e-12, 'the shaft');
+    for (const c of s.core.slice(5)) {
+      near(c.a, s.b, 1e-12, 'a stroke starts at the tip');
+      const back = sub(c.b, c.a), d = sub(s.a, s.b), cos = (back[0] * d[0] + back[1] * d[1] + back[2] * d[2]) / Math.hypot(...back) / Math.hypot(...d);
+      // within the body's small rest tilt (bodyPoint), as every other piece of the car
+      within(Math.acos(cos) * 180 / Math.PI, 25, 0.05, 'back towards the tail at 25 degrees');
+      within(Math.hypot(...back), 0.2, 0.002, 'stroke length');
+    }
+  }
+  // a slanted push: the tip on the box, along the line from its middle
+  const u = [0.6, -0.48, 0.64], [s] = arrow(u, 5);
+  const reach = Math.min(...[0, 1, 2].map(k => (hi[k] - lo[k]) / 2 / Math.abs(u[k])));
+  near(s.b, P(...middle.map((m, k) => m + reach * u[k])), 1e-9, 'slanted tip');
+  // placed with the body: a pose turns and moves it as the rest of the car
+  const turn = { R: [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], t: [1, 2, 3] };
+  const [moved] = arrow([1, 0, 0], 23, turn), [still] = arrow([1, 0, 0], 23);
+  near(moved.a, apply(turn, still.a), 1e-9, 'tail placed');
+  near(moved.b, apply(turn, still.b), 1e-9, 'tip placed');
+});
+
+test('the hit arrow\'s length: the square root of the speed change, the weakest still seen, the largest held', () => {
+  const { hitArrowLength, HIT_ARROW_MIN_M, HIT_ARROW_MAX_M } = view3d;
+  within(hitArrowLength(23), 1.5, 0.02, '23 km/h about 1.5 m');
+  assert.equal(hitArrowLength(0.2), HIT_ARROW_MIN_M, '0.2 km/h: the least length');
+  assert.ok(HIT_ARROW_MIN_M >= 0.3);
+  assert.equal(hitArrowLength(119), HIT_ARROW_MAX_M, '119 km/h: held');
+  assert.ok(HIT_ARROW_MAX_M <= 1.6);
+  within(hitArrowLength(9) / hitArrowLength(4), 1.5, 1e-9, 'by the square root');
+  assert.equal(hitArrowLength(0), HIT_ARROW_MIN_M);
+});
+
+test('the hit arrow only with a pose, a hit, collision boxes and usable values; drawn in the hit marks\' yellow, apart from the Arrows checkbox', () => {
+  const { hitArrowSegs } = view3d;
+  const hit = { from: [1, 0, 0], kmh: 3 };
+  assert.equal(hitArrowSegs({ ...scene, pose: IDENTITY, hit }).length, 1);
+  for (const sc of [{ ...scene, hit }, { ...scene, pose: IDENTITY, hit: null }, { ...scene, pose: IDENTITY },
+    { ...scene, pose: IDENTITY, hit, car: { ...scene.car, boxes: [] } }, { ...scene, pose: IDENTITY, hit: { from: [0, 0, 0], kmh: 3 } },
+    { ...scene, pose: IDENTITY, hit: { from: [1, 0, 0], kmh: NaN } }]) assert.deepEqual(hitArrowSegs(sc), []);
+  // in the scene: the same pieces, with or without the Arrows checkbox; none without a hit
+  const all = sc => buildScene(sc).filter(s => s.core?.some(c => c.kind === 'bodyhit'));
+  assert.deepEqual(all({ ...scene, pose: IDENTITY, hit, arrows: false }), hitArrowSegs({ ...scene, pose: IDENTITY, hit }));
+  assert.deepEqual(all({ ...scene, pose: IDENTITY, hit, arrows: true }), hitArrowSegs({ ...scene, pose: IDENTITY, hit }));
+  assert.deepEqual(all({ ...scene, pose: IDENTITY }), []);
+  const src = readFileSync(new URL('../js/setups/view3d.js', import.meta.url), 'utf8');
+  assert.match(src, /bodyhit: col\('--gforce'\)/, 'the yellow of the hit marks (page.js fills them with --gforce)');
+  const doc = src.slice(src.indexOf('The scene as line segments'), src.indexOf('export function buildScene'));
+  assert.match(doc, /scene\.hit {4}\{ from: \[x, y, z\], kmh \} \| null/);
+});

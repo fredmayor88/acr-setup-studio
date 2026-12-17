@@ -18,8 +18,9 @@
 //   - stopContact, bottomingOut (need the model): the page's bump stop and fully pressed stop marks; the marks of
 //     several wheels at once are one event. strength: how far the most pressed wheel's travel goes past where its
 //     stop starts to touch (stopContact) or is fully pressed (bottomingOut) (mm).
-//   - hit: the page's body hit marks (a push up on the body that does not come through the tyres). strength: the
-//     largest push (N); wheels [].
+//   - hit: the page's body hit marks (hits.js bodyHits: a push on the body that does not come through the tyres). strength:
+//     the largest push (N): its size in any direction on a run with the tyres' forces recorded with the full step, the
+//     push up alone on any other run; wheels [].
 //   - slide: the page's slides (telemetry.js allSlides, the stage's only): the ones its list shows (slides: 1 point or
 //     more) and those that end with the car standing (failed, 0 points); slides under 1 point are not listed but count
 //     in slidePoints. strength: the largest angle between where the
@@ -71,7 +72,8 @@
 import { AnalysisError } from './errors.js';
 import { distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
-import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, allSlides, bodyPush, hitMarks, marks, runMarks, sidewaysScore, slideAt, slidePoints, slides, wheelHasLoad, wheelSlipRatio } from '../setups/telemetry.js';
+import { AIR_S, TRAVEL_HOLE_S, TRAVEL_KMH, allSlides, marks, runMarks, sidewaysScore, slideAt, slidePoints, slides, wheelHasLoad, wheelSlipRatio } from '../setups/telemetry.js';
+import { bodyHits } from '../setups/hits.js';
 import { bumpStopTravel } from '../setups/replay.js';
 import { fixed } from './format.js';
 
@@ -195,7 +197,7 @@ const rodsOf = run => ({ front: run.given.setup.front.rod, rear: run.given.setup
 function pageMarks(run) {
   return run.memo('events:marks', () => runMarks(run.cols, run.replay.travel, run.car.axles, hitsOf(run), rodsOf(run)));
 }
-const hitsOf = run => run.memo('events:hits', () => hitMarks(run.cols, bodyPush(run.cols)));
+const hitsOf = run => run.memo('events:hits', () => bodyHits(run.cols));
 
 /** The spins of the stage (see the top of this file): [{ from, to, peak }] records and degrees. */
 export function spins(run) {
