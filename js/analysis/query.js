@@ -105,20 +105,21 @@ export function keysFit(obj, allowed, what) {
 export function argsAsked(request) {
   const { road, tyre } = request;
   if (given(road) && !ROADS.includes(road)) {
-    throw bad(`"road" is ${list(ROADS.map(quote), 'or')}: whether the road was dry, which the game does not send.`);
+    throw bad(`"road" is ${list(ROADS.map(quote), 'or')}: whether the road was dry, wet or snowy. The game does not send it, so ask the player.`);
   }
   if (given(tyre) && (typeof tyre !== 'string' || !tyre)) throw bad('"tyre" is the id of one of the car\'s tyres, a text such as "TarmacMedium", or "unknown".');
   return { road: road ?? null, tyre: tyre ?? null };
 }
 
 /** The sentences the values that take arguments add to the note (measurement.note: the road and the tyres
- *  given, which the game records neither), each once, for the measurements `ms` a question used. */
+ *  given, which the game records neither), each sentence once, for the measurements `ms` a question used. */
 export function argNotes(run, ms, args) {
   const out = [];
   for (const m of ms) {
     if (!m?.args || !m.note) continue;
     const text = m.note(run, args);
-    if (text && !out.includes(text)) out.push(text);
+    // a sentence ends with a full stop before a space and a capital letter or a quote
+    for (const s of text ? text.split(/(?<=\.) (?=[A-Z"])/) : []) if (!out.includes(s)) out.push(s);
   }
   return out;
 }

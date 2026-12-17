@@ -1014,6 +1014,8 @@ CHECKS.push({
 // C35: on a wet road and snow, places only where an axle was at its limit for GATE_S or more. The time at the limit worked
 // out here from the slide shares (slide.js slideShares: each tyre over LIMIT_LOAD_N, a share from LIMIT_FROM to LIMIT_TO,
 // above LIMIT_KMH, the two tyres' time halved), on the whole run and on pieces of PIECE_S seconds of it.
+// A time within 0.2 s of GATE_S is not judged here (this count and grip.js's differ a little: 19.6 against 19.5 s on one
+// run); the gate's edge itself, 2.99 s and just over 3 s, is covered by the made-up runs of test/analysis-grip.test.js.
 const PIECE_S = 60;
 CHECKS.push({
   id: 'C35', values: ['unused grip on a wet road and snow'],

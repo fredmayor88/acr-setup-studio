@@ -175,8 +175,8 @@ export const TOOLS = [
   },
   {
     name: 'unused_grip',
-    description: 'The places of a run where the tyres had grip left: in corners and on straights, the ones furthest under their limit for '
-      + 'longest first, with speed, pedals and steering. The game records neither the road nor the tyres: ask the player for both first. '
+    description: 'The places of a run where the tyres had grip left: in corners and on straights, the ones furthest under their limit (on '
+      + 'a wet road or snow: under the run\'s highest force) for longest first, with speed, pedals and steering. The game records neither the road nor the tyres: ask the player for both first. '
       + 'The run\'s forces are checked against the tyres named first. On a dry road the places are where the tyres were far from their limit '
       + 'slip; on a wet road (TarmacWet tyres only) and on snow (FullSnow only) they are where both axles\' force was well under the highest '
       + 'the run reached, and only when an axle was at its limit for 3 s. Unused grip has other reasons too (a crest, a narrow road, the next '
@@ -193,7 +193,8 @@ export const TOOLS = [
     description: 'Two runs of the same stage, matched place by place on the ground: in equal steps of the first run\'s distance, both stage '
       + 'times and otherBehind_s, the second run\'s time less the first\'s at the same place (positive: the second run is slower so far); '
       + 'per corner of the first run, the time the second run lost in it (negative: gained); and any values of both side by side. Different '
-      + `cars may be compared. A record further than ${OFF_LINE_M} m from the first run's line is not compared.`,
+      + `cars may be compared. A record further than ${OFF_LINE_M} m from the first run's line is not compared. road and tyre count for both runs: `
+      + 'ask the player whether both had the same road and tyres; if not, leave the grip values out here and ask measure or series of each run.',
     input: object({
       ...RUN_ARGS,
       other: { ...RUN, description: `The second run, the one set against the first. ${RUN.description}` },

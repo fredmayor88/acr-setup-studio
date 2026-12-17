@@ -56,6 +56,9 @@ const bad = text => new AnalysisError('bad-request', text);
 const secs = v => roundTo(v, 3);
 const metres = v => roundTo(v, 1);
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
+// with a grip value: one road and one tyre stand for both runs
+const BOTH_RUNS = 'The road and the tyres given count for both runs: if the two had different ones, leave the grip values out here and '
+  + 'ask measure or series of each run.';
 /** A note about the second run, each of its sentences beginning "The second run: " (a sentence ends with a full stop
  *  and a space before a capital letter, a digit or a quote). */
 const secondRun = text => text.split(/(?<=\.) (?=[A-Z0-9"])/).map(s => `The second run: ${s}`).join(' ');
@@ -364,6 +367,7 @@ export function compareRuns(a, b, request = {}) {
     atEnd: { m: metres(hi), s: secs(end.ta), other_s: secs(end.tb), otherBehind_s: secs(end.gap) },
   };
   const L = M.left;
+  const gripA = argNotes(a, both.map(x => x.m), args), gripB = argNotes(b, both.map(x => x.m), args);
   const notes = [
     'Positions are metres along the first run; the second run is matched to it by its place on the ground, not by the distance it drove.',
     head.otherCar && `The two runs are of different cars (${head.car} and ${head.otherCar}).`,
@@ -379,8 +383,9 @@ export function compareRuns(a, b, request = {}) {
     b.why('stage') && secondRun(b.why('stage')),
     a.stageNote && `The first run: ${a.stageNote}`,
     b.stageNote && secondRun(b.stageNote),
-    ...argNotes(a, both.map(x => x.m), args),
-    ...argNotes(b, both.map(x => x.m), args).map(secondRun),
+    ...gripA,
+    ...gripB.map(secondRun),
+    (gripA.length || gripB.length) && BOTH_RUNS,
   ].filter(Boolean);
 
   let points = Math.min(asked, MOST_POINTS), answer, size;

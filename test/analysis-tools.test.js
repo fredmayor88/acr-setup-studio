@@ -100,6 +100,9 @@ test('the tools, their descriptions and inputs', () => {
   // the tyres by their names in the game: two tyres are snow tyres
   assert.match(shared.tyre.description, /FullSnow is "Snow" in the game \("Snow \(Studs\)" on this site\) and TarmacSnow is "Tarmac Snow"; both have studs by the game's descriptions, so when the player says snow tyres or studs, ask which of the two\.$/);
   assert.match(TOOLS.find(t => t.name === 'unused_grip').description, /on a wet road \(TarmacWet tyres only\) and on snow \(FullSnow only\)/);
+  assert.match(TOOLS.find(t => t.name === 'unused_grip').description, /furthest under their limit \(on a wet road or snow: under the run's highest force\) for longest first/);
+  assert.ok(TOOLS.find(t => t.name === 'compare_runs').description.endsWith('road and tyre count for both runs: ask the player whether both had the '
+    + 'same road and tyres; if not, leave the grip values out here and ask measure or series of each run.'));
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
   // said once, in the tool to start with: only the stage counts, and every time is stage time

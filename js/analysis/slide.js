@@ -56,7 +56,7 @@ export function tyreNamed(id) {
 export const tyreGameNames = ids => Object.fromEntries(ids.filter(id => GAME_NAMES[id]).map(id => [id, GAME_NAMES[id]]));
 
 /** The car's tyres of compound id `tyre`: { front: { tyre }, rear: { tyre } }; bad-request for an id it does not have. */
-function compoundFor(run, tyre) {
+export function compoundFor(run, tyre) {
   const all = run.car.game.compounds, ids = Object.keys(all);
   if (typeof tyre !== 'string' || !Object.hasOwn(all, tyre)) {
     throw new AnalysisError('bad-request', `${typeof tyre === 'string' ? `"${tyre}" is not a tyre of this car` : 'No tyre was named'}; `
