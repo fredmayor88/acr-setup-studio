@@ -97,6 +97,9 @@ test('the tools, their descriptions and inputs', () => {
   }
   assert.deepEqual(shared.road.enum, [...ROADS]);
   for (const k of ['road', 'tyre']) assert.match(shared[k].description, /ask the player/i, k);
+  // the tyres by their names in the game: two tyres are snow tyres
+  assert.match(shared.tyre.description, /FullSnow is "Snow" in the game \("Snow \(Studs\)" on this site\) and TarmacSnow is "Tarmac Snow": when the player says snow tyres, ask which of the two\.$/);
+  assert.match(TOOLS.find(t => t.name === 'unused_grip').description, /on a wet road \(TarmacWet tyres only\) and on snow \(FullSnow only\)/);
   assert.deepEqual(TOOLS.find(t => t.name === 'unused_grip').input.required, ['run', 'road', 'tyre']);
   assert.ok(TOOLS.find(t => t.name === 'measure').description.includes('a while'), 'a first question can take a while');
   // said once, in the tool to start with: only the stage counts, and every time is stage time
@@ -237,7 +240,12 @@ test('run_overview: the setup and how it was found, the check, the tyres, and wh
   assert.equal(a.check.state, 'fits');
   assert.equal(a.check.brakeBias, 'fits');
   assert.ok(a.tyres.ofCar.includes('TarmacSoft'));
-  assert.equal(a.tyres.recorded, true);
+  assert.equal(a.tyres.forcesRecorded, true);
+  assert.equal('recorded' in a.tyres, false);
+  // the tyres' names in the game: FullSnow is "Snow" there, "(Studs)" is this site's
+  assert.equal(a.tyres.namesInGame.TarmacSoft, 'Tarmac Soft');
+  if (a.tyres.ofCar.includes('FullSnow')) assert.equal(a.tyres.namesInGame.FullSnow, 'Snow');
+  assert.match(a.tyres.text, /forcesRecorded says only whether the run's file holds the tyres' forces and slip\..*when the player says snow tyres, ask which of the two\.$/s);
   assert.equal(a.corners, 1);
   assert.equal(typeof a.events.jump, 'number');
   // what it cannot tell: groups, each with one reason and its values
@@ -254,7 +262,7 @@ test('run_overview: the setup and how it was found, the check, the tyres, and wh
   // an older file: no tyre forces; a group says so
   const old = madeRun({ tyres: false });
   const o = ask(hostOf([old]), 'run_overview', { run: old.name });
-  assert.equal(o.tyres.recorded, false);
+  assert.equal(o.tyres.forcesRecorded, false);
   assert.ok(o.notKnown.some(g => g.values.includes('tyre.forceAlong') && g.values.includes('brakes.bias') && /saved before/.test(g.reason)),
     JSON.stringify(o.notKnown));
   // a named setup the check refuses is used, and the overview says so

@@ -29,7 +29,8 @@ import { DEFAULT_POINTS, MOST_CHARACTERS, MOST_POINTS, MOST_VALUES, STATS, measu
 import { CORNER_PHASES, bendsLeftOut, cornerHolding, corners, cornersAnswer } from './corners.js';
 import { EVENT_KINDS, MANY_KINDS, MOST_EVENTS, NOT_LISTED_TEXT, SLIDE_COUNT_TEXT, SLIDE_POINTS_TEXT, eventsAnswer, slidePointsOf } from './events.js';
 import { MOST_SHIFTS, shifts, shiftsAnswer } from './shifts.js';
-import { MOST_PLACES, ROADS, ROAD_MEANS, unusedGrip } from './grip.js';
+import { MOST_PLACES, ROADS, ROAD_MEANS, SNOW_TYRES, unusedGrip } from './grip.js';
+import { tyreGameNames } from './slide.js';
 import { OFF_LINE_M, compareRuns } from './compare.js';
 import { notLegal, setupInfo } from './setupInfo.js';
 import { distanceOf, timeOf } from './along.js';
@@ -55,8 +56,8 @@ const SETUP = { type: 'string', description: 'A setup to use in place of the one
   + 'setup is missing or does not fit, after asking the player which setup was driven. It is used even when the check says it does not fit.' };
 const ROAD = { type: 'string', enum: [...ROADS], description: `Whether the road was dry, wet or snowy: ${ROADS.map(r => `"${r}" ${ROAD_MEANS[r]}`).join(', ')}. `
   + 'The game does not record it: ask the player, never guess.' };
-const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids), or '
-  + '"unknown". The game does not record it: ask the player, never guess.' };
+const TYRE = { type: 'string', description: 'The id of the tyres that were fitted, such as "TarmacSoft" (run_overview lists the car\'s tyre ids with '
+  + `their names in the game), or "unknown". The game does not record it: ask the player, never guess. ${SNOW_TYRES}` };
 // "own" and its kin belong to the argument that names the setup (OWN_OF): without it they are a bad request
 const OWN_OF = { own: 'setup', otherOwn: 'otherSetup', againstOwn: 'against' };
 const OWN = key => ({ type: 'boolean', description: `true to take the player's own setup named in "${OWN_OF[key]}" when the car also has a default `
@@ -176,7 +177,10 @@ export const TOOLS = [
     name: 'unused_grip',
     description: 'The places of a run where the tyres had grip left: in corners and on straights, the ones furthest under their limit for '
       + 'longest first, with speed, pedals and steering. The game records neither the road nor the tyres: ask the player for both first. '
-      + 'Unused grip has other reasons too (a crest, a narrow road, the next corner): the answer says what it cannot tell.',
+      + 'The run\'s forces are checked against the tyres named first. On a dry road the places are where the tyres were far from their limit '
+      + 'slip; on a wet road (TarmacWet tyres only) and on snow (FullSnow only) they are where both axles\' force was well under the highest '
+      + 'the run reached, and only when an axle was at its limit for 3 s. Unused grip has other reasons too (a crest, a narrow road, the next '
+      + 'corner): the answer says what it cannot tell.',
     input: object({
       ...PLAIN_RUN_ARGS,
       road: ROAD,
@@ -607,13 +611,15 @@ function overview(run, own) {
   if (check) out.check = check;
   if (run.car) {
     out.tyres = {
-      recorded: !run.why('tyres'), ofCar: run.car.data.compounds.map(c => c.id),
+      forcesRecorded: !run.why('tyres'), ofCar: run.car.data.compounds.map(c => c.id),
+      namesInGame: tyreGameNames(run.car.data.compounds.map(c => c.id)),
       modelUses: run.setup?.compound ?? null,
-      text: 'The game does not record which tyres were fitted. The physics model works with the setup\'s tyres, as the Setups page picks them for '
-        + 'its surface; unused_grip and the grip values take the tyres the player names.',
+      text: 'The game does not record which tyres were fitted; forcesRecorded says only whether the run\'s file holds the tyres\' forces and slip. '
+        + 'The physics model works with the setup\'s tyres, as the Setups page picks them for its surface; unused_grip and the grip values take the '
+        + `tyres the player names. ${SNOW_TYRES}`,
     };
-  } else out.tyres = { recorded: !run.why('tyres') };
-  if (out.tyres.recorded === false) out.tyres.why = run.why('tyres');
+  } else out.tyres = { forcesRecorded: !run.why('tyres') };
+  if (out.tyres.forcesRecorded === false) out.tyres.why = run.why('tyres');
   out.corners = corners(run).length;
   const leftOut = bendsLeftOut(run);
   if (leftOut) out.cornersLeftOut = leftOut;

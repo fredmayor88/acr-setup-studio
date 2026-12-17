@@ -40,12 +40,27 @@ const STEADY_WHEEL_RAD_S = 5; // the wheel turning faster than this (rad/s),
 
 const AXLES = ['front', 'rear'];
 
+// The tyres' names in the game, by id. They are the car data's labels but for FullSnow, which the game calls "Snow":
+// "(Studs)" is this site's own (research/game-labels: COMPOUND_FULLSNOW).
+const GAME_NAMES = Object.freeze({ TarmacSoft: 'Tarmac Soft', TarmacMedium: 'Tarmac Medium', TarmacHard: 'Tarmac Hard', TarmacWet: 'Tarmac Wet',
+  TarmacWinter: 'Tarmac Winter', TarmacSnow: 'Tarmac Snow', GravelSoft: 'Gravel Soft', GravelMedium: 'Gravel Medium', GravelHard: 'Gravel Hard',
+  FullSnow: 'Snow' });
+const SITE_NAMES = Object.freeze({ FullSnow: 'Snow (Studs)' });
+/** A tyre id with its name in the game after it, and this site's name where it differs: FullSnow ("Snow" in the game,
+ *  "Snow (Studs)" on this site). An id without a known name stays as it is. */
+export function tyreNamed(id) {
+  if (!GAME_NAMES[id]) return id;
+  return SITE_NAMES[id] ? `${id} ("${GAME_NAMES[id]}" in the game, "${SITE_NAMES[id]}" on this site)` : `${id} ("${GAME_NAMES[id]}")`;
+}
+/** The tyres' names in the game, by id, for the ids given. */
+export const tyreGameNames = ids => Object.fromEntries(ids.filter(id => GAME_NAMES[id]).map(id => [id, GAME_NAMES[id]]));
+
 /** The car's tyres of compound id `tyre`: { front: { tyre }, rear: { tyre } }; bad-request for an id it does not have. */
 function compoundFor(run, tyre) {
   const all = run.car.game.compounds, ids = Object.keys(all);
   if (typeof tyre !== 'string' || !Object.hasOwn(all, tyre)) {
     throw new AnalysisError('bad-request', `${typeof tyre === 'string' ? `"${tyre}" is not a tyre of this car` : 'No tyre was named'}; `
-      + `its tyres are ${ids.join(', ')}.`);
+      + `its tyres are ${ids.map(tyreNamed).join(', ')}.`);
   }
   return all[tyre];
 }

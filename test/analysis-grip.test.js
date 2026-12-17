@@ -99,8 +99,9 @@ test('the arguments: "road" and "tyre" are required, wet and snow only with the 
   assert.deepEqual([...ROADS], ['dry', 'wet', 'snow', 'unknown']);
   throwsCode(() => unusedGrip(run, { tyre: TYRE }), 'bad-request', 'road missing', ['"road"', 'dry', 'wet', 'snow', 'unknown']);
   throwsCode(() => unusedGrip(run, { road: 'damp', tyre: TYRE }), 'bad-request', 'a road that is none', ['"road"']);
-  throwsCode(() => unusedGrip(run, { road: 'dry' }), 'bad-request', 'tyre missing', ['"tyre"', 'TarmacMedium', 'GravelHard', 'FullSnow']);
-  throwsCode(() => unusedGrip(run, { road: 'dry', tyre: 'Slicks' }), 'bad-request', 'a tyre the car does not have', ['TarmacMedium']);
+  throwsCode(() => unusedGrip(run, { road: 'dry' }), 'bad-request', 'tyre missing', ['"tyre"', 'TarmacMedium ("Tarmac Medium")', 'GravelHard ("Gravel Hard")',
+    'FullSnow ("Snow" in the game, "Snow (Studs)" on this site)', 'TarmacSnow ("Tarmac Snow")']);
+  throwsCode(() => unusedGrip(run, { road: 'dry', tyre: 'Slicks' }), 'bad-request', 'a tyre the car does not have', ['TarmacMedium ("Tarmac Medium")']);
   throwsCode(() => unusedGrip(run, { road: 'dry', tyre: TYRE, most: 0 }), 'bad-request', 'most 0', ['"most"']);
   throwsCode(() => unusedGrip(run, { road: 'dry', tyre: TYRE, corner: 1 }), 'bad-request', 'a key it does not take', ['"corner"']);
   for (const road of ['wet', 'snow', 'unknown']) {
@@ -112,8 +113,11 @@ test('the arguments: "road" and "tyre" are required, wet and snow only with the 
   // an unknown road asks for it, as shifts does; wet and snow with other tyres than the ones tested: not known
   assert.equal(unusedGrip(run, { road: 'unknown', tyre: TYRE }).why, `Grip used and unused grip need the road, which the game does not send. ${ASK_ROAD}`);
   assert.equal(ASK_ROAD, 'Ask the player whether the road was dry, wet or snowy, then call again with road.');
-  assert.equal(unusedGrip(run, { road: 'wet', tyre: TYRE }).why, 'Unused grip on a wet road was tested with the TarmacWet tyres only, so it is not known for TarmacMedium.');
-  assert.match(unusedGrip(run, { road: 'snow', tyre: 'TarmacSnow' }).why, /^Unused grip on snow was tested with the FullSnow tyres .*only, so it is not known for TarmacSnow\.$/);
+  assert.equal(unusedGrip(run, { road: 'wet', tyre: TYRE }).why, 'Unused grip on a wet road was tested with the TarmacWet ("Tarmac Wet") tyres only, so it '
+    + 'is not known for TarmacMedium.');
+  // the game calls FullSnow "Snow"; "Snow (Studs)" is this site's name
+  assert.equal(unusedGrip(run, { road: 'snow', tyre: 'TarmacSnow' }).why, 'Unused grip on snow was tested with the FullSnow ("Snow" in the game, "Snow (Studs)" '
+    + 'on this site) tyres only, so it is not known for TarmacSnow.');
   // that comes before the wheels' size: the snow tyres are larger than the made-up wheels
   assert.match(unusedGrip(run, { road: 'snow', tyre: 'GravelMedium' }).why, /^Unused grip on snow was tested/);
   assert.match(unusedGrip(run, { road: 'snow', tyre: 'FullSnow' }).why, /^The wheels' size in this run does not fit the FullSnow tyres/);
@@ -121,7 +125,7 @@ test('the arguments: "road" and "tyre" are required, wet and snow only with the 
   assert.equal(unknown.known, false);
   assert.match(unknown.why, /does not record/);
   assert.match(unknown.why, /[Aa]sk the player/);
-  assert.match(unknown.why, /TarmacMedium/);
+  assert.match(unknown.why, /TarmacMedium \("Tarmac Medium"\)/);
   // the wheels' size in the run does not fit the gravel tyres (1.5 and 3 mm larger): not known, with the reason
   const gravel = unusedGrip(run, { road: 'dry', tyre: 'GravelMedium' });
   assert.equal(gravel.known, false);
@@ -497,7 +501,7 @@ test('the tyre check by forces: the slope at slip angles of 1 to 2 degrees again
   assert.equal(r.state, 'does-not-fit');
   assert.equal(no.why, `The forces in this run do not fit the TarmacMedium tyres: at slip angles of 1 to 2 degrees the tyres' force grew `
     + `${r.ratio.front.toFixed(2)} (front) and ${r.ratio.rear.toFixed(2)} (rear) times as fast as expected of these tyres; 0.5 to 1.2 fits. `
-    + 'By the wheels\' size and the forces, TarmacWet would fit. Ask the player again which tyres were fitted. If these were, on a road they '
+    + 'By the wheels\' size and the forces, TarmacWet ("Tarmac Wet") would fit. Ask the player again which tyres were fitted. If these were, on a road they '
     + 'are not made for, this check was not tested for that. Until then grip used and unused grip are not known for this run.');
   assert.doesNotMatch(no.why, /most likely/);
   for (const id of ['tyre.slideShare', 'axle.slideShare', 'axle.gripUsed']) {
@@ -683,8 +687,8 @@ test('the measurement table: tyre.slideShare, axle.slideShare and axle.gripUsed 
     throwsCode(() => valuesOf(run, m), 'not-known', `${id} without arguments`, ['"road"', '"tyre"']);
     throwsCode(() => valuesOf(run, m, { road: 'wet', tyre: TYRE }), 'not-known', `${id} on a wet road`, ['The slide share and grip used are not known '
       + 'for a wet road: the game does not send the road\'s surface or the weather, and the tyres\' limit slip there is not known. tyre.forceOverLoad, '
-      + 'and unused_grip with the TarmacWet tyres, answer on this road.']);
-    throwsCode(() => valuesOf(run, m, { road: 'snow', tyre: 'FullSnow' }), 'not-known', `${id} on snow`, ['for a snowy road', 'unused_grip with the FullSnow tyres']);
+      + 'and unused_grip with the TarmacWet ("Tarmac Wet") tyres, answer on this road.']);
+    throwsCode(() => valuesOf(run, m, { road: 'snow', tyre: 'FullSnow' }), 'not-known', `${id} on snow`, ['for a snowy road', 'unused_grip with the FullSnow ("Snow" in the game']);
     assert.deepEqual(listMeasurements({ search: id }).find(x => x.id === id).args, ['road', 'tyre'], `${id} listed with its arguments`);
   }
   const S = slideShares(run, TYRE);

@@ -109,7 +109,7 @@
 //   (count - 1), rounded down), for tools/check_analysis.mjs too.
 
 import { AnalysisError } from './errors.js';
-import { SLIDE_SMOOTH_S, slideShares, tyreRadiusCheck } from './slide.js';
+import { SLIDE_SMOOTH_S, slideShares, tyreNamed, tyreRadiusCheck } from './slide.js';
 import { GAP_S, distanceOf, holesWhy, timeOf, weightsOf } from './along.js';
 import { placeOf } from './place.js';
 import { cornerHolding, straightThrough } from './corners.js';
@@ -173,9 +173,10 @@ export const ASK_ROAD = 'Ask the player whether the road was dry, wet or snowy, 
 const ROAD_WORD = { dry: 'dry', wet: 'wet', snow: 'snowy' };
 const ROAD_UNKNOWN = `Grip used and unused grip need the road, which the game does not send. ${ASK_ROAD}`;
 const CLOSED = road => `The slide share and grip used are not known for a ${ROAD_WORD[road]} road: the game does not send the road's surface or `
-  + `the weather, and the tyres' limit slip there is not known. tyre.forceOverLoad, and unused_grip with the ${ROAD_TYRE[road]} tyres, answer on this road.`;
-const OTHER_TYRE = (road, tyre) => `Unused grip on ${road === 'wet' ? 'a wet road' : 'snow'} was tested with the ${ROAD_TYRE[road]} tyres only, so it is `
-  + `not known for ${tyre}.`;
+  + `the weather, and the tyres' limit slip there is not known. tyre.forceOverLoad, and unused_grip with the ${tyreNamed(ROAD_TYRE[road])} tyres, answer `
+  + 'on this road.';
+const OTHER_TYRE = (road, tyre) => `Unused grip on ${road === 'wet' ? 'a wet road' : 'snow'} was tested with the ${tyreNamed(ROAD_TYRE[road])} tyres only, `
+  + `so it is not known for ${tyre}.`;
 const BY_FORCE = (road, tyre, highest) => `Worked out for a ${ROAD_WORD[road]} road and the ${tyre} tyres the player named; the game records `
   + `neither. How near the tyres were to their limit slip is not known on a ${ROAD_WORD[road]} road. These are the places where both axles' force `
   + `over load was under ${OWN_UNDER * 100} % of the highest this run reached (front ${highest[0].toFixed(2)}, rear ${highest[1].toFixed(2)}). Whether `
@@ -201,6 +202,10 @@ const capital = s => `${s[0].toUpperCase()}${s.slice(1)}`;
 /** The car's tyre ids. */
 const tyreIds = run => Object.keys(run.car.game.compounds);
 
+/** What to say when the player names snow tyres: two tyres fit the words. */
+export const SNOW_TYRES = 'FullSnow is "Snow" in the game ("Snow (Studs)" on this site) and TarmacSnow is "Tarmac Snow": when the player says snow '
+  + 'tyres, ask which of the two.';
+
 /** road and tyre checked (see the top of this file): { road, tyre }, or throws bad-request or not-known. */
 
 function checked(run, args) {
@@ -211,14 +216,14 @@ function checked(run, args) {
   }
   if (typeof tyre !== 'string' || !tyre) {
     run.need('car');
-    throw bad(`Grip used and unused grip need "tyre": the tyres fitted, one of this car's ${list(tyreIds(run))}, or "unknown". `
+    throw bad(`Grip used and unused grip need "tyre": the tyres fitted, one of this car's ${list(tyreIds(run).map(tyreNamed))}, or "unknown". `
       + 'The game does not record which tyres were fitted, so ask the player.');
   }
   if (road === 'unknown') throw notKnown(ROAD_UNKNOWN);
   if (tyre === 'unknown') {
     run.need('car');
     throw notKnown('Which tyres were fitted is not known, and grip used and unused grip need them: the game does not record which tyres '
-      + `were fitted, so ask the player (this car's tyres are ${list(tyreIds(run))}) and give that as "tyre".`);
+      + `were fitted, so ask the player (this car's tyres are ${list(tyreIds(run).map(tyreNamed))}) and give that as "tyre".`);
   }
   return { road, tyre };
 }
@@ -536,7 +541,7 @@ export function tyreCheck(run, tyre) {
       const grew = AXLES.filter((_, a) => Number.isFinite(own.ratio[a])).map(ax => `${own.ratio[AXLES.indexOf(ax)].toFixed(2)} (${ax})`);
       out.text = `The forces in this run do not fit the ${tyre} tyres: at slip angles of ${CHECK_FROM_DEG} to ${CHECK_TO_DEG} degrees the tyres' `
         + `force grew ${list(grew)} times as fast as expected of these tyres; ${FITS_FROM} to ${FITS_TO} fits. `
-        + `${out.alsoFit.length ? `By the wheels' size and the forces, ${list(out.alsoFit)} would fit.` : 'None of this car\'s other tyres fits either.'} `
+        + `${out.alsoFit.length ? `By the wheels' size and the forces, ${list(out.alsoFit.map(tyreNamed))} would fit.` : 'None of this car\'s other tyres fits either.'} `
         + 'Ask the player again which tyres were fitted. If these were, on a road they are not made for, this check was not tested for that. '
         + 'Until then grip used and unused grip are not known for this run.';
     }

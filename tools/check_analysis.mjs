@@ -2,10 +2,13 @@
 // independent of how it is worked out (a value the game recorded, a balance of forces, or a second way to work it out),
 // with the limit it must reach, written before the check was first run. Not used by the page. Node only.
 //
-//   node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4] [--tyre GravelMedium]
+//   node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4] [--tyre GravelMedium] [--named <list.json>]
 //
-// --tyre names the tyres the grip check (C25) works with for every run file given; without it, the tyres of the setup in
-// the run file (the page's choice for the run's surface).
+// The game records neither the tyres nor the road. --tyre names the tyres for every run file given; --named a JSON file
+// (kept outside the repository) with the tyres and the road the player named per run file's name:
+// { "<run file name>": { "tyre": "FullSnow", "road": "snow" } }. Without either, a run's tyres are the ones of the setup
+// in its file (the page's choice for the run's surface) and its road dry. The checks of the wheels' size and the grip
+// (C21, C25, C33 to C35) work with these.
 //
 // Prints one line per check and run (the run file's name only, never its folder): the numbers and PASS, FAIL or
 // "does not apply" with why, then a line per check with how many runs passed. A value is given by the analysis only
@@ -25,10 +28,11 @@ import { damperForce } from '../js/setups/dynamics.js';
 import { setupFor, tyreStiffness } from '../js/setups/given.js';
 import { allSlides, sidewaysScore } from '../js/setups/telemetry.js';
 import { WEIGHT_WINDOW_S } from '../js/setups/derived.js';
-import { tyreRadiusCheck } from '../js/analysis/slide.js';
+import { slideShares, tyreRadiusCheck } from '../js/analysis/slide.js';
 import { drivenWheels } from '../js/analysis/groups/drivetrain.js';
 import { damperWithSpring } from '../js/analysis/groups/suspension.js';
-import { forceLoadReference, gripUsed, limitReached, unusedGripPlaces } from '../js/analysis/grip.js';
+import { FITS_FROM, FITS_TO, GATE_S, LIMIT_FROM, LIMIT_KMH, LIMIT_LOAD_N, LIMIT_TO, ROAD_TYRE, forceLoadReference, gripUsed, limitReached, tyreCheck,
+  unusedGrip, unusedGripPlaces } from '../js/analysis/grip.js';
 import { TRAVEL_HOLE_S } from '../js/setups/telemetry.js';
 import { allCarData, cutCols } from '../testlib/analysisRun.js';
 import { CHECK_S, compareRuns } from '../js/analysis/compare.js';
@@ -366,17 +370,18 @@ CHECKS.push({
   },
 });
 
-// C21: js/analysis/slide.js tyreRadiusCheck for the tyres of the setup in the run file (the page's choice
-// for the run's surface: on these runs the tyre they most likely had): 'fits' on both axles. The limit (within 1 mm, 200
-// steady wheel-records an axle) was written down before it ran.
+// C21: js/analysis/slide.js tyreRadiusCheck for the tyres named for the run (namedOf: --tyre, --named, else the setup's
+// in the run file, the page's choice for the run's surface): 'fits' on both axles. The limit (within 1 mm, 200 steady
+// wheel-records an axle) was written down before it ran; a driven axle's is 1.5 mm since nine runs of 2026-12-16/17 read up
+// to 0.97 mm there on snow.
 CHECKS.push({
   id: 'C21', values: ['slideShares'],
-  limit: 'tyreRadiusCheck with the run file\'s setup\'s tyres: fits on both axles (within 1 mm)',
-  applies: run => run.why('car') ?? run.why('tyres') ?? (run.setup ? null : 'no setup that fits in the run file'),
+  limit: 'tyreRadiusCheck with the tyres named for the run: fits on both axles (within 1.5 mm on a driven axle, 1 mm on the other)',
+  applies: run => run.why('car') ?? run.why('tyres') ?? (namedOf(run).tyre ? null : 'no tyres named and no setup that fits in the run file'),
   run(run) {
-    const r = tyreRadiusCheck(run, run.setup.compound), mm = x => (x * 1000).toFixed(2);
+    const { tyre } = namedOf(run), r = tyreRadiusCheck(run, tyre), mm = x => (x * 1000).toFixed(2);
     return { pass: r.front.state === 'fits' && r.rear.state === 'fits',
-      text: `${run.setup.compound}: front ${mm(r.front.measured)} against ${mm(r.front.data)} mm (${r.front.records}), rear ${mm(r.rear.measured)} against ${mm(r.rear.data)} mm (${r.rear.records})` };
+      text: `${tyre}: front ${mm(r.front.measured)} against ${mm(r.front.data)} mm (${r.front.records}), rear ${mm(r.rear.measured)} against ${mm(r.rear.data)} mm (${r.rear.records})` };
   },
 });
 
@@ -488,17 +493,22 @@ CHECKS.push({
 
 // C24: the driven wheels of drivetrain.engineOverWheels (drivetrain.js drivenWheels, the axles with a differential
 // setting): under full throttle (gas 0.99 or more, clutch 0.99 or more, a forward gear, 30 km/h or more) the median fx of
-// each driven wheel is above 0 and of each other wheel under 0. Planned before the drivetrain checks first ran.
+// each driven wheel is above 0 and of each other wheel under 0. Planned before the drivetrain checks first ran. A run
+// with under FULL_LEAST such records (calm runs hold none) does not apply: no median to judge (the 26 runs hold 927 or more).
+const FULL_LEAST = 300;
+const fullThrottle = c => { const out = []; for (let i = 0; i < c.n; i++) if (c.gas[i] >= 0.99 && c.clutch[i] >= 0.99 && c.gear[i] >= 2 && c.speedKmh[i] >= MOVING_KMH) out.push(i); return out; };
 CHECKS.push({
   id: 'C24', values: ['drivetrain.engineOverWheels'],
-  limit: 'under full throttle the median fx of each driven wheel above 0, of each other wheel under 0',
-  applies: run => run.why('car') ?? run.why('tyres'),
+  limit: `under full throttle the median fx of each driven wheel above 0, of each other wheel under 0 (${FULL_LEAST} records or more)`,
+  applies(run) {
+    const why = run.why('car') ?? run.why('tyres');
+    if (why) return why;
+    const k = fullThrottle(run.cols).length;
+    return k < FULL_LEAST ? `${k} records at full throttle, under ${FULL_LEAST}` : null;
+  },
   run(run) {
     const c = run.cols, driven = drivenWheels(run.car.data), f = [[], [], [], []];
-    for (let i = 0; i < c.n; i++) {
-      if (!(c.gas[i] >= 0.99 && c.clutch[i] >= 0.99 && c.gear[i] >= 2 && c.speedKmh[i] >= MOVING_KMH)) continue;
-      for (let k = 0; k < 4; k++) f[k].push(c.fx[i * 4 + k]);
-    }
+    for (const i of fullThrottle(c)) for (let k = 0; k < 4; k++) f[k].push(c.fx[i * 4 + k]);
     const med = f.map(median), pass = f[0].length > 0 && med.every((m, k) => (driven.includes(k) ? m > 0 : m < 0));
     return { pass, text: `driven ${driven.map(k => WHEELS_NAMES[k]).join(' ')}; median fx ${med.map(m => Math.round(m)).join(' / ')} N (${f[0].length} records)` };
   },
@@ -535,6 +545,12 @@ const WHEELS_NAMES = ['fl', 'fr', 'rl', 'rr'];
 // rule finds by grip used under 70 % in place of the slide share, and how much of their time the places by slide share
 // find. One general rule: nothing is set per car.
 let gripTyre = null; // --tyre
+let namedRuns = {}; // --named
+/** The tyres and the road named for a run (see the top of this file): { tyre, road }; tyre null without a setup. */
+function namedOf(run) {
+  const n = namedRuns[run.name] ?? {};
+  return { tyre: gripTyre ?? n.tyre ?? run.setup?.compound ?? null, road: n.road ?? 'dry' };
+}
 const GRIP_UNDER = 70, GRIP_STANDS = 0.95, GRIP_LEAST_S = 2;
 /** The car's horizontal acceleration (g) over 0.1 s per record, and its 99th percentile over the stage above 30 km/h. */
 function accelReference(run) {
@@ -558,8 +574,9 @@ CHECKS.push({
   applies(run) {
     const why = run.why('car') ?? run.why('tyres');
     if (why) return why;
-    const tyre = gripTyre ?? run.setup?.compound;
-    if (!tyre) return 'no tyres named (--tyre) and no setup that fits in the run file';
+    const { tyre, road } = namedOf(run);
+    if (!tyre) return 'no tyres named (--tyre, --named) and no setup that fits in the run file';
+    if (road !== 'dry') return `the road was ${road}: the slide share is not given there (C35 checks the rule for it)`;
     let places;
     try {
       places = unusedGripPlaces(run, { road: 'dry', tyre });
@@ -571,7 +588,7 @@ CHECKS.push({
     return null;
   },
   run(run) {
-    const tyre = gripTyre ?? run.setup.compound, args = { road: 'dry', tyre };
+    const { tyre } = namedOf(run), args = { road: 'dry', tyre };
     const lim = limitReached(run, args), used = gripUsed(run, args), places = unusedGripPlaces(run, args);
     const both = lim.front.reached && lim.rear.reached;
     const { forceOverLoad: F, highest } = forceLoadReference(run), { acc, highest: accHigh } = accelReference(run);
@@ -942,15 +959,110 @@ function recordAfter(c, k) {
   return q;
 }
 
+// C33 to C35: the tyre check by forces and unused grip on a wet road and snow (grip.js tyreCheck, unusedGrip), on the
+// tyres and road named for each run (namedOf). Limits written before they first ran in this file; the rules themselves
+// were set on the same recordings (research/game-assumptions.md), so these hold them to those recordings after a change.
+const sizeFits = (run, tyre) => ['front', 'rear'].every(ax => tyreRadiusCheck(run, tyre)[ax].state !== 'contradicts');
+const ratios = c => (c.ratio ? Object.entries(c.ratio).map(([ax, h]) => `${ax} ${h.toFixed(2)}`).join(', ') : 'no axle counts');
+// C33: the tyres named for the run are not refused: the wheels' size does not contradict them and the forces do not say
+// does-not-fit (not-checked is no refusal).
+CHECKS.push({
+  id: 'C33', values: ['unused grip: the tyre check by forces'],
+  limit: `the tyres named for the run: the wheels' size not contradicting them, the forces' ratio not all under ${FITS_FROM} nor all over ${FITS_TO}`,
+  applies: run => run.why('car') ?? run.why('tyres') ?? (namedOf(run).tyre ? null : 'no tyres named and no setup that fits in the run file'),
+  run(run) {
+    const { tyre } = namedOf(run), size = sizeFits(run, tyre), c = tyreCheck(run, tyre);
+    return { pass: size && c.state !== 'does-not-fit', text: `${tyre}: size ${size ? 'fits' : 'contradicts'}, forces ${c.state} (${ratios(c)})`
+      + `${c.alsoFit ? `, also fit: ${c.alsoFit.join(', ') || 'none'}` : ''}` };
+  },
+});
+// C34: gravel tyres named for a run on dry tarmac are refused, by the wheels' size or by the forces, every one the car has.
+const DRY_TARMAC = ['TarmacSoft', 'TarmacMedium', 'TarmacHard'], GRAVEL = ['GravelSoft', 'GravelMedium', 'GravelHard'];
+CHECKS.push({
+  id: 'C34', values: ['unused grip: the tyre check by forces'],
+  limit: 'on a run on dry tarmac tyres and a dry road, every gravel tyre of the car refused by the wheels\' size or by the forces',
+  applies(run) {
+    const why = run.why('car') ?? run.why('tyres');
+    if (why) return why;
+    const { tyre, road } = namedOf(run);
+    if (!DRY_TARMAC.includes(tyre) || road !== 'dry') return `the run's tyres ${tyre ?? 'not named'} on a ${road} road: not dry tarmac`;
+    return GRAVEL.some(id => run.car.game.compounds[id]) ? null : 'the car has no gravel tyres';
+  },
+  run(run) {
+    const out = GRAVEL.filter(id => run.car.game.compounds[id]).map(id => {
+      if (!sizeFits(run, id)) return { id, refused: true, text: `${id} size` };
+      const c = tyreCheck(run, id);
+      return { id, refused: c.state === 'does-not-fit', text: `${id} forces ${c.state} (${ratios(c)})` };
+    });
+    return { pass: out.every(x => x.refused), text: out.map(x => x.text).join('; ') };
+  },
+});
+// C35: on a wet road and snow, places only where an axle was at its limit for GATE_S or more. The time at the limit worked
+// out here from the slide shares (slide.js slideShares: each tyre over LIMIT_LOAD_N, a share from LIMIT_FROM to LIMIT_TO,
+// above LIMIT_KMH, the two tyres' time halved), on the whole run and on pieces of PIECE_S seconds of it.
+const PIECE_S = 60;
+CHECKS.push({
+  id: 'C35', values: ['unused grip on a wet road and snow'],
+  limit: `on a wet or snowy road with its tyres: places given only where an axle had ${GATE_S} s or more at its limit, on the run and on `
+    + `every piece of ${PIECE_S} s`,
+  applies(run) {
+    const why = run.why('car') ?? run.why('tyres');
+    if (why) return why;
+    const { tyre, road } = namedOf(run);
+    if (!ROAD_TYRE[road]) return `the road was ${road}`;
+    return tyre === ROAD_TYRE[road] ? null : `${tyre} on a ${road} road: not the tyres the rule was tested with`;
+  },
+  run(run) {
+    const { tyre, road } = namedOf(run), T = run.cols.t, t0 = T[run.from], end = T[run.to], bad = [];
+    const atLimit = r => {
+      const S = slideShares(r, tyre).wheel, { n, speedKmh: V, wheelLoad: W } = r.cols, out = [0, 0];
+      for (let i = r.from; i < r.to && i + 1 < n; i++) {
+        const dt = r.cols.t[i + 1] - r.cols.t[i];
+        if (!(V[i] > LIMIT_KMH) || !(dt <= TRAVEL_HOLE_S + 1e-9)) continue;
+        for (let k = 0; k < 4; k++) if (W[i * 4 + k] > LIMIT_LOAD_N && S[i * 4 + k] > LIMIT_FROM && S[i * 4 + k] < LIMIT_TO) out[k >> 1] += dt / 2;
+      }
+      return out;
+    };
+    const sized = [];
+    const one = (r, what) => {
+      const a = unusedGrip(r, { road, tyre });
+      // the wheels' size refused the tyres on this stretch: no shares to count (said apart)
+      if (!a.known && /^The wheels' size/.test(a.why)) { sized.push(what); return { known: false, lim: [Number.NaN, Number.NaN] }; }
+      const lim = atLimit(r), has = lim.some(s => s >= GATE_S);
+      // a second near the gate either way is left to the rule's own count
+      const near = lim.some(s => Math.abs(s - GATE_S) < 0.2);
+      if (a.known && !has && !near) bad.push(`${what}: places with ${lim.map(x => x.toFixed(1)).join(' / ')} s at the limit`);
+      if (!a.known && has && !near && /no axle was at its limit/.test(a.why)) bad.push(`${what}: refused with ${lim.map(x => x.toFixed(1)).join(' / ')} s at the limit`);
+      return { known: a.known, lim };
+    };
+    const whole = one(run, 'the run');
+    let pieces = 0, given = 0;
+    for (let a = t0; a + PIECE_S <= end; a += PIECE_S) {
+      let cols = cutCols(run.cols, a + PIECE_S, 1e6, false);
+      if (a > t0 + 0.5) cols = cutCols(cols, t0 + 0.5, a - t0 - 0.5, true);
+      const r = openRun({ name: 'piece.acrdrive', carData: allCarData(),
+        bytes: encodeRun({ cols, carModel: run.carModel, track: run.track, started: run.started, setup: null }) });
+      if (r.why('car') || r.why('tyres')) continue;
+      pieces++;
+      if (one(r, `the piece from ${(a - t0).toFixed(0)} s`).known) given++;
+    }
+    return { pass: bad.length === 0, text: `${tyre} on a ${road} road: the run ${whole.known ? 'answers' : 'not known'} (${whole.lim.map(x => x.toFixed(1)).join(' / ')} s at the limit); `
+      + `${given} of ${pieces} pieces of ${PIECE_S} s answer${sized.length ? `; the wheels' size refused the tyres on ${sized.join(', ')}` : ''}`
+      + `${bad.length ? `; ${bad.join('; ')}` : ''}` };
+  },
+});
+
 // ------------------------------------------------------------------ the command
 
 async function main(args) {
-  const onlyAt = args.indexOf('--only'), tyreAt = args.indexOf('--tyre');
+  const onlyAt = args.indexOf('--only'), tyreAt = args.indexOf('--tyre'), namedAt = args.indexOf('--named');
   const only = onlyAt >= 0 ? new Set(args[onlyAt + 1].split(',')) : null;
   if (tyreAt >= 0) gripTyre = args[tyreAt + 1];
-  const files = args.filter((a, k) => !a.startsWith('--') && (onlyAt < 0 || k !== onlyAt + 1) && (tyreAt < 0 || k !== tyreAt + 1));
+  if (namedAt >= 0) namedRuns = JSON.parse(readFileSync(args[namedAt + 1], 'utf8'));
+  const taken = new Set([onlyAt, tyreAt, namedAt].filter(k => k >= 0).map(k => k + 1));
+  const files = args.filter((a, k) => !a.startsWith('--') && !taken.has(k));
   if (!files.length) {
-    console.log('node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4] [--tyre GravelMedium]');
+    console.log('node tools/check_analysis.mjs <run file> [<run file> ...] [--only C2,C4] [--tyre GravelMedium] [--named <list.json>]');
     process.exitCode = 2;
     return;
   }
