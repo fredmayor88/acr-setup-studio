@@ -13,8 +13,8 @@
 //   host.writeSave(next, was) -> { backup }: the new save file written over the one it was built from (both base64 text;
 //   was: exactly what saveBytes gave), with a backup first (its file name), never while the game runs. It throws an
 //   Error whose code is 'game-running', 'changed' (the file is not `was` any more), 'no-save', 'not-a-setups-save',
-//   'call-ended' (the call was no longer waited for, or the MCP was switched off) or 'save-failed'; after save-failed it is not known whether the file was written, after the others it was not. An app
-//   without it cannot save.
+//   'call-ended' (the call was no longer waited for, or the MCP was switched off) or 'save-failed'; after save-failed it
+//   is not known whether the file was written, after the others it was not. An app without it cannot save.
 //   A host function may throw an Error whose code is 'runs-folder', 'unreadable', 'too-large' or 'car-data': each has
 //   its own sentence here (HOST_TEXT); the host's own message is never shown.
 //
@@ -225,7 +225,8 @@ export const TOOLS = [
       + 'it at rest, as the site\'s Setups page shows it (weight on each axle, ride height, rake, wheel rate, motion ratio, ride frequency, '
       + 'camber, toe, free travel to each stop, tyre stiffness), the gearing (top speed per gear), the tyres\' grip data as raw game values, '
       + 'and what is not known. Give a run (its setup) or a car and a setup name. With a car alone (no run is needed): the names of its default '
-      + 'setups and of the player\'s own, its stages with their surfaces, and its tyres, to choose from. Optionally with some values changed, or against a second '
+      + 'setups and of the player\'s own, its stages with their surfaces, and its tyres, to choose from. Optionally with some values changed, '
+      + 'or against a second '
       + 'setup, by name (against) or the setup of a second run (againstRun): then the differences. To check a setup made elsewhere, send all its '
       + 'values as changes in one call: the answer says whether every value is legal and names each one that is not. It gives the model at '
       + 'rest, not how the car would behave on the road.',
@@ -257,10 +258,11 @@ export const TOOLS = [
     description: 'Saves a setup of a car into the game\'s save file of setups, as the site\'s Setups page saves one: this tool writes into the '
       + 'game\'s save file; every other tool only reads. Call it only when the player asked for a setup to be saved, and tell the player the '
       + 'name, the stage and the values first. The setup is one of the car\'s setups by name ("from") with any values changed ("changes"); '
-      + 'the few settings the Setups page does not edit (such as the engine map) are taken as the page takes them, from the player\'s newest '
-      + 'setup of the car, and the answer names each one that differs from "from". Every value must be legal on the surface it is saved for, '
-      + 'else nothing is saved and each value that is not is named. The game must be closed. The companion app keeps a backup of the file before it writes. A name the car already '
-      + 'has in the file is refused unless "replace" is true: the new setup then takes that one\'s place in the game\'s list. The game lists '
+      + 'the few settings the Setups page does not edit (such as the engine map) are taken as the page takes them: from the player\'s own setup '
+      + 'in "from", or from the player\'s newest setup of the car when "from" is a default setup, and from the car\'s default setup where that '
+      + 'setup has none; the answer names each one that is not the value of "from". Every value must be legal on the surface it is saved for, '
+      + 'else nothing is saved and each value that is not is named. The game must be closed. The companion app keeps a backup of the file '
+      + 'before it writes. A name the car already has in the file is refused unless "replace" is true: the new setup then takes that one\'s place in the game\'s list. The game lists '
       + 'the new setup after its next start. The tool setup with a car alone gives the stages, their surfaces and the setups to choose from.',
     writes: true,
     input: object({
@@ -278,8 +280,9 @@ export const TOOLS = [
       changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }: a number for a '
         + 'setting of a range, one of its options for a setting of options; any number of settings in any order, a whole setup included. They '
         + 'are taken as the tool setup takes them, except that this tool changes no value by itself: a caliper or pads not sent that do not fit '
-        + 'the disc or caliper sent refuse the save, and the answer names the options that fit, to send with it. Without it: the values of '
-        + '"from" as they are.' },
+        + 'the disc or caliper sent refuse the save, and the answer names the options that fit, to send with it. So does a value of the '
+        + 'player\'s own setup in "from" that the Setups page repairs when it reads the setup (a part that does not fit, an option the car '
+        + 'does not have, a setting it lacks), unless it is sent here. Without it: the values of "from" as they are.' },
       replace: { type: 'boolean', description: 'true to save over the car\'s setup of this name in the save file: the new setup takes its place '
         + 'in the game\'s list. Without it (false), a name the car already has is refused and nothing is saved.' },
     }, ['car', 'name', 'stage', 'surface', 'from']),
@@ -865,7 +868,8 @@ function saveSetupAnswer(host, args) {
   if (own.note) throw new AnalysisError('no-save', SAVE_TEXT.unreadable);
   const request = saveRequest(car, own.bySlug[car.slug] ?? [], args);
   const { from } = request;
-  const fromTag = { name: from.name, source: from.from === 'own' ? 'one of the player\'s own' : 'a default setup of the car', surface: from.surface,
+  const fromTag = { name: from.name, source: from.from === 'own' ? 'one of the player\'s own' : 'a default setup of the car',
+    surface: from.surface,
     ...(from.both ? { alsoNamed: bothText(from.name, from.from, '"fromOwn"') } : {}) };
   for (let attempt = 1; ; attempt++) {
     const built = saveBuilt(car, bytes, request, new Date());
