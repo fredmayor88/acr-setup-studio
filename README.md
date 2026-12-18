@@ -1076,6 +1076,7 @@ a language of `LANGS`.
 | `js/setups/view3d.js` | The wireframe: 3D line segments projected onto a canvas by a camera that orbits the car. No library. |
 | `js/setups/savefile.js` | `CarSetupsDataSaveSlot.sav`: reads every setup in it (and one car's as the page lists them, `carSetups`), builds the file with one setup more that the page's save and the analysis' `save_setup` both write (`saveWithSetup`: the same bytes from either), adds one (or adds one in place of another), removes one, renames one, moves one next to another (`moveSetup`: the order the game lists them in). Pure. |
 | `js/setups/setupOrder.js` | The new order of the player's own setups that a move shows while it is written into the save file (`moved`). Pure. |
+| `js/setups/reference.js` | The reference setup: which setup it is, its values and measurements in short form. Pure. |
 | `js/setups/companion.js` | The client of the companion app: the save file, the recorded driving and the runs folder (`runsDir`, `listRuns`, `readRun`, `writeRun`) over HTTP on `127.0.0.1`. `fetch` is handed in, so the tests run it against a fake app. |
 | `js/setups/store.js` | The browser's own storage (IndexedDB) for the Setups tab: the save file opened by hand, and the run each tab loaded last. |
 | `js/setups/telemetry.js` | Recorded driving: the app's records read into columns, the runs the page lists, the timeline's marks, the ground under the wheels. Pure. |

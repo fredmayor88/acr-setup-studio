@@ -351,7 +351,7 @@ test('drive round 143: the new texts are in both language files, in the brief\'s
   }
 });
 
-test('drive round 148 part C: the two icons are drawn at 12 px with a 1.5 stroke in the same viewBox; their buttons 20 x 20 px at the tile\'s top right corner, the pencil 2 px left of the trashcan; the first line keeps 50 px free; colours and behaviour as before', () => {
+test('drive round 148 part C: the two icons are drawn at 12 px with a 1.5 stroke in the same viewBox; their buttons 20 x 20 px at the tile\'s top right corner, the pencil 2 px left of the trashcan; the first line keeps 72 px free; colours and behaviour as before', () => {
   const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
   const icon = src.match(/\nconst ICON = d => `([^`]*)`;/)[1];
   assert.match(icon, /^<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1\.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">\$\{d\}<\/svg>$/);
