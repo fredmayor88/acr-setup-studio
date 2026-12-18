@@ -115,7 +115,9 @@ function harness(setups = FILE, { tall = false } = {}) {
   const ev = (over = {}) => { const e = { button: 0, pointerId: 1, pointerType: 'mouse', clientX: 150, clientY: 0, stopped: false, prevented: false,
     preventDefault() { e.prevented = true; }, stopPropagation() { e.stopped = true; }, ...over };
   return e; };
-  const target = ({ grip = false, action = null } = {}) => ({ closest: sel => (sel === '.grip' ? (grip ? {} : null) : sel.includes('.rename') ? (action ? {} : null) : null) });
+  // `action`: the press is on rename or delete; `ref`: on the reference checkbox; each found only by a selector that names it
+  const target = ({ grip = false, action = null, ref = false } = {}) => ({ closest: sel => (sel === '.grip' ? (grip ? {} : null)
+    : (action && sel.includes('.rename')) || (ref && sel.split(', ').includes('.refbox')) ? {} : null) });
   const fire = (type, e, capture = false) => { for (const fn of win.get(`${type}${capture ? ':capture' : ''}`) ?? []) fn(e); };
   return Object.assign(t, {
     S, api, stored, win, doc, calls, writes, ev, fire, list, ul, env,
@@ -436,6 +438,12 @@ test('touch and pen drag by the grip only, so a finger still scrolls the list; r
   assert.equal(t.api.state(), null);
   t.press(0, {}, { action: 'rename' });
   assert.equal(t.api.state(), null, 'the mouse on rename or delete');
+  t.press(0, {}, { ref: true });
+  assert.equal(t.api.state(), null, 'the mouse on the reference checkbox');
+  t.press(0, {}, {});
+  assert.ok(t.api.state(), 'the mouse elsewhere on the tile');
+  t.up(100 + TILE / 2);
+  t.tick();
   t.press(0, { button: 2 });
   assert.equal(t.api.state(), null, 'the right button');
   t.press(0, { pointerType: 'touch' }, { grip: true });
@@ -522,7 +530,7 @@ test('the grip: its title and label, six dots; among the tile\'s small buttons l
   assert.match(rule('.setlist li .rowact.grip'), /touch-action:none/);
   assert.match(rule('.setlist li .rowact.grip'), /cursor:grab/);
   const pad = sel => Number(/^padding-right:(\d+)px$/.exec(rule(sel))[1]);
-  assert.equal(pad('.setlist li.editable .t'), 50);
+  assert.equal(pad('.setlist li.editable .t'), 72);
   assert.ok(pad('.setlist li.ordered .t') >= px('.setlist li .rowact.grip') + 20 + 2);
   assert.ok(!css.includes('.setlist li.editable .rowact.grip'), 'one place: the grip is always beside rename and delete');
   assert.match(rule('.setlist li .rowact.grip:hover,.setlist li .rowact.grip:focus-visible'), /^color:var\(--accent-text\);border-color:transparent;opacity:1$/);

@@ -442,8 +442,12 @@ a.act{text-decoration:none}
 .setlist .t{display:block;font-weight:600;color:var(--fg-strong)}
 .setlist .s{display:block;font-size:11.5px;color:var(--muted-text);margin-top:2px}
 .setlist .w{display:block;font-size:11.5px;color:var(--warn-text);margin-top:2px}
+.setlist li{position:relative}
 .setlist li.editable{position:relative}
-.setlist li.editable .t{padding-right:50px}
+/* the name line keeps clear of the small buttons at its right: the reference checkbox on every tile (26 px), rename and
+   delete too (72 px), the grip too (94 px) */
+.setlist li .t{padding-right:26px}
+.setlist li.editable .t{padding-right:72px}
 /* a tile's rename and delete buttons (round 148: 20 px, their icons 12 px, set on the icon's svg below as the sheet-wide svg rule would stretch it): small icons in the text's colour at its top right corner, beside the tile's button
    (never inside it); dim at rest (.35), stronger while the pointer is over the tile, the focus is inside it or it is the
    selected one (.7), full on the icon's own hover and focus: the accent for rename, the warning colour for delete */
@@ -451,8 +455,8 @@ a.act{text-decoration:none}
   justify-content:center;color:var(--muted-text);background:none;border:1px solid transparent;border-radius:2px;cursor:pointer;
   opacity:.35;transition:opacity .12s,color .12s}
 .setlist li:hover .rowact,.setlist li:focus-within .rowact,.setlist li button.on~.rowact{opacity:.7}
-.setlist li .rowact.delete{right:5px}
-.setlist li .rowact.rename{right:27px}
+.setlist li .rowact.delete{right:27px}
+.setlist li .rowact.rename{right:49px}
 .setlist li .rowact svg{display:block;width:12px;height:12px}
 .setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible{color:var(--accent-text);border-color:transparent;opacity:1}
 .setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible{color:var(--warn-text);border-color:transparent;opacity:1}
@@ -461,9 +465,19 @@ a.act{text-decoration:none}
    left of the pencil; dim and stronger as they are. Task 49: a move writes the game's file, so the grip is only where rename
    and delete are (li.ordered is always li.editable too). Touch drags by it alone (touch-action:none), so a finger on the
    tile still scrolls the list. The name line keeps clear of every icon */
-.setlist li.ordered .t{padding-right:72px}
-.setlist li .rowact.grip{right:49px;cursor:grab;touch-action:none}
+.setlist li.ordered .t{padding-right:94px}
+.setlist li .rowact.grip{right:71px;cursor:grab;touch-action:none}
 .setlist li .rowact.grip:hover,.setlist li .rowact.grip:focus-visible{color:var(--accent-text);border-color:transparent;opacity:1}
+/* the reference setup's checkbox: on every tile, the last of its small buttons at the far right (the others one place to the
+   left of it), a real checkbox in a box of their size; dim and stronger as they are, full when ticked, very dim and disabled on
+   the setup on screen (it cannot be its own reference). The reference's tile has a coloured left edge */
+.setlist li .rowact.refbox{right:5px}
+.setlist li .refbox input{display:block;margin:0;width:12px;height:12px;accent-color:var(--accent);cursor:pointer}
+.setlist li .refbox input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.setlist li .rowact.refbox.on{opacity:1}
+.setlist li .rowact.refbox.self{opacity:.18;cursor:default}
+.setlist li .refbox.self input{cursor:default}
+.setlist li.isref > button:first-child{box-shadow:inset 3px 0 0 var(--accent-edge)}
 /* a drag: the tile dimmed, a thin accent line where it goes, no text selected on the way */
 .setlist ul.mine{position:relative}
 .setlist li.dragged{opacity:.45}
@@ -511,13 +525,20 @@ a.act{text-decoration:none}
 .psection{margin:18px 0 0}
 .psection h3{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted-text);
   margin:0 0 4px;font-weight:600;padding-bottom:6px;border-bottom:1px solid var(--line)}
-.prow{display:grid;grid-template-columns:minmax(150px,230px) auto minmax(0,1fr) 44px;gap:6px 14px;
-  align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+/* a row of a setting: its name (with a line under it for an error or a note), the control (the stepper with its unit, or
+   the select), the reference's value and reset, in fixed columns: the row's height and its columns do not change with an
+   error, a note or a reference (as long as the name fits on one line) */
+.prow{display:grid;grid-template-columns:minmax(140px,190px) 192px minmax(0,1fr) 44px;gap:6px 14px;
+  align-items:center;padding:5px 0;border-bottom:1px solid var(--line);min-height:41px;box-sizing:border-box}
 .prow.changed .plabel::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
   background:var(--accent);margin-left:7px;vertical-align:2px}
-.plabel{font-size:13px;color:var(--fg)}
-.pctl{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.pctl select{min-width:190px}
+.pname{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.plabel{font-size:13px;color:var(--fg);line-height:1.25}
+.perr,.pnote{display:block;font-size:11px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.perr{color:var(--warn-text)}
+.pnote{color:var(--muted-text);font-style:italic}
+.pctl{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
+.pctl select{min-width:190px;max-width:192px}
 .pctl .unit{font-size:11.5px;color:var(--muted-text);min-width:34px}
 .stepper{display:inline-flex;align-items:stretch}
 .stepbtn{font:14px/1 "SF Mono",Menlo,Consolas,monospace;width:28px;height:30px;padding:0;cursor:pointer;
@@ -530,8 +551,17 @@ a.act{text-decoration:none}
   color:var(--fg-strong);background:var(--field);border:1px solid var(--line);border-left:0;border-right:0}
 .num:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .num.bad{border:1px solid var(--warn);color:var(--warn-text)}
-.phint{font-size:12px;color:var(--muted-text);min-width:0}
-.warnnote{color:var(--muted-text);font-style:italic}
+/* the reference setup's value of the setting: small and grey, dimmer still when it is the same as the value on screen */
+.pref{min-width:0}
+.refv{display:block;font:12px "SF Mono",Menlo,Consolas,monospace;color:var(--muted-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.refv.same{opacity:.42}
+/* above the first section, at the reference's column: "Reference: <name>" and its ×; always there, empty without a
+   reference, so nothing moves when one is chosen; a long name may run over the reset column and is cut */
+.refhead{display:grid;grid-template-columns:minmax(140px,190px) 192px minmax(0,1fr) 44px;column-gap:14px;height:16px;margin:10px 0 -10px}
+.refname{grid-column:3 / -1;display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;font-size:12px;line-height:16px;color:var(--muted-text)}
+.refname b{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--fg);font-weight:600}
+.refx{flex:none;font:inherit;font-size:13px;line-height:1;color:var(--muted-text);background:none;border:0;padding:0 2px;cursor:pointer}
+.refx:hover,.refx:focus-visible{color:var(--accent-text)}
 .reset{font:inherit;font-size:11.5px;color:var(--accent-text);background:none;border:0;cursor:pointer;padding:2px}
 /* while a run is loaded the setup is locked (renderEditor): the fields and selectors read as before, in their own
    text colour, but look locked: no field background, the default cursor; the browser's grey text is kept off */
@@ -557,7 +587,9 @@ a.act{text-decoration:none}
   .setlist{position:static;max-height:none}
   .setgrid.collapsed .listbody{display:none}
   .prow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l c" "h h"}
-  .prow .phint{grid-column:1 / -1}
+  .prow .pref{grid-column:1 / -1}
+  .refhead{grid-template-columns:minmax(0,1fr)}
+  .refname{grid-column:1 / -1}
   .prow .reset{grid-column:2}
 }
 .path{font:11.5px "SF Mono",Menlo,Consolas,monospace;color:var(--fg);background:var(--surface);
@@ -810,8 +842,12 @@ body.hresizing,body.hresizing *{cursor:ew-resize !important;user-select:none}
   .setmain.pinmeasures .measures .cap{font-size:12px}
 }
 
-/* "on the bump stop" in a setting's hint */
-.phint .onstop{color:var(--warn-text);font-weight:600}
+/* with a reference setup: under each value of the table, the reference's in its short form, small and grey, dimmer when
+   the same as the value above it; under the heading, whose it is */
+.mref{display:block;font-size:11px;color:var(--muted-text);opacity:.85;margin-top:1px}
+.mref.same{opacity:.4}
+.mlegend{font-size:11.5px;color:var(--muted-text);margin:0 0 6px}
+.mlegend i{display:inline-block;width:9px;height:9px;background:var(--muted-text);opacity:.7;margin-right:6px;vertical-align:-1px;border-radius:1px}
 
 /* round 98: the graphical panel (page.js drawReadout): the main panel, a drawing of fixed size, the details button, then
    the details panel when it is open. The box grows to the right with it; the main panel keeps its width and place. Fix 1: the three are the row's three flex items, side by side, so

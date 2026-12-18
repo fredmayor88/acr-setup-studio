@@ -642,7 +642,7 @@ test('drive round 2: Space and Shift+Space act through playKey with the set dire
   assert.match(k, /togglePlay\(key\.dir\)/);
   assert.match(src, /import \{[^}]*playKey[^}]*\} from '\.\/telemetry\.js'/);
   assert.equal([...src.matchAll(/trackEvent\('setups-replay-play'\)/g)].length, 1);
-  assert.equal([...src.matchAll(/trackEvent\(/g)].length, 25, "round 99: and the suspension chart's tab");
+  assert.equal([...src.matchAll(/trackEvent\(/g)].length, 26, "round 99: and the suspension chart's tab; and the reference setup's");
 });
 
 test('drive round 7: the five titles of the two play buttons, and the direction set is pressed', () => {
@@ -3621,7 +3621,7 @@ test('drive round 59, round 60: opening the G chart or the sideways chart from i
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.ok(readme.includes('`setups-gchart-on` (the G chart opened)'));
   assert.ok(readme.includes('`setups-sideways-chart-on` (the sideways chart opened)'));
-  assert.ok(readme.includes('It also sends twenty-six events'));
+  assert.ok(readme.includes('It also sends twenty-seven events'));
   // round 60: the strips collapse without an event; setChartOpen and showCharts send none
   for (const name of ['setChartOpen', 'showCharts', 'renderAll']) assert.ok(!body(name).includes('trackEvent'), name);
   for (const strip of ['ggstrip', 'slidestrip']) {
@@ -4250,7 +4250,7 @@ test('drive round 65: the controls get disabled from the question; the bar keeps
   const c = body('control');
   assert.match(c, /const locked = setupLocked\(\);/);
   assert.match(c, /h\('select', \{ id: `in-\$\{p\.id\}`, disabled: locked, onchange: e => setValue\(p\.id, e\.target\.value\)/, 'option selectors');
-  assert.match(c, /id: `in-\$\{p\.id\}`, class: 'num' \+ \(S\.errors\[p\.id\] \? ' bad' : ''\), type: 'text', inputmode: 'decimal', disabled: locked,/, 'number fields');
+  assert.match(c, /id: `in-\$\{p\.id\}`, class: 'num' \+ \(bad \? ' bad' : ''\), type: 'text', inputmode: 'decimal', disabled: locked,/, 'number fields');
   assert.match(c, /disabled: locked \|\| \(dir > 0 \? v >= p\.max : v <= p\.min\),/, '− and +');
   assert.match(c, /h\('span', \{ class: 'rangebar', title: rangeTip\(p, locked\) \}/, 'the bar\'s tooltip');
   assert.match(src, /import \{[^}]*\brangeTip\b[^}]*\} from '\.\/model\.js';/);
@@ -9273,7 +9273,7 @@ test('drive round 163: one source of the sentences: the help panel\'s lines are 
   assert.ok(!/average/i.test(shown(body('readoutTexts'))));
 });
 
-const KEYS164 = 748; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old run save and the nine of the new one; task 8 (S3): the four texts of the runs folder's list, and (fix round 1) the app's failure to hand over a file; and the two of the note beside the language switcher; task 2 of the MCP plan: less the sentence of the spin's floor of 20 km/h; and the sentence that only the slides between the start and the finish count; task 39 (fix round 2): the hit arrow's four sentences; task 42: Copy the file name, and (fix round 1) Copied!; task 45: the grip's title and its label (Drag to change the order, Change the order of {0}: up and down arrow keys); task 49: the three refusals of a move (Not moved: the game is running., Close the game, then move it again., Not moved: {0})
+const KEYS164 = 750; // drive round 164 (fix round 3: and the smoothing sentence): 707 less the four texts that went (Stiffness, its help line, bump {0}, droop {0}) and the nine new ones; task 7 (S2): 724 less the three of the old run save and the nine of the new one; task 8 (S3): the four texts of the runs folder's list, and (fix round 1) the app's failure to hand over a file; and the two of the note beside the language switcher; task 2 of the MCP plan: less the sentence of the spin's floor of 20 km/h; and the sentence that only the slides between the start and the finish count; task 39 (fix round 2): the hit arrow's four sentences; task 42: Copy the file name, and (fix round 1) Copied!; task 45: the grip's title and its label (Drag to change the order, Change the order of {0}: up and down arrow keys); task 49: the three refusals of a move (Not moved: the game is running., Close the game, then move it again., Not moved: {0}); the reference setup: its ten new texts (the checkbox's title, Reference: {0}, Remove the reference, {0} (reference), the four sentences of the weight's help, touching, {0}%, topped out, {0} N) less the eight of the measurements once beside the setup values
 test('drive round 163: the two new texts of the lights are in both language files, and nothing else of the help is new', () => {
   const es = JSON.parse(readFileSync(new URL('../lang/es.json', import.meta.url), 'utf8')), ja = JSON.parse(readFileSync(new URL('../lang/ja.json', import.meta.url), 'utf8'));
   assert.equal(es[BUMP_LIGHT], 'Luz del tope de compresión: rojo tenue cuando la rueda está sobre su tope de compresión, rojo vivo cuando el tope está comprimido al máximo.');

@@ -12,6 +12,7 @@ import * as sfile from '../js/setups/savefile.js';
 import { bumpFullOn, rideFrequency, rideLanes, rideRefOfLanes, stopOn } from '../js/setups/derived.js';
 import { warningBox, keptRunsText, noRunText } from '../js/setups/telemetry.js';
 import * as givenJs from '../js/setups/given.js';
+import * as reference from '../js/setups/reference.js';
 import * as T from '../js/setups/telemetry.js';
 import { charUnits } from '../js/svg.js';
 
@@ -297,6 +298,7 @@ test('TIPS and APPROX: every paragraph, the bold lead-ins and what follows them'
   const all = Object.fromEntries(Object.entries(TIPS).map(([k, v]) => [k, Array.isArray(v) ? v.map(para)
     : Object.fromEntries(Object.entries(v).map(([kk, vv]) => [kk, vv.map(para)]))]));
   assert.deepEqual(all, {
+    weight: ['The weight on each axle with fuel and crew. It is the same for every setup of this car. Raising or lowering one end tilts the body and moves a very small part of the weight to the other axle. The page leaves that out to keep the model simple.'],
     bump: [
       'A rubber block the suspension meets when it compresses far enough. It pushes back harder the more it is squashed, so the suspension never hits metal.',
       '<b>… mm of wheel travel free:</b> how far the wheel can still go up from ride height before it touches the rubber.',
@@ -353,7 +355,7 @@ test('measureRows: every row, with a stop touched and topped out, the ride heigh
   assert.deepEqual([cells[3][1], cells[5][1], cells[7][1]].map(plainText), ['touching: carries 30% of the weight 1234 N, 2.0 mm into the rubber',
     '60.0 kN/m with the bump stop spring alone 50.0 kN/m', '1.70 Hz with the bump stop spring alone 2.13 Hz']);
   assert.deepEqual(cells, [
-    ['<th>Weight on the axle<span.mnote>1100 kg in all with fuel and crew</span></th>', '<td>600 kg (55 %)</td>', '<td>500 kg (45 %)</td>'],
+    ['<th>Weight on the axle<tip></tip><span.mnote>1100 kg in all with fuel and crew</span></th>', '<td>600 kg (55 %)</td>', '<td>500 kg (45 %)</td>'],
     ['<th>Ride height<tip></tip></th>', '<td>123 mm</td>', '<td>123 mm</td>'],
     ['<th>Rake<tip></tip><span.mnote>body tilt between the axles, 0 = level</span></th>', '<td>+12 mm<span.dim> (rear higher, 0.28°)</span></td>'],
     ['<th>Bump stop<tip></tip></th>', '<td><span.bad>touching: carries 30% of the weight <span.dim>1234 N, 2.0 mm into the rubber</span></span></td>',
@@ -379,9 +381,10 @@ test('measureRows: every row, with a stop touched and topped out, the ride heigh
   const tips = [];
   const rows = rowsRun(measuresS(plain, { ...plain, m: { ...plain.m, rideHeight: 0.1416, travel: 0.03 } }), tips);
   assert.deepEqual(rows[1], ['<th>Ride height<tip></tip></th>', '<td>87 mm</td>', '<td>142 mm</td>']);
-  // the first two tips (Weight on the axle has none): the Ride height row's, then the Rake row's
-  assert.deepEqual(tips[0], tipsRun().TIPS.rideHeight);
-  assert.deepEqual(tips[1], tipsRun().TIPS.rake);
+  // the first three tips: the Weight on the axle row's, the Ride height row's, then the Rake row's
+  assert.deepEqual(tips[0], tipsRun().TIPS.weight);
+  assert.deepEqual(tips[1], tipsRun().TIPS.rideHeight);
+  assert.deepEqual(tips[2], tipsRun().TIPS.rake);
   assert.deepEqual(rows[2], ['<th>Rake<tip></tip><span.mnote>body tilt between the axles, 0 = level</span></th>',
     '<td>−20 mm<span.dim> (front higher, 0.46°)</span></td>']);
   assert.deepEqual(rows.slice(3, 5).map(r => r.slice(1)), [['<td>—</td>', '<td>—</td>'], ['<td>—</td>', '<td>—</td>']]);
@@ -441,30 +444,12 @@ test('stopWarnings, renderWarnings and renderMeasures: the axle that sits on a s
 
 // ------------------------------------------------------------------ the editor
 
-/** hintFor's hint for a setting of the front axle, with the front's measures given. */
-function hintRun(frontM, p, values = {}) {
-  const S = measuresS({ m: frontM }, {});
-  S.current.values = values;
-  return ser(run(['S', 'h', 'signed', 'mm'], [S, h, signed, mm], `${body('hintFor')}\nreturn hintFor;`)({ axle: 'Front', id: 'x', ...p }));
-}
-
-test('hintFor: every hint, the ride height with and without the bump stop, toe each way', () => {
-  const stop = { bump: { compression: 0.001 } };
-  // drive round 111: the ring's hint in its one form, on every car
-  assert.equal(hintRun({}, { suffix: 'AdjusterRing' }), '123 mm ride height');
-  assert.equal(hintRun(stop, { suffix: 'AdjusterRing' }), '<span>123 mm ride height, <span.onstop>on the bump stop</span></span>');
-  assert.equal(hintRun({ rideHeight: 0.0416 }, { suffix: 'AdjusterRing' }), '42 mm ride height');
-  // the forms that served the cars without ride-height points are gone
-  for (const gone of ['rideKind', 'rideChange', 'against the Tarmac default']) assert.ok(!src.includes(gone), gone);
-  assert.equal(hintRun({}, { suffix: 'SpringStiffness' }), '50.0 kN/m at the wheel · 2.13 Hz');
-  assert.equal(hintRun({}, { suffix: 'Camber' }, { x: -2.5 }), '');
-  assert.equal(hintRun({}, { suffix: 'Camber' }, { x: -2 }), '-2.50° at ride height');
-  assert.equal(hintRun({ toeSetting: 0 }, { suffix: 'Toe' }), 'no toe');
-  assert.equal(hintRun({ toeSetting: 0.1 }, { suffix: 'Toe' }), '0.10° out per wheel, 0.20° total');
-  assert.equal(hintRun({ toeSetting: -0.15 }, { suffix: 'Toe' }), '0.15° in per wheel, 0.30° total');
-  assert.equal(hintRun({}, { suffix: 'Disc' }), '300 mm × 28 mm');
-  assert.equal(hintRun({}, { suffix: 'Other' }), '');
-  assert.equal(hintRun({}, { suffix: 'Toe', axle: 'Both' }), '');
+test('the measurements beside a setting\'s value are gone, with their texts; the Measurements section has them', () => {
+  assert.ok(!/\nfunction hintFor\(/.test(src), 'no hintFor');
+  for (const gone of ['hintFor', 'rideKind', 'rideChange', 'against the Tarmac default', 'on the bump stop\'', '{0} ride height', '{0} kN/m at the wheel\'',
+    '{0}° at ride height', "'no toe'", 'per wheel, {1}° total', 'phint', 'warnnote']) assert.ok(!src.includes(gone), gone);
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  assert.ok(!/\.phint|\.warnnote/.test(css), 'no .phint, .phint .onstop or .warnnote');
 });
 
 test('drive round 121 (round 129: per lane; fix 1: and the ride points): floorPoints is each lane\'s hull (S.game.floorLanes) at that lane\'s x, over the whole body, lane 0 first, each point with its lane; a lane without a point gives none; then one ride point per lane and axle with a ride value (S.game.rideLanes), front first', async () => {
@@ -931,14 +916,6 @@ test('in another language: each axle\'s own sentence, the notes after a value an
   assert.deepEqual([ser(lead[0]), lead[1]], ['<b>余裕 … mm：</b>', '上がれる量。']);
   const head = editorRun({ kind: 'default', name: 'N', base: {}, values: {} }, { params: [], locked: true })[0].kids.map(ser);
   assert.equal(head[2], '<p.cap.lockline>ロック中。走行を閉じる。</p>');
-}));
-
-test('in another language: the ride height hint with its bump stop span where the translation puts it', () => withTable({
-  '{0} ride height, {1}': '{1}（車高 {0}）',
-  'on the bump stop': 'バンプストップ',
-}, () => {
-  assert.equal(hintRun({ bump: { compression: 0.001 } }, { suffix: 'AdjusterRing' }),
-    '<span><span.onstop>バンプストップ</span>（車高 123 mm）</span>');
 }));
 
 test('in another language: the refused clipboard\'s line is Share setup\'s by its kind, so the next change takes it away', () => withTable({
@@ -3846,7 +3823,7 @@ test('drive round 143: renderList puts a rename and a delete button beside each 
     { companion: true, rename: (...a) => calls.push(['rename', ...a]), remove: (...a) => calls.push(['delete', ...a]) });
   const lis = find(on.out[1], n => n.tag === 'li');
   // (task 45: with two own setups the grip comes first, before rename and delete)
-  assert.deepEqual(lis.map(li => li.kids.length), [1, 4, 4], 'the default has the tile only');
+  assert.deepEqual(lis.map(li => li.kids.length), [2, 5, 5], 'the default has the tile and the reference checkbox only');
   assert.deepEqual(lis.map(li => li.attrs.class ?? null), [null, 'ordered editable', 'ordered editable']);
   const [tile, , rename, del] = lis[1].kids;
   assert.deepEqual([tile.tag, rename.tag, del.tag], ['button', 'button', 'button'], 'siblings, none inside another');
@@ -3884,7 +3861,7 @@ test('task 49: renderList shows the own setups in the order ownInOrder gives (th
   assert.deepEqual(lis.map(li => text(find(li, n => n.attrs?.class === 't')[0])), ['C', 'A', 'B'], 'ownInOrder\'s order');
   assert.deepEqual(lis.map(li => li.attrs['data-key']), ['C', 'A', 'B'].map(n => app.time.getTime() + n));
   assert.deepEqual(lis.map(li => li.attrs.class), ['ordered editable', 'ordered editable', 'ordered editable']);
-  assert.deepEqual(lis[0].kids.slice(1).map(b => b.attrs.class), ['rowact grip', 'rowact rename', 'rowact delete'], 'the grip left of rename and delete');
+  assert.deepEqual(lis[0].kids.slice(1).map(b => b.attrs.class), ['rowact grip', 'rowact rename', 'rowact delete', 'rowact refbox'], 'the grip left of rename and delete, the reference checkbox last');
   const grip = lis[0].kids[1];
   assert.deepEqual([grip.tag, grip.attrs.type, grip.attrs.title, grip.attrs['aria-label'], grip.attrs.html],
     ['button', 'button', 'Drag to change the order', 'Change the order of C: up and down arrow keys', 'GRIP']);
@@ -3896,7 +3873,7 @@ test('task 49: renderList shows the own setups in the order ownInOrder gives (th
     const r = listRun(three, S0, { ...o, kept: ['C', 'A', 'B'] });
     const li = tiles(r);
     assert.deepEqual(li.map(x => text(find(x, n => n.attrs?.class === 't')[0])), ['C', 'A', 'B'], what);
-    assert.deepEqual(li.map(x => [x.attrs.class, x.attrs['data-key'], x.attrs.onpointerdown, x.kids.length]), [[null, null, null, 1], [null, null, null, 1], [null, null, null, 1]], what);
+    assert.deepEqual(li.map(x => [x.attrs.class, x.attrs['data-key'], x.attrs.onpointerdown, x.kids.length]), [[null, null, null, 2], [null, null, null, 2], [null, null, null, 2]], what);
     assert.equal(find(r.out[1], n => /grip/.test(n.attrs?.class ?? '')).length, 0, what);
   }
   // one own setup: nothing to order, the tile as before
@@ -3950,13 +3927,13 @@ function editPage({ running = false, answer = true, current = null, fresh = null
     + '\nreturn { deleteClicked, renameInGame, openRenameDialog, useSave };';
   const names0 = ['S', 'COMPANION', 'confirm', 'companion', 'saveThrough', 'parseSave', 'serializeSave', 'removeSetup', 'renameSetup', 'sameNamed',
     'listSetups', 'setupSurface', 'setupOf', 'compoundFor', 'rememberCurrent', 'shareGearing', 'renderAll', 'renderStatus', 'loseCompanion',
-    'readListAgain', 'say', 'h', 'document', 'SAVE_FILE', 'SAVE_NAME_MAX', 'fitSaveName', 'carSetups'];
+    'readListAgain', 'say', 'h', 'document', 'SAVE_FILE', 'SAVE_NAME_MAX', 'fitSaveName', 'carSetups', 'refRenamed'];
   const fns = run(names0, [S, true, text => { log.asked.push(text); return answer; }, companion, saveThrough, sfile.parseSave, sfile.serializeSave,
     sfile.removeSetup, sfile.renameSetup, sfile.sameNamed, sfile.listSetups, sfile.setupSurface,
     src => { const d = S.data.setups.find(x => x.name === src.key); return { name: d.name, values: { ...d.values }, surface: d.surface }; },
     surface => `${surface}Tyres`, () => { log.remembered++; }, () => { log.shared++; }, () => { log.renderAll++; }, () => { log.renderStatus++; },
     async () => { log.lost++; }, async () => { log.again++; }, (e, t, b) => { e.said = t; e.bad = !!b; }, el, { body: { append: d => { dlg = d; } } },
-    'f.sav', 15, run(['SAVE_NAME_MAX'], [15], `${body('fitSaveName')}\nreturn fitSaveName;`), sfile.carSetups], body0);
+    'f.sav', 15, run(['SAVE_NAME_MAX'], [15], `${body('fitSaveName')}\nreturn fitSaveName;`), sfile.carSetups, reference.refRenamed], body0);
   fns.useSave(bytes, { name: 'f.sav', time: new Date(), fromGame: true });
   S.current = typeof current === 'function' ? current(S) : current;
   const keyOf = name => { const m = S.mine.find(x => x.name === name); return m.time.getTime() + name; };
@@ -4136,6 +4113,28 @@ test('drive round 143: rename writes the file with the new name, keeps everythin
   assert.deepEqual(P.S.mine.map(x => x.name), ['Gamma', 'Beta two', 'Alpha']);
   assert.equal(P.S.comp.etag, 'e2');
   assert.deepEqual([P.log.closed, P.log.renderAll, d.err.said], [1, 1, undefined]);
+});
+
+test('the reference setup renamed stays the reference under its new key; another renamed leaves it alone', async () => {
+  const P = editPage();
+  ownOnScreen(P, 'Alpha');
+  const time = P.S.mine.find(x => x.name === 'Beta').time.getTime();
+  P.S.ref = { kind: 'save', key: P.keyOf('Beta') };
+  P.fns.openRenameDialog(P.keyOf('Beta'), 'Beta');
+  const d = P.dialog();
+  d.input.value = 'Beta two';
+  await d.press();
+  assert.deepEqual(P.S.ref, { kind: 'save', key: time + 'Beta two' });
+  assert.ok(P.S.mine.some(x => x.time.getTime() + x.name === P.S.ref.key), 'the key is one of the list\'s');
+  const other = editPage();
+  ownOnScreen(other, 'Alpha');
+  const ref = { kind: 'save', key: other.keyOf('Gamma') };
+  other.S.ref = ref;
+  other.fns.openRenameDialog(other.keyOf('Beta'), 'Beta');
+  const d2 = other.dialog();
+  d2.input.value = 'Beta two';
+  await d2.press();
+  assert.equal(other.S.ref, ref);
 });
 
 test('drive round 143: a renamed setup on screen stays on screen under its new name, with its unsaved changes and no question', async () => {

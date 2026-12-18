@@ -130,10 +130,17 @@ checked in the game; what differs on the other cars is listed under "What differ
   0 = level, measured on the floor's plane described under **Ride height**: not the rear ride height minus the front's,
   because the floor is not flat), motion ratio,
   wheel rate, ride frequency, camber and toe at ride height, tyre and disc sizes. A **?** beside
-  bump stop, droop stop, wheel rate, motion ratio and ride frequency explains them on hover.
+  weight on the axle, bump stop, droop stop, wheel rate, motion ratio and ride frequency explains them on hover.
 - **Editor:** every setup value, by − / + (Shift: ten steps), arrow keys, or typing. Values are
   checked against the car's legal range and step; options that depend on another choice (disc,
   then calipers, then pads) follow it. While a run is loaded the values are locked; **Close** the run to change them.
+  A value that is not legal, or a typed text that is not one, is said in one short line under the setting's name (the
+  whole text on hover), and its field has a red border; the rows keep their height.
+- **Reference setup:** the checkbox at the top right of each setup in the list makes that setup the reference (one at
+  a time; ticking another moves it, unticking removes it, the **×** beside its name above the values too). Its value of
+  each setting shows in grey to the right of the value being edited (dimmer when the two are the same), and under each
+  measurement its own (worked out with the tyres chosen on the page). It is not an edit and changes nothing, works while
+  a run is loaded, and is not kept: after a reload there is none. The setup on screen cannot be its own reference.
 - **Save setup…:** a button on the right of the save-file line (of the companion line while the
   companion app is connected), whenever a setup is shown. Saving goes only through the
   [companion app](#companion-app); without it connected, the button says so beside it and opens
@@ -350,7 +357,7 @@ How the numbers are made:
 ### What the page counts
 
 Like every page it is counted once per load (GoatCounter, under its own path
-`/<slug>/setups/`). It also sends twenty-six events through `js/tracking.js`, each at most once per page
+`/<slug>/setups/`). It also sends twenty-seven events through `js/tracking.js`, each at most once per page
 view: `setups-open-save` (a save file opened), `setups-open-save-error` (the file picked was not
 the setups file, or could not be read), `setups-pick-default` and `setups-pick-own` (a setup
 picked from the list), `setups-edit-value` (a value changed), `setups-click-wireframe` (a click
@@ -367,7 +374,7 @@ from the companion app), `setups-replay-play` (**Play** pressed on a loaded run)
 `setups-sideways-chart-on` (the sideways chart opened),
 `setups-suspension-chart-on` (the suspension chart opened),
 `setups-map-slides-on` (**Slides** ticked on the map), `setups-share` (a click on **Share setup**) and
-`setups-open-link` (a link's setup put on screen),
+`setups-open-link` (a link's setup put on screen), `setups-set-reference` (a setup ticked as the reference setup),
 `setups-demo-click` (a demo run's link clicked), `setups-demo-open` (a demo run put on the page),
 `setups-demo-error` (a demo run that could not be loaded) and `setups-demo-open-<id>` (which demo run was put on the page:
 the name ends with the demo's id from the site's own list, `demo-runs/index.json`). Nothing of the

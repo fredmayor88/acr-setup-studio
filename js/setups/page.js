@@ -32,6 +32,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
 import { arrowHitAt, bodyHits, hitForceText } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { moved } from './setupOrder.js';
+import { refChosen, refRenamed, refStanding, refValueText, sameSetup, sameValue, shortMeasures, usableMeasures } from './reference.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -52,6 +53,9 @@ const S = {
   game: null,
   stages: [], // [{ id, name, location, surfaces }]: what a setup can be saved for
   axles: null, measures: null,
+  // the reference setup: null or { kind, key }, the pair a list tile's setup has (refSetup says whether it still stands);
+  // never kept anywhere. refMeasures: its measures with the tyres on screen (compute), null without a usable one
+  ref: null, refMeasures: null,
   saveStatus: 'idle', saveError: '', save: null, mine: [], saveFile: null,
   // { kind: 'default'|'save'|'run'|'link', key, name, surface, base, values }; a 'run' setup (a run file's, see
   // runEntries) and a 'link' setup (a link's, see openLink) also have `entry`: the list entry it came from,
@@ -282,8 +286,26 @@ const P = () => paramsFor(S.current?.surface);
 /** The measures of the setup on screen (given.js measuresOf), kept in S.measures; none without a car or a setup. */
 function compute() {
   S.measures = null;
+  S.refMeasures = null;
   if (!S.game || !S.current) return;
   S.measures = measuresOf({ car: S.game, axles: S.axles, values: S.current.values, compound: S.compound });
+  if (S.ref) S.refMeasures = refMeasures();
+}
+
+/** The reference's measures: its own values with the tyres chosen on the page, the same car and axles. null when there
+ *  is no reference, or they cannot be worked out: the table then shows the setup's own only. */
+function refMeasures() {
+  const ref = refSetup();
+  if (!ref) return null;
+  try {
+    const R = measuresOf({ car: S.game, axles: S.axles, values: ref.values, compound: S.compound });
+    if (!usableMeasures(R)) return null;
+    shortMeasures(R, S.axles, S.game); // what the table shows of it must be there too
+    return R;
+  } catch (e) {
+    console.warn('The reference setup\'s measurements could not be worked out:', e);
+    return null;
+  }
 }
 
 // ------------------------------------------------------------------ save file
@@ -958,6 +980,7 @@ async function renameInGame(key, old, name, msg) {
     });
     const shown = S.current?.kind === 'save' && S.current.key === key;
     useWritten(written);
+    S.ref = refRenamed(S.ref, key, key.slice(0, -old.length) + name); // the reference renamed stays the reference
     if (shown) {
       S.current = { ...S.current, key: S.current.key.slice(0, -old.length) + name, name };
       rememberCurrent();
@@ -1272,6 +1295,39 @@ function showSaved(key) {
   } catch (e) {
     console.warn('The saved setup could not be shown:', e);
   }
+}
+
+// ------------------------------------------------------------------ the reference setup
+//
+// The player ticks any setup of the list as the reference (reference.js): its values show in grey beside the values on
+// screen (renderEditor), its measurements under the setup's own (measureRows). At most one, never kept, never an edit:
+// it asks nothing, changes no value and works while a run is loaded (it is only read).
+
+/**
+ * The reference as it stands, the one question every renderer asks: `{ kind, key, name, values, surface, ... }` (setupOf's
+ * shape, `name` as the page shows it), or null. It stops being one (S.ref back to null) when it is the setup on screen
+ * or the list no longer has it: deleted, its run closed, the save file closed or replaced.
+ */
+function refSetup() {
+  let own = null;
+  S.ref = refStanding(S.ref, S.current, src => {
+    const listed = src.kind === 'save' ? S.mine.some(s => ownKey(s) === src.key)
+      : src.kind === 'default' ? S.data.setups.some(d => d.name === src.key) : true;
+    own = listed ? setupOf(src) : null;
+    return Boolean(own);
+  });
+  return S.ref && own ? { ...own, ...S.ref, name: shownName({ ...S.ref, name: own.name }) } : null;
+}
+
+/** A tile's checkbox: `next` is the new reference (reference.js refChosen), or null. Counted when one is set. */
+function setRef(next) {
+  const was = S.ref;
+  S.ref = next;
+  if (next && !sameSetup(next, was)) trackEvent('setups-set-reference');
+  compute();
+  renderList();
+  renderMeasures();
+  renderEditor();
 }
 
 /** The one question every change of a setup value or of the tyres asks first. While a run is loaded the setup is
@@ -6644,10 +6700,20 @@ function renderList() {
   const toggle = h('button', { type: 'button', class: 'listtoggle', 'aria-expanded': String(!$('#grid').classList.contains('collapsed')),
     onclick: () => { const g = $('#grid'); g.classList.toggle('collapsed'); localStorage.setItem('acr-setup-studio-setlist', g.classList.contains('collapsed') ? 'closed' : 'open'); renderList(); } },
   $('#grid').classList.contains('collapsed') ? tr('Setups ›') : tr('‹ Hide'));
+  // the reference setup (refSetup), ticked on its tile
+  const refNow = S.ref ? refSetup() : null;
+  const refLabel = tr('Set as reference setup');
   // `actions`: the small buttons at the tile's top right corner, siblings of the tile's button (never inside it); `cls`: the
   // tile's classes; `key`: an own setup's, when its order can be changed (a press on the tile may become a drag)
   const item = (src, title, sub, warn, actions = [], { cls = [], key = null } = {}) => {
     const on = S.current && S.current.kind === src.kind && S.current.key === src.key;
+    // every tile's last small button, at the far right: the reference checkbox (disabled on the setup on screen); the
+    // reference's tile also gets a coloured left edge. A press on it neither picks the setup nor drags the tile
+    const isRef = Boolean(refNow) && refNow.kind === src.kind && refNow.key === src.key;
+    cls = [...cls, isRef && 'isref'];
+    actions = [...actions, h('label', { class: ['rowact', 'refbox', isRef && 'on', on && 'self'].filter(Boolean).join(' '), title: refLabel },
+      h('input', { type: 'checkbox', 'data-ref': `${src.kind}:${src.key}`, checked: isRef, disabled: on, title: refLabel, 'aria-label': refLabel,
+        onchange: e => setRef(refChosen(S.ref, src, e.target.checked)) }))];
     return h('li', { class: cls.filter(Boolean).join(' ') || null, 'data-key': key, onpointerdown: key === null ? null : e => orderPress(e, key) }, h('button', { type: 'button', class: on ? 'on' : '', 'aria-current': on ? 'true' : null,
       onclick: () => { trackEvent(src.kind === 'default' ? 'setups-pick-default' : 'setups-pick-own'); pick(src); } },
       h('span', { class: 't' }, title), sub && h('span', { class: 's' }, sub), warn && h('span', { class: 'w' }, warn)), ...actions);
@@ -6680,6 +6746,9 @@ function renderList() {
         rowAction('delete', tr('Delete this setup'), TRASH_ICON, () => deleteClicked(key, s.name))] : [])].filter(Boolean),
       { cls: [ordered && 'ordered', editable && 'editable'], key: ordered ? key : null });
   });
+  // the reference checkbox that had the focus has it again in the list drawn anew (the companion app's poll draws it every few seconds)
+  const active = el.ownerDocument?.activeElement;
+  const focusedRef = active?.closest?.('.refbox') ? active.dataset.ref : null;
   el.replaceChildren(toggle,
     h('div', { class: 'listbody' },
       fromLink.length ? h('ul', {}, ...fromLink) : null,
@@ -6692,6 +6761,7 @@ function renderList() {
           S.comp.problem ? tr('Not listed: see the line at the top.') : tr('None for this car yet.'))
           : h('p', { class: 'hint' }, COMPANION ? tr('Connect the companion app, or open your save file above, to list them.')
             : tr('Open your save file above to list them.'))));
+  if (focusedRef !== null) [...el.querySelectorAll('input[data-ref]')].find(i => i.dataset.ref === focusedRef)?.focus({ preventScroll: true });
   // the companion app's poll can draw the list again during a drag: it goes on with the new tiles
   if (orderDrag?.on) placeOrderDrag();
 }
@@ -6740,14 +6810,14 @@ let orderDrag = null;
 /** The own setups' tiles as the list shows them now, in its order: [li], each with its key in data-key. */
 const ownTiles = () => [...($('#list')?.querySelectorAll('li[data-key]') ?? [])];
 
-/** A press on an own setup's tile: a mouse anywhere on it but its rename and delete buttons, touch and pen on the grip
+/** A press on an own setup's tile: a mouse anywhere on it but its rename and delete buttons and its reference checkbox, touch and pen on the grip
  *  only. The window's listeners follow the pointer, wherever it goes and whatever the list draws meanwhile. A drag still
  *  there from before (its release never reached the page) ends first, with no change. */
 function orderPress(e, key) {
   if (orderDrag) endOrderDrag();
   if (e.button !== 0 || listEditing) return; // task 49: not while a move, a rename or a delete is written
   const grip = Boolean(e.target.closest?.('.grip'));
-  if (!grip && (e.pointerType !== 'mouse' || e.target.closest?.('.rename, .delete'))) return;
+  if (!grip && (e.pointerType !== 'mouse' || e.target.closest?.('.rename, .delete, .refbox'))) return;
   if (grip) e.preventDefault(); // no text selected; the grip is no button to click
   orderDrag = { id: e.pointerId, key, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, cancelled: false, line: null, frame: 0 };
   addEventListener('pointermove', orderMove);
@@ -6903,6 +6973,9 @@ const lead = (b, ...rest) => [h('b', {}, b), sentences(b, ...rest).slice(b.lengt
 
 // one key per sentence; a paragraph's sentences joined by `sentences`
 const TIPS = {
+  weight: [sentences(tr('The weight on each axle with fuel and crew.'), tr('It is the same for every setup of this car.'),
+    tr('Raising or lowering one end tilts the body and moves a very small part of the weight to the other axle.'),
+    tr('The page leaves that out to keep the model simple.'))],
   bump: [
     sentences(tr('A rubber block the suspension meets when it compresses far enough.'),
       tr('It pushes back harder the more it is squashed, so the suspension never hits metal.')),
@@ -7011,8 +7084,18 @@ function renderWarnings() {
 
 function measureRows() {
   const M = S.measures;
-  const both = (label, fn, note, help) => h('tr', {},
-    h('th', {}, label, help && tip(...help), note && h('span', { class: 'mnote' }, note)), h('td', {}, fn('front')), h('td', {}, fn('rear')));
+  // with a reference (S.refMeasures), each value cell's second line: the reference's value in its short form
+  // (reference.js shortMeasures), dimmer when it is the same as the value above it; without one, nothing
+  const R = S.refMeasures;
+  const short = R ? { own: shortMeasures(M, S.axles, S.game), ref: shortMeasures(R, S.axles, S.game) } : null;
+  const refLine = (key, w) => {
+    if (!short) return null;
+    const own = w ? short.own[key][w] : short.own[key], ref = w ? short.ref[key][w] : short.ref[key];
+    return h('span', { class: 'mref' + (own === ref ? ' same' : '') }, ref);
+  };
+  const both = (label, fn, note, help, key) => h('tr', {},
+    h('th', {}, label, help && tip(...help), note && h('span', { class: 'mnote' }, note)),
+    h('td', {}, fn('front'), refLine(key, 'front')), h('td', {}, fn('rear'), refLine(key, 'rear')));
   // rake: the body's tilt between the axles, 0 = level (given.js rakeOf, which the run analysis' setup tool uses too)
   const { rake, pitchDeg } = rakeOf(S.game, M);
   const toe = w => {
@@ -7054,35 +7137,35 @@ function measureRows() {
     both(tr('Weight on the axle'), w => {
       const axle = 2 * S.axles[w].cornerMass, every = 2 * (S.axles.front.cornerMass + S.axles.rear.cornerMass);
       return `${Math.round(axle)} kg (${Math.round(100 * axle / every)} %)`;
-    }, tr('{0} kg in all with fuel and crew', all)),
-    both(tr('Ride height'), w => mm(M[w].m.rideHeight), null, TIPS.rideHeight),
+    }, tr('{0} kg in all with fuel and crew', all), TIPS.weight, 'weight'),
+    both(tr('Ride height'), w => mm(M[w].m.rideHeight), null, TIPS.rideHeight, 'rideHeight'),
     h('tr', {}, h('th', {}, tr('Rake'), tip(...TIPS.rake), h('span', { class: 'mnote' }, tr('body tilt between the axles, 0 = level'))), h('td', { colspan: 2 },
       `${signed(rake * 1000)} mm`, h('span', { class: 'dim' }, afterValue(!Math.round(rake * 1000) ? tr('(level)')
-        : rake > 0 ? tr('(rear higher, {0}°)', pitch) : tr('(front higher, {0}°)', pitch))))),
-    both(tr('Bump stop'), stopCell, stopNote('bump'), TIPS.bump),
+        : rake > 0 ? tr('(rear higher, {0}°)', pitch) : tr('(front higher, {0}°)', pitch))), refLine('rake'))),
+    both(tr('Bump stop'), stopCell, stopNote('bump'), TIPS.bump, 'bump'),
     both(tr('Droop stop'), w => {
       const d = M[w].m.droop;
       if (!d) return '—';
       if (d.compression > 0) return h('span', { class: 'bad' }, tr('topped out: pulls down {0} N', Math.round(d.force)));
       return freeText(w, d.freeAtWheel);
-    }, stopNote('droop'), TIPS.droop),
+    }, stopNote('droop'), TIPS.droop, 'droop'),
     both(tr('Wheel rate').replaceAll('\u200b', ''), w => touching(w)
       ? h('span', {}, ...withNodes(tr('{0} with the bump stop {1}'), kn(M[w].m.wheelRate), h('span', { class: 'dim' }, tr('spring alone {0}', kn(M[w].m.springRate)))))
-      : kn(M[w].m.springRate), tr('spring × motion ratio²'), TIPS.wheelRate),
-    both(tr('Motion ratio'), w => M[w].m.motionRatio.toFixed(2), null, TIPS.motionRatio),
+      : kn(M[w].m.springRate), tr('spring × motion ratio²'), TIPS.wheelRate, 'wheelRate'),
+    both(tr('Motion ratio'), w => M[w].m.motionRatio.toFixed(2), null, TIPS.motionRatio, 'motionRatio'),
     both(tr('Ride frequency'), w => {
       const spring = rideFrequency(M[w].m.springRate, S.axles[w].sprungMass);
       return touching(w) ? h('span', {}, ...withNodes(tr('{0} Hz with the bump stop {1}'), M[w].m.frequency.toFixed(2),
         h('span', { class: 'dim' }, tr('spring alone {0} Hz', spring.toFixed(2)))))
         : `${spring.toFixed(2)} Hz`;
-    }, null, TIPS.frequency),
-    both(tr('Camber at ride height'), w => `${M[w].m.camber.toFixed(2)}°`, null, TIPS.camber),
-    both(tr('Toe per wheel'), toe, tr('at ride height'), TIPS.toe),
+    }, null, TIPS.frequency, 'frequency'),
+    both(tr('Camber at ride height'), w => `${M[w].m.camber.toFixed(2)}°`, null, TIPS.camber, 'camber'),
+    both(tr('Toe per wheel'), toe, tr('at ride height'), TIPS.toe, 'toe'),
     both(tr('Tyre'), w => h('span', {}, M[w].tyre.code, h('span', { class: 'dim' },
-      afterValue(tr('{0} wide, {1} tall', Math.round(M[w].tyre.width * 1000), Math.round(M[w].tyre.radius * 2000)))))),
+      afterValue(tr('{0} wide, {1} tall', Math.round(M[w].tyre.width * 1000), Math.round(M[w].tyre.radius * 2000))))), null, null, 'tyre'),
     both(tr('Tyre stiffness'), w => h('span', {}, `${(M[w].stiffness / 1000).toFixed(0)} kN/m`,
-      h('span', { class: 'dim' }, afterValue(tr('squashed {0} mm at rest', (M[w].squash * 1000).toFixed(1))))), tr("the game's carcass rate plus a gain per psi")),
-    both(tr('Brake disc'), w => M[w].disc ? `${Math.round(M[w].disc.diameter * 1000)} × ${Math.round(M[w].disc.thickness * 1000)} mm` : '—'),
+      h('span', { class: 'dim' }, afterValue(tr('squashed {0} mm at rest', (M[w].squash * 1000).toFixed(1))))), tr("the game's carcass rate plus a gain per psi"), null, 'tyreStiffness'),
+    both(tr('Brake disc'), w => M[w].disc ? `${Math.round(M[w].disc.diameter * 1000)} × ${Math.round(M[w].disc.thickness * 1000)} mm` : '—', null, null, 'disc'),
   ];
   return rows;
 }
@@ -7110,6 +7193,8 @@ function renderMeasures() {
       h('h2', {}, tr('Measurements')),
       h('label', { class: 'exag pinbox', title: tr('Keep the measurements in view beside the setup values') },
         h('input', { type: 'checkbox', id: 'pinmeasures', checked: !!S.pinMeasures, onchange: e => setPinMeasures(e.target.checked) }), tr('Pin'))),
+    // with a reference: whose the second line of each cell is, under the heading
+    ...(S.refMeasures ? [h('p', { class: 'mlegend' }, h('i', { 'aria-hidden': 'true' }), tr('{0} (reference)', refSetup()?.name ?? ''))] : []),
     h('p', { class: 'cap' }, tr("Worked out from the car's geometry in the game files.")),
     ...warn,
     ...(stopWarnings().length ? [h('p', { class: 'cap' }, APPROX)] : []),
@@ -7129,46 +7214,24 @@ function tyrePicker() {
     h('span', { class: 'hint' }, tr('Picked per stage in the game, not part of the setup.')));
 }
 
-function hintFor(p) {
-  const M = S.measures;
-  if (!M) return '';
-  const w = p.axle === 'Front' ? 'front' : p.axle === 'Rear' ? 'rear' : null;
-  if (!w) return '';
-  const m = M[w].m;
-  switch (p.suffix) {
-    case 'AdjusterRing': {
-      // one key per form; on the bump stop, the whole with the stop's own span at {1}
-      const at = mm(m.rideHeight);
-      if (!(m.bump?.compression > 0)) return tr('{0} ride height', at);
-      const onStop = h('span', { class: 'onstop' }, tr('on the bump stop'));
-      return h('span', {}, ...withNodes(tr('{0} ride height, {1}'), at, onStop));
-    }
-    case 'SpringStiffness': return `${tr('{0} kN/m at the wheel', (m.springRate / 1000).toFixed(1))} · ${(Math.sqrt(m.springRate / S.axles[w].sprungMass) / (2 * Math.PI)).toFixed(2)} Hz`;
-    case 'Camber': return Math.abs(m.camber - S.current.values[p.id]) > 0.005 ? tr('{0}° at ride height', m.camber.toFixed(2)) : '';
-    case 'Toe': {
-      const t = m.toeSetting, one = Math.abs(t).toFixed(2), both = Math.abs(2 * t).toFixed(2);
-      return Math.abs(t) < 0.005 ? tr('no toe') : t > 0 ? tr('{0}° out per wheel, {1}° total', one, both) : tr('{0}° in per wheel, {1}° total', one, both);
-    }
-    case 'Disc': return M[w].disc ? `${Math.round(M[w].disc.diameter * 1000)} mm × ${Math.round(M[w].disc.thickness * 1000)} mm` : '';
-    default: return '';
-  }
-}
-
-function control(p) {
+/** A setting's control: a stepper for a number, a select for an option. `bad`: the value has an error (the field gets the
+ *  red border); `line`: the id of the line under the setting's name that says what is wrong or what was done (none: null). */
+function control(p, { bad = Boolean(S.errors[p.id]), line = null } = {}) {
   const v = S.current.values[p.id];
   const base = S.current.base[p.id];
   const locked = setupLocked(); // while a run is loaded: shown as it is, not changed
   const name = gameText('setting', p.label); // the setting's name in the game's words; p.label stays the data's
   if (!isNumeric(p)) {
     const opts = options(p, S.current.values);
-    return h('select', { id: `in-${p.id}`, disabled: locked, onchange: e => setValue(p.id, e.target.value), 'aria-label': name },
+    return h('select', { id: `in-${p.id}`, disabled: locked, onchange: e => setValue(p.id, e.target.value), 'aria-label': name,
+      'aria-invalid': bad ? 'true' : null, 'aria-describedby': line },
       ...opts.map(o => h('option', { value: o.id, selected: o.id === v }, gameText('option', o.label))));
   }
   const d = decimals(p.step);
   const input = h('input', {
-    id: `in-${p.id}`, class: 'num' + (S.errors[p.id] ? ' bad' : ''), type: 'text', inputmode: 'decimal', disabled: locked,
+    id: `in-${p.id}`, class: 'num' + (bad ? ' bad' : ''), type: 'text', inputmode: 'decimal', disabled: locked,
     value: v === undefined ? '' : Number(v).toFixed(d), 'aria-label': `${name}${p.unit ? ', ' + p.unit : ''}`,
-    'aria-invalid': S.errors[p.id] ? 'true' : null,
+    'aria-invalid': bad ? 'true' : null, 'aria-describedby': line,
     onkeydown: e => {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -7278,6 +7341,9 @@ function setLive(p, v) {
   row.querySelector('.rangefill').style.width = f;
   row.querySelector('.rangepos').style.left = f;
   row.classList.toggle('changed', v !== S.current.base[p.id]);
+  // the reference's value beside it: dimmer while the two are the same
+  const ref = row.querySelector('.refv');
+  if (ref) ref.classList.toggle('same', sameValue(p, v, ref.dataset.v === undefined ? undefined : Number(ref.dataset.v)));
   if (liveFrame) return;
   liveFrame = requestAnimationFrame(() => anchored(p.id, () => {
     liveFrame = 0;
@@ -7285,8 +7351,6 @@ function setLive(p, v) {
     renderMeasures();
     renderView();
     if (!S.replay) drawReadout(); // a loaded run shows its moment (replayFrame)
-    const hint = row.querySelector('.phint');
-    if (hint) hint.replaceChildren(hintFor(p));
   }));
 }
 
@@ -7298,6 +7362,14 @@ function renderEditor() {
   const bad = new Map(problems(P(), S.current.values).map(x => [x.id, x.error]));
   const focused = document.activeElement?.id;
   const locked = setupLocked();
+  // the reference (refSetup): its value of each setting in the third column, as the control would show it, dimmer when it
+  // is the same as the value on screen; no unit, no difference
+  const ref = S.ref ? refSetup() : null;
+  const refCell = p => {
+    const v = ref.values[p.id], text = refValueText(p, v);
+    return h('span', { class: 'refv' + (sameValue(p, S.current.values[p.id], v) ? ' same' : ''), title: `${ref.name}: ${text}`,
+      'data-v': isNumeric(p) && v !== undefined && v !== null ? String(v) : null }, text);
+  };
   const sections = [];
   let cur = null;
   for (const p of P()) {
@@ -7308,13 +7380,16 @@ function renderEditor() {
     const range = !isNumeric(p) ? ''
       : unit ? (p.step ? tr('{0} to {1} {2}, steps of {3}', lo, hi, unit, p.step) : tr('{0} to {1} {2}', lo, hi, unit))
         : p.step ? tr('{0} to {1}, steps of {2}', lo, hi, p.step) : tr('{0} to {1}', lo, hi);
+    // an error (one typed, then a value not legal) or a note: one line under the setting's name, cut to its cell, the whole
+    // text in its title, tied to the field for a screen reader; the row keeps its height
+    const err = S.errors[p.id] || bad.get(p.id) || '', note = err ? '' : S.notes[p.id] || '';
+    const line = err || note ? `pline-${p.id}` : null;
     cur.rows.push(h('div', { class: 'prow' + (diff.has(p.id) ? ' changed' : '') },
-      h('label', { class: 'plabel', for: `in-${p.id}`, title: range }, gameText('setting', p.label)),
-      h('span', { class: 'pctl' }, control(p), unit && h('span', { class: 'unit' }, unit)),
-      h('span', { class: 'phint' },
-        S.errors[p.id] ? h('span', { class: 'bad' }, S.errors[p.id])
-          : bad.has(p.id) ? h('span', { class: 'bad' }, bad.get(p.id))
-            : S.notes[p.id] ? h('span', { class: 'warnnote' }, S.notes[p.id]) : hintFor(p)),
+      h('span', { class: 'pname' },
+        h('label', { class: 'plabel', for: `in-${p.id}`, title: range }, gameText('setting', p.label)),
+        line && h('span', { class: err ? 'perr' : 'pnote', id: line, title: err || note }, err || note)),
+      h('span', { class: 'pctl' }, control(p, { bad: Boolean(err), line }), unit && h('span', { class: 'unit' }, unit)),
+      h('span', { class: 'pref' }, ref && refCell(p)),
       diff.has(p.id) ? h('button', { type: 'button', class: 'reset', disabled: locked, title: tr('Back to {0}', format(p, S.current.base[p.id])),
         onclick: () => { delete S.errors[p.id]; delete S.notes[p.id]; setValue(p.id, S.current.base[p.id]); } }, tr('reset')) : h('span')));
   }
@@ -7330,6 +7405,11 @@ function renderEditor() {
       // its own line, always there (empty while nothing changed), so the header keeps its height
       h('p', { class: 'cap changedline' }, !diff.size ? '' : diff.size > 1 ? tr('{0} values changed.', diff.size) : tr('{0} value changed.', diff.size))),
     tyrePicker(),
+    // the reference's name at its column, with the × that removes it: a line always there (empty without a reference), so
+    // nothing moves when one is chosen
+    h('div', { class: 'refhead' }, h('span', { class: 'refname' }, ...(ref ? [
+      ...withNodes(tr('Reference: {0}'), h('b', { title: ref.name }, ref.name)),
+      h('button', { type: 'button', class: 'refx', title: tr('Remove the reference'), 'aria-label': tr('Remove the reference'), onclick: () => setRef(null) }, '×')] : []))),
     ...sections.map(s => h('div', { class: 'psection' }, h('h3', {}, gameText('section', s.name)), ...s.rows)));
   el.classList.toggle('locked', locked);
   // the field that had the focus gets it back; a locked editor has no field to take it

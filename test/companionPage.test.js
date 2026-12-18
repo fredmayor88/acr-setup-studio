@@ -291,12 +291,14 @@ test('drive round 141 part E: the two buttons are dim at rest, stronger over the
   assert.match(rule('.setlist li .rowact.rename:hover,.setlist li .rowact.rename:focus-visible'), /^color:var\(--accent-text\);border-color:transparent;opacity:1$/);
   assert.match(rule('.setlist li .rowact.delete:hover,.setlist li .rowact.delete:focus-visible'), /^color:var\(--warn-text\);border-color:transparent;opacity:1$/);
   // the room for the icons is on the name line only; the stage line and the warning line keep the full width
-  assert.match(rule('.setlist li.editable .t'), /^padding-right:50px$/); // (round 148 part C: 50, was 56)
+  assert.match(rule('.setlist li.editable .t'), /^padding-right:72px$/); // (round 148 part C: 50, was 56; the reference checkbox: 72)
   assert.doesNotMatch(css, /\.setlist \.[sw]\{[^}]*padding-right/);
-  // size and place of the buttons (round 148 part C: 20 px, was 22): top 5, 5 px and 27 px from the right
+  // size and place of the buttons (round 148 part C: 20 px, was 22): top 5, 27 px and 49 px from the right (one place left of
+  // the reference checkbox, at 5 px)
   assert.match(rest, /position:absolute;top:5px;width:20px;height:20px/);
-  assert.match(css, /\.setlist li \.rowact\.delete\{right:5px\}/);
-  assert.match(css, /\.setlist li \.rowact\.rename\{right:27px\}/);
+  assert.match(css, /\.setlist li \.rowact\.delete\{right:27px\}/);
+  assert.match(css, /\.setlist li \.rowact\.rename\{right:49px\}/);
+  assert.match(css, /\.setlist li \.rowact\.refbox\{right:5px\}/);
 });
 
 test('drive round 143: delete and rename write only through the app, one at a time, and find the setup in the fresh file by its time and name', () => {
@@ -357,10 +359,11 @@ test('drive round 148 part C: the two icons are drawn at 12 px with a 1.5 stroke
   const rest = rule('.setlist li .rowact');
   assert.match(rest, /^position:absolute;top:5px;width:20px;height:20px;/);
   const px = sel => Number(rule(sel).match(/^right:(\d+)px$/)[1]);
-  assert.equal(px('.setlist li .rowact.delete'), 5, 'the trashcan 5 px from the right edge');
-  assert.equal(px('.setlist li .rowact.rename') - (px('.setlist li .rowact.delete') + 20), 2, 'the pencil 2 px left of it');
-  assert.equal(rule('.setlist li.editable .t'), 'padding-right:50px');
-  assert.ok(50 >= px('.setlist li .rowact.rename') + 20, 'the name clear of the pencil');
+  assert.equal(px('.setlist li .rowact.refbox'), 5, 'the reference checkbox 5 px from the right edge');
+  assert.equal(px('.setlist li .rowact.delete') - (px('.setlist li .rowact.refbox') + 20), 2, 'the trashcan 2 px left of it');
+  assert.equal(px('.setlist li .rowact.rename') - (px('.setlist li .rowact.delete') + 20), 2, 'the pencil 2 px left of the trashcan');
+  assert.equal(rule('.setlist li.editable .t'), 'padding-right:72px');
+  assert.ok(72 >= px('.setlist li .rowact.rename') + 20, 'the name clear of the pencil');
   // the rest as it was
   assert.match(rest, /color:var\(--muted-text\)/);
   assert.match(rest, /opacity:\.35/);

@@ -1016,7 +1016,7 @@ test('no module that imports tr has another variable named tr, which would hide 
   assert.deepEqual(importers, ['js/app.js', 'js/barSummary.js', 'js/charts/finalDrive.js', 'js/charts/ladder.js',
     'js/charts/powerTorque.js', 'js/charts/shiftPoints.js', 'js/charts/speedRevs.js', 'js/footer.js',
     'js/gearing.js', 'js/news.js', 'js/settingsText.js', 'js/setups/companion.js', 'js/setups/model.js',
-    'js/setups/page.js', 'js/setups/savefile.js', 'js/setups/telemetry.js', 'js/setups/view3d.js', 'js/sitefooter.js', 'js/state.js',
+    'js/setups/page.js', 'js/setups/reference.js', 'js/setups/savefile.js', 'js/setups/telemetry.js', 'js/setups/view3d.js', 'js/sitefooter.js', 'js/state.js',
     'js/subtitle.js', 'js/theme.js']);
   for (const f of importers) {
     const src = read(f).replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '');
@@ -1602,12 +1602,10 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['The run files could not be listed:', 'console warning text'],
   ['The run could not be saved:', 'console warning text'],
   ['The run could not be drawn with this setup:', 'console warning text'],
+  ["The reference setup's measurements could not be worked out:", 'console warning text'],
   ['Snow', 'game surface id'],
   ['Front', 'game axle name'],
   ['Rear', 'game axle name'],
-  ['Camber', 'game setting suffix'],
-  ['Toe', 'game setting suffix'],
-  ['Disc', 'game setting suffix'],
   ['Tab', 'keyboard key name'],
   ['Enter', 'keyboard key name'],
   ['Escape', 'keyboard key name'],
