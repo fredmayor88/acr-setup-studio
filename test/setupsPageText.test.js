@@ -314,7 +314,7 @@ test('TIPS and APPROX: every paragraph, the bold lead-ins and what follows them'
     motionRatio: ['How far the spring moves for each millimetre of wheel movement. 0.58 means 5.8 mm of spring for 10 mm of wheel. Wheel rate = spring rate × motion ratio².'],
     rake: ['How much the body is tilted nose-down or nose-up, measured between the two axles. 0 mm: the body is level. A positive number: the rear is higher than the front.'],
     camber: ['The camber the wheel really has where the car rests with this setup. The Camber setting is exact only at the height the car was designed to sit at. Higher or lower than that, the suspension arms tilt the wheel a little, so this number can differ from the setting.'],
-    toe: ['The toe each wheel really has where the car rests with this setup. The degrees shown next to the Toe setting are for the height the car was designed to sit at. Higher or lower than that, the suspension turns the wheel in or out a little, so the two numbers can differ slightly.'],
+    toe: ['The toe each wheel really has where the car rests with this setup. The Toe setting is a length in metres; this is the angle it gives. The angle also changes a little with the height the car sits at.'],
     frequency: ['How many times per second the car would bounce on that axle\'s springs, without the dampers. Higher means a firmer, busier ride; lower means softer, with more body movement.'],
   });
   // drive round 113 (the owner's ask): the line without its first half

@@ -7003,8 +7003,8 @@ const TIPS = {
     tr('The Camber setting is exact only at the height the car was designed to sit at.'),
     tr('Higher or lower than that, the suspension arms tilt the wheel a little, so this number can differ from the setting.'))],
   toe: [sentences(tr('The toe each wheel really has where the car rests with this setup.'),
-    tr('The degrees shown next to the Toe setting are for the height the car was designed to sit at.'),
-    tr('Higher or lower than that, the suspension turns the wheel in or out a little, so the two numbers can differ slightly.'))],
+    tr('The Toe setting is a length in metres; this is the angle it gives.'),
+    tr('The angle also changes a little with the height the car sits at.'))],
   frequency: [sentences(tr("How many times per second the car would bounce on that axle's springs, without the dampers."),
     tr('Higher means a firmer, busier ride; lower means softer, with more body movement.'))],
 };
