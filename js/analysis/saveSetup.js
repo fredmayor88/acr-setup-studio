@@ -14,7 +14,8 @@
 // saveBuilt(car, bytes, request, now) -> { next, replaced, place, of, notFromTheSetup }: the file `bytes` with the setup
 //   added, last in the car's list, or in place of the setup of its name with replace (the one savefile.js sameNamed
 //   takes, as the page does); notFromTheSetup: the settings no setting of the page writes (the engine map, ...) whose saved
-//   value, taken as the page takes it (from the player's newest setup of the car), differs from `from`'s. Throws
+//   value, taken as the page takes it (from the player's newest setup of the car), differs from `from`'s, or that
+//   `from` has no value for (inFrom null): no value comes from another setup unnamed. Throws
 //   AnalysisError: no-save, name-taken.
 // savedAnswer(car, request, built, backup, from) -> the answer once the app wrote it.
 // SAVE_TEXT: the sentence of each refusal of the file or the write.
@@ -39,6 +40,7 @@ export const SAVE_TEXT = Object.freeze({
     + 'Close the game, then save again; this tool cannot close it.',
   changed: 'Nothing was saved: something else wrote the game\'s save file during the save, twice. Save again.',
   'not-a-setups-save': 'Nothing was saved: the companion app did not accept the new file as a save file of setups.',
+  'call-ended': 'Nothing was saved: the call ended before the save file was written. Call save_setup again to save the setup.',
   'save-failed': 'The companion app could not finish the save, so it is not known whether the setup was saved. The tool setup with the car '
     + 'alone lists the player\'s own setups as the save file holds them now.',
 });
@@ -166,11 +168,11 @@ export function saveBuilt(car, bytes, request, now) {
   if (textOf(listed[at]?.name ?? '') !== name || listed[at].ticks !== dateToTicks(now) || count(back) !== count(base) + (old ? 0 : 1)) {
     throw new Error('save_setup: the file built does not hold the new setup where it belongs');
   }
-  // the settings no setting of the page writes, as saved, where they differ from the setup in "from"
+  // the settings no setting of the page writes, as saved, where they differ from the setup in "from" or it has none
   const written = new Set(car.data.params.flatMap(p => p.corners));
   const notFromTheSetup = listed[at].params.map(([k, v]) => [textOf(k), textOf(v)])
-    .filter(([k, v]) => !written.has(k) && request.fromRaw[k] !== undefined && !same(v, request.fromRaw[k]))
-    .map(([key, saved]) => ({ key, saved, inFrom: request.fromRaw[key] }));
+    .filter(([k, v]) => !written.has(k) && (request.fromRaw[k] === undefined || !same(v, request.fromRaw[k])))
+    .map(([key, saved]) => ({ key, saved, inFrom: request.fromRaw[key] ?? null }));
   return { next, replaced: !!old, place: at + 1, of: listed.length, notFromTheSetup };
 }
 
@@ -185,10 +187,11 @@ export function savedAnswer(car, request, built, backup, from) {
       + 'both wheels, as the Setups page saves it (wheelsDiffered gives both values and the one saved).');
   }
   if (keys.length) {
+    // also a key "from" has no value for: no value comes from another setup unnamed
     notes.push(`${list(keys)} ${keys.length === 1 ? 'is a setting' : 'are settings'} the Setups page does not edit and this tool cannot change: as `
       + `the page does, ${keys.length === 1 ? 'it was' : 'they were'} taken from the player's newest setup of this car in the save file (or, where `
-      + `that has none, from the car's default setup for the surface), so ${keys.length === 1 ? 'it differs' : 'they differ'} from the setup in `
-      + '"from" (notFromTheSetup).');
+      + 'that has none, from the car\'s default setup for the surface), not from the setup in "from" (notFromTheSetup: inFrom is that setup\'s '
+      + 'value, null where it has none).');
   }
   if (!stage.surfaces.includes(surface)) {
     notes.push(`The stage ${stage.name} is listed with ${list(stage.surfaces)} only; the setup is saved for ${surface} all the same, as the game allows it.`);
@@ -208,7 +211,7 @@ export function savedAnswer(car, request, built, backup, from) {
       ...(ids.length ? { wheelsDiffered: 'each setting of the setup in "from" whose left and right wheel had different values: left and right, '
         + 'its values on each, and saved, the one value saved for both' } : {}),
       ...(keys.length ? { notFromTheSetup: 'each setting the Setups page does not edit whose saved value differs from the setup in "from": key, '
-        + 'its name in the save file; saved, the value saved; inFrom, the value of the setup in "from"' } : {}),
+        + 'its name in the save file; saved, the value saved; inFrom, the value of the setup in "from", null where it has none' } : {}),
     },
   };
 }

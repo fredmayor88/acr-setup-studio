@@ -15,10 +15,11 @@
 // name-taken         the car has a setup of that name in the save file, and replace was not sent
 // no-save            the game has no save file of setups, or it cannot be read
 // cannot-save        this app gives no way to write the save file (no host.writeSave)
-// game-running, changed, not-a-setups-save, save-failed: host.writeSave's refusals (changed: twice)
+// game-running, changed, not-a-setups-save, call-ended, save-failed: host.writeSave's refusals (changed: twice;
+//   call-ended: the call was no longer waited for, or the MCP was switched off, when the app was to write)
 
 export const ERROR_CODES = Object.freeze(['not-a-run', 'unknown-run', 'unknown-car', 'ambiguous-car', 'unknown-setup', 'bad-request',
-  'not-known', 'not-legal', 'name-taken', 'no-save', 'cannot-save', 'game-running', 'changed', 'not-a-setups-save', 'save-failed']);
+  'not-known', 'not-legal', 'name-taken', 'no-save', 'cannot-save', 'game-running', 'changed', 'not-a-setups-save', 'save-failed', 'call-ended']);
 
 /** True for the linkage solver's error at a travel past what the suspension's links reach (kinematics.js: "<joint>: no
  *  solution (residual …)"); any other error is no such travel and goes on. */

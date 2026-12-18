@@ -12,8 +12,8 @@
 //   host.saveBytes() -> the game's setups save file, Uint8Array or null; host.log(text);
 //   host.writeSave(next, was) -> { backup }: the new save file written over the one it was built from (both base64 text;
 //   was: exactly what saveBytes gave), with a backup first (its file name), never while the game runs. It throws an
-//   Error whose code is 'game-running', 'changed' (the file is not `was` any more), 'no-save', 'not-a-setups-save' or
-//   'save-failed'; after save-failed it is not known whether the file was written, after the others it was not. An app
+//   Error whose code is 'game-running', 'changed' (the file is not `was` any more), 'no-save', 'not-a-setups-save',
+//   'call-ended' (the call was no longer waited for, or the MCP was switched off) or 'save-failed'; after save-failed it is not known whether the file was written, after the others it was not. An app
 //   without it cannot save.
 //   A host function may throw an Error whose code is 'runs-folder', 'unreadable', 'too-large' or 'car-data': each has
 //   its own sentence here (HOST_TEXT); the host's own message is never shown.
@@ -831,7 +831,7 @@ function otherRun(host, name, car) {
 // ------------------------------------------------------------------ save_setup
 
 // host.writeSave's refusals, each with its own sentence (SAVE_TEXT); anything else it throws is save-failed
-const WRITE_CODES = ['game-running', 'changed', 'no-save', 'not-a-setups-save', 'save-failed'];
+const WRITE_CODES = ['game-running', 'changed', 'no-save', 'not-a-setups-save', 'call-ended', 'save-failed'];
 
 /** The save file as the host gives it, or null; a read that fails is refused (nothing can be built on it). */
 function saveRead(host) {

@@ -550,3 +550,31 @@ test('save_setup: a name with an invisible or separator character is refused', (
   assert.equal(host.written.length, 0);
   assert.equal(ask(host, 'save_setup', { ...args, name: 'Café · 2' }).error, undefined, 'letters and a middle dot are names');
 });
+
+test('save_setup: writeSave\'s call-ended is answered with its own code and sentence, without a second try', () => {
+  const host = hostOf(THREE(), { fail: ['call-ended'] }), before = host.save;
+  const a = ask(host, 'save_setup', { car: STRATOS, name: 'N', stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' });
+  assert.deepEqual(a, { error: 'call-ended', message: 'Nothing was saved: the call ended before the save file was written. Call save_setup again to save the setup.' });
+  assert.equal(host.written.length, 1, 'no second try');
+  assert.equal(host.save, before);
+  // a code outside the contract still ends as save-failed
+  refused(ask(hostOf(THREE(), { fail: ['call-over'] }), 'save_setup', { car: STRATOS, name: 'N', stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' }),
+    'save-failed', 'an unknown code');
+});
+
+test('save_setup: a setting saved that the setup in "from" has no value for is named, with inFrom null', () => {
+  const key = 'Other.Lights.AdditionalLights', extra = 'Other.Made.Up';
+  // an own setup without the key: the save gives it the car's default, and names it
+  const bare = edited(THREE(), 'First', s => { s.params = s.params.filter(([k]) => (k.s ?? k) !== key); });
+  const a = ask(hostOf(bare), 'save_setup', { car: STRATOS, name: 'Bare', stage: 'Saverne', surface: 'Tarmac', from: 'First' });
+  assert.equal(a.error, undefined, a.message);
+  assert.deepEqual(a.notFromTheSetup, [{ key, saved: '0', inFrom: null }]);
+  assert.match(a.note, /not from the setup in "from" \(notFromTheSetup: inFrom is that setup's value, null where it has none\)/);
+  assert.match(JSON.stringify(a), /"inFrom":null/, 'null, never left out');
+  // a default "from", the player's newest setup with a key no default has: named too
+  const more = edited(THREE(), 'Last', s => setPair(s, extra, '3'));
+  const b = ask(hostOf(more), 'save_setup', { car: STRATOS, name: 'More', stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' });
+  assert.deepEqual(b.notFromTheSetup, [{ key: extra, saved: '3', inFrom: null }]);
+  // nothing taken from elsewhere: no field
+  assert.equal(ask(hostOf(THREE()), 'save_setup', { car: STRATOS, name: 'Same', stage: 'Saverne', surface: 'Tarmac', from: 'First' }).notFromTheSetup, undefined);
+});
