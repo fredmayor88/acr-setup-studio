@@ -551,14 +551,18 @@ a.act{text-decoration:none}
   color:var(--fg-strong);background:var(--field);border:1px solid var(--line);border-left:0;border-right:0}
 .num:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .num.bad{border:1px solid var(--warn);color:var(--warn-text)}
+.pctl select.bad{border-color:var(--warn);color:var(--warn-text)}
 /* the reference setup's value of the setting: small and grey, dimmer still when it is the same as the value on screen */
 .pref{min-width:0}
 .refv{display:block;font:12px "SF Mono",Menlo,Consolas,monospace;color:var(--muted-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .refv.same{opacity:.42}
 /* above the first section, at the reference's column: "Reference: <name>" and its ×; always there, empty without a
-   reference, so nothing moves when one is chosen; a long name may run over the reset column and is cut */
-.refhead{display:grid;grid-template-columns:minmax(140px,190px) 192px minmax(0,1fr) 44px;column-gap:14px;height:16px;margin:10px 0 -10px}
-.refname{grid-column:3 / -1;display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;font-size:12px;line-height:16px;color:var(--muted-text)}
+   reference, so nothing moves when one is chosen. The empty .refgap stands for the name and control columns (as wide as
+   they are with a reference, below); where the text is wider than the room after them it gives up its width first, so the
+   text starts further left, and the name is cut only when the text is wider than the whole row */
+.refhead{display:flex;container:refline / inline-size;height:16px;margin:10px 0 -10px}
+.refgap{flex:0 1 calc(clamp(140px, 100cqw - 350px, 190px) + 220px);min-width:0}
+.refname{flex:none;max-width:100%;display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;font-size:12px;line-height:16px;color:var(--muted-text)}
 .refname b{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--fg);font-weight:600}
 .refx{flex:none;font:inherit;font-size:13px;line-height:1;color:var(--muted-text);background:none;border:0;padding:0 2px;cursor:pointer}
 .refx:hover,.refx:focus-visible{color:var(--accent-text)}
@@ -588,9 +592,23 @@ a.act{text-decoration:none}
   .setgrid.collapsed .listbody{display:none}
   .prow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l c" "h h"}
   .prow .pref{grid-column:1 / -1}
-  .refhead{grid-template-columns:minmax(0,1fr)}
-  .refname{grid-column:1 / -1}
+  .refgap{display:none}
   .prow .reset{grid-column:2}
+}
+/* with a reference (renderEditor's .hasref): its column at least 72 px, the name's gives up room first (down to 140 px);
+   in an editor narrower than all four columns at their least (140 + 192 + 72 + 44 px and the gaps: 490 px) the
+   reference's value goes on a second line, under the control, in every row. Without a reference nothing changes */
+@media (min-width:901px){
+  .editor.hasref .prow{grid-template-columns:minmax(140px,190px) 192px minmax(72px,1fr) 44px}
+  .editor.hasref .psection{container:setrows / inline-size}
+  @container setrows (max-width:489.98px){
+    .editor.hasref .prow{grid-template-columns:minmax(0,1fr) 192px 44px;min-height:62px}
+    .editor.hasref .prow > .pref{grid-column:2 / -1;grid-row:2}
+    .editor.hasref .prow > :last-child{grid-column:3;grid-row:1}
+  }
+  @container refline (max-width:489.98px){
+    .editor.hasref .refgap{flex-basis:calc(100cqw - 250px)}
+  }
 }
 .path{font:11.5px "SF Mono",Menlo,Consolas,monospace;color:var(--fg);background:var(--surface);
   border:1px solid var(--line);border-radius:2px;padding:1px 5px;user-select:all;word-break:break-all}

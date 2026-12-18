@@ -41,6 +41,12 @@ export function sameValue(p, a, b) {
   return a === b;
 }
 
+/** What the reference's measurements are worked out from, as one text: the reference (`ref`, refSetup's answer: kind,
+ *  key, values) and the tyres chosen on the page. Its measurements are worked out again only when this changes: another
+ *  reference, a rename, other values (saved over, the save file read again), other tyres; never during a drag of a value
+ *  on screen. */
+export const refMeasuresKey = (ref, compound) => JSON.stringify([ref.kind, ref.key, compound ?? null, ref.values ?? null]);
+
 /** Whether `M` (given.js measuresOf) has the numbers the Measurements table shows, on both axles. */
 export function usableMeasures(M) {
   const ok = x => Number.isFinite(x);

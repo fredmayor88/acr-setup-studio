@@ -4249,7 +4249,7 @@ test('drive round 65: one shared question, true exactly while a run is loaded, a
 test('drive round 65: the controls get disabled from the question; the bar keeps only the range in its tooltip', () => {
   const c = body('control');
   assert.match(c, /const locked = setupLocked\(\);/);
-  assert.match(c, /h\('select', \{ id: `in-\$\{p\.id\}`, disabled: locked, onchange: e => setValue\(p\.id, e\.target\.value\)/, 'option selectors');
+  assert.match(c, /h\('select', \{ id: `in-\$\{p\.id\}`, class: bad \? 'bad' : null, disabled: locked, onchange: e => setValue\(p\.id, e\.target\.value\)/, 'option selectors');
   assert.match(c, /id: `in-\$\{p\.id\}`, class: 'num' \+ \(bad \? ' bad' : ''\), type: 'text', inputmode: 'decimal', disabled: locked,/, 'number fields');
   assert.match(c, /disabled: locked \|\| \(dir > 0 \? v >= p\.max : v <= p\.min\),/, '− and +');
   assert.match(c, /h\('span', \{ class: 'rangebar', title: rangeTip\(p, locked\) \}/, 'the bar\'s tooltip');

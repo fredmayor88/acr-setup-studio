@@ -32,7 +32,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
 import { arrowHitAt, bodyHits, hitForceText } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { moved } from './setupOrder.js';
-import { refChosen, refRenamed, refStanding, refValueText, sameSetup, sameValue, shortMeasures, usableMeasures } from './reference.js';
+import { refChosen, refMeasuresKey, refRenamed, refStanding, refValueText, sameSetup, sameValue, shortMeasures, usableMeasures } from './reference.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
@@ -293,20 +293,27 @@ function compute() {
 }
 
 /** The reference's measures: its own values with the tyres chosen on the page, the same car and axles. null when there
- *  is no reference, or they cannot be worked out: the table then shows the setup's own only. */
+ *  is no reference, or they cannot be worked out: the table then shows the setup's own only. Worked out again only when
+ *  the reference, its values or the tyres change (refMeasuresKey), not on each frame of a drag. */
 function refMeasures() {
   const ref = refSetup();
   if (!ref) return null;
+  const key = refMeasuresKey(ref, S.compound);
+  if (refCache?.key === key && refCache.game === S.game && refCache.axles === S.axles) return refCache.M;
+  let R = null;
   try {
-    const R = measuresOf({ car: S.game, axles: S.axles, values: ref.values, compound: S.compound });
-    if (!usableMeasures(R)) return null;
-    shortMeasures(R, S.axles, S.game); // what the table shows of it must be there too
-    return R;
+    R = measuresOf({ car: S.game, axles: S.axles, values: ref.values, compound: S.compound });
+    if (!usableMeasures(R)) R = null;
+    else shortMeasures(R, S.axles, S.game); // what the table shows of it must be there too
   } catch (e) {
     console.warn('The reference setup\'s measurements could not be worked out:', e);
-    return null;
+    R = null;
   }
+  refCache = { key, game: S.game, axles: S.axles, M: R };
+  return R;
 }
+// refMeasures' last answer and what it was worked out from: { key, game, axles, M }, or null
+let refCache = null;
 
 // ------------------------------------------------------------------ save file
 //
@@ -1306,12 +1313,14 @@ function showSaved(key) {
 /**
  * The reference as it stands, the one question every renderer asks: `{ kind, key, name, values, surface, ... }` (setupOf's
  * shape, `name` as the page shows it), or null. It stops being one (S.ref back to null) when it is the setup on screen
- * or the list no longer has it: deleted, its run closed, the save file closed or replaced.
+ * or the list no longer has it: deleted, its run closed, the save file closed or replaced. An own setup is in the list only
+ * while the list shows the own tiles (renderList: the save file read, S.saveStatus 'ready'): a file that could not be
+ * opened keeps S.mine but shows no own tile, so no own setup is the reference then.
  */
 function refSetup() {
   let own = null;
   S.ref = refStanding(S.ref, S.current, src => {
-    const listed = src.kind === 'save' ? S.mine.some(s => ownKey(s) === src.key)
+    const listed = src.kind === 'save' ? S.saveStatus === 'ready' && S.mine.some(s => ownKey(s) === src.key)
       : src.kind === 'default' ? S.data.setups.some(d => d.name === src.key) : true;
     own = listed ? setupOf(src) : null;
     return Boolean(own);
@@ -1319,15 +1328,35 @@ function refSetup() {
   return S.ref && own ? { ...own, ...S.ref, name: shownName({ ...S.ref, name: own.name }) } : null;
 }
 
-/** A tile's checkbox: `next` is the new reference (reference.js refChosen), or null. Counted when one is set. */
-function setRef(next) {
+/** A tile's checkbox, or the × beside the reference's name: `next` is the new reference (reference.js refChosen), or
+ *  null. Counted when one is set. The rows of setup values stay where they are on screen (keepRows). `focus`: the setup
+ *  whose tile's checkbox gets the focus after (the ×, which the redraw takes away). */
+function setRef(next, { focus = null } = {}) {
   const was = S.ref;
   S.ref = next;
   if (next && !sameSetup(next, was)) trackEvent('setups-set-reference');
-  compute();
-  renderList();
-  renderMeasures();
-  renderEditor();
+  keepRows(() => {
+    compute();
+    renderList();
+    renderMeasures();
+    renderEditor();
+  });
+  if (focus) [...($('#list')?.querySelectorAll('input[data-ref]') ?? [])].find(i => i.dataset.ref === `${focus.kind}:${focus.key}`)?.focus({ preventScroll: true });
+}
+
+/**
+ * Run `fn` (which draws the page again) and keep the rows of setup values where they were on screen: the first row of the
+ * editor in the window stays in place (anchored, on its field), as a value's field does when it changes. The measurements
+ * above the editor gain or lose a line per cell with a reference; pinned beside the editor nothing above the rows changes,
+ * so there it scrolls only if the rows themselves change height (a narrow editor puts the reference's value on a second
+ * line). No row in the window: nothing is kept.
+ */
+function keepRows(fn) {
+  const rows = [...($('#editor')?.querySelectorAll('.prow') ?? [])];
+  const seen = rows.find(r => { const b = r.getBoundingClientRect(); return b.bottom > 0 && b.top < window.innerHeight; });
+  const id = seen?.querySelector('.plabel')?.htmlFor?.slice('in-'.length);
+  if (id) anchored(id, fn);
+  else fn();
 }
 
 /** The one question every change of a setup value or of the tyres asks first. While a run is loaded the setup is
@@ -7223,7 +7252,7 @@ function control(p, { bad = Boolean(S.errors[p.id]), line = null } = {}) {
   const name = gameText('setting', p.label); // the setting's name in the game's words; p.label stays the data's
   if (!isNumeric(p)) {
     const opts = options(p, S.current.values);
-    return h('select', { id: `in-${p.id}`, disabled: locked, onchange: e => setValue(p.id, e.target.value), 'aria-label': name,
+    return h('select', { id: `in-${p.id}`, class: bad ? 'bad' : null, disabled: locked, onchange: e => setValue(p.id, e.target.value), 'aria-label': name,
       'aria-invalid': bad ? 'true' : null, 'aria-describedby': line },
       ...opts.map(o => h('option', { value: o.id, selected: o.id === v }, gameText('option', o.label))));
   }
@@ -7406,12 +7435,15 @@ function renderEditor() {
       h('p', { class: 'cap changedline' }, !diff.size ? '' : diff.size > 1 ? tr('{0} values changed.', diff.size) : tr('{0} value changed.', diff.size))),
     tyrePicker(),
     // the reference's name at its column, with the × that removes it: a line always there (empty without a reference), so
-    // nothing moves when one is chosen
-    h('div', { class: 'refhead' }, h('span', { class: 'refname' }, ...(ref ? [
+    // nothing moves when one is chosen; .refgap stands for the columns before it (app.css)
+    h('div', { class: 'refhead' }, h('span', { class: 'refgap' }), h('span', { class: 'refname' }, ...(ref ? [
       ...withNodes(tr('Reference: {0}'), h('b', { title: ref.name }, ref.name)),
-      h('button', { type: 'button', class: 'refx', title: tr('Remove the reference'), 'aria-label': tr('Remove the reference'), onclick: () => setRef(null) }, '×')] : []))),
+      h('button', { type: 'button', class: 'refx', title: tr('Remove the reference'), 'aria-label': tr('Remove the reference'),
+        onclick: () => setRef(null, { focus: { kind: ref.kind, key: ref.key } }) }, '×')] : []))),
     ...sections.map(s => h('div', { class: 'psection' }, h('h3', {}, gameText('section', s.name)), ...s.rows)));
   el.classList.toggle('locked', locked);
+  // with a reference its column has a least width, and in a narrow editor its value goes under the control (app.css)
+  el.classList.toggle('hasref', Boolean(ref));
   // the field that had the focus gets it back; a locked editor has no field to take it
   if (focused && !locked) document.getElementById(focused)?.focus();
 }

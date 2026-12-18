@@ -141,6 +141,8 @@ checked in the game; what differs on the other cars is listed under "What differ
   each setting shows in grey to the right of the value being edited (dimmer when the two are the same), and under each
   measurement its own (worked out with the tyres chosen on the page). It is not an edit and changes nothing, works while
   a run is loaded, and is not kept: after a reload there is none. The setup on screen cannot be its own reference.
+  Choosing or removing it leaves the rows of setup values where they are on screen. Where the editor is too narrow for
+  the reference's column beside the value, its value goes on a second line, under the value, in every row.
 - **Save setup…:** a button on the right of the save-file line (of the companion line while the
   companion app is connected), whenever a setup is shown. Saving goes only through the
   [companion app](#companion-app); without it connected, the button says so beside it and opens

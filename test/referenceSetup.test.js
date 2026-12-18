@@ -8,7 +8,7 @@ import * as i18n from '../js/i18n.js';
 import { check, decimals, format, isNumeric, problems } from '../js/setups/model.js';
 import { rideFrequency } from '../js/setups/derived.js';
 import * as givenJs from '../js/setups/given.js';
-import { refChosen, refRenamed, refStanding, refValueText, sameSetup, sameValue, shortMeasures, usableMeasures } from '../js/setups/reference.js';
+import { refChosen, refMeasuresKey, refRenamed, refStanding, refValueText, sameSetup, sameValue, shortMeasures, usableMeasures } from '../js/setups/reference.js';
 
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
@@ -163,8 +163,8 @@ test('usable measures: both axles with every number the table shows; anything el
 // ------------------------------------------------------------------ the page: which setup is the reference
 
 /** refSetup with the list given: `mine` own setups by name (key: '1' + name), the defaults of the data, a run's entries. */
-function refPage({ ref, current = null, mine = ['Alpha', 'Bravo'], runs = [] } = {}) {
-  const S = { ref, current, mine: mine.map(name => ({ name, time: new Date(1), values: { k: 37500 } })),
+function refPage({ ref, current = null, mine = ['Alpha', 'Bravo'], runs = [], saveStatus = 'ready' } = {}) {
+  const S = { ref, current, saveStatus, mine: mine.map(name => ({ name, time: new Date(1), values: { k: 37500 } })),
     data: { setups: [{ name: 'Gravel · Balanced', surface: 'Gravel', preset: 'Balanced', values: { k: 35000 } }] }, links: [] };
   const setupOf = src => (src.kind === 'run' ? (runs.find(e => e.key === src.key) ?? null)
     : src.kind === 'default' ? { name: src.key, values: { k: 35000 }, surface: 'Gravel' }
@@ -196,15 +196,31 @@ test('refSetup: the one function that says what the reference is; none (and S.re
   assert.equal(refPage({ ref: null }).refSetup(), null);
 });
 
+test('an own setup is the reference only while the list shows the own tiles: a save file that could not be opened, or none, takes it away', () => {
+  const alpha = { kind: 'save', key: '1Alpha' }, current = { kind: 'default', key: 'Gravel · Balanced' };
+  assert.equal(refPage({ ref: alpha, current }).refSetup().name, 'Alpha');
+  for (const saveStatus of ['error', 'idle']) {
+    const p = refPage({ ref: alpha, current, saveStatus });
+    assert.equal(p.refSetup(), null, saveStatus);
+    assert.equal(p.S.ref, null, `${saveStatus}: gone, and not back when the file is read again`);
+  }
+  // a game default is listed whatever the file
+  assert.equal(refPage({ ref: current, current: alpha, saveStatus: 'error' }).refSetup().name, 'Gravel · Balanced');
+  // the same condition as the list's own tiles
+  assert.match(body('renderList'), /S\.saveStatus === 'ready' \? \(mine\.length/);
+  assert.match(body('refSetup'), /src\.kind === 'save' \? S\.saveStatus === 'ready' && S\.mine\.some\(/);
+});
+
 test('setRef: no question, no value changed; counted when one is set, not when it is removed or ticked again; the list, the measurements and the editor drawn again', () => {
   const S = { ref: null };
   const events = [], drawn = [];
-  const setRef = run(['S', 'trackEvent', 'sameSetup', 'compute', 'renderList', 'renderMeasures', 'renderEditor'],
-    [S, e => events.push(e), sameSetup, () => drawn.push('compute'), () => drawn.push('list'), () => drawn.push('measures'), () => drawn.push('editor')],
+  const setRef = run(['S', 'trackEvent', 'sameSetup', 'compute', 'renderList', 'renderMeasures', 'renderEditor', 'keepRows', '$'],
+    [S, e => events.push(e), sameSetup, () => drawn.push('compute'), () => drawn.push('list'), () => drawn.push('measures'), () => drawn.push('editor'),
+      fn => { drawn.push('keep'); fn(); drawn.push('kept'); }, () => null],
     `${body('setRef')}\nreturn setRef;`);
   setRef({ kind: 'save', key: '1Alpha' });
   assert.deepEqual(events, ['setups-set-reference']);
-  assert.deepEqual(drawn, ['compute', 'list', 'measures', 'editor']);
+  assert.deepEqual(drawn, ['keep', 'compute', 'list', 'measures', 'editor', 'kept'], 'drawn again inside keepRows');
   setRef({ kind: 'save', key: '1Alpha' });
   assert.equal(events.length, 1, 'the same one again');
   setRef({ kind: 'default', key: 'Gravel · Balanced' });
@@ -221,6 +237,43 @@ test('setRef: no question, no value changed; counted when one is set, not when i
   assert.doesNotMatch(body('rememberCurrent'), /ref/);
 });
 
+test('keepRows: the first row of setup values in the window stays where it is on screen; none in the window: just drawn', () => {
+  /** keepRows over rows at these tops (40 px each), in a window 800 px high; -> [the id anchored on, or none; drawn]. */
+  const go = tops => {
+    const rows = tops.map((top, i) => ({ getBoundingClientRect: () => ({ top, bottom: top + 40 }),
+      querySelector: sel => (sel === '.plabel' ? { htmlFor: `in-p${i}` } : null) }));
+    const got = [];
+    const keepRows = run(['$', 'window', 'anchored'],
+      [sel => (sel === '#editor' ? { querySelectorAll: q => (q === '.prow' ? rows : []) } : null), { innerHeight: 800 },
+        (id, fn) => { got.push(id); fn(); }],
+      `${body('keepRows')}\nreturn keepRows;`);
+    keepRows(() => got.push('drawn'));
+    return got;
+  };
+  assert.deepEqual(go([-500, -45, -20, 30, 900]), ['p2', 'drawn'], 'the first one with a part in the window, also one cut at the top');
+  assert.deepEqual(go([-500, -100]), ['drawn'], 'all above the window');
+  assert.deepEqual(go([820, 900]), ['drawn'], 'all below it');
+  assert.deepEqual(go([]), ['drawn']);
+  // the same keeping as a value's field (anchored), pinned or not: no scroll when the rows did not move
+  assert.match(body('anchored'), /Math\.abs\(after - before\) > 0\.5\) window\.scrollBy\(0, after - before\)/);
+});
+
+test('the × gives the focus to the checkbox of the setup that was the reference, without scrolling; a tile\'s checkbox keeps its own', () => {
+  const S = { ref: { kind: 'save', key: '1Alpha' } };
+  const focused = [];
+  const box = ref => ({ dataset: { ref }, focus: o => focused.push([ref, o]) });
+  const list = { querySelectorAll: q => (q === 'input[data-ref]' ? [box('default:Gravel · Balanced'), box('save:1Alpha')] : []) };
+  const setRef = run(['S', 'trackEvent', 'sameSetup', 'compute', 'renderList', 'renderMeasures', 'renderEditor', 'keepRows', '$'],
+    [S, () => {}, sameSetup, () => {}, () => {}, () => {}, () => {}, fn => fn(), sel => (sel === '#list' ? list : null)],
+    `${body('setRef')}\nreturn setRef;`);
+  setRef(null, { focus: { kind: 'save', key: '1Alpha' } });
+  assert.deepEqual(focused, [['save:1Alpha', { preventScroll: true }]]);
+  assert.equal(S.ref, null);
+  setRef({ kind: 'save', key: '1Alpha' });
+  setRef(null, { focus: { kind: 'save', key: '1Gone' } });
+  assert.equal(focused.length, 1, 'not in the list: nothing to focus');
+});
+
 test('a rename of the reference keeps it the reference; a press on the checkbox never starts a drag of the tile', () => {
   assert.match(body('renameInGame'), /useWritten\(written\);\s*S\.ref = refRenamed\(S\.ref, key, key\.slice\(0, -old\.length\) \+ name\);/);
   assert.match(body('orderPress'), /e\.target\.closest\?\.\('\.rename, \.delete, \.refbox'\)/);
@@ -230,9 +283,9 @@ test('compute: the reference\'s measures with the tyres on screen and the same c
   const calls = [];
   const go = (measuresOf, ref = { values: { r: 2 } }) => {
     const S = { game: CAR, axles: AXLES, current: { values: { r: 1 } }, compound: 'TS', ref: ref && { kind: 'save', key: 'x' } };
-    run(['S', 'measuresOf', 'refSetup', 'usableMeasures', 'shortMeasures', 'console'],
-      [S, measuresOf, () => ref, usableMeasures, shortMeasures, { warn: () => calls.push('warn') }],
-      `${body('compute')}\n${body('refMeasures')}\ncompute();`);
+    run(['S', 'measuresOf', 'refSetup', 'usableMeasures', 'shortMeasures', 'console', 'refMeasuresKey'],
+      [S, measuresOf, () => ref && { kind: 'save', key: 'x', ...ref }, usableMeasures, shortMeasures, { warn: () => calls.push('warn') }, refMeasuresKey],
+      `let refCache = null;\n${body('compute')}\n${body('refMeasures')}\ncompute();`);
     return S;
   };
   const good = { front: axleM({}), rear: axleM({}) };
@@ -247,6 +300,50 @@ test('compute: the reference\'s measures with the tyres on screen and the same c
   assert.deepEqual(thrown.measures, { own: 1 }, 'nothing else breaks');
   assert.deepEqual(calls, ['warn']);
   assert.equal(go(() => ({ own: 1 }), null).refMeasures, null, 'no reference');
+});
+
+test('the reference\'s measures are worked out again only when the reference, its values, the tyres or the car change, not on each frame of a drag', () => {
+  // the key: another setup, a rename, other values, other tyres each give another; the same ones the same
+  const alpha = { kind: 'save', key: '1Alpha', name: 'Alpha', values: { k: 37500, r: 0.115 } };
+  const key = refMeasuresKey(alpha, 'TS');
+  assert.equal(refMeasuresKey({ ...alpha, values: { k: 37500, r: 0.115 }, name: 'other text' }, 'TS'), key, 'the same values in a new object');
+  for (const [why, other] of [['another setup', refMeasuresKey({ ...alpha, kind: 'default' }, 'TS')],
+    ['renamed', refMeasuresKey({ ...alpha, key: '1Alpha two' }, 'TS')],
+    ['saved over, or the file read again with other values', refMeasuresKey({ ...alpha, values: { k: 40000, r: 0.115 } }, 'TS')],
+    ['a value it did not have', refMeasuresKey({ ...alpha, values: { ...alpha.values, t: 0 } }, 'TS')],
+    ['other tyres', refMeasuresKey(alpha, 'GS')]]) assert.notEqual(other, key, why);
+  // compute, as setLive's frame and every redraw run it
+  const S = { game: CAR, axles: AXLES, current: { values: { r: 1 } }, compound: 'TS', ref: { kind: 'save', key: '1Alpha' } };
+  let ref = alpha;
+  const worked = [];
+  const compute = run(['S', 'measuresOf', 'refSetup', 'usableMeasures', 'shortMeasures', 'console', 'refMeasuresKey'],
+    [S, a => { if (a.values !== S.current.values) worked.push(a.compound); return { front: axleM({}), rear: axleM({}) }; }, () => ref,
+      usableMeasures, shortMeasures, console, refMeasuresKey],
+    `let refCache = null;\n${body('compute')}\n${body('refMeasures')}\nreturn compute;`);
+  compute();
+  const first = S.refMeasures;
+  for (let i = 0; i < 5; i++) { S.current.values = { r: i }; compute(); } // a drag of a value on screen
+  assert.deepEqual(worked, ['TS'], 'once for all the frames');
+  assert.equal(S.refMeasures, first);
+  ref = { ...alpha, values: { ...alpha.values } }; compute(); // drawn again, the same setup read anew
+  assert.deepEqual(worked, ['TS']);
+  S.compound = 'GS'; compute();
+  ref = { ...alpha, values: { k: 40000, r: 0.115 } }; compute();
+  ref = { ...ref, key: '1Alpha two' }; compute();
+  assert.deepEqual(worked, ['TS', 'GS', 'GS', 'GS']);
+  S.game = { ...CAR }; compute();
+  assert.equal(worked.length, 5, 'another car object');
+  // one that cannot be worked out: said once, not on every frame
+  const warned = [];
+  const S2 = { game: CAR, axles: AXLES, current: { values: { r: 1 } }, compound: 'TS', ref: { kind: 'save', key: '1Alpha' } };
+  const bad = run(['S', 'measuresOf', 'refSetup', 'usableMeasures', 'shortMeasures', 'console', 'refMeasuresKey'],
+    [S2, a => { if (a.values !== S2.current.values) throw new Error('no'); return {}; }, () => alpha, usableMeasures, shortMeasures,
+      { warn: () => warned.push(1) }, refMeasuresKey],
+    `let refCache = null;\n${body('compute')}\n${body('refMeasures')}\nreturn compute;`);
+  bad(); bad(); bad();
+  assert.equal(S2.refMeasures, null);
+  assert.equal(warned.length, 1);
+  assert.match(src, /\nlet refCache = null;\n/);
 });
 
 // ------------------------------------------------------------------ the page: the tiles
@@ -328,16 +425,16 @@ function editorOf(params, values, { ref = null, errors = {}, notes = {}, problem
   let out = null;
   const S = { current: { kind: 'default', name: 'N', base: values, values }, data: { gameVersion: '0.7', compounds: [{ id: 'TS', label: 'Tarmac Soft' }], setups: [] },
     compound: 'TS', errors, notes, ref: ref && { kind: ref.kind, key: ref.key } };
-  const asked = [];
+  const asked = [], classes = {};
   run(['S', 'h', '$', 'P', 'changed', 'problems', 'document', 'setupLocked', 'isNumeric', 'check', 'decimals', 'format', 'control',
     'setValue', 'rememberCurrent', 'shareGearing', 'renderAll', 'pinSoon', 'refSetup', 'refValueText', 'sameValue', 'setRef'],
-  [S, h, () => ({ replaceChildren: (...k) => { out = k; }, classList: { toggle: () => {} } }), () => params, () => new Set(), problemsOf,
+  [S, h, () => ({ replaceChildren: (...k) => { out = k; }, classList: { toggle: (c, on) => { classes[c] = on; } } }), () => params, () => new Set(), problemsOf,
     { activeElement: null, getElementById: () => null }, () => false, isNumeric, check, decimals, format,
     (p, opts) => { asked.push([p.id, opts]); return h('ctl'); }, () => {}, () => {}, () => {}, () => {}, () => {}, () => ref,
-    refValueText, sameValue, x => asked.push(['setRef', x])],
+    refValueText, sameValue, (...x) => asked.push(['setRef', ...x])],
   `${body('shownName')}\n${body('tyrePicker')}\n${body('renderEditor')}\nreturn renderEditor;`)();
   const rows = find({ kids: out }, n => n.attrs?.class?.split(' ')[0] === 'prow');
-  return { out, rows, asked, head: find({ kids: out }, n => n.attrs?.class === 'refhead')[0] };
+  return { out, rows, asked, classes, head: find({ kids: out }, n => n.attrs?.class === 'refhead')[0] };
 }
 
 const gear = { id: 'g', label: 'Gear Set', section: 'Gearbox', kind: 'option', options: [{ id: 'G1', label: '1' }, { id: 'G2', label: '2' }] };
@@ -349,8 +446,9 @@ test('the rows: name, control, the reference\'s value, reset; the reference\'s v
   const none = editorOf([gear, k, r, toe], values);
   assert.deepEqual(none.rows.map(row => row.kids.map(c => c.attrs.class ?? c.tag)), Array(4).fill(['pname', 'pctl', 'pref', 'span']));
   assert.deepEqual(none.rows.map(row => row.kids[2].kids), [[], [], [], []]);
-  assert.equal(ser(none.head), '<div.refhead><span.refname></span></div>');
+  assert.equal(ser(none.head), '<div.refhead><span.refgap></span><span.refname></span></div>');
   assert.equal(none.out.indexOf(none.head), 2, 'after the tyres, before the first section');
+  assert.deepEqual(none.classes, { locked: false, hasref: false });
   // a reference
   const ref = { kind: 'save', key: '1Bravo', name: 'Bravo', values: { g: 'G2', k: 57700, r: 0.1150000001 } };
   const on = editorOf([gear, k, r, toe], values, { ref });
@@ -362,12 +460,13 @@ test('the rows: name, control, the reference\'s value, reset; the reference\'s v
     ['refv', '—', 'Bravo: —', null],
   ]);
   // its name and the × that removes it, at the reference's column
-  assert.equal(ser(on.head), '<div.refhead><span.refname>Reference: <b>Bravo</b><button.refx>×</button></span></div>');
+  assert.equal(ser(on.head), '<div.refhead><span.refgap></span><span.refname>Reference: <b>Bravo</b><button.refx>×</button></span></div>');
+  assert.deepEqual(on.classes, { locked: false, hasref: true }, 'the editor says a reference stands (its column, app.css)');
   const x = find(on.head, n => n.tag === 'button')[0];
   assert.deepEqual([x.attrs.type, x.attrs.title, x.attrs['aria-label']], ['button', 'Remove the reference', 'Remove the reference']);
   assert.equal(find(on.head, n => n.tag === 'b')[0].attrs.title, 'Bravo');
   x.attrs.onclick();
-  assert.deepEqual(on.asked.at(-1), ['setRef', null]);
+  assert.deepEqual(on.asked.at(-1), ['setRef', null, { focus: { kind: 'save', key: '1Bravo' } }], 'removed; the focus to its tile\'s checkbox');
   // the measurements beside the value are gone in both
   assert.ok(!src.includes('hintFor('));
 });
@@ -406,7 +505,10 @@ test('control: the red border and aria-invalid for an error the row says, aria-d
   S.errors.k = 'Not a number';
   assert.equal(field(control(spring)).class, 'num bad', 'called alone: a typed error, as before');
   const sel = control({ ...pads, options: [{ id: 'a', label: 'Soft' }] }, { bad: true, line: 'pline-pads' }).attrs;
-  assert.deepEqual([sel['aria-invalid'], sel['aria-describedby']], ['true', 'pline-pads']);
+  assert.deepEqual([sel.class, sel['aria-invalid'], sel['aria-describedby']], ['bad', 'true', 'pline-pads'], 'a select with an error: the red border too');
+  const fine = control({ ...pads, options: [{ id: 'a', label: 'Soft' }] }, { bad: false, line: null }).attrs;
+  assert.deepEqual([fine.class, fine['aria-invalid'], fine['aria-describedby']], [null, null, null]);
+  assert.equal(rule('.pctl select.bad'), 'border-color:var(--warn);color:var(--warn-text)');
 });
 
 test('setLive: the reference\'s value follows a drag at once, dimmer while the two are the same', () => {
@@ -419,10 +521,12 @@ test('the rows\' look: fixed columns and height; the line under the name one lin
   const prow = rule('.prow');
   assert.match(prow, /grid-template-columns:minmax\(140px,190px\) 192px minmax\(0,1fr\) 44px;/);
   assert.match(prow, /min-height:41px;box-sizing:border-box/);
-  assert.match(rule('.refhead'), /^display:grid;grid-template-columns:minmax\(140px,190px\) 192px minmax\(0,1fr\) 44px;/);
-  assert.match(rule('.refhead'), /height:16px/);
-  assert.match(rule('.refname'), /^grid-column:3 \/ -1;/, 'over the reference\'s column and the reset column');
-  assert.match(rule('.refname b'), /text-overflow:ellipsis/);
+  assert.equal(rule('.refhead'), 'display:flex;container:refline / inline-size;height:16px;margin:10px 0 -10px');
+  // the gap before the name is the name and control columns with a reference (the name's 140 to 190 px, 192 px, two gaps);
+  // it gives up its width first, then the name is cut
+  assert.equal(rule('.refgap'), 'flex:0 1 calc(clamp(140px, 100cqw - 350px, 190px) + 220px);min-width:0');
+  assert.match(rule('.refname'), /^flex:none;max-width:100%;display:flex;/);
+  assert.match(rule('.refname b'), /^min-width:0;overflow:hidden;text-overflow:ellipsis;/);
   const line = rule('.perr,.pnote');
   for (const part of ['display:block', 'font-size:11px', 'white-space:nowrap', 'overflow:hidden', 'text-overflow:ellipsis']) assert.ok(line.split(';').includes(part), part);
   assert.equal(rule('.perr'), 'color:var(--warn-text)');
@@ -435,7 +539,41 @@ test('the rows\' look: fixed columns and height; the line under the name one lin
   assert.equal(rule('.pname'), 'display:flex;flex-direction:column;justify-content:center;min-width:0');
   // narrow screens: the reference's value on the row's second line
   const narrow = css.slice(css.indexOf('@media (max-width:900px){\n  .setgrid'));
-  assert.match(narrow.slice(0, narrow.indexOf('\n}\n')), /\.prow \.pref\{grid-column:1 \/ -1\}/);
+  const small = narrow.slice(0, narrow.indexOf('\n}\n'));
+  assert.match(small, /\.prow \.pref\{grid-column:1 \/ -1\}/);
+  assert.match(small, /\.refgap\{display:none\}/, 'the name at the left, over the reference\'s value');
+});
+
+test('with a reference: its column at least 72 px, the name\'s gives up room first; under 490 px of editor its value goes under the control in every row; without one, nothing changes', () => {
+  const at = css.indexOf('\n@media (min-width:901px){\n  .editor.hasref');
+  assert.ok(at > 0);
+  const block = css.slice(at, css.indexOf('\n}\n', at) + 3);
+  assert.equal(block, `
+@media (min-width:901px){
+  .editor.hasref .prow{grid-template-columns:minmax(140px,190px) 192px minmax(72px,1fr) 44px}
+  .editor.hasref .psection{container:setrows / inline-size}
+  @container setrows (max-width:489.98px){
+    .editor.hasref .prow{grid-template-columns:minmax(0,1fr) 192px 44px;min-height:62px}
+    .editor.hasref .prow > .pref{grid-column:2 / -1;grid-row:2}
+    .editor.hasref .prow > :last-child{grid-column:3;grid-row:1}
+  }
+  @container refline (max-width:489.98px){
+    .editor.hasref .refgap{flex-basis:calc(100cqw - 250px)}
+  }
+}
+`);
+  // 490 px: the four columns at their least and the three gaps
+  assert.equal(140 + 192 + 72 + 44 + 3 * 14, 490);
+  // the gap before "Reference:" is what the columns before the reference's take: 140 to 190 px + 14 + 192 + 14 at 490 px and
+  // over (the name gets 100cqw - 350 px of it, 192 + 72 + 44 + 42 = 350), the name column + 14 under it (100cqw - 264 + 14)
+  assert.equal(192 + 72 + 44 + 42, 350);
+  assert.equal(14 + 192 + 14, 220);
+  assert.equal(192 + 44 + 2 * 14 - 14, 250);
+  // without a reference the rows are as they were: the rule of every row, and no other rule names .prow outside these
+  assert.match(rule('.prow'), /^display:grid;grid-template-columns:minmax\(140px,190px\) 192px minmax\(0,1fr\) 44px;gap:6px 14px;/);
+  const other = [...css.matchAll(/[^{}\n]*\.prow[^{}]*\{/g)].map(m => m[0].trim()).filter(sel => !sel.startsWith('.editor.hasref'));
+  assert.deepEqual(other, ['.prow{', '.prow.changed .plabel::after{', '.prow{', '.prow .pref{', '.prow .reset{']);
+  assert.equal(css.split('container-type').length - 1, 1, 'the 3D view\'s, as before; the two new containers are named');
 });
 
 // ------------------------------------------------------------------ the page: the measurements
@@ -502,13 +640,31 @@ test('the Weight on the axle row has its "?": four sentences, in every language'
   assert.match(body('measureRows'), /tr\('\{0\} kg in all with fuel and crew', all\), TIPS\.weight, 'weight'\)/);
 });
 
+test('the Toe row\'s "?" no longer speaks of degrees beside the Toe setting: the setting is a length, this the angle it gives', () => {
+  const TIPS = run(['h'], [h], `${constant('lead')}${constant('TIPS')}return TIPS;`);
+  assert.deepEqual(TIPS.toe, ['The toe each wheel really has where the car rests with this setup. '
+    + 'The Toe setting is a length in metres; this is the angle it gives. The angle also changes a little with the height the car sits at.']);
+  // in another language: each sentence its own key
+  i18n._useTable('de', { 'The Toe setting is a length in metres; this is the angle it gives.': 'Länge.', 'The angle also changes a little with the height the car sits at.': 'Höhe.' });
+  try {
+    const de = run(['h'], [h], `${constant('lead')}${constant('TIPS')}return TIPS;`);
+    assert.match(de.toe[0], /Länge\. Höhe\.$/);
+  } finally {
+    i18n._useTable(null);
+  }
+});
+
 test('the new texts are in all six languages, the ones that went are gone from them', () => {
   const added = ['Set as reference setup', 'Reference: {0}', 'Remove the reference', '{0} (reference)', 'touching, {0}%', 'topped out, {0} N',
     'The weight on each axle with fuel and crew.', 'It is the same for every setup of this car.',
     'Raising or lowering one end tilts the body and moves a very small part of the weight to the other axle.',
-    'The page leaves that out to keep the model simple.'];
+    'The page leaves that out to keep the model simple.',
+    'The Toe setting is a length in metres; this is the angle it gives.', 'The angle also changes a little with the height the car sits at.'];
   const gone = ['{0} ride height', '{0} ride height, {1}', 'on the bump stop', '{0} kN/m at the wheel', '{0}° at ride height', 'no toe',
-    '{0}° out per wheel, {1}° total', '{0}° in per wheel, {1}° total'];
+    '{0}° out per wheel, {1}° total', '{0}° in per wheel, {1}° total',
+    'The degrees shown next to the Toe setting are for the height the car was designed to sit at.',
+    'Higher or lower than that, the suspension turns the wheel in or out a little, so the two numbers can differ slightly.'];
+  for (const key of gone) assert.ok(!src.includes(`'${key}'`), `nothing uses ${key}`);
   for (const l of ['de', 'es', 'fr', 'it', 'ja', 'zh']) {
     const t = JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
     for (const key of added) {
