@@ -256,9 +256,10 @@ export const TOOLS = [
     name: 'save_setup',
     description: 'Saves a setup of a car into the game\'s save file of setups, as the site\'s Setups page saves one: this tool writes into the '
       + 'game\'s save file; every other tool only reads. Call it only when the player asked for a setup to be saved, and tell the player the '
-      + 'name, the stage and the values first. The setup is one of the car\'s setups by name ("from") with any values changed ("changes", '
-      + 'taken as the tool setup takes them); every value must be legal on the surface it is saved for, else nothing is saved and each value '
-      + 'that is not is named. The game must be closed. The companion app keeps a backup of the file before it writes. A name the car already '
+      + 'name, the stage and the values first. The setup is one of the car\'s setups by name ("from") with any values changed ("changes"); '
+      + 'the few settings the Setups page does not edit (such as the engine map) are taken as the page takes them, from the player\'s newest '
+      + 'setup of the car, and the answer names each one that differs from "from". Every value must be legal on the surface it is saved for, '
+      + 'else nothing is saved and each value that is not is named. The game must be closed. The companion app keeps a backup of the file before it writes. A name the car already '
       + 'has in the file is refused unless "replace" is true: the new setup then takes that one\'s place in the game\'s list. The game lists '
       + 'the new setup after its next start. The tool setup with a car alone gives the stages, their surfaces and the setups to choose from.',
     writes: true,
@@ -276,8 +277,9 @@ export const TOOLS = [
       fromOwn: OWN('fromOwn'),
       changes: { type: 'object', description: 'Setting ids and new values, such as { "Suspensions.Front.SpringStiffness": 50000 }: a number for a '
         + 'setting of a range, one of its options for a setting of options; any number of settings in any order, a whole setup included. They '
-        + 'are taken as the tool setup takes them, so a caliper or pads not given that do not fit the part they go on are changed and named '
-        + 'in alsoChanged. Without it: the values of "from" as they are.' },
+        + 'are taken as the tool setup takes them, except that this tool changes no value by itself: a caliper or pads not sent that do not fit '
+        + 'the disc or caliper sent refuse the save, and the answer names the options that fit, to send with it. Without it: the values of '
+        + '"from" as they are.' },
       replace: { type: 'boolean', description: 'true to save over the car\'s setup of this name in the save file: the new setup takes its place '
         + 'in the game\'s list. Without it (false), a name the car already has is refused and nothing is saved.' },
     }, ['car', 'name', 'stage', 'surface', 'from']),
@@ -857,7 +859,11 @@ function saveSetupAnswer(host, args) {
   }
   const car = carOf(args.car, cars[args.car]);
   let bytes = saveRead(host);
-  const request = saveRequest(car, ownOf(host, cars, bytes).bySlug[car.slug] ?? [], args);
+  // no file, or one that cannot be read: said before anything about the setups, as the player's own are not known
+  const own = ownOf(host, cars, bytes);
+  if (!bytes) throw new AnalysisError('no-save', SAVE_TEXT['no-save']);
+  if (own.note) throw new AnalysisError('no-save', SAVE_TEXT.unreadable);
+  const request = saveRequest(car, own.bySlug[car.slug] ?? [], args);
   const { from } = request;
   const fromTag = { name: from.name, source: from.from === 'own' ? 'one of the player\'s own' : 'a default setup of the car', surface: from.surface,
     ...(from.both ? { alsoNamed: bothText(from.name, from.from, '"fromOwn"') } : {}) };

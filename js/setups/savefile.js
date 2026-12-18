@@ -200,10 +200,10 @@ export function valuesFromSave(params, raw) {
 
 // Keys the game writes that the page does not edit, and what a new setup gets when the file
 // has no setup of this car to copy them from.
-const UNEDITED = {
+export const UNEDITED = Object.freeze({
   'Wheels.Steering.FFBPlayerMultiplier': '1.000000', 'Other.Electronic.ABS': '0',
   'Other.Electronic.TCS': '0', 'Other.Lights.AdditionalLights': '0',
-};
+});
 
 /**
  * The save setup of car `carId` whose name is exactly `name` (same characters, same case): with several, `prefer` when it

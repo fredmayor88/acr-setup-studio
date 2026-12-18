@@ -166,14 +166,14 @@ export function notLegalOn(car, surface, values) {
 
 /** For save_setup: the setup with `changes` taken as the setup tool takes them (withChanges, with the ranges of the
  *  setup's own surface): { values, changed: [{ id, from, to }] (the settings whose value differs, as changed.values gives
- *  them, the tool's own changes last), alsoChanged: the sentence on those, or null }. Without changes: the setup's values.
- *  Throws bad-request with the setup tool's sentences. */
+ *  them, the tool's own changes last), also: the parts the tool changed by itself because they no longer fit ([{ id,
+ *  from, to }], withChanges' alsoChanged; save_setup refuses those) }. Without changes: the setup's values. Throws
+ *  bad-request with the setup tool's sentences. */
 export function setupWithChanges(car, setup, changes) {
   const c = withChanges(paramsForSurface(car.data.params, setup.surface || undefined), setup, changes);
-  if (!c) return { values: { ...setup.values }, changed: [], alsoChanged: null };
+  if (!c) return { values: { ...setup.values }, changed: [], also: [] };
   const ids = [...c.changedIds, ...c.alsoChanged.map(x => x.id)];
-  return { values: c.values, changed: ids.map(id => ({ id, from: setup.values[id] ?? null, to: c.values[id] })),
-    alsoChanged: c.alsoChanged.length ? alsoChangedText(c.alsoChanged) : null };
+  return { values: c.values, changed: ids.map(id => ({ id, from: setup.values[id] ?? null, to: c.values[id] })), also: c.alsoChanged };
 }
 
 /** The sentence on the settings the tool changed by itself (withChanges' alsoChanged). */

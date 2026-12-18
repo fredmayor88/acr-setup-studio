@@ -428,3 +428,125 @@ test('save_setup on the local save, in memory only: one setup more, every other 
   othersKept(real, host.save);
   assert.deepEqual(new Uint8Array(readFileSync(SAVE)), real, 'the file on the disk is untouched');
 });
+
+// ------------------------------------------------------------------ what the answer names, and what is refused instead
+
+/** The save with the setup named `name` of the car changed by `edit(setup)` (the parsed setup, its fields as the file holds them). */
+function edited(bytes, name, edit) {
+  const save = parseSave(bytes);
+  for (const c of save.cars) for (const s of c.setups) if ((s.name.s ?? s.name) === name) edit(s);
+  return serializeSave(save);
+}
+const setPair = (s, key, value) => { const pair = s.params.find(([k]) => (k.s ?? k) === key); if (pair) pair[1] = value; else s.params.push([key, value]); };
+
+test('save_setup: an own setup with different values on its two wheels is saved with one, and the answer names each such setting', () => {
+  const d = cars[STRATOS].data, spring = d.params.find(p => p.id === 'Suspensions.Front.SpringStiffness');
+  const own = carSetups(parseSave(THREE()), d.saveId, []).find(s => s.name === 'Middle');
+  const left = Number(own.raw['Suspensions.FrontLeft.SpringStiffness']), right = left === spring.max ? spring.min : spring.max;
+  const host = hostOf(edited(THREE(), 'Middle', s => setPair(s, 'Suspensions.FrontRight.SpringStiffness', right.toFixed(6))));
+  const a = ask(host, 'save_setup', { car: STRATOS, name: 'Even', stage: 'WalesS4HafrenSouth', surface: 'Gravel', from: 'Middle' });
+  assert.equal(a.error, undefined, a.message);
+  assert.deepEqual(a.wheelsDiffered, [{ id: spring.id, left, right, saved: left }]);
+  assert.deepEqual(a.changed, [], 'changed stays what it is');
+  assert.match(a.note, new RegExp(`different value on its left and its right wheel for ${spring.id}; the saved setup has one value on both wheels`));
+  assert.ok(a.units.wheelsDiffered);
+  const made = carList(host.save).at(-1);
+  assert.equal(Number(made.params.find(([k]) => (k.s ?? k) === 'Suspensions.FrontRight.SpringStiffness')[1].s ?? made.params.find(([k]) => (k.s ?? k) === 'Suspensions.FrontRight.SpringStiffness')[1]), left);
+  // with a change of that setting: the value saved is the one sent
+  const b = ask(host, 'save_setup', { car: STRATOS, name: 'Even 2', stage: 'WalesS4HafrenSouth', surface: 'Gravel', from: 'Middle', changes: { [spring.id]: right } });
+  assert.deepEqual(b.wheelsDiffered, [{ id: spring.id, left, right, saved: right }]);
+  // the same wheels: no field
+  assert.equal(ask(hostOf(THREE()), 'save_setup', { car: STRATOS, name: 'Even', stage: 'WalesS4HafrenSouth', surface: 'Gravel', from: 'Middle' }).wheelsDiffered, undefined);
+});
+
+test('save_setup: a setting the page does not edit, taken from the player\'s newest setup, is named when it differs from "from"', () => {
+  const key = 'Other.Lights.AdditionalLights';
+  // the newest own setup of the car has the lights on; the defaults have them off
+  const lit = edited(THREE(), 'Last', s => setPair(s, key, '1'));
+  const host = hostOf(lit);
+  const a = ask(host, 'save_setup', { car: STRATOS, name: 'Lit', stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' });
+  assert.equal(a.error, undefined, a.message);
+  assert.deepEqual(a.notFromTheSetup, [{ key, saved: '1', inFrom: '0' }]);
+  assert.match(a.note, new RegExp(`${key} is a setting the Setups page does not edit and this tool cannot change: as the page does, it was taken from the player's newest setup of this car`));
+  assert.ok(a.units.notFromTheSetup);
+  assert.equal(carList(host.save).at(-1).params.find(([k]) => (k.s ?? k) === key)[1].s ?? carList(host.save).at(-1).params.find(([k]) => (k.s ?? k) === key)[1], '1', 'the page\'s rule: the bytes stay');
+  // an own "from" still in the file: its own values, nothing to name
+  const own = ask(host, 'save_setup', { car: STRATOS, name: 'Own', stage: 'Saverne', surface: 'Tarmac', from: 'First' });
+  assert.equal(own.error, undefined, own.message);
+  assert.equal(own.notFromTheSetup, undefined);
+  // an own "from" gone from the file during the save: the newest is the template, and its lights are named
+  const gone = saveOf([
+    { slug: STRATOS, name: 'Other', from: 'Tarmac · Balanced', at: Date.UTC(2026, 11, 16) },
+  ]);
+  const goneLit = edited(gone, 'Other', s => setPair(s, key, '1'));
+  const h = hostOf(THREE(), { fail: [x => { x.save = goneLit; }] });
+  const b = ask(h, 'save_setup', { car: STRATOS, name: 'From first', stage: 'Saverne', surface: 'Tarmac', from: 'First' });
+  assert.equal(b.error, undefined, b.message);
+  assert.deepEqual(b.notFromTheSetup, [{ key, saved: '1', inFrom: '0' }]);
+  // no own setup of the car at all: the default's own values, nothing to name
+  assert.equal(ask(hostOf(saveOf([{ slug: 'mini-cooper-s-1964', name: 'M', from: cars['mini-cooper-s-1964'].data.setups[0].name }])), 'save_setup',
+    { car: STRATOS, name: 'Plain', stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' }).notFromTheSetup, undefined);
+});
+
+test('save_setup: a caliper or pads not sent that no longer fit the disc sent refuse the save; sent, it is saved', () => {
+  const d = cars[STRATOS].data, base = d.setups.find(s => s.name === 'Tarmac · Balanced').values;
+  const disc = d.params.find(p => p.id === 'Brakes.Front.Disc'), caliper = d.params.find(p => p.id === 'Brakes.Front.Caliper');
+  const newDisc = disc.options.map(o => o.id).find(id => caliper.optionsBy[id].every(c => !caliper.optionsBy[base[disc.id]].some(x => x.id === c.id)));
+  assert.ok(newDisc);
+  const host = hostOf(THREE());
+  const args = { car: STRATOS, name: 'Discs', stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' };
+  const a = ask(host, 'save_setup', { ...args, changes: { [disc.id]: newDisc } });
+  const fits = caliper.optionsBy[newDisc].map(o => `"${o.id}"`);
+  refused(a, 'not-legal', 'the caliper not sent', [caliper.id, `does not fit ${disc.id} as sent ("${newDisc}")`, fits[0], 'changes no value by itself', 'Send']);
+  assert.equal(host.written.length, 0, 'nothing written');
+  // the pads, when they depend on the caliper: named too, with the caliper to send
+  const pads = d.params.find(p => p.dependsOn === caliper.id);
+  const sent = { [disc.id]: newDisc, [caliper.id]: caliper.optionsBy[newDisc][0].id };
+  const padsFit = pads?.optionsBy[sent[caliper.id]] ?? [];
+  if (pads && !padsFit.some(o => o.id === base[pads.id])) {
+    refused(ask(host, 'save_setup', { ...args, changes: sent }), 'not-legal', 'pads not sent', [pads.id]);
+    sent[pads.id] = padsFit[0].id;
+  }
+  const ok = ask(host, 'save_setup', { ...args, changes: sent });
+  assert.equal(ok.error, undefined, ok.message);
+  assert.equal(ok.alsoChanged, undefined);
+  assert.equal(host.written.length, 1);
+  assert.equal(valuesOf(carList(host.save).at(-1))[caliper.id], sent[caliper.id]);
+  // the setup tool keeps changing them by itself
+  assert.match(ask(host, 'setup', { car: STRATOS, setup: 'Tarmac · Balanced', changes: { [disc.id]: newDisc } }).changed.alsoChanged, /changed by the tool/);
+});
+
+test('save_setup: with no save file, or one that cannot be read, nothing is said about the player\'s own setups', () => {
+  const args = { car: STRATOS, name: 'N', stage: 'Saverne', surface: 'Tarmac', from: 'Middle' };
+  const none = ask(hostOf(null), 'save_setup', args);
+  refused(none, 'no-save', 'no file', ['Save one setup in the game first']);
+  assert.doesNotMatch(none.message, /has no setup named/);
+  const broken = ask(hostOf(new Uint8Array([1, 2, 3])), 'save_setup', { ...args, fromOwn: true });
+  refused(broken, 'no-save', 'unreadable', ['could not be read']);
+  assert.doesNotMatch(broken.message, /no own setup/);
+});
+
+test('save_setup: name-taken on a setup whose own car field is another car, and with several of the name, how many and which', () => {
+  const odd = edited(THREE(), 'Middle', s => { s.car = 'SomeOtherCar'; });
+  const a = ask(hostOf(odd), 'save_setup', { car: STRATOS, name: 'Middle', stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' });
+  refused(a, 'name-taken', 'another car field', ['"Middle"', 'Wales Hafren South', 'replace: true']);
+  const twins = hostOf(saveOf([{ slug: STRATOS, name: 'Twin', from: 'Tarmac · Balanced', track: 'Saverne' },
+    { slug: STRATOS, name: 'Twin', from: 'Gravel · Balanced', track: 'WalesS3HafrenNorth' },
+    { slug: STRATOS, name: 'Twin', from: 'Tarmac · Balanced', track: 'Munster' }]));
+  const b = ask(twins, 'save_setup', { car: STRATOS, name: 'Twin', stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' });
+  refused(b, 'name-taken', 'three of the name', ['3 setups named "Twin"', 'Alsace Vallée de Munster', '(the newest of them)', 'the other 2 stay']);
+  assert.equal(twins.written.length, 0);
+  // from one of them: that one is the one replace takes
+  const c = ask(twins, 'save_setup', { car: STRATOS, name: 'Twin', stage: 'Saverne', surface: 'Tarmac', from: 'Twin' });
+  refused(c, 'name-taken', 'from one of them', ['(the setup in "from")']);
+});
+
+test('save_setup: a name with an invisible or separator character is refused', () => {
+  const host = hostOf(THREE());
+  const args = { car: STRATOS, stage: 'Saverne', surface: 'Tarmac', from: 'Tarmac · Balanced' };
+  for (const ch of ['\u200b', '\u2028', '\u2029', '\ufeff', '\u00ad', '\t', '\u0085']) {
+    refused(ask(host, 'save_setup', { ...args, name: `a${ch}b` }), 'bad-request', JSON.stringify(ch), ['"name"', 'zero-width space']);
+  }
+  assert.equal(host.written.length, 0);
+  assert.equal(ask(host, 'save_setup', { ...args, name: 'Café · 2' }).error, undefined, 'letters and a middle dot are names');
+});
