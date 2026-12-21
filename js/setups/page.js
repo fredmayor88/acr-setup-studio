@@ -11,7 +11,8 @@
 import { dateLocale, gameText, isWide, sentences, wideFonts, withNodes, tr } from '../i18n.js';
 import '../theme.js';
 import '../sitefooter.js';
-import { markSeen as markNewsSeen } from '../news.js';
+// the bar about the Gearing calculator tab (it shows here too), and the companion app's address (GET_APP)
+import { GET_APP } from '../news.js';
 import { onThemeChange } from '../theme.js';
 import { WEIGHT_WINDOW_S, floorHull, frontShare, frontShareAround, heldWidths, leftShare, leftShareAround, springForce as springPush, springStiffness, springWidth, stepZones, stiffnessAt,
   rideFrequency, stiffnessProfile, stopOn, bumpFullOn, stopWidth, travelAtShare, travelBar, travelEnds } from './derived.js';
@@ -109,7 +110,6 @@ const SAVES_PATH = '%LOCALAPPDATA%\\acr\\Saved\\SaveGames';
 const SAVE_FILE = 'CarSetupsDataSaveSlot.sav';
 
 async function boot() {
-  markNewsSeen(); // a Setups page opened: the news bar about this tab never shows again
   // the page keeps the edited field in place itself (anchored); the browser's own scroll
   // anchoring would compensate a second time
   document.documentElement.style.overflowAnchor = 'none';
@@ -563,7 +563,6 @@ function say(el, text, bad) { el.textContent = text; el.classList.toggle('bad', 
 
 const COMPANION = !DEV;
 const COMPANION_KEY = 'acr-setup-studio-companion'; // localStorage: '1' once a Connect click worked
-const GET_APP = 'https://github.com/fredmayor88/acr-setup-studio-companion/releases/latest';
 const STOPPED = sentences(tr('The companion app stopped answering.'), tr('Start it again, then press Connect.'));
 
 const companion = COMPANION ? createCompanion({ fetch: (url, init) => fetch(url, init) }) : null;

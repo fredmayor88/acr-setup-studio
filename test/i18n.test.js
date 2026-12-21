@@ -1032,10 +1032,14 @@ test('the frame and the home page go through the language file', () => {
     'Loading…', '{0} gearing — Assetto Corsa Rally', '{0} setups — Assetto Corsa Rally', '{0} — ACR Setup Studio',
     'Gearing and setups for Assetto Corsa Rally', 'Setup studio and gearing calculator, based on real game data.',
     'If this tool helps you, <a>subscribing to my YouTube channel</a> helps me a lot.', 'Changelog',
-    'Issues and feedback', 'Language', 'Open Setups', 'Close', 'News']) {
+    'Issues and feedback', 'Language', 'Close', 'News',
+    // the bar about the Gearing calculator tab (js/news.js)
+    'The gearing calculator you used before is still here.',
+    'It is now the second tab of every car and shows the same setup as the Setups tab.',
+    'Get the {0} for the full experience.', 'companion app', 'Open the gearing calculator']) {
     assert.ok(used.has(key), key);
   }
-  assert.ok([...used].some(k => k.startsWith('New: every car now has a Setups tab.')));
+  assert.ok(![...used].some(k => k.startsWith('New: every car now has a Setups tab.') || k === 'Open Setups'), 'the old bar is gone');
 });
 
 // --- the scanner's plain count and imports (round 86) ------------------------------------------------

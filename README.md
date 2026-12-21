@@ -1125,7 +1125,7 @@ a language of `LANGS`.
 | `tools/langKeys.mjs` | Lists every key the site uses and checks the language files against it; `--write` brings them in line. |
 | `tools/build_game_labels.mjs` | Writes `lang/<code>.game.json` from the installed game, with `tools/game_strings.mjs` (the reader of the game's pak and string tables) and `tools/game-label-keys.json` (each label's key in the game). See *Languages*, *The game's labels*. |
 | `js/theme.js` | Light and dark theme toggle, shared by every page. |
-| `js/news.js` | The one-time bar about the Setups tab, on every page that is not a Setups page. Gone for good once closed, followed or after any Setups page opens. It counts `news-setups-open` (the link) and `news-setups-close` (the close button). |
+| `js/news.js` | The one-time bar that says the gearing calculator is still there, as the second tab of every car, and links the companion app's latest release (`GET_APP`, which the Setups tab's Get the app uses too). On every page but a gears page, until 1 March 2027 (`END`). Gone for good once closed, once its link to the gearing calculator (on a car's other pages) is followed, or after any gears page opens (`acr-setup-studio-news-gearing`). It counts `news-gearing-open` (the link to the gearing calculator), `news-gearing-close` (the close button) and `news-gearing-companion` (the companion app's link, which leaves the bar as it is). |
 | `js/svg.js` | SVG helpers. |
 | `js/charts/*.js` | One file per chart: a pure `layout()` and a `render()`. |
 | `js/tracking.js` | GoatCounter event wrapper, deduped and queued until the script loads; each event carries its own page's address as the referrer. |
