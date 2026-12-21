@@ -382,7 +382,7 @@ test('app.js: showing and taking gearing share nothing and count nothing; only a
 
 test('setups/page.js: applying gearing shares nothing and counts nothing; boot shares only after applying', () => {
   const src = source('js/setups/page.js');
-  for (const head of ['function applyGearing(rec) {', 'function takeGearing(rec) {', 'function restoreCurrent(kept) {']) {
+  for (const head of ['function applyGearing(rec) {', 'function takeGearing(rec) {', 'function restoreCurrent(kept) {', 'function followKept(rec) {']) {
     const body = bodyOf(src, head);
     assert.doesNotMatch(body, /shareGearing\(|publishGearing\(|trackEvent\(/, head);
   }
@@ -445,4 +445,97 @@ test('setups/page.js: a default setup standing in for the kept save setup applie
   assert.ok(r > 0 && s > r && a > s, 'cleared after restoring, before applying');
   assert.match(load, /if \(S\.current === shown\.current\) \{[^\n]*\n\s*if \(standIn\) \{ rememberCurrent\(\); shareGearing\(\); \}\s*return;/);
   assert.match(src, /import \{[^}]*\bkeptInSaveOnly\b[^}]*\bsameGearing\b[^}]*\} from '\.\.\/gearSync\.js'|import \{[^}]*\bsameGearing\b[^}]*\bkeptInSaveOnly\b[^}]*\} from '\.\.\/gearSync\.js'/);
+});
+
+// ------------------------------------------------------------------ setups/page.js: gearing from another browser tab
+
+/** The Setups page's functions that take gearing from another browser tab, run on the Lancia Stratos with the browser's
+ *  storage, the document and the rest of the page stood in for. The setup on screen: its Tarmac default. */
+async function setupsPage({ kept, replay = null, standIn = null, mine = [] } = {}) {
+  const src = source('js/setups/page.js');
+  const fn = name => {
+    const at = src.indexOf(`\nfunction ${name}(`);
+    assert.ok(at >= 0, name);
+    return src.slice(at, src.indexOf('\n}\n', at) + 2);
+  };
+  const { defaultSetup, ownSetup, keptValues } = await import('../js/setups/setupList.js');
+  const { paramsForSurface, runSetupOwn, startCompound } = await import('../js/setups/runsetup.js');
+  const { readRunSetup } = await import('../js/setups/runfile.js');
+  const { changed, settle } = await import('../js/setups/model.js');
+  const { sameSetup } = await import('../js/setups/reference.js');
+  const data = setupsOf('lancia-stratos');
+  const paramsFor = surface => paramsForSurface(data.params, surface);
+  const S = { data, mine, links: [], ref: null, replay, notes: {}, errors: {}, saved: '', saveName: null, linkMsg: 'x' };
+  const setupOf = s => (s.kind === 'default' ? defaultSetup(data, s.key) : ownSetup(data, paramsFor, S.mine, s.key));
+  const tarmac = setupOf({ kind: 'default', key: data.setups[0].name });
+  S.current = { kind: 'default', key: data.setups[0].name, ...tarmac, base: { ...tarmac.values } };
+  S.compound = startCompound(data, 'Tarmac');
+  const writes = [], drawn = [];
+  const names = ['S', 'slug', 'readCurrent', 'writeCurrent', 'sameSetup', 'standIn', 'runSetupOwn', 'readRunSetup', 'runCar',
+    'runSetupAsOwn', 'addLink', 'setupOf', 'keptValues', 'paramsFor', 'compoundFor', 'P', 'applyToSetups', 'compoundForSurface',
+    'settle', 'sameGearing', 'forgetShareFallback', 'renderAll', 'anchored', 'document', 'console'];
+  const page = new Function(...names, `const setupLocked = () => Boolean(S.replay);
+${['keptSource', 'followKept', 'takeGearing', 'applyGearing', 'restoreCurrent', 'rememberCurrent'].map(fn).join('')}
+return { takeGearing, followKept };`)(S, 'lancia-stratos', () => (kept ? JSON.parse(JSON.stringify(kept)) : null), (_, v) => writes.push(JSON.parse(JSON.stringify(v))),
+    sameSetup, standIn, runSetupOwn, readRunSetup, () => ({}), e => e, () => {}, setupOf, keptValues, paramsFor, s => startCompound(data, s),
+    () => paramsFor(S.current.surface), applyToSetups, compoundForSurface, settle, sameGearing, () => {}, () => drawn.push(S.current.key),
+    (_, f) => f(), { getElementById: () => null }, console);
+  const unsaved = () => changed(paramsFor(S.current.surface), S.current.values, S.current.base).size;
+  return { S, page, writes, drawn, unsaved, data, paramsFor, startCompound };
+}
+
+test('setups/page.js: gearing for the setup on screen is applied as before; a pick of another setup elsewhere is followed, not undone', async () => {
+  const p0 = await setupsPage();
+  const [x, y] = p0.data.setups;
+  const yRec = recordFromSetups(p0.paramsFor('Gravel'), y.values, p0.startCompound(p0.data, 'Gravel'));
+  // the same setup kept (this page wrote it): the gearing is applied to it, as changes, and kept
+  const same = await setupsPage({ kept: { kind: 'default', key: x.name, values: x.values } });
+  same.page.takeGearing(yRec);
+  assert.equal(same.S.current.key, x.name);
+  assert.ok(same.unsaved() > 0, 'the gear set shows as a change');
+  assert.deepEqual(same.writes.map(w => w.key), [x.name]);
+  // another setup kept (the Gearing calculator tab picked it): shown as a boot on it shows it, nothing changed, nothing
+  // written; the reference that is now the setup on screen stops being one when drawn (refSetup), as after a pick
+  const kept = { kind: 'default', key: y.name, values: y.values, compound: p0.startCompound(p0.data, 'Gravel') };
+  const other = await setupsPage({ kept });
+  other.page.takeGearing(yRec);
+  assert.deepEqual([other.S.current.kind, other.S.current.key, other.unsaved()], ['default', y.name, 0]);
+  assert.deepEqual(other.writes, [], 'the setup it showed is not written back');
+  assert.deepEqual(other.drawn, [y.name]);
+  assert.equal(other.S.linkMsg, '');
+  // the same with no gearing at all (a pick whose gearing was shared already, onCurrentChange)
+  const quiet = await setupsPage({ kept });
+  assert.equal(quiet.page.followKept(null), true);
+  assert.deepEqual([quiet.S.current.key, quiet.unsaved(), quiet.writes.length], [y.name, 0, 0]);
+});
+
+test('setups/page.js: another setup kept that this page cannot show now: nothing applied, nothing written', async () => {
+  const data = setupsOf('lancia-stratos');
+  const [x, y] = data.setups;
+  const yRec = recordFromSetups(data.params, y.values, 'GravelSoft');
+  const cases = {
+    'a run locks the setup': { kept: { kind: 'default', key: y.name, values: y.values }, replay: { cols: {} } },
+    'a default stands in for a kept save setup': { kept: { kind: 'save', key: '1Alpha', values: {} }, standIn: { rec: null } },
+    'an own setup this page does not list': { kept: { kind: 'save', key: '1Alpha', values: {} } },
+    'a default the car does not have': { kept: { kind: 'default', key: 'Gone', values: y.values } },
+  };
+  for (const [why, opts] of Object.entries(cases)) {
+    const p = await setupsPage(opts);
+    const before = JSON.stringify(p.S.current.values);
+    p.page.takeGearing(yRec);
+    assert.deepEqual([p.S.current.key, JSON.stringify(p.S.current.values), p.writes.length, p.drawn.length], [x.name, before, 0, 0], why);
+  }
+});
+
+test('setups/page.js: Close and the game\'s file read on load follow the kept setup too; a pick elsewhere of the same gearing is followed', () => {
+  const src = source('js/setups/page.js');
+  const close = bodyOf(src, 'function closeReplay() {');
+  assert.match(close, /const rec = readSharedGearing\(slug\);\n {2}if \(!followKept\(rec\)\) \{\n {4}applyGearing\(rec\);\n {4}if \(!standIn\) \{ rememberCurrent\(\); shareGearing\(\); \}\n {2}\}\n {2}renderAll\(\);/);
+  assert.ok(close.indexOf('S.replay = null;') < close.indexOf('followKept('), 'unlocked first');
+  const load = bodyOf(src, 'async function connectOnLoad(kept) {');
+  const reread = load.indexOf('kept = readCurrent(slug) ?? kept;');
+  assert.ok(reread > load.indexOf('await connectCompanion(') && reread < load.indexOf('restoreCurrent(kept);'));
+  assert.match(bodyOf(src, 'async function boot() {'), /onSharedGearing\(slug, takeGearing\);\n[^\n]*\n {2}onCurrentChange\(slug, \(\) => followKept\(null\)\);/);
+  assert.match(bodyOf(src, 'function takeGearing(rec) {'), /\{\n {2}if \(followKept\(rec\)\) return;\n {2}const ids = applyGearing\(rec\);/);
+  assert.doesNotMatch(bodyOf(src, 'function followKept(rec) {'), /confirm\(|rememberCurrent\(|shareGearing\(|trackEvent\(/);
 });

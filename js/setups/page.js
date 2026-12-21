@@ -41,7 +41,7 @@ import { decodeShare, encodeShare } from './sharelink.js';
 import { WHEELS, buildReplay, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
 import { axleValues, cap, compoundOf, measuresOf, prepareCar, rakeOf, replayGiven, rodOf, setupFor } from './given.js';
 import { applyToSetups, compoundForSurface, isGearingParam, keptInSaveOnly, onChange as onSharedGearing,
-  publish as publishGearing, read as readSharedGearing, readCurrent, recordFromSetups,
+  onCurrentChange, publish as publishGearing, read as readSharedGearing, readCurrent, recordFromSetups,
   sameGearing, writeCurrent } from '../gearSync.js';
 // as trackEvent: `track` is also the stage of a setup in this file (saveToGame, pick)
 import { track as trackEvent } from '../tracking.js';
@@ -152,6 +152,8 @@ async function boot() {
   if (S.game.replay) tabRunKey = claimTab(S.game.replay.carModel);
   if (S.game.replay && !linked) restoreReplay().catch(e => console.error(e));
   onSharedGearing(slug, takeGearing);
+  // a pick in another browser tab of a setup whose gearing is the one shared already publishes no gearing
+  onCurrentChange(slug, () => followKept(null));
   // Back or Forward from the bfcache does not boot again
   window.addEventListener('pageshow', e => { if (e.persisted) takeGearing(readSharedGearing(slug)); });
   // the app is looked for on load only after a Connect click worked on an earlier visit; in the
@@ -232,8 +234,46 @@ function applyGearing(rec) {
   return changedIds;
 }
 
-/** Gearing published by the Gearing tab while this page is open: applied and shown. */
+/** The kept setup (gearSync.js readCurrent's) as a list source { kind, key }, by restoreCurrent's rule: a run file's or a
+ *  link's by the key of the setup kept with it. Null when nothing usable is kept. */
+function keptSource(kept) {
+  if (!kept || !['default', 'save', 'run', 'link'].includes(kept.kind) || typeof kept.key !== 'string') return null;
+  if (kept.kind !== 'run' && kept.kind !== 'link') return { kind: kept.kind, key: kept.key };
+  try {
+    const own = runSetupOwn(readRunSetup(kept.setup), runCar());
+    return own ? { kind: kept.kind, key: own.key } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Another browser tab made another setup the kept one (a pick on the Gearing calculator tab, or on another Setups tab):
+ * this page shows it as a boot on it would (restoreCurrent, then the gearing `rec` applied, then drawn), without a
+ * question (the other tab asked, against the values this page kept) and without writing the setup it showed back. When
+ * this page cannot show it now (a run locks the setup, a default stands in for a kept save setup, the list does not have
+ * it), it applies nothing and writes nothing: Close (closeReplay) and the game's file read on load (connectOnLoad) read
+ * the kept setup again. -> true when the kept setup is another one (the caller does nothing more); false when it is the
+ * one on screen, or nothing usable is kept.
+ */
+function followKept(rec) {
+  const kept = readCurrent(slug);
+  const src = keptSource(kept);
+  if (!src || !S.current || sameSetup(src, S.current)) return false;
+  if (setupLocked() || standIn) return true;
+  const was = S.current;
+  restoreCurrent(kept);
+  if (S.current === was) return true; // not in this page's list
+  S.linkMsg = ''; // as a pick
+  forgetShareFallback(); // the setup on screen changed (rememberCurrent does it on a pick)
+  applyGearing(rec);
+  renderAll(); // a reference that is now the setup on screen stops being one (refSetup), as after a pick
+  return true;
+}
+
+/** Gearing published by the Gearing tab while this page is open: applied and shown, on the setup the browser keeps. */
 function takeGearing(rec) {
+  if (followKept(rec)) return;
   const ids = applyGearing(rec);
   if (!ids) return;
   const field = ids.find(id => document.getElementById(`in-${id}`));
@@ -644,6 +684,8 @@ async function connectOnLoad(kept) {
   const shown = { current: S.current, values: S.current?.values, compound: S.compound };
   if (!connectsOnLoad(await permissionState(navigator.permissions), location.hostname)) return;
   await connectCompanion({ click: false });
+  // the setup kept now: another browser tab may have picked one while a default stood in (followKept)
+  kept = readCurrent(slug) ?? kept;
   if (S.comp.state !== 'connected' || !kept || !S.current) return;
   const untouched = S.current === shown.current && S.current.values === shown.values && S.compound === shown.compound;
   if (!untouched || (S.current.kind === kept.kind && S.current.key === kept.key)) return;
@@ -3539,9 +3581,13 @@ function closeReplay() {
   forgetKeptReplay();
   SIM.dirty = true; // press and lift draws the car at once
   // the setup is no longer locked: the Gearing tab's gearing, not applied while the run was loaded, is read and
-  // applied as at the page's start (boot), so the two tabs agree again
-  applyGearing(readSharedGearing(slug));
-  if (!standIn) { rememberCurrent(); shareGearing(); }
+  // applied as at the page's start (boot), so the two tabs agree again; on the setup the browser keeps, when another
+  // browser tab picked another one meanwhile (followKept)
+  const rec = readSharedGearing(slug);
+  if (!followKept(rec)) {
+    applyGearing(rec);
+    if (!standIn) { rememberCurrent(); shareGearing(); }
+  }
   renderAll();
 }
 

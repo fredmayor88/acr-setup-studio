@@ -4226,7 +4226,8 @@ test('drive round 65: one shared question, true exactly while a run is loaded, a
   assert.match(src, /\nconst setupLocked = \(\) => Boolean\(S\.replay\);/);
   assert.equal(src.split('const setupLocked =').length, 2, 'defined once');
   // asked in these places and nowhere else: the list, Save setup… and its dialog are not gated
-  assert.deepEqual(askers('setupLocked()').sort(), ['applyGearing', 'control', 'renderEditor', 'scrubbable', 'setLive', 'setValue', 'tyrePicker']);
+  // followKept: another browser tab's pick is not shown while a run is loaded (Close reads it again)
+  assert.deepEqual(askers('setupLocked()').sort(), ['applyGearing', 'control', 'followKept', 'renderEditor', 'scrubbable', 'setLive', 'setValue', 'tyrePicker']);
   for (const name of ['pick', 'renderList', 'renderStatus', 'saveClicked', 'openSaveDialog', 'selectRunSetup', 'showSaved']) {
     assert.doesNotMatch(body(name), /setupLocked/, name);
   }
@@ -4311,7 +4312,7 @@ test('drive round 65: the lock goes on and off with the run, the editor drawn ag
   assert.ok(set > 0 && errors > set && drawn > errors, 'an unfinished text\'s error is dropped, then the editor is drawn locked');
   assert.match(src, /\nfunction renderAll\(\) \{[^]*?renderEditor\(\);/);
   const close = body('closeReplay');
-  const cleared = close.indexOf('S.replay = null;'), applied = close.indexOf('applyGearing(readSharedGearing(slug));');
+  const cleared = close.indexOf('S.replay = null;'), applied = close.indexOf('applyGearing(rec);');
   const shared = close.indexOf('if (!standIn) { rememberCurrent(); shareGearing(); }'), redrawn = close.lastIndexOf('renderAll();');
   assert.ok(cleared > 0 && applied > cleared && shared > applied && redrawn > shared, 'unlocked, the shared gearing applied as at the start, then drawn');
   assert.equal(close.split('applyGearing(').length, 2, 'applied once, after the lock is off');
@@ -7321,7 +7322,8 @@ const pageConst = name => src.match(new RegExp(`\\nconst ${name} = [^\\n]*\\n`))
 const TAB_NAMES = ['store', 'sessionStorage', 'navigator', 'S', 'REPLAY_KEPT_VERSION', 'readRunSetup', 'appVersionText', 'useReplay',
   'console', 'renderAll', 'RP', 'DF', 'RL', 'SIM', 'CLICKS', 'PRESSES', 'document', 'stopStepRepeat', 'cancelAnimationFrame',
   'setMapDragCursor', 'hideChartTip', 'closeBoxHelps', 'applyGearing', 'readSharedGearing', 'slug', 'standIn', 'rememberCurrent',
-  'shareGearing', 'carTipPlace', 'replayRun', 'OWN_LOCK_WAIT_MS', 'AbortSignal', 'showGGAuto', 'sentColumns']; // drive round 147: showGGAuto
+  'shareGearing', 'carTipPlace', 'replayRun', 'OWN_LOCK_WAIT_MS', 'AbortSignal', 'showGGAuto', 'sentColumns', // drive round 147: showGGAuto
+  'followKept']; // the setup kept in another browser tab: the same one here
 // fix round 1: `wait` stands in for OWN_LOCK_WAIT_MS (the suite does not wait a full second), `abortSignal` for AbortSignal
 const makeTab = ({ store, session, navigator, carModel = 'c', wait = 20, abortSignal = AbortSignal }) => {
   const shown = [];
@@ -7333,7 +7335,7 @@ ${body('forgetKeptReplay')}\n${body('closeReplay')}
 return { start: () => { tabRunKey = claimTab(S.game.replay.carModel); return tabRunKey; }, keep: keepReplay, restore: restoreReplay, close: closeReplay };`;
   const t = pageFunction(...TAB_NAMES, code)(store, session, navigator, S, 1, () => null, a => a, r => { S.replay = r; shown.push(r); },
     { warn: noop, error: noop }, noop, {}, {}, {}, {}, [], [], { getElementById: () => null }, noop, noop, noop, noop, noop, noop, noop, 'slug', null,
-    noop, noop, null, 0, wait, abortSignal, noop, c => c);
+    noop, noop, null, 0, wait, abortSignal, noop, c => c, () => false);
   return { ...t, S, shown, load: (track, started = 5) => { S.replay = { cols: { n: 1 }, setup: null, run: { track, started: new Date(started), app: null } }; t.keep(); } };
 };
 const keptRun = (carModel, track, keptAt) => ({ version: 1, carModel, track, started: 5, cols: { n: 1 }, setup: null, app: null, ...(keptAt === undefined ? {} : { keptAt }) });
