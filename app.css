@@ -425,8 +425,18 @@ header:has(.tabs) .subs .sub{margin:0 0 3px}
 a.act{text-decoration:none}
 
 .setgrid{display:grid;grid-template-columns:250px minmax(0,1fr);gap:26px;align-items:start}
-.setgrid.collapsed{grid-template-columns:96px minmax(0,1fr)}
 .setgrid.collapsed .listbody{display:none}
+/* folded, on a window wider than 900 px (both tabs): one column, so the content is as wide as the page. The list takes no
+   column and no row: it shares the content's cell, 0 px wide, and its toggle is a slim upright tab in the page's left
+   padding (.wrap's 28 px; at most 24 px wide, 2 px clear of the content), kept in view while the page scrolls (the list is
+   sticky). The words run top to bottom; Chinese and Japanese stand upright */
+@media (min-width:901px){
+  .setgrid.collapsed{grid-template-columns:minmax(0,1fr)}
+  .setgrid.collapsed > *{grid-area:1 / 1}
+  .setgrid.collapsed > .setlist{width:0;max-height:none;overflow:visible;z-index:1}
+  .setgrid.collapsed .listtoggle{position:absolute;top:0;right:2px;width:22px;margin:0;padding:10px 0;
+    line-height:20px;writing-mode:vertical-rl;white-space:nowrap}
+}
 .setlist{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto;font-size:13px}
 .listtoggle{font:inherit;font-size:11.5px;color:var(--muted-text);background:none;border:1px solid var(--line);
   border-radius:2px;padding:5px 10px;cursor:pointer;margin-bottom:10px}

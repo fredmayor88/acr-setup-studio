@@ -90,3 +90,48 @@ test('the Setups page reads its setups and draws its tiles through this module',
   assert.match(page, /return tile\(h, \{ title, sub, warn, on, actions, cls, key, /);
   assert.match(page, /const \{ sub, warn \} = ownLines\(s, \{ stage: stageName\(s\.track\), gameVersion: S\.data\.gameVersion, bad \}\);/);
 });
+
+test('folded, on a wide window, the list takes no width on either tab: one column, the toggle a slim upright tab in the page\'s left padding', () => {
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  const at = css.indexOf('\n@media (min-width:901px){\n  .setgrid.collapsed{');
+  assert.ok(at >= 0, 'the folded rules, for windows wider than 900 px only');
+  const block = css.slice(at, css.indexOf('\n}', at + 1));
+  const rule = sel => { const i = block.indexOf(`\n  ${sel}{`); assert.ok(i >= 0, sel); return block.slice(i + sel.length + 4, block.indexOf('}', i)); };
+  assert.equal(rule('.setgrid.collapsed'), 'grid-template-columns:minmax(0,1fr)', 'one column: the content as wide as the page');
+  assert.equal(rule('.setgrid.collapsed > *'), 'grid-area:1 / 1', 'the list shares the content\'s cell: no column, no row of its own');
+  assert.equal(rule('.setgrid.collapsed > .setlist'), 'width:0;max-height:none;overflow:visible;z-index:1');
+  const toggle = rule('.setgrid.collapsed .listtoggle');
+  assert.match(toggle, /^position:absolute;top:0;right:2px;width:22px;margin:0;padding:10px 0;\s*line-height:20px;writing-mode:vertical-rl;white-space:nowrap$/);
+  const px = name => Number(toggle.match(new RegExp(`(?:^|;)${name}:(\\d+)px`))[1]);
+  const pad = Number(css.match(/\n\.wrap\{max-width:1180px;margin:0 auto;padding:0 (\d+)px 80px\}/)[1]);
+  assert.ok(px('width') <= 24 && px('right') + px('width') <= pad, 'at most 24 px wide, inside the 28 px padding: it covers no content');
+  // still the list's sticky box (it stays in view), and the open list and the narrow window as they were
+  assert.match(css, /\n\.setlist\{position:sticky;top:14px;/);
+  assert.match(css, /\n\.setgrid\{display:grid;grid-template-columns:250px minmax\(0,1fr\);gap:26px;align-items:start\}/);
+  assert.match(css, /\n {2}\.setgrid,\.setgrid\.collapsed\{grid-template-columns:minmax\(0,1fr\)\}\n {2}\.setlist\{position:static;max-height:none\}/);
+  assert.doesNotMatch(css, /grid-template-columns:96px/);
+  // the class names are the ones on the page: the grid and the list (Setups: layout; Gearing calculator: the generated
+  // page), the toggle and the list's body (both tabs draw them), the folded class (both tabs set it on #grid)
+  const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
+  const gear = readFileSync(new URL('../js/setups/gearList.js', import.meta.url), 'utf8');
+  assert.match(page, /h\('div', \{ class: 'setgrid', id: 'grid' \},\n\s*h\('aside', \{ class: 'setlist', id: 'list' \}\),/);
+  assert.match(readFileSync(new URL('../lancia-stratos/gears/index.html', import.meta.url), 'utf8'),
+    /<div class="setgrid" id="grid">\n {4}<aside class="setlist" id="list"><\/aside>/);
+  for (const src of [page, gear]) {
+    assert.match(src, /listToggle\(h, /);
+    assert.match(src, /h\('div', \{ class: 'listbody' \},/);
+  }
+  assert.match(page, /\$\('#grid'\)\.classList\.toggle\('collapsed', !listOpen\);/);
+  assert.match(page, /const g = \$\('#grid'\); g\.classList\.toggle\('collapsed'\);/);
+  assert.match(gear, /grid\.classList\.toggle\('collapsed', startsCollapsed\(/);
+  assert.match(gear, /function toggled\(\) \{\n {4}grid\.classList\.toggle\('collapsed'\);/);
+  // the toggle stays a button with aria-expanded (listToggle, above)
+});
+
+test('the toggle\'s two texts are in every language: upright Chinese and Japanese read as they are', () => {
+  for (const l of ['de', 'es', 'fr', 'it', 'ja', 'zh']) {
+    const t = JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
+    assert.match(t['Setups ›'], /›$/, l);
+    assert.match(t['‹ Hide'], /^‹/, l);
+  }
+});

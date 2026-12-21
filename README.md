@@ -464,7 +464,9 @@ shares nothing. Values applied from the other tab are not counted as events.
 The Gearing calculator tab has the same list of setups at its left as the Setups tab (`js/setups/gearList.js`,
 drawing with `js/setups/setupList.js`, which the Setups tab draws with too): **Game defaults**, then **Your setups**
 in the order of the game's file, with the same **‹ Hide** / **Setups ›** toggle and the same stored choice
-(`acr-setup-studio-setlist`). On a window of 900 px or less the list sits above the charts and starts folded unless
+(`acr-setup-studio-setlist`). On both tabs a folded list takes no width on a window wider than 900 px: the content
+gets the whole page, and **Setups ›** is a slim upright tab in the page's left margin that stays in view while the
+page scrolls. On a window of 900 px or less the list sits above the content; on this tab it starts folded unless
 it was opened. Its tiles only pick a setup: no rename, delete, order or reference setup, and there is no **Save
 setup…** on this tab. The marked tile is the setup the Setups tab shows (`acr-setup-studio-current:<slug>`, else
 the car's first game default); a kept setup the list does not have marks none, and one from a run file or a link
