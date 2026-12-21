@@ -233,7 +233,7 @@ from one Assetto Corsa Rally release to the next.">
       <span class="sep" aria-hidden="true">·</span>
       <a class="crumb" href="{root}"><span class="chev" aria-hidden="true">‹</span>All cars</a>
       <span class="sep" aria-hidden="true">·</span>
-      <a class="crumb" href="../gears/">Gearing charts</a>
+      <a class="crumb" href="../gears/">Gearing calculator</a>
       {theme_button}
     </div>
     <h1>{name} — changelog</h1>

@@ -561,7 +561,7 @@ Assetto Corsa Rally: layout, gearing settings, final drive formula and measureme
       <span class="sep" aria-hidden="true">·</span>
       <a class="crumb" href="{root}"><span class="chev" aria-hidden="true">‹</span>All cars</a>
       <span class="sep" aria-hidden="true">·</span>
-      <a class="crumb" href="../gears/">Gearing charts</a>
+      <a class="crumb" href="../gears/">Gearing calculator</a>
       {theme_button}
     </div>
     <h1>{name} — drivetrain</h1>

@@ -445,9 +445,9 @@ To try it locally: start the app with `--dev` (it then also answers `http://loca
 The Setups and Gearing calculator tabs of a car show the same gearing: the gear set, the final drive (the
 Primary Gear and each differential ratio the Gearing calculator tab shows, matched by the Setups label and
 the gear's name, e.g. `65//19`) and the tyre (the **Tyres fitted** compound against the Gearing
-surface: Tarmac Soft, Medium and Hard are dry tarmac, Tarmac Wet wet tarmac, Tarmac Winter winter
-tarmac, the gravel compounds gravel, Snow (Studs) snow; Tarmac Snow has no Gearing tyre and leaves
-the Gearing surface as it is). A change on one tab shows on the other when switching tabs, and
+calculator surface: Tarmac Soft, Medium and Hard are dry tarmac, Tarmac Wet wet tarmac, Tarmac Winter winter
+tarmac, the gravel compounds gravel, Snow (Studs) snow; Tarmac Snow has no Gearing calculator tyre and leaves
+the Gearing calculator surface as it is). A change on one tab shows on the other when switching tabs, and
 at once when both are open in two browser tabs. Nothing else is shared (rolling factor, rev
 floor, ceiling and limit, units).
 

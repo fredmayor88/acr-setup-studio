@@ -170,7 +170,7 @@ test('a car page header: the wordmark links home, then a dot and ‹ All cars, t
     assert.ok(gears.includes('<span class="sep" aria-hidden="true">·</span>'), d);
     const dt = read(`${d}/drivetrain/index.html`);
     assert.deepEqual(brandrow(dt), ['a.brand=ACR Setup Studio', 'span.sep=·', BACK, 'span.sep=·',
-      'a.crumb=Gearing charts', 'button.theme=DarkLight'], d);
+      'a.crumb=Gearing calculator', 'button.theme=DarkLight'], d);
   }
 });
 

@@ -275,7 +275,7 @@ class Pages(unittest.TestCase):
                               '      <a class="crumb" href="../../"><span class="chev" '
                               'aria-hidden="true">‹</span>All cars</a>\n'
                               '      <span class="sep" aria-hidden="true">·</span>\n'
-                              '      <a class="crumb" href="../gears/">Gearing charts</a>\n'
+                              '      <a class="crumb" href="../gears/">Gearing calculator</a>\n'
                               '      <button class="theme" type="button">', row)
                 self.assertIn('href="../../app.css"', html)
                 self.assertIn('<script type="module" src="../../js/drivetrain.js"></script>', html)
