@@ -458,6 +458,28 @@ A gearing link (a hash someone shared or pasted) wins over what is stored, and i
 Otherwise the Gearing calculator tab shares only a change made on it: a first visit, or a reload of one,
 shares nothing. Values applied from the other tab are not counted as events.
 
+### The list of setups on the Gearing calculator tab
+
+The Gearing calculator tab has the same list of setups at its left as the Setups tab (`js/setups/gearList.js`,
+drawing with `js/setups/setupList.js`, which the Setups tab draws with too): **Game defaults**, then **Your setups**
+in the order of the game's file, with the same **‹ Hide** / **Setups ›** toggle and the same stored choice
+(`acr-setup-studio-setlist`). On a window of 900 px or less the list sits above the charts and starts folded unless
+it was opened. Its tiles only pick a setup: no rename, delete, order or reference setup, and there is no **Save
+setup…** on this tab. The marked tile is the setup the Setups tab shows (`acr-setup-studio-current:<slug>`, else
+the car's first game default); a kept setup the list does not have marks none, and one from a run file or a link
+gets a tile of its own, first.
+
+A pick makes that setup the one kept for the car, with its own values and its tyres, shares its gearing and shows
+it, as a pick on the Setups tab and a return here would. When the setup kept has changes that are not saved (its
+kept values and the gearing shared since, against its own values; the tyres never count), the page asks first,
+with the same question as the Setups tab. The player's own setups are read from the save file the Setups tab keeps
+in the browser, or from the companion app when the Setups tab connected to it before and the browser asks nothing.
+This tab only reads: it shows nothing of the connection, writes no file and says nothing when a read fails; the
+list then says to open the Setups tab to list them.
+
+It sends two events through `js/tracking.js`, each at most once per page view: `gearing-pick-default` and
+`gearing-pick-own` (a setup picked from the list: a game default, or any other).
+
 ### What differs from car to car
 
 - **Rest position.** On 18 cars the loaded weight is within 90 kg of what the car's own spring and
@@ -1070,6 +1092,8 @@ a language of `LANGS`.
 | `js/state.js` | Page state and the URL hash. Pure. |
 | `js/setups/sharelink.js` | The Setups tab's Share setup link: writing and reading a link that holds a setup, and the table of the settings' keys in it, which only grows. Pure. |
 | `js/setups/page.js` | Setups tab wiring: the list of setups, the editor, the measurements, the 3D view's panels, the companion line, the replay of a run. |
+| `js/setups/setupList.js` | The list of setups both tabs show: how a game default and an own setup are read, the lines under a tile's name, the toggle and the tile. No page state; each page hands over its own element maker. |
+| `js/setups/gearList.js` | The list of setups on the Gearing calculator tab: the current setup, the question before a pick, what a pick keeps and shares, the own setups read from the browser's copy of the save file or the companion app (read only). |
 | `js/setups/model.js` | Setup values: formatting, parsing, the check against the car's legal values, and the options that depend on another choice. No DOM. |
 | `js/setups/kinematics.js` | The suspension's kinematics, from the game's own joint list. Pure. |
 | `js/setups/derived.js` | The measurements a setup turns into: where the car rests, ride height, the floor, the bump stops' force. Pure. |
@@ -1104,7 +1128,7 @@ a language of `LANGS`.
 | `js/svg.js` | SVG helpers. |
 | `js/charts/*.js` | One file per chart: a pure `layout()` and a `render()`. |
 | `js/tracking.js` | GoatCounter event wrapper, deduped and queued until the script loads; each event carries its own page's address as the referrer. |
-| `js/app.js` | Gearing calculator page wiring. |
+| `js/app.js` | Gearing calculator page wiring; on a car with a Setups tab it builds the charts beside the list of setups (`js/setups/gearList.js`). |
 | `js/drivetrain.js` | The drivetrain pages' theme toggle and tracking (`read-drivetrain-workings`, promo and issues clicks). |
 | `app.css` | Shared styles. |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The site icon: a rev dial in the site's colours. The PNGs are rendered from the SVG (32 and 180 px) for browsers and home screens that don't take SVG. |

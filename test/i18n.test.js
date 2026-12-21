@@ -1015,7 +1015,7 @@ test('no module that imports tr has another variable named tr, which would hide 
     .filter(f => /^import \{[^}]*\btr\b[^}]*\} from '\.\.?\/i18n\.js'/m.test(read(f)));
   assert.deepEqual(importers, ['js/app.js', 'js/barSummary.js', 'js/charts/finalDrive.js', 'js/charts/ladder.js',
     'js/charts/powerTorque.js', 'js/charts/shiftPoints.js', 'js/charts/speedRevs.js', 'js/footer.js',
-    'js/gearing.js', 'js/news.js', 'js/settingsText.js', 'js/setups/companion.js', 'js/setups/model.js',
+    'js/gearing.js', 'js/news.js', 'js/settingsText.js', 'js/setups/companion.js', 'js/setups/gearList.js', 'js/setups/model.js',
     'js/setups/page.js', 'js/setups/reference.js', 'js/setups/savefile.js', 'js/setups/setupList.js', 'js/setups/telemetry.js', 'js/setups/view3d.js', 'js/sitefooter.js', 'js/state.js',
     'js/subtitle.js', 'js/theme.js']);
   for (const f of importers) {
@@ -1591,6 +1591,8 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['The kept setup from a run file or a link could not be restored:', 'console warning text'],
   ['The save file could not be kept in the browser:', 'console warning text'],
   ['The link could not be read:', 'console warning text'],
+  ['The kept setup from a run file or a link could not be read:', 'console warning text'], // gearList.js
+  ['The list of setups could not be shown:', 'console warning text'], // gearList.js
   ['The saved setup could not be shown:', 'console warning text'],
   ['The run could not be kept in the browser:', 'console warning text'],
   ['The kept run could not be shown:', 'console warning text'],

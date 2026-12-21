@@ -20,6 +20,7 @@ import { currentTheme, onThemeChange } from './theme.js';
 import { applyToGearing, onChange as onSharedGearing, publish as publishGearing,
   read as readSharedGearing, recordChanges, recordFromGearing } from './gearSync.js';
 import { track } from './tracking.js';
+import { startGearList } from './setups/gearList.js';
 import { coarseClick, isTap, leaveRedraws, movesHover, slopInViewBox, touchStep } from './hover.js';
 import * as powerTorque from './charts/powerTorque.js';
 import * as finalDrive from './charts/finalDrive.js';
@@ -27,8 +28,12 @@ import * as ladder from './charts/ladder.js';
 import * as shiftPoints from './charts/shiftPoints.js';
 import * as speedRevs from './charts/speedRevs.js';
 
-const root = document.getElementById('app');
-const slug = root.dataset.car;
+const app = document.getElementById('app');
+const slug = app.dataset.car;
+// A car with a Setups tab has the list of its setups at the left (js/setups/gearList.js), in a grid whose other
+// column holds everything this file builds; any other car has it all in #app.
+const column = document.getElementById('gearmain');
+const root = column ?? app;
 // The site root, from where this module sits (js/), so data resolves the same however deep
 // the page that loads it is (<slug>/gears/ today).
 const SITE = new URL('../', import.meta.url);
@@ -828,3 +833,9 @@ async function main() {
 }
 
 main();
+
+// The setup list: a pick shows its gearing as gearing from the Setups tab is shown (takeShared), once the page is built.
+if (column) {
+  startGearList({ slug, grid: document.getElementById('grid'), list: document.getElementById('list'),
+    show: rec => { if (controls) takeShared(rec); } });
+}

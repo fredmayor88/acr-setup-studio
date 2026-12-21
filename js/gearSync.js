@@ -291,3 +291,14 @@ export function sameGearing(a, b) {
 export function writeCurrent(slug, current) {
   return setRaw(currentKey(slug), JSON.stringify(current));
 }
+
+/**
+ * Calls `fn(current)` (readCurrent's shape, or null) when another document (the other tab) changes this car's kept
+ * setup; as with onChange, never for this document's own writes. Returns a function that stops it.
+ */
+export function onCurrentChange(slug, fn) {
+  const key = currentKey(slug);
+  const handler = e => { if (e.key === key) fn(parse(e.newValue)); };
+  globalThis.addEventListener?.('storage', handler);
+  return () => globalThis.removeEventListener?.('storage', handler);
+}

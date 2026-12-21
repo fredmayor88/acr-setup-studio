@@ -87,6 +87,20 @@ class SetupsTabs(unittest.TestCase):
                       '      <a href="./" aria-current="page">Gearing calculator</a>\n', with_tabs)
         self.assertNotIn('class="tabs"', E.render_car_page('lancia-stratos', 'Lancia Stratos HF'))
 
+    def test_a_car_with_setups_data_gets_the_list_of_setups_beside_the_charts(self):
+        with_list = E.render_car_page('lancia-stratos', 'Lancia Stratos HF', setups=True)
+        self.assertIn('<div class="wrap gears" id="app" data-car="lancia-stratos">', with_list)
+        self.assertIn('  </header>\n'
+                      '  <div class="setgrid" id="grid">\n'
+                      '    <aside class="setlist" id="list"></aside>\n'
+                      '    <div class="gearmain" id="gearmain"><p class="loading">Loading…</p></div>\n'
+                      '  </div>\n'
+                      '</div>\n', with_list)
+        plain = E.render_car_page('lancia-stratos', 'Lancia Stratos HF')
+        self.assertIn('<div class="wrap" id="app" data-car="lancia-stratos">', plain)
+        self.assertIn('  </header>\n  <p class="loading">Loading…</p>\n</div>\n', plain)
+        self.assertNotIn('setgrid', plain)
+
     def test_the_setups_data_decides(self):
         self.assertTrue(E.has_setups(ROOT, 'lancia-stratos'))
         self.assertTrue(E.has_setups(ROOT, 'mini-cooper-s-1964'))

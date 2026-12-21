@@ -322,7 +322,7 @@ Rally: gear ratios, final drive and power, read from the game files.">
 {analytics}
 </head>
 <body>
-<div class="wrap" id="app" data-car="{slug}">
+<div class="{wrap_class}" id="app" data-car="{slug}">
   <header>
     <div class="brandrow">
       {brand_link}
@@ -333,8 +333,7 @@ Rally: gear ratios, final drive and power, read from the game files.">
     <h1>{name}</h1>
     <p class="sub">{tagline}</p>
 {tabs}  </header>
-  <p class="loading">Loading…</p>
-</div>
+{body}</div>
 <script type="module" src="{root}js/app.js"></script>
 </body></html>
 """
@@ -428,6 +427,17 @@ CAR_TABS = """    <nav class="tabs" aria-label="Pages of this car">
 """
 
 
+# The gears page's body under the header. A car with a Setups page has the list of its setups at the left
+# (js/setups/gearList.js) and everything app.js builds in the column beside it, in a page wide enough for both.
+CAR_BODY = """  <p class="loading">Loading…</p>
+"""
+CAR_BODY_WITH_LIST = """  <div class="setgrid" id="grid">
+    <aside class="setlist" id="list"></aside>
+    <div class="gearmain" id="gearmain"><p class="loading">Loading…</p></div>
+  </div>
+"""
+
+
 # <slug>/setups/: the Setups tab's page. Everything on it is drawn by js/setups/page.js from
 # setups-data/<slug>.json and <slug>.game.json; the shell carries the title, the header and the
 # same tabs with Setups current.
@@ -497,7 +507,7 @@ def render_car_page(slug, name, publish_drivetrain=None, setups=False):
     """The generated shell for one car. Title and h1 are baked in so the page is
     indexable without running the app. `publish_drivetrain` (default
     PUBLISH_DRIVETRAIN_LINKS) adds the crumb to the car's drivetrain page; `setups` adds the
-    Setups and Gearing calculator tabs."""
+    Setups and Gearing calculator tabs and the list of setups beside the charts."""
     if publish_drivetrain is None:
         publish_drivetrain = PUBLISH_DRIVETRAIN_LINKS
     safe = _html.escape(name)
@@ -508,7 +518,9 @@ def render_car_page(slug, name, publish_drivetrain=None, setups=False):
                            theme_head=THEME_HEAD, theme_button=THEME_BUTTON,
                            brand_link=BRAND_LINK.format(root=CAR_ROOT), sep=CRUMB_SEP,
                            all_cars=ALL_CARS_CRUMB.format(root=CAR_ROOT),
-                           drivetrain_crumb=crumb, tabs=CAR_TABS if setups else '')
+                           drivetrain_crumb=crumb, tabs=CAR_TABS if setups else '',
+                           wrap_class='wrap gears' if setups else 'wrap',
+                           body=CAR_BODY_WITH_LIST if setups else CAR_BODY)
 
 
 def render_redirect_page(slug, name, setups=False):

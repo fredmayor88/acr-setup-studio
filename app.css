@@ -484,6 +484,26 @@ a.act{text-decoration:none}
 .setlist .dropline{position:absolute;left:0;right:0;height:2px;background:var(--accent);pointer-events:none}
 .setlist.reordering,.setlist.reordering *{cursor:grabbing;user-select:none}
 
+/* the Gearing calculator tab with the list of setups (js/setups/gearList.js): the page as wide as the list's column and
+   the 1124 px the charts had without it (1180 - 2 x 28 + 250 + 26); the charts' column is a container, so the bar is
+   tightened by that column's width, as it is by the window's under 1180 px (above). Its tiles hold no small buttons. */
+.wrap.gears{max-width:1456px}
+.gearmain{container:gearmain / inline-size;min-width:0}
+.wrap.gears .setlist li .t{padding-right:0}
+@media (min-width:721px){
+  @container gearmain (max-width:1123.98px){
+    .bar{gap:14px}
+    .ratiorow{gap:14px}
+    .bar select{min-width:120px;padding:7px 4px}
+    .copies{gap:6px}
+    .copy{padding:8px 10px}
+    .ctl .floorbox{gap:3px}
+    .ctl .floorbox .floorstep{width:26px}
+    .ctl .floorbox .floorin{width:44px;padding:0 2px}
+    .ctl .floorbox .unit{display:none}
+  }
+}
+
 .setmain section{margin-bottom:34px}
 /* round 148: on its column's edges; page.js (sizeView) places it by its two margins when its side handles moved an edge: the left one
    never left of the column, the right one out to 12 px before the window's visible right edge (a negative right margin). No parent
