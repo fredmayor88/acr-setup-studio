@@ -832,10 +832,25 @@ async function main() {
   });
 }
 
-main();
+// The address as the page opened, before show() writes the page's own hash: a first visit holds no gearing in it.
+const openedWith = location.hash;
+// The gearing of the setup the list marks on a first visit (gearList.js), until the page is built to show it.
+let firstGearing = null;
+
+/** A first visit: no gearing in the address and nothing the Setups tab shared, so the charts show the gearing of the
+ *  setup the list marks (its first default), as gearing from the Setups tab is shown: shared with no one, counted
+ *  nowhere. The Setups tab opens on that setup unchanged, and shares that gearing back. */
+function showFirst() {
+  if (!firstGearing || !controls) return;
+  const rec = firstGearing;
+  firstGearing = null;
+  if (!openedWith && !readSharedGearing(slug)) takeShared(rec);
+}
+
+main().then(showFirst);
 
 // The setup list: a pick shows its gearing as gearing from the Setups tab is shown (takeShared), once the page is built.
 if (column) {
   startGearList({ slug, grid: document.getElementById('grid'), list: document.getElementById('list'),
-    show: rec => { if (controls) takeShared(rec); } });
+    show: rec => { if (controls) takeShared(rec); }, first: rec => { firstGearing = rec; showFirst(); } });
 }

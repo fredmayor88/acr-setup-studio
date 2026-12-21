@@ -153,9 +153,9 @@ class El {
   get text() { return this.kids.map(k => (k instanceof El ? k.text : String(k))).join(''); }
 }
 
-async function onPage({ store = {}, confirmAnswer = true } = {}) {
+async function onPage({ store = {}, confirmAnswer = true, during = () => {} } = {}) {
   const mem = new Map(Object.entries(store));
-  const asked = [], shown = [];
+  const asked = [], shown = [], first = [];
   globalThis.document = { createElement: tag => new El(tag) };
   Object.defineProperty(globalThis, 'localStorage', { configurable: true,
     value: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
@@ -167,7 +167,8 @@ async function onPage({ store = {}, confirmAnswer = true } = {}) {
   globalThis.fetch = async u => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL(String(u)), 'utf8')) });
   const grid = new El('div'), list = new El('aside');
   try {
-    startGearList({ slug: 'lancia-stratos', grid, list, show: rec => shown.push(rec) });
+    startGearList({ slug: 'lancia-stratos', grid, list, show: rec => shown.push(rec), first: rec => first.push(rec) });
+    during(mem); // while the data loads
     for (let i = 0; i < 50 && !list.kids.length; i++) await new Promise(r => setTimeout(r, 10));
     await new Promise(r => setTimeout(r, 30));
   } finally {
@@ -175,7 +176,7 @@ async function onPage({ store = {}, confirmAnswer = true } = {}) {
   }
   const tiles = () => list.all().filter(e => e.tag === 'button' && e.className !== 'listtoggle');
   const click = name => tiles().find(b => b.kids[0].text === name).on.click[0]();
-  return { mem, asked, shown, grid, list, tiles, click };
+  return { mem, asked, shown, first, grid, list, tiles, click };
 }
 
 test('on a page: the current tile marked, a pick writes, shares and shows, and asks first when there are changes', async () => {
@@ -205,6 +206,22 @@ test('on a page: the current tile marked, a pick writes, shares and shows, and a
   assert.deepEqual(q.shown, []);
 });
 
+test('on a page: a first visit hands over the marked tile\'s gearing to show, and writes and counts nothing; else nothing', async () => {
+  resetTracking();
+  const p = await onPage();
+  assert.deepEqual(p.first, [pickedSetup(data, paramsFor, { kind: 'default', key: tarmac.name }, setupFrom({ kind: 'default', key: tarmac.name },
+    { data, paramsFor, mine: null, extra: null })).record]);
+  assert.deepEqual([...p.mem.keys()], [], 'nothing kept, nothing shared');
+  assert.deepEqual(_queue(), []);
+  const kept = JSON.stringify({ kind: 'default', key: gravel.name, values: gravel.values });
+  assert.deepEqual((await onPage({ store: { [currentKey('lancia-stratos')]: kept } })).first, [], 'a setup kept');
+  assert.deepEqual((await onPage({ store: { [gearingKey('lancia-stratos')]: JSON.stringify({ set: 2 }) } })).first, [], 'gearing shared');
+  // a setup kept while the page loaded: marked, and no first visit
+  const q = await onPage({ during: mem => mem.set(currentKey('lancia-stratos'), kept) });
+  assert.deepEqual(q.tiles().map(b => b.attrs['aria-current'] ?? null), [null, 'true']);
+  assert.deepEqual(q.first, []);
+});
+
 test('on a page: a kept setup the list does not have marks no tile; the kept save setups are listed in the file\'s order', async () => {
   const p = await onPage({ store: { [currentKey('lancia-stratos')]: JSON.stringify({ kind: 'save', key: '1Gone', values: {} }) } });
   assert.deepEqual(p.tiles().map(b => b.attrs['aria-current'] ?? null), [null, null]);
@@ -215,6 +232,25 @@ test('on a page: a kept setup the list does not have marks no tile; the kept sav
   q.click('Gravel · Balanced');
   assert.deepEqual(q.asked, []);
   assert.equal(JSON.parse(q.mem.get(currentKey('lancia-stratos'))).key, gravel.name);
+});
+
+test('a first visit\'s gearing on the cars whose first default is not the stock gearing: the Setups tab\'s gearing comes back the same', async () => {
+  const { parseHash, toHash } = await import('../js/state.js');
+  const { applyToGearing, recordFromGearing } = await import('../js/gearSync.js');
+  let differ = 0;
+  for (const slug of readdirSync(new URL('setups-data/', ROOT)).filter(n => /^[a-z0-9-]+\.json$/.test(n) && n !== 'replay-cars.json').map(n => n.slice(0, -5))) {
+    const d = JSON.parse(read(`setups-data/${slug}.json`)), car = JSON.parse(read(`data/${slug}.json`));
+    const pf = surface => paramsForSurface(d.params, surface);
+    const src = { kind: 'default', key: d.setups[0].name };
+    const { current, record } = pickedSetup(d, pf, src, setupFrom(src, { data: d, paramsFor: pf, mine: null, extra: null }));
+    const stock = parseHash('', car), shown = applyToGearing(car, stock, record);
+    if (JSON.stringify(recordFromGearing(car, shown)) !== JSON.stringify(recordFromGearing(car, stock))) differ++;
+    // the Setups tab opens on that default unchanged (nothing shared) and shares its gearing; back here, from the
+    // page's own hash, that gearing gives the same charts
+    const back = applyToGearing(car, parseHash(toHash(shown, car), car), recordFromSetups(pf(d.setups[0].surface), current.values, current.compound));
+    assert.deepEqual(back, shown, slug);
+  }
+  assert.ok(differ >= 10, `${differ} cars whose first default is not the stock gearing`);
 });
 
 // ------------------------------------------------------------------ the page around it
@@ -243,7 +279,15 @@ test('every car\'s Gearing calculator page holds the list beside the charts, in 
 test('app.js builds into the list\'s neighbour column and starts the list; gearList.js loads the app and run file readers only when needed', () => {
   const app = read('js/app.js');
   assert.match(app, /const column = document\.getElementById\('gearmain'\);\nconst root = column \?\? app;/);
-  assert.match(app, /startGearList\(\{ slug, grid: document\.getElementById\('grid'\), list: document\.getElementById\('list'\),\n {4}show: rec => \{ if \(controls\) takeShared\(rec\); \} \}\);/);
+  assert.match(app, /startGearList\(\{ slug, grid: document\.getElementById\('grid'\), list: document\.getElementById\('list'\),\n {4}show: rec => \{ if \(controls\) takeShared\(rec\); \}, first: rec => \{ firstGearing = rec; showFirst\(\); \} \}\);/);
+  // a first visit's gearing: shown once the page is built (whichever of the two loads ends last), only with no gearing in
+  // the address as it opened and nothing shared, the way gearing from the Setups tab is shown: shared and counted nowhere
+  assert.match(app, /\nconst openedWith = location\.hash;\n/);
+  assert.ok(app.indexOf('const openedWith = location.hash;') < app.indexOf('main().then(showFirst);'), 'read before main writes the hash');
+  const first = app.slice(app.indexOf('\nfunction showFirst() {'), app.indexOf('\n}\n', app.indexOf('\nfunction showFirst() {')));
+  assert.match(first, /if \(!firstGearing \|\| !controls\) return;/);
+  assert.match(first, /if \(!openedWith && !readSharedGearing\(slug\)\) takeShared\(rec\);/);
+  assert.doesNotMatch(first, /publishGearing|commit\(|track\(/);
   const list = read('js/setups/gearList.js');
   const imports = [...list.matchAll(/^import .* from '([^']+)';$/gm)].map(m => m[1]);
   assert.ok(!imports.some(m => /companion|runfile|telemetry/.test(m)), imports.join());

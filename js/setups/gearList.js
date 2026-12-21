@@ -131,10 +131,11 @@ const SITE = new URL('../../', import.meta.url);
 
 /**
  * The list in `list` (the <aside> in the grid `grid`), for the car `slug`. `show(record)`: shows a gearing record on the
- * page, as gearing from the Setups tab is shown (app.js takeShared). Loads what it needs itself; a failure leaves the
- * list folded away and the page as it was.
+ * page, as gearing from the Setups tab is shown (app.js takeShared). `first(record)`: the gearing of the setup the list
+ * marks when nothing is kept and nothing is shared (a first visit), for the page to show without sharing it. Loads what
+ * it needs itself; a failure leaves the list folded away and the page as it was.
  */
-export function startGearList({ slug, grid, list, show }) {
+export function startGearList({ slug, grid, list, show, first = () => {} }) {
   // data: setups-data/<slug>.json; stages: the game's (.game.json); mine: the own setups (null: not listed); kept: the
   // kept setup; keptExtra: the kept run file's or link's setup (keptEntry), extra: the last one, listed while the page is open
   const L = { data: null, stages: [], paramsFor: null, mine: null, fromApp: false, kept: readCurrent(slug), keptExtra: null, extra: null };
@@ -267,11 +268,17 @@ export function startGearList({ slug, grid, list, show }) {
     };
     L.stages = game.stages ?? [];
     L.data = data;
-    await readKept(L.kept);
-    render();
-    // the Setups tab in another browser tab picked or changed the setup; Back or Forward from the bfcache
+    // the Setups tab in another browser tab picked or changed the setup, also while this page loaded (read again
+    // below); Back or Forward from the bfcache
     onCurrentChange(slug, kept => readKept(kept).then(render));
     globalThis.addEventListener?.('pageshow', e => { if (e.persisted) readKept(readCurrent(slug)).then(render); });
+    await readKept(readCurrent(slug));
+    render();
+    // a first visit: the charts show the gearing of the tile marked (the first default); nothing is written or counted
+    if (!readCurrent(slug) && !readShared(slug)) {
+      const src = currentNow();
+      first(pickedSetup(data, L.paramsFor, src, setupFrom(src, listed())).record);
+    }
     // local development (tools/devserver.mjs, ?dev on localhost): the local save file, as the Setups tab reads it
     if (location.hostname === 'localhost' && new URLSearchParams(location.search).has('dev')) {
       L.mine = ownFromSave(await (await fetch('/__save')).arrayBuffer(), data, L.stages);
