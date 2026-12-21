@@ -1606,6 +1606,7 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['The run could not be drawn with this setup:', 'console warning text'],
   ["The reference setup's measurements could not be worked out:", 'console warning text'],
   ['Snow', 'game surface id'],
+  ['Gearbox', 'game section id'], // page.js: the Gearbox heading's link to the Gearing calculator tab
   ['Front', 'game axle name'],
   ['Rear', 'game axle name'],
   ['Tab', 'keyboard key name'],

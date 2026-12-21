@@ -7426,7 +7426,11 @@ function renderEditor() {
       ...withNodes(tr('Reference: {0}'), h('b', { title: ref.name }, ref.name)),
       h('button', { type: 'button', class: 'refx', title: tr('Remove the reference'), 'aria-label': tr('Remove the reference'),
         onclick: () => setRef(null, { focus: { kind: ref.kind, key: ref.key } }) }, '×')] : []))),
-    ...sections.map(s => h('div', { class: 'psection' }, h('h3', {}, gameText('section', s.name)), ...s.rows)));
+    // the Gearbox's heading line also leads to the whole Gearing calculator tab, at its right end
+    ...sections.map(s => h('div', { class: 'psection' }, s.name === 'Gearbox'
+      ? h('div', { class: 'phead' }, h('h3', {}, gameText('section', s.name)),
+        h('a', { class: 'gearlink', href: '../gears/', onclick: () => trackEvent('setups-open-gearing') }, tr('Go to the gearing calculator')))
+      : h('h3', {}, gameText('section', s.name)), ...s.rows)));
   el.classList.toggle('locked', locked);
   // with a reference its column has a least width, and in a narrow editor its value goes under the control (app.css)
   el.classList.toggle('hasref', Boolean(ref));

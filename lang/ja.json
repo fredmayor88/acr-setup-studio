@@ -698,6 +698,7 @@
   "{0} value changed.": "{0}個の値が変更されています。",
   "Reference: {0}": "基準：{0}",
   "Remove the reference": "基準を外す",
+  "Go to the gearing calculator": "ギア比計算ツールへ",
   "The Setups tab could not start: {0}": "「セットアップ」タブを起動できませんでした：{0}",
   "touching, {0}%": "接触中、{0}%",
   "topped out, {0} N": "伸び切り、{0} N",

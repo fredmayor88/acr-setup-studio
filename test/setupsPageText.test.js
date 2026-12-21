@@ -3487,6 +3487,27 @@ test('drive round 92: the editor in the game\'s words: the setting names, the se
   assert.equal(ser(own[0].kids[0]), '<h2>Tarmac · Balanced</h2>');
 }));
 
+test('the Gearbox heading line, and only that one, ends in a link to the Gearing calculator tab, counted', () => {
+  const spring = { id: 'k', label: 'Spring Stiffness Front', section: 'Suspensions', kind: 'float', min: 35000, max: 80000, step: 2500, unit: 'N/m' };
+  const gear = { id: 'g', label: 'Gear Set', section: 'Gearbox', kind: 'option', options: [{ id: 'G1', label: '1' }] };
+  const base = { k: 50000, g: 'G1' };
+  const out = editorRun({ kind: 'default', key: TARMAC_DEFAULT.name, name: TARMAC_DEFAULT.name, base, values: base },
+    { params: [spring, gear], setups: [TARMAC_DEFAULT] });
+  const links = find({ kids: out }, n => n.tag === 'a' && n.attrs.class === 'gearlink');
+  assert.equal(links.length, 1);
+  assert.deepEqual([links[0].attrs.href, text(links[0])], ['../gears/', 'Go to the gearing calculator']);
+  const line = find({ kids: out }, n => n.attrs?.class === 'phead');
+  assert.equal(line.length, 1);
+  assert.deepEqual(line[0].kids.map(k => k.tag), ['h3', 'a'], 'the heading, then the link at the line\'s end');
+  assert.equal(text(line[0].kids[0]), 'Gearbox');
+  assert.match(src, /h\('a', \{ class: 'gearlink', href: '\.\.\/gears\/', onclick: \(\) => trackEvent\('setups-open-gearing'\) \}, tr\('Go to the gearing calculator'\)\)/);
+  // small, in the accent's text colour, not a filled button; the line no higher than the heading alone
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.gearlink\{margin-left:auto;padding-bottom:6px;font-size:11\.5px;line-height:16px;color:var\(--accent-text\);text-decoration:none;/);
+  assert.match(css, /\n\.phead\{display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:12px;margin:0 0 4px;border-bottom:1px solid var\(--line\)\}/);
+  assert.match(css, /\n\.phead h3\{margin:0;border-bottom:0\}/);
+});
+
 test('drive round 92: in English, with no game table, a default setup\'s name is the data\'s, word for word', () => {
   const base = {};
   const out = editorRun({ kind: 'default', key: TARMAC_DEFAULT.name, name: TARMAC_DEFAULT.name, base, values: base },

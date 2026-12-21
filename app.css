@@ -545,6 +545,15 @@ a.act{text-decoration:none}
 .psection{margin:18px 0 0}
 .psection h3{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted-text);
   margin:0 0 4px;font-weight:600;padding-bottom:6px;border-bottom:1px solid var(--line)}
+/* the Gearbox's heading line: the heading, and at the line's right end the way to the Gearing calculator tab, small, in
+   the accent's text colour, not a button. Bottoms level, so the line is as high as the heading alone; only where the two
+   do not fit side by side does the link go under the heading */
+.phead{display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:12px;margin:0 0 4px;border-bottom:1px solid var(--line)}
+.phead h3{margin:0;border-bottom:0}
+.gearlink{margin-left:auto;padding-bottom:6px;font-size:11.5px;line-height:16px;color:var(--accent-text);text-decoration:none;
+  white-space:nowrap}
+.gearlink:hover{text-decoration:underline}
+.gearlink:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
 /* a row of a setting: its name (with a line under it for an error or a note), the control (the stepper with its unit, or
    the select), the reference's value and reset, in fixed columns: the row's height and its columns do not change with an
    error, a note or a reference (as long as the name fits on one line) */

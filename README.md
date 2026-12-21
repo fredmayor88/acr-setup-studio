@@ -360,7 +360,7 @@ How the numbers are made:
 ### What the page counts
 
 Like every page it is counted once per load (GoatCounter, under its own path
-`/<slug>/setups/`). It also sends twenty-seven events through `js/tracking.js`, each at most once per page
+`/<slug>/setups/`). It also sends twenty-eight events through `js/tracking.js`, each at most once per page
 view: `setups-open-save` (a save file opened), `setups-open-save-error` (the file picked was not
 the setups file, or could not be read), `setups-pick-default` and `setups-pick-own` (a setup
 picked from the list), `setups-edit-value` (a value changed), `setups-click-wireframe` (a click
@@ -379,7 +379,8 @@ from the companion app), `setups-replay-play` (**Play** pressed on a loaded run)
 `setups-map-slides-on` (**Slides** ticked on the map), `setups-share` (a click on **Share setup**) and
 `setups-open-link` (a link's setup put on screen), `setups-set-reference` (a setup ticked as the reference setup),
 `setups-demo-click` (a demo run's link clicked), `setups-demo-open` (a demo run put on the page),
-`setups-demo-error` (a demo run that could not be loaded) and `setups-demo-open-<id>` (which demo run was put on the page:
+`setups-demo-error` (a demo run that could not be loaded), `setups-open-gearing` (a click on **Go to the
+gearing calculator** beside the Gearbox heading) and `setups-demo-open-<id>` (which demo run was put on the page:
 the name ends with the demo's id from the site's own list, `demo-runs/index.json`). Nothing of the
 player's, no value, name or file content, is sent, only the event's name.
 
