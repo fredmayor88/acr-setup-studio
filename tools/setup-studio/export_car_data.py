@@ -340,7 +340,8 @@ Rally: gear ratios, final drive and power, read from the game files.">
 """
 
 # <slug>/ was the car page before it moved under gears/, and links to it are already out
-# there. The script keeps the query and hash (the page state), so it runs before the refresh;
+# there. It forwards to the page a car opens on: setups/ for a car with a Setups page (the first
+# tab), else gears/. The script keeps the query and hash (the page state), so it runs before the refresh;
 # the refresh only covers a browser with scripts off. No GoatCounter: the page it forwards to
 # counts the visit.
 REDIRECT_PAGE = """<!doctype html>
@@ -394,8 +395,8 @@ Rally: gear ratios, power, suspension and a replay of your run, read from the ga
 """
 
 
-# The picker, then per car its gearing page and its Setups page, and nothing else: the
-# forward at <slug>/ canonicals to gears/, and a drivetrain page is noindex. Crawlers ignore
+# The picker, then per car its Setups page and its gearing page (the order of the tabs), and
+# nothing else: the forward at <slug>/ canonicals to the page it forwards to, and a drivetrain page is noindex. Crawlers ignore
 # the order, so it is by slug, which is the order the site's own test reads the directories in.
 # With a language besides English, each page is listed once per language (see render_sitemap) and
 # {xhtml} declares the namespace of the alternates; with English alone it is empty.
@@ -417,12 +418,12 @@ DRIVETRAIN_SECTION = """  <section class="dtlist">
 
 
 # A car with a Setups page (<slug>/setups/, with setups-data/<slug>.json) gets
-# tabs under its gears page's header: Gearing (this page) and Setups. The setups page carries
-# the same tabs with Setups current.
+# tabs under its gears page's header: Setups first, then Gearing calculator (this page). The
+# setups page carries the same tabs with Setups current, and the car opens on it.
 SETUPS_DIR = 'setups-data'
 CAR_TABS = """    <nav class="tabs" aria-label="Pages of this car">
-      <a href="./" aria-current="page">Gearing</a>
       <a href="../setups/">Setups</a>
+      <a href="./" aria-current="page">Gearing calculator</a>
     </nav>
 """
 
@@ -460,8 +461,8 @@ SETUPS_PAGE = """<!doctype html>
       <p class="sub">This is an approximation of the game's physics, not the game itself.</p>
     </div>
     <nav class="tabs" aria-label="Pages of this car">
-      <a href="../gears/">Gearing</a>
       <a href="./" aria-current="page">Setups</a>
+      <a href="../gears/">Gearing calculator</a>
     </nav>
   </header>
   <div id="setups" data-car="{slug}"><p class="loading">Loading…</p></div>
@@ -496,7 +497,7 @@ def render_car_page(slug, name, publish_drivetrain=None, setups=False):
     """The generated shell for one car. Title and h1 are baked in so the page is
     indexable without running the app. `publish_drivetrain` (default
     PUBLISH_DRIVETRAIN_LINKS) adds the crumb to the car's drivetrain page; `setups` adds the
-    Gearing and Setups tabs."""
+    Setups and Gearing calculator tabs."""
     if publish_drivetrain is None:
         publish_drivetrain = PUBLISH_DRIVETRAIN_LINKS
     safe = _html.escape(name)
@@ -510,18 +511,20 @@ def render_car_page(slug, name, publish_drivetrain=None, setups=False):
                            drivetrain_crumb=crumb, tabs=CAR_TABS if setups else '')
 
 
-def render_redirect_page(slug, name):
-    """What stays at <slug>/index.html: a forward to <slug>/gears/, hash intact."""
-    return REDIRECT_PAGE.format(name=_html.escape(name), page=CAR_PAGE_DIR)
+def render_redirect_page(slug, name, setups=False):
+    """What stays at <slug>/index.html: a forward to the page the car opens on, hash intact:
+    <slug>/setups/ for a car with a Setups page (`setups`), else <slug>/gears/."""
+    return REDIRECT_PAGE.format(name=_html.escape(name),
+                                page=SETUPS_PAGE_DIR if setups else CAR_PAGE_DIR)
 
 
 def write_car_pages(out, slug, name):
     """The car page under <slug>/gears/, the forward at <slug>/ and, for a car with setups data,
     its Setups page under <slug>/setups/. Returns their paths."""
-    pages = [((slug, CAR_PAGE_DIR, 'index.html'),
-              render_car_page(slug, name, setups=has_setups(out, slug))),
-             ((slug, 'index.html'), render_redirect_page(slug, name))]
-    if has_setups(out, slug):
+    setups = has_setups(out, slug)
+    pages = [((slug, CAR_PAGE_DIR, 'index.html'), render_car_page(slug, name, setups=setups)),
+             ((slug, 'index.html'), render_redirect_page(slug, name, setups=setups))]
+    if setups:
         pages.append(((slug, SETUPS_PAGE_DIR, 'index.html'), render_setups_page(slug, name)))
     for parts, html in pages:
         path = os.path.join(out, *parts)
@@ -668,14 +671,16 @@ def export_car(out, slug, record, calibration, notes, game_version, generated, t
     return doc, len(gears)
 
 
-def render_index_page(cars, publish_drivetrain=None):
-    """The picker. `publish_drivetrain` (default PUBLISH_DRIVETRAIN_LINKS) adds the list of
-    drivetrain pages after the gearing list."""
+def render_index_page(cars, publish_drivetrain=None, setups=()):
+    """The picker. Each car links to the page it opens on: its Setups page for the slugs in
+    `setups`, else its gearing page. `publish_drivetrain` (default PUBLISH_DRIVETRAIN_LINKS) adds
+    the list of drivetrain pages after the car list."""
     if publish_drivetrain is None:
         publish_drivetrain = PUBLISH_DRIVETRAIN_LINKS
     listed = build_index_json(cars)['cars']
     items = '\n'.join(
-        f'    <li><a href="{_html.escape(c["slug"])}/{CAR_PAGE_DIR}/">'
+        f'    <li><a href="{_html.escape(c["slug"])}/'
+        f'{SETUPS_PAGE_DIR if c["slug"] in setups else CAR_PAGE_DIR}/">'
         f'{_html.escape(c["name"])}</a></li>'
         for c in listed)
     drivetrain_items = '\n'.join(
@@ -697,8 +702,8 @@ def lang_address(page, code):
 
 
 def render_sitemap(cars, setups=(), lang_files=LANG_FILES):
-    """sitemap.xml: the picker, then every car's gearing page and, for the slugs in `setups`,
-    its Setups page, as absolute URLs. A car added to the export is added here in the same
+    """sitemap.xml: the picker, then for every car its Setups page (for the slugs in `setups`)
+    and its gearing page, in the order of the tabs, as absolute URLs. A car added to the export is added here in the same
     run, so the two cannot drift.
 
     `lang_files` are the languages besides English (layout.LANG_FILES). With any, each page is
@@ -706,9 +711,9 @@ def render_sitemap(cars, setups=(), lang_files=LANG_FILES):
     hreflang per language, then x-default at the plain address. With none, one line per page."""
     pages = [SITE]
     for slug in sorted(c['slug'] for c in cars):
-        pages.append(f'{SITE}{slug}/{CAR_PAGE_DIR}/')
         if slug in setups:
             pages.append(f'{SITE}{slug}/{SETUPS_PAGE_DIR}/')
+        pages.append(f'{SITE}{slug}/{CAR_PAGE_DIR}/')
     if not lang_files:
         return SITEMAP.format(
             xhtml='',
@@ -936,7 +941,7 @@ def write_pages(out):
             doc['name'], log.get(slug, []), DP.data_line(version, generated),
             theme_head=THEME_HEAD, theme_button=THEME_BUTTON))
     with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8', newline='\n') as fh:
-        fh.write(render_index_page(cars))
+        fh.write(render_index_page(cars, setups=setups_slugs(out, cars)))
     with open(os.path.join(out, 'sitemap.xml'), 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(render_sitemap(cars, setups_slugs(out, cars)))
     return len(cars)
@@ -1029,7 +1034,7 @@ def main():
             fh.write('\n')
         with open(os.path.join(out, 'index.html'), 'w',
                   encoding='utf-8', newline='\n') as fh:
-            fh.write(render_index_page(cars))
+            fh.write(render_index_page(cars, setups=setups_slugs(out, cars)))
         with open(os.path.join(out, 'sitemap.xml'), 'w',
                   encoding='utf-8', newline='\n') as fh:
             fh.write(render_sitemap(cars, setups_slugs(out, cars)))

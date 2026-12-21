@@ -516,6 +516,14 @@ class RenderPages(unittest.TestCase):
         self.assertNotIn('href="lancia-stratos/"', html)
         self.assertIn('Lancia Stratos HF', html)
 
+    def test_index_page_opens_a_car_with_setups_on_its_setups_page(self):
+        cars = [{'slug': 'lancia-stratos', 'name': 'Lancia Stratos HF'},
+                {'slug': 'audi-quattro-gr4-1981', 'name': 'Audi Quattro Gr.4 1981'}]
+        html = render_index_page(cars, setups={'lancia-stratos'})
+        self.assertIn('href="lancia-stratos/setups/"', html)
+        self.assertNotIn('href="lancia-stratos/gears/"', html)
+        self.assertIn('href="audi-quattro-gr4-1981/gears/"', html)
+
 
 class Sitemap(unittest.TestCase):
     """sitemap.xml is written from the same car list as the picker, in the same run, so a
@@ -541,11 +549,12 @@ class Sitemap(unittest.TestCase):
             self.assertNotIn(f'<loc>{E.SITE}lancia-stratos/?lang=ja</loc>', xml)
             self.assertNotIn('drivetrain', xml)
 
-    def test_it_lists_a_setups_page_after_its_car_gearing_page(self):
+    def test_it_lists_a_setups_page_before_its_car_gearing_page(self):
+        # in the order of the tabs: Setups, then the Gearing calculator
         base = 'https://acr-setup-studio.fredmayor.me/'
         xml = render_sitemap(self.CARS, {'lancia-stratos'}, lang_files=())
-        self.assertIn(f'<loc>{base}lancia-stratos/gears/</loc></url>\n'
-                      f'  <url><loc>{base}lancia-stratos/setups/</loc>', xml)
+        self.assertIn(f'<loc>{base}lancia-stratos/setups/</loc></url>\n'
+                      f'  <url><loc>{base}lancia-stratos/gears/</loc>', xml)
         self.assertNotIn('audi-quattro-gr4-1981/setups/', xml)
         self.assertEqual(xml.count('<url>'), len(self.CARS) + 2)
 
@@ -571,8 +580,8 @@ class Sitemap(unittest.TestCase):
                          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                          f'  <url><loc>{base}</loc></url>\n'
                          f'  <url><loc>{base}audi-quattro-gr4-1981/gears/</loc></url>\n'
-                         f'  <url><loc>{base}lancia-stratos/gears/</loc></url>\n'
                          f'  <url><loc>{base}lancia-stratos/setups/</loc></url>\n'
+                         f'  <url><loc>{base}lancia-stratos/gears/</loc></url>\n'
                          '</urlset>\n')
 
     def test_by_default_the_languages_are_those_with_a_file(self):
@@ -595,8 +604,8 @@ class Sitemap(unittest.TestCase):
     def test_the_order_is_by_page_then_by_language_english_first(self):
         base = 'https://acr-setup-studio.fredmayor.me/'
         xml = render_sitemap(self.CARS, {'lancia-stratos'}, lang_files=('ja', 'fr'))
-        pages = [base, f'{base}audi-quattro-gr4-1981/gears/', f'{base}lancia-stratos/gears/',
-                 f'{base}lancia-stratos/setups/']
+        pages = [base, f'{base}audi-quattro-gr4-1981/gears/', f'{base}lancia-stratos/setups/',
+                 f'{base}lancia-stratos/gears/']
         self.assertEqual(re.findall(r'<loc>([^<]+)</loc>', xml),
                          [u for p in pages for u in (p, f'{p}?lang=ja', f'{p}?lang=fr')])
         blocks = re.findall(r'<url>(.*?)</url>', xml, re.S)
@@ -618,7 +627,17 @@ class Sitemap(unittest.TestCase):
 
 
 class RedirectStub(unittest.TestCase):
-    """<slug>/ used to be the car page; links already shared must land on <slug>/gears/."""
+    """<slug>/ used to be the car page; links already shared must land on <slug>/gears/ for a car
+    without a Setups page, and on the page a car opens on, <slug>/setups/, for one with it."""
+
+    def test_a_car_with_setups_forwards_to_its_setups_page(self):
+        html = render_redirect_page('lancia-stratos', 'Lancia Stratos HF 1976', setups=True)
+        self.assertIn("<script>location.replace('setups/'+location.search+location.hash)"
+                      '</script>', html)
+        self.assertIn('<meta http-equiv="refresh" content="0; url=setups/">', html)
+        self.assertIn('<link rel="canonical" href="setups/">', html)
+        self.assertIn('<a href="setups/">', html)
+        self.assertNotIn('gears/', html)
 
     def setUp(self):
         self.html = render_redirect_page('lancia-stratos', 'Lancia Stratos HF 1976')

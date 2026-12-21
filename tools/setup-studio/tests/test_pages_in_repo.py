@@ -82,8 +82,9 @@ class PagesInRepo(unittest.TestCase):
 class SetupsTabs(unittest.TestCase):
     def test_a_car_with_setups_data_gets_the_tabs_and_only_then(self):
         with_tabs = E.render_car_page('lancia-stratos', 'Lancia Stratos HF', setups=True)
-        self.assertIn('<a href="./" aria-current="page">Gearing</a>', with_tabs)
-        self.assertIn('<a href="../setups/">Setups</a>', with_tabs)
+        # Setups first, then the Gearing calculator (this page)
+        self.assertIn('      <a href="../setups/">Setups</a>\n'
+                      '      <a href="./" aria-current="page">Gearing calculator</a>\n', with_tabs)
         self.assertNotIn('class="tabs"', E.render_car_page('lancia-stratos', 'Lancia Stratos HF'))
 
     def test_the_setups_data_decides(self):
@@ -96,9 +97,21 @@ class SetupsTabs(unittest.TestCase):
         self.assertIn('<title>Mini Cooper S 1964 setups — Assetto Corsa Rally</title>', page)
         self.assertIn('<h1>Mini Cooper S 1964</h1>', page)
         self.assertIn('<div id="setups" data-car="mini-cooper-s-1964">', page)
-        self.assertIn('<a href="./" aria-current="page">Setups</a>', page)
-        self.assertIn('<a href="../gears/">Gearing</a>', page)
+        self.assertIn('      <a href="./" aria-current="page">Setups</a>\n'
+                      '      <a href="../gears/">Gearing calculator</a>\n', page)
         self.assertIn('<site-footer></site-footer>', page)
+
+
+    def test_every_car_in_the_repo_opens_on_its_setups_page(self):
+        with open(os.path.join(ROOT, 'data', 'index.json'), encoding='utf-8') as fh:
+            slugs = [c['slug'] for c in json.load(fh)['cars']]
+        self.assertEqual(len(slugs), 20)
+        home = read('index.html')
+        for slug in slugs:
+            with self.subTest(slug=slug):
+                self.assertTrue(E.has_setups(ROOT, slug))
+                self.assertIn(f'href="{slug}/setups/"', home)
+                self.assertIn("location.replace('setups/'", read(slug, 'index.html'))
 
 
 if __name__ == '__main__':

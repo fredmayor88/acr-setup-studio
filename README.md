@@ -4,22 +4,23 @@
 
 Interactive gearing and power charts, a setup editor and a replay of your own driving, for 20
 cars in Assetto Corsa Rally.
-Each car has a gearing page at **`<slug>/gears/`**: the power and torque curve, every selectable
-final drive, where each gear tops out, shift points, and speed against revs. And a Setups page
-at **`<slug>/setups/`**: the suspension in 3D, what each setting does to the car, the player's
+Each car has a Setups page at **`<slug>/setups/`**, where the car opens, and a gearing page, the
+**Gearing calculator**, at **`<slug>/gears/`**: the power and torque curve, every selectable
+final drive, where each gear tops out, shift points, and speed against revs. The Setups page has the suspension in 3D, what each setting does to the car, the player's
 own setups from the game, saved straight into the game through a small
 [companion app](#companion-app), and a recorded run played back in slow motion on the car's
 suspension (see *Setups tab* below). The site is in English, Spanish, Japanese,
 French, German, Italian and Simplified Chinese (see *Languages*).
 
-`<slug>/` forwards to `<slug>/gears/`, keeping the hash, for links from before the move.
+`<slug>/` forwards to `<slug>/setups/`, keeping the hash; links to `<slug>/gears/` from before keep
+working, as that page kept its address.
 
 Every gearing number, and every rev limit, is read from the game's own files. Only the rolling
 factor is fitted, not read — see below.
 
 ## Setups tab
 
-**`<slug>/setups/`**, reached by the **Gearing · Setups** tabs under the car's name. All 20 cars
+**`<slug>/setups/`**, reached by the **Setups · Gearing calculator** tabs under the car's name (Setups first). All 20 cars
 have one. The Lancia Stratos is the car it was built on; each car that offers the replay of a run was
 checked in the game; what differs on the other cars is listed under "What differs from car to car".
 
@@ -438,10 +439,10 @@ never shows it.
 To try it locally: start the app with `--dev` (it then also answers `http://localhost`), then
 `node tools/devserver.mjs` and `http://localhost:8123/lancia-stratos/setups/`.
 
-### Gearing shared with the Gearing tab
+### Gearing shared with the Gearing calculator tab
 
-The Setups and Gearing tabs of a car show the same gearing: the gear set, the final drive (the
-Primary Gear and each differential ratio the Gearing tab shows, matched by the Setups label and
+The Setups and Gearing calculator tabs of a car show the same gearing: the gear set, the final drive (the
+Primary Gear and each differential ratio the Gearing calculator tab shows, matched by the Setups label and
 the gear's name, e.g. `65//19`) and the tyre (the **Tyres fitted** compound against the Gearing
 surface: Tarmac Soft, Medium and Hard are dry tarmac, Tarmac Wet wet tarmac, Tarmac Winter winter
 tarmac, the gravel compounds gravel, Snow (Studs) snow; Tarmac Snow has no Gearing tyre and leaves
@@ -451,10 +452,10 @@ floor, ceiling and limit, units).
 
 It is per browser, in localStorage (`js/gearSync.js`): `acr-setup-studio-gearing:<slug>` holds the
 shared gearing, and `acr-setup-studio-current:<slug>` the setup on the Setups tab with its values and
-tyres, so a return to the tab opens on it. Gearing that arrives from the Gearing tab changes the
+tyres, so a return to the tab opens on it. Gearing that arrives from the Gearing calculator tab changes the
 setup's values, not the setup itself: the rows show as changed, and **Save setup…** writes them.
 A gearing link (a hash someone shared or pasted) wins over what is stored, and is then shared.
-Otherwise the Gearing tab shares only a change made on it: a first visit, or a reload of one,
+Otherwise the Gearing calculator tab shares only a change made on it: a first visit, or a reload of one,
 shares nothing. Values applied from the other tab are not counted as events.
 
 ### What differs from car to car
@@ -812,8 +813,8 @@ serves, so `?pw=kW` and the state hash do not read as pages of their own. A page
 
 `sitemap.xml` is written by the exporter from the same car list as the picker, in the same
 run, so a car cannot be exported without being listed or pruned without leaving. It lists the
-picker and, per car, the gearing page and the Setups page. The forward at `<slug>/` and the
-drivetrain pages are left out: one canonicals to `gears/` and the other is noindex.
+picker and, per car, the Setups page and the gearing page, in the order of the tabs. The forward at `<slug>/` and the
+drivetrain pages are left out: one canonicals to `setups/` and the other is noindex.
 `test/sitemap.test.js` holds all of that in place.
 
 The HTML that is served is English; another language is put in by the page's script when it
@@ -997,7 +998,7 @@ Rules for wrapping texts:
 
 The labels the site shows from the game are the setup screen's setting names, its sections and
 its options (the brake pads' `Soft`, `Medium`, `Hard`), the tyre compounds, the surfaces, the
-default setups' names, the stages and their locations, and on the Gearing tab the final-drive
+default setups' names, the stages and their locations, and on the Gearing calculator tab the final-drive
 setting names (`Primary Gear`, `Differential Ratio Rear`). Each is shown through
 `gameText(kind, english)` in `js/i18n.js`, where `kind` is one of `setting`, `section`, `option`,
 `compound`, `surface`, `preset`, `stage`, `location` and `english` is the label as the data has
@@ -1103,7 +1104,7 @@ a language of `LANGS`.
 | `js/svg.js` | SVG helpers. |
 | `js/charts/*.js` | One file per chart: a pure `layout()` and a `render()`. |
 | `js/tracking.js` | GoatCounter event wrapper, deduped and queued until the script loads; each event carries its own page's address as the referrer. |
-| `js/app.js` | Gearing page wiring. |
+| `js/app.js` | Gearing calculator page wiring. |
 | `js/drivetrain.js` | The drivetrain pages' theme toggle and tracking (`read-drivetrain-workings`, promo and issues clicks). |
 | `app.css` | Shared styles. |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The site icon: a rev dial in the site's colours. The PNGs are rendered from the SVG (32 and 180 px) for browsers and home screens that don't take SVG. |
@@ -1128,8 +1129,8 @@ a language of `LANGS`.
 | `google8024ca1d43961260.html` | Search Console's verification token. Deleting it un-verifies the property. |
 | `<slug>/gears/index.html` | A car's gearing page. Generated. Never edit by hand. |
 | `<slug>/drivetrain/index.html` | A car's drivetrain page. Static, generated with its prose from `tools/setup-studio/drivetrain_notes.json` and kept current, but not linked from the site yet and marked noindex: set `PUBLISH_DRIVETRAIN_LINKS = True` in `export_car_data.py` to link them from the picker and each gearing page. Never edit by hand. |
-| `<slug>/setups/index.html` | A car's Setups tab, where `setups-data/<slug>.json` exists. Generated (`render_setups_page`). Its gearing page gets the Gearing and Setups tabs. |
-| `<slug>/index.html` | Forwards to `gears/`, keeping the hash, for links from before the move. Generated. |
+| `<slug>/setups/index.html` | A car's Setups tab, where `setups-data/<slug>.json` exists. Generated (`render_setups_page`). It and its gearing page get the Setups and Gearing calculator tabs, in that order. |
+| `<slug>/index.html` | Forwards to `setups/` (`gears/` for a car without a Setups page), keeping the hash, for links from before the move. Generated. |
 | `lancia-delta-s4-1985/` | Hand-written forwards to `lancia-delta-s4-1986/`, keeping the hash: the car was renamed to match the game's car-info screen. The exporter leaves it alone (it has no `data/` file). |
 | `<slug>/changelog/index.html` | What changed in the car's data per game release, from `car-changelogs.json`. Linked from a line above the gearing page's footer, noindex, not in the sitemap. Generated. |
 | `changelog/index.html` | The site's own changelog. Hand-written; the exporter never touches it. |

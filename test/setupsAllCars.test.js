@@ -24,7 +24,11 @@ test('every car on the site has its setups data, its game data and its Setups pa
     for (const f of [`setups-data/${slug}.json`, `setups-data/${slug}.game.json`, `${slug}/setups/index.html`]) {
       assert.ok(existsSync(f), f);
     }
-    assert.match(readFileSync(`${slug}/gears/index.html`, 'utf8'), /<a href="\.\.\/setups\/">Setups<\/a>/, slug);
+    // the tabs: Setups first, then the Gearing calculator, on both pages
+    assert.match(readFileSync(`${slug}/gears/index.html`, 'utf8'),
+      /<nav class="tabs" aria-label="Pages of this car">\n {6}<a href="\.\.\/setups\/">Setups<\/a>\n {6}<a href="\.\/" aria-current="page">Gearing calculator<\/a>\n {4}<\/nav>/, slug);
+    assert.match(readFileSync(`${slug}/setups/index.html`, 'utf8'),
+      /<nav class="tabs" aria-label="Pages of this car">\n {6}<a href="\.\/" aria-current="page">Setups<\/a>\n {6}<a href="\.\.\/gears\/">Gearing calculator<\/a>\n {4}<\/nav>/, slug);
   }
 });
 

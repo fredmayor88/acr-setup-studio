@@ -1027,7 +1027,7 @@ test('no module that imports tr has another variable named tr, which would hide 
 test('the frame and the home page go through the language file', () => {
   const used = new Set(usedKeys());
   for (const key of ['All cars', 'Dark', 'Light', 'Switch to light theme', 'Switch to dark theme',
-    'Gearing', 'Setups', 'Pages of this car', 'Gearing calculator for Assetto Corsa Rally',
+    'Gearing calculator', 'Setups', 'Pages of this car', 'Gearing calculator for Assetto Corsa Rally',
     'Setup studio for Assetto Corsa Rally', "This is an approximation of the game's physics, not the game itself.",
     'Loading…', '{0} gearing — Assetto Corsa Rally', '{0} setups — Assetto Corsa Rally', '{0} — ACR Setup Studio',
     'Gearing and setups for Assetto Corsa Rally', 'Setup studio and gearing calculator, based on real game data.',

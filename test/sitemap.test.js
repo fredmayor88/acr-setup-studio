@@ -1,7 +1,7 @@
 // The sitemap is the one file that can quietly fall behind the cars: a car added without its
 // lines here is a page Google is never told about. These tests are that guard. They also hold
 // the two exclusions in place, because each has a reason on the page itself: a <slug>/ redirect
-// canonicals to gears/, and a drivetrain page is noindex.
+// canonicals to setups/, the page a car opens on, and a drivetrain page is noindex.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,10 +26,10 @@ const locOf = block => block.match(/<loc>([^<]+)<\/loc>/)[1];
 const alternates = block => [...block.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"\/>/g)]
   .map(m => [m[1], m[2]]);
 
-test('the sitemap lists the home page, then every car\'s gearing and Setups page, and nothing else', () => {
+test('the sitemap lists the home page, then every car\'s Setups and gearing page (the order of the tabs), and nothing else', () => {
   assert.equal(slugs.length, 20);
   assert.deepEqual(pages,
-    [SITE, ...slugs.flatMap(s => [`${SITE}${s}/gears/`, `${SITE}${s}/setups/`])]);
+    [SITE, ...slugs.flatMap(s => [`${SITE}${s}/setups/`, `${SITE}${s}/gears/`])]);
 });
 
 test('each page is listed once per language of LANGS, English first at the plain address', () => {
@@ -80,7 +80,7 @@ test('the redirect and drivetrain pages stay out, and stay unindexable', () => {
   for (const slug of slugs) {
     assert.ok(!pages.includes(`${SITE}${slug}/`), slug);
     assert.ok(!pages.includes(`${SITE}${slug}/drivetrain/`), slug);
-    assert.match(read(`${slug}/index.html`), /<link rel="canonical" href="gears\/">/, slug);
+    assert.match(read(`${slug}/index.html`), /<link rel="canonical" href="setups\/">/, slug);
     assert.match(read(`${slug}/drivetrain/index.html`),
       /<meta name="robots" content="noindex">/, slug);
   }

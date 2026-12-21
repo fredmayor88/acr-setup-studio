@@ -188,20 +188,20 @@ test('the crumbs sit on the left; only the toggle takes the free space', () => {
   assert.match(css, /a\.brand:focus-visible,\.crumb:focus-visible\{outline:2px solid var\(--accent\)/);
 });
 
-test('<slug>/ forwards to gears/ with the hash, and is not counted', () => {
+test('<slug>/ forwards to setups/, the page a car opens on, with the hash, and is not counted', () => {
   for (const d of carDirs) {
     const html = read(`${d}/index.html`);
-    assert.ok(html.includes("location.replace('gears/'+location.search+location.hash)"), d);
-    assert.ok(html.includes('<meta http-equiv="refresh" content="0; url=gears/">'), d);
-    assert.ok(html.includes('<link rel="canonical" href="gears/">'), d);
+    assert.ok(html.includes("location.replace('setups/'+location.search+location.hash)"), d);
+    assert.ok(html.includes('<meta http-equiv="refresh" content="0; url=setups/">'), d);
+    assert.ok(html.includes('<link rel="canonical" href="setups/">'), d);
     assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), d);
     assert.doesNotMatch(html, /goatcounter|gc\.zgo\.at|id="app"/, d);
   }
 });
 
-test('the picker links straight to each car page', () => {
+test('the picker links straight to each car page: the Setups page, where a car opens', () => {
   const html = read('index.html');
-  for (const d of carDirs) assert.ok(html.includes(`href="${d}/gears/"`), d);
+  for (const d of carDirs) assert.ok(html.includes(`href="${d}/setups/"`), d);
 });
 
 test('app.js resolves data from its own location, not the page depth', () => {
