@@ -22,9 +22,11 @@ const isRecord = x => !!x && typeof x === 'object' && !Array.isArray(x);
 // ------------------------------------------------------------------ what the list knows (no document)
 
 /** The setup the car's tabs show, as a list source { kind, key }: the kept one (`kept`: gearSync readCurrent's), or the
- *  car's first game default when nothing usable is kept. */
+ *  car's first game default when nothing usable is kept, or a default the car no longer has is kept (as the Setups tab
+ *  then opens on its first default: page.js restoreCurrent). */
 export function currentSource(data, kept) {
-  if (isRecord(kept) && KINDS.includes(kept.kind) && typeof kept.key === 'string') return { kind: kept.kind, key: kept.key };
+  if (isRecord(kept) && KINDS.includes(kept.kind) && typeof kept.key === 'string'
+      && (kept.kind !== 'default' || data.setups.some(s => s.name === kept.key))) return { kind: kept.kind, key: kept.key };
   return { kind: 'default', key: data.setups[0].name };
 }
 
@@ -177,8 +179,10 @@ export function startGearList({ slug, grid, list, show }) {
   function picked(src) {
     const own = setupFrom(src, listed());
     if (!own) return;
-    const shown = setupFrom(currentNow(), listed());
-    if (unsavedChanges({ data: L.data, paramsFor: L.paramsFor, own: shown, kept: L.kept, shared: readShared(slug) })
+    const cur = currentNow(), shown = setupFrom(cur, listed());
+    // the first default shown for a kept default the car no longer has: the Setups tab keeps none of that one's values
+    const kept = L.keptExtra || (isRecord(L.kept) && L.kept.kind === cur.kind && L.kept.key === cur.key) ? L.kept : null;
+    if (unsavedChanges({ data: L.data, paramsFor: L.paramsFor, own: shown, kept, shared: readShared(slug) })
         && !confirm(sentences(tr('Your changes to this setup are not saved.'), tr('Switch anyway?')))) return;
     const { current, record } = pickedSetup(L.data, L.paramsFor, src, own);
     writeCurrent(slug, current);

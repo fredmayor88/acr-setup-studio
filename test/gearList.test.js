@@ -40,6 +40,9 @@ test('the current setup: the kept one, else the first game default; a kept setup
   assert.deepEqual(currentSource(data, null), first);
   assert.deepEqual(currentSource(data, { kind: 'other', key: 'x' }), first);
   assert.deepEqual(currentSource(data, { kind: 'save', key: 7 }), first);
+  // a default the car no longer has (a game update renamed it): the first default, as the Setups tab opens on
+  assert.deepEqual(currentSource(data, { kind: 'default', key: 'Not a setup', values: {} }), first);
+  assert.deepEqual(currentSource(data, { kind: 'default', key: gravel.name }), { kind: 'default', key: gravel.name });
 });
 
 test('a list setup: a default always, an own one only while own setups are listed, a run file\'s or link\'s only as listed', () => {
@@ -205,6 +208,13 @@ test('on a page: the current tile marked, a pick writes, shares and shows, and a
 test('on a page: a kept setup the list does not have marks no tile; the kept save setups are listed in the file\'s order', async () => {
   const p = await onPage({ store: { [currentKey('lancia-stratos')]: JSON.stringify({ kind: 'save', key: '1Gone', values: {} }) } });
   assert.deepEqual(p.tiles().map(b => b.attrs['aria-current'] ?? null), [null, null]);
+  // a kept default the car no longer has: the first default marked, and none of the gone one's values count as changes
+  const q = await onPage({ confirmAnswer: false,
+    store: { [currentKey('lancia-stratos')]: JSON.stringify({ kind: 'default', key: 'Gone', values: gravel.values }) } });
+  assert.deepEqual(q.tiles().map(b => b.attrs['aria-current'] ?? null), ['true', null]);
+  q.click('Gravel · Balanced');
+  assert.deepEqual(q.asked, []);
+  assert.equal(JSON.parse(q.mem.get(currentKey('lancia-stratos'))).key, gravel.name);
 });
 
 // ------------------------------------------------------------------ the page around it
