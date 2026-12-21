@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as i18n from '../js/i18n.js';
+import * as setupList from '../js/setups/setupList.js';
 import { rangeTip, check, decimals, isNumeric, format, options, step, parse } from '../js/setups/model.js';
 import { CompanionError, refusalText, saveThrough } from '../js/setups/companion.js';
 import * as sfile from '../js/setups/savefile.js';
@@ -43,11 +44,13 @@ function constant(name) {
 
 // what page.js takes from js/i18n.js, handed to every function run here (the old code ignores them)
 const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText', 'wideFonts'];
+// and what it takes from js/setups/setupList.js to read a default or own setup and draw the list's tiles (as the Gearing calculator tab does)
+const LIST = ['defaultSetup', 'ownSetup', 'defaultTitle', 'defaultLine', 'ownLines', 'listToggle', 'tile'];
 const i18nValues = () => I18N.map(n => i18n[n]);
 
 /** Runs `code` (function sources, then a `return`) with `names` bound to `values`, and the i18n names. */
 function run(names, values, code) {
-  return new Function(...names, ...I18N, code)(...values, ...i18nValues());
+  return new Function(...names, ...I18N, ...LIST, code)(...values, ...i18nValues(), ...LIST.map(n => setupList[n]));
 }
 
 // the page's elements as plain objects: { tag, attrs, kids }
@@ -965,7 +968,7 @@ function scoped(code, given, ret) {
     get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : k === Symbol.iterator ? function* () {} : k === 'length' ? 0 : any),
     apply: () => any, construct: () => any, set: () => true,
   });
-  const names = { h, ...Object.fromEntries(I18N.map(n => [n, i18n[n]])), ...given };
+  const names = { h, ...Object.fromEntries(I18N.map(n => [n, i18n[n]])), ...Object.fromEntries(LIST.map(n => [n, setupList[n]])), ...given };
   const scope = new Proxy(names, {
     has: (t, k) => typeof k === 'string' && (k in t || !(k in globalThis)),
     get: (t, k) => (k in t ? t[k] : k === Symbol.unscopables ? undefined : any),

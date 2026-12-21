@@ -32,6 +32,7 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
 import { arrowHitAt, bodyHits, hitForceText } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { moved } from './setupOrder.js';
+import { defaultLine, defaultSetup, defaultTitle, listToggle, ownLines, ownSetup, tile } from './setupList.js';
 import { refChosen, refMeasuresKey, refRenamed, refStanding, refValueText, sameSetup, sameValue, shortMeasures, usableMeasures } from './reference.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
@@ -446,7 +447,7 @@ const stageName = id => S.stages.find(st => st.id === id)?.name ?? id;
  */
 function shownName(setup) {
   const d = setup.kind === 'default' ? S.data.setups.find(s => s.name === setup.key) : null;
-  return d ? `${gameText('surface', d.surface)} · ${gameText('preset', d.preset)}` : setup.name;
+  return d ? defaultTitle(d) : setup.name;
 }
 
 /** Every surface a setup can be saved for: the stages' own, in the order they first appear. */
@@ -1105,18 +1106,10 @@ function companionLine(saveAs) {
 /** A list setup as it is in the game, the save file, a run file or a link: `{ name, values, surface, track, version,
  *  index }` (a run file's and a link's also `entry`); null for a run file's setup that is no longer in the list. */
 function setupOf(src) {
-  let name, values, surface, track = null, version = null, index = null;
   if (src.kind === 'run') return runSetupAsOwn(runEntries().find(e => e.key === src.key));
   if (src.kind === 'link') return runSetupAsOwn(S.links.find(e => e.key === src.key));
-  if (src.kind === 'default') {
-    const d = S.data.setups.find(s => s.name === src.key);
-    name = `${d.surface} · ${d.preset}`; values = { ...d.values }; surface = d.surface;
-  } else {
-    const s = S.mine.find(x => x.time.getTime() + x.name === src.key);
-    name = s.name; values = saveSetupValues(S.data, paramsFor, s);
-    surface = s.surface; track = s.track; version = s.version; index = s.index;
-  }
-  return { name, values, surface, track, version, index };
+  // a game default and an own setup are read as the Gearing calculator tab reads them (setupList.js)
+  return src.kind === 'default' ? defaultSetup(S.data, src.key) : ownSetup(S.data, paramsFor, S.mine, src.key);
 }
 
 /** The tyres a setup for `surface` starts on. */
@@ -6726,9 +6719,9 @@ const COPY_ICON = ICON('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><pa
 
 function renderList() {
   const el = $('#list');
-  const toggle = h('button', { type: 'button', class: 'listtoggle', 'aria-expanded': String(!$('#grid').classList.contains('collapsed')),
-    onclick: () => { const g = $('#grid'); g.classList.toggle('collapsed'); localStorage.setItem('acr-setup-studio-setlist', g.classList.contains('collapsed') ? 'closed' : 'open'); renderList(); } },
-  $('#grid').classList.contains('collapsed') ? tr('Setups ›') : tr('‹ Hide'));
+  // the toggle and the tiles are drawn as on the Gearing calculator tab (setupList.js)
+  const toggle = listToggle(h, $('#grid').classList.contains('collapsed'),
+    () => { const g = $('#grid'); g.classList.toggle('collapsed'); localStorage.setItem('acr-setup-studio-setlist', g.classList.contains('collapsed') ? 'closed' : 'open'); renderList(); });
   // the reference setup (refSetup), ticked on its tile
   const refNow = S.ref ? refSetup() : null;
   const refLabel = tr('Set as reference setup');
@@ -6743,9 +6736,8 @@ function renderList() {
     actions = [...actions, h('label', { class: ['rowact', 'refbox', isRef && 'on', on && 'self'].filter(Boolean).join(' '), title: refLabel },
       h('input', { type: 'checkbox', 'data-ref': `${src.kind}:${src.key}`, checked: isRef, disabled: on, title: refLabel, 'aria-label': refLabel,
         onchange: e => setRef(refChosen(S.ref, src, e.target.checked)) }))];
-    return h('li', { class: cls.filter(Boolean).join(' ') || null, 'data-key': key, onpointerdown: key === null ? null : e => orderPress(e, key) }, h('button', { type: 'button', class: on ? 'on' : '', 'aria-current': on ? 'true' : null,
-      onclick: () => { trackEvent(src.kind === 'default' ? 'setups-pick-default' : 'setups-pick-own'); pick(src); } },
-      h('span', { class: 't' }, title), sub && h('span', { class: 's' }, sub), warn && h('span', { class: 'w' }, warn)), ...actions);
+    return tile(h, { title, sub, warn, on, actions, cls, key, onpointerdown: key === null ? null : e => orderPress(e, key),
+      onpick: () => { trackEvent(src.kind === 'default' ? 'setups-pick-default' : 'setups-pick-own'); pick(src); } });
   };
   // deleting and renaming: only on the player's own setups, only while the page can write the game's file
   const editable = canEditList();
@@ -6755,10 +6747,7 @@ function renderList() {
   // a run file's setup: next, while its run is loaded and while it is on screen
   const fromRun = runEntries().map(e => item({ kind: 'run', key: e.key }, e.name, tr('From the run file')));
   const defaults = S.data.setups.map(s => item({ kind: 'default', key: s.name }, shownName({ kind: 'default', key: s.name, name: s.name }),
-    `${tr('Game default')} · ACR ${S.data.gameVersion}`));
-  // one key per form: made in an older game or not, one value not legal or several
-  const madeIn = (version, bad) => (!bad ? tr('Made in ACR {0}', version)
-    : bad > 1 ? tr('Made in ACR {0}: {1} values no longer legal', version, bad) : tr('Made in ACR {0}: {1} value no longer legal', version, bad));
+    defaultLine(S.data)));
   // task 49: the player's setups in the order of the game's file, the order the game lists them in (S.mine keeps its own,
   // newest first); with two or more, a grip to move one, only where rename and delete are: a move writes the file
   const ordered = editable && S.mine.length > 1;
@@ -6766,11 +6755,8 @@ function renderList() {
     const key = s.time.getTime() + s.name;
     const v = saveSetupValues(S.data, paramsFor, s);
     const bad = problems(paramsFor(s.surface), v).length;
-    const old = !s.version.startsWith(S.data.gameVersion + '.');
-    return item({ kind: 'save', key }, s.name,
-      `${gameText('stage', stageName(s.track))}${s.surface ? ' · ' + gameText('surface', s.surface) : ''} · ${s.time.toLocaleDateString(dateLocale())}`,
-      old ? madeIn(s.version.split('.').slice(0, 2).join('.'), bad)
-        : bad ? (bad > 1 ? tr('{0} values not legal', bad) : tr('{0} value not legal', bad)) : '',
+    const { sub, warn } = ownLines(s, { stage: stageName(s.track), gameVersion: S.data.gameVersion, bad });
+    return item({ kind: 'save', key }, s.name, sub, warn,
       [ordered && gripButton(s.name, key), ...(editable ? [rowAction('rename', tr('Rename this setup'), PENCIL_ICON, () => openRenameDialog(key, s.name)),
         rowAction('delete', tr('Delete this setup'), TRASH_ICON, () => deleteClicked(key, s.name))] : [])].filter(Boolean),
       { cls: [ordered && 'ordered', editable && 'editable'], key: ordered ? key : null });

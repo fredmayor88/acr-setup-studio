@@ -337,7 +337,9 @@ test('without the app, or with a file opened by hand, no grip and no move; nothi
   assert.match(list, /const editable = canEditList\(\);/);
   // the grip first, then rename and delete, all three only while the page can write the game's file
   assert.match(list, /\[ordered && gripButton\(s\.name, key\), \.\.\.\(editable \? \[rowAction\('rename'[\s\S]*rowAction\('delete'[\s\S]*\] : \[\]\)\]/);
-  assert.match(list, /'data-key': key, onpointerdown: key === null \? null : e => orderPress\(e, key\)/);
+  assert.match(list, /key, onpointerdown: key === null \? null : e => orderPress\(e, key\)/);
+  // the tile (setupList.js) puts both on its <li>
+  assert.match(readFileSync(new URL('../js/setups/setupList.js', import.meta.url), 'utf8'), /h\('li', \{ class: [^\n]*, 'data-key': key, onpointerdown \}/);
   assert.match(list, /key: ordered \? key : null/);
   assert.match(src, /const canEditList = \(\) => COMPANION && S\.comp\.state === 'connected' && Boolean\(S\.saveFile\?\.fromGame\);/);
   // the app gone between the press and the release, or the keys: nothing written

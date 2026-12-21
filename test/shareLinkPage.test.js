@@ -9,6 +9,7 @@ import { readRunSetup } from '../js/setups/runfile.js';
 import { acceptedValues, runSetupOwn } from '../js/setups/runsetup.js';
 import { changed, problems, settle } from '../js/setups/model.js';
 import * as i18n from '../js/i18n.js';
+import * as setupList from '../js/setups/setupList.js';
 
 const src = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
 const data = JSON.parse(readFileSync(new URL('../setups-data/lancia-stratos.json', import.meta.url), 'utf8'));
@@ -31,8 +32,10 @@ function constant(name) {
 // page.js's functions call tr and the other helpers they take from js/i18n.js: a harness made with
 // pageFunction (as new Function: the names, then the code) gets the real ones
 const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText', 'wideFonts'];
-const pageFunction = (...args) => new Function(...I18N,
-  `return function (${args.slice(0, -1).join(', ')}) {\n${args.at(-1)}\n};`)(...I18N.map(n => i18n[n]));
+// and what it takes from js/setups/setupList.js to read a default or own setup and draw the list's tiles (as the Gearing calculator tab does)
+const LIST = ['defaultSetup', 'ownSetup', 'defaultTitle', 'defaultLine', 'ownLines', 'listToggle', 'tile'];
+const pageFunction = (...args) => new Function(...I18N, ...LIST,
+  `return function (${args.slice(0, -1).join(', ')}) {\n${args.at(-1)}\n};`)(...I18N.map(n => i18n[n]), ...LIST.map(n => setupList[n]));
 
 // the page's elements as plain objects: { tag, attrs, kids }
 const h = (tag, attrs = {}, ...kids) => ({ tag, attrs, kids: kids.flat().filter(k => k !== null && k !== undefined && k !== false) });
@@ -361,8 +364,9 @@ test('a run file opened while a link setup is listed: the same setup is matched 
   const entry = runSetupOwn(readRunSetup(decodeShare(goodHash, data.params)), car);
   const page = links => {
     const S = { data, mine: [], links };
-    return new Function('S', 'runEntries', 'settle', 'paramsFor', 'valuesFromSave',
-      [body('setupOf'), body('runSetupAsOwn'), body('listForRun'), 'return listForRun;'].join('\n'))(S, () => [], settle, paramsFor, () => ({}));
+    return new Function('S', 'runEntries', 'settle', 'paramsFor', 'valuesFromSave', 'defaultSetup', 'ownSetup',
+      [body('setupOf'), body('runSetupAsOwn'), body('listForRun'), 'return listForRun;'].join('\n'))(S, () => [], settle, paramsFor, () => ({}),
+      setupList.defaultSetup, setupList.ownSetup);
   };
   // the setup a run file saved with the link's setup on screen holds (saveRun): its name, surface, values, tyres
   const file = { name: entry.name, surface: entry.surface, values: { ...entry.values }, compound: 'GravelMedium' };

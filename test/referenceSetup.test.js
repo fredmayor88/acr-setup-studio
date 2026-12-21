@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as i18n from '../js/i18n.js';
+import * as setupList from '../js/setups/setupList.js';
 import { check, decimals, format, isNumeric, problems } from '../js/setups/model.js';
 import { rideFrequency } from '../js/setups/derived.js';
 import * as givenJs from '../js/setups/given.js';
@@ -29,8 +30,10 @@ function constant(name) {
   return `${src.slice(m.index, line + close + 4)}\n`;
 }
 const I18N = ['tr', 'sentences', 'withNodes', 'dateLocale', 'isWide', 'gameText', 'wideFonts'];
+// and what it takes from js/setups/setupList.js to read a default or own setup and draw the list's tiles (as the Gearing calculator tab does)
+const LIST = ['defaultSetup', 'ownSetup', 'defaultTitle', 'defaultLine', 'ownLines', 'listToggle', 'tile'];
 function run(names, values, code) {
-  return new Function(...names, ...I18N, code)(...values, ...I18N.map(n => i18n[n]));
+  return new Function(...names, ...I18N, ...LIST, code)(...values, ...I18N.map(n => i18n[n]), ...LIST.map(n => setupList[n]));
 }
 /** A CSS rule's body, by its exact selector at the start of a line. */
 const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };

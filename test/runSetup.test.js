@@ -297,5 +297,8 @@ test('task 5: saveSetupValues: an own setup\'s values over the default setup of 
   assert.equal(none['Suspensions.Front.SpringStiffness'], 50000);
   assert.equal(none['Suspensions.Rear.SpringStiffness'], stratos.setups[0].values['Suspensions.Rear.SpringStiffness'], 'the first default under it');
   const page = readFileSync(new URL('../js/setups/page.js', import.meta.url), 'utf8');
-  assert.match(page, /\n {4}name = s\.name; values = saveSetupValues\(S\.data, paramsFor, s\);\n/);
+  // the Setups page reads an own setup through setupList.js, which the Gearing calculator tab shares
+  assert.match(page, /ownSetup\(S\.data, paramsFor, S\.mine, src\.key\)/);
+  const list = readFileSync(new URL('../js/setups/setupList.js', import.meta.url), 'utf8');
+  assert.match(list, /values: saveSetupValues\(data, paramsFor, s\)/);
 });

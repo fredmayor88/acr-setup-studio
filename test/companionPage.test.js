@@ -248,9 +248,13 @@ test('drive round 143: the tiles of Your setups get a rename and a delete button
   assert.match(list, /const mine = ownInOrder\(\)\.map\(s => \{[\s\S]*editable \? \[rowAction\('rename'[\s\S]*rowAction\('delete'/);
   assert.match(list, /const fromLink = S\.links\.map\(e => item\(\{ kind: 'link', key: e\.key \}, e\.name, tr\('From a link'\)\)\);/);
   assert.match(list, /const fromRun = runEntries\(\)\.map\(e => item\(\{ kind: 'run', key: e\.key \}, e\.name, tr\('From the run file'\)\)\);/);
-  assert.match(list, /const defaults = S\.data\.setups\.map\(s => item\(\{ kind: 'default', key: s\.name \}, shownName\([^\n]*\n\s*`\$\{tr\('Game default'\)\} · ACR \$\{S\.data\.gameVersion\}`\)\);/);
+  // the line under a default's name and the tile itself are setupList.js's, which the Gearing calculator tab draws with too
+  assert.match(list, /const defaults = S\.data\.setups\.map\(s => item\(\{ kind: 'default', key: s\.name \}, shownName\([^\n]*\n\s*defaultLine\(S\.data\)\)\);/);
+  assert.match(list, /return tile\(h, \{ title, sub, warn, on, actions, cls, key, onpointerdown: [^\n]*\n\s*onpick: /);
   // a sibling of the tile's button inside the li, never a button inside a button
-  assert.match(list, /h\('li', \{ class: cls\.filter\(Boolean\)\.join\(' '\) \|\| null, [^\n]*\}, h\('button', \{ type: 'button'[\s\S]*warn && h\('span', \{ class: 'w' \}, warn\)\), \.\.\.actions\)/);
+  const shared = readFileSync(new URL('../js/setups/setupList.js', import.meta.url), 'utf8');
+  assert.match(shared, /h\('li', \{ class: cls\.filter\(Boolean\)\.join\(' '\) \|\| null, [^\n]*\},\s*h\('button', \{ type: 'button'[\s\S]*warn && h\('span', \{ class: 'w' \}, warn\)\), \.\.\.actions\)/);
+  assert.match(shared, /export const defaultLine = data => `\$\{tr\('Game default'\)\} · ACR \$\{data\.gameVersion\}`;/);
   assert.match(list, /\{ cls: \[ordered && 'ordered', editable && 'editable'\], key: ordered \? key : null \}/);
   // connected, and the list is the game's file (not one picked by hand)
   assert.match(src, /\nconst canEditList = \(\) => COMPANION && S\.comp\.state === 'connected' && Boolean\(S\.saveFile\?\.fromGame\);/);
