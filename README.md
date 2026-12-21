@@ -454,23 +454,27 @@ floor, ceiling and limit, units).
 It is per browser, in localStorage (`js/gearSync.js`): `acr-setup-studio-gearing:<slug>` holds the
 shared gearing, and `acr-setup-studio-current:<slug>` the setup on the Setups tab with its values and
 tyres, so a return to the tab opens on it. Gearing that arrives from the Gearing calculator tab changes the
-setup's values, not the setup itself: the rows show as changed, and **Save setup…** writes them.
+setup's values, not the setup itself: the rows show as changed, and **Save setup…** writes them. When the other
+browser tab picked another setup, an open Setups tab shows that setup instead, as it would open on it, and asks
+nothing; while a run is loaded, or while it waits for the game's file, it shows it only after.
 A gearing link (a hash someone shared or pasted) wins over what is stored, and is then shared.
 Otherwise the Gearing calculator tab shares only a change made on it: a first visit, or a reload of one,
-shares nothing. Values applied from the other tab are not counted as events.
+shares nothing. A first visit shows the gearing of the setup its list marks, the car's first game default. Values
+applied from the other tab are not counted as events.
 
 ### The list of setups on the Gearing calculator tab
 
 The Gearing calculator tab has the same list of setups at its left as the Setups tab (`js/setups/gearList.js`,
 drawing with `js/setups/setupList.js`, which the Setups tab draws with too): **Game defaults**, then **Your setups**
 in the order of the game's file, with the same **‹ Hide** / **Setups ›** toggle and the same stored choice
-(`acr-setup-studio-setlist`). On both tabs a folded list takes no width on a window wider than 900 px: the content
-gets the whole page, and **Setups ›** is a slim upright tab in the page's left margin that stays in view while the
-page scrolls. On a window of 900 px or less the list sits above the content; on this tab it starts folded unless
-it was opened. Its tiles only pick a setup: no rename, delete, order or reference setup, and there is no **Save
+(`acr-setup-studio-setlist`). On both tabs a folded list takes no width on a wide window (wider than 900 px on the
+Setups tab, wider than 1052 px on this tab): the content gets the whole page, and **Setups ›** is a slim upright tab
+in the page's left margin that stays in view while the page scrolls. On a narrower window the list sits above the
+content; on this tab it starts folded unless it was opened. So the charts' column beside the open list is never
+under 720 px. Its tiles only pick a setup: no rename, delete, order or reference setup, and there is no **Save
 setup…** on this tab. The marked tile is the setup the Setups tab shows (`acr-setup-studio-current:<slug>`, else
-the car's first game default); a kept setup the list does not have marks none, and one from a run file or a link
-gets a tile of its own, first.
+the car's first game default, also when the kept default is one the car no longer has); a kept setup the list does
+not have marks none, and one from a run file or a link gets a tile of its own, first.
 
 A pick makes that setup the one kept for the car, with its own values and its tyres, shares its gearing and shows
 it, as a pick on the Setups tab and a return here would. When the setup kept has changes that are not saved (its

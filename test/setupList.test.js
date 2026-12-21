@@ -118,24 +118,33 @@ test('the kept values: the setup\'s own with the kept ones over them, settled; a
   }
 });
 
-test('folded, on a wide window, the list takes no width on either tab: one column, the toggle a slim upright tab in the page\'s left padding', () => {
+test('folded, on a wide window, the list takes no width on either tab: one column, the toggle a slim upright tab in the page\'s left padding', async () => {
   const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
-  const at = css.indexOf('\n@media (min-width:901px){\n  .setgrid.collapsed{');
-  assert.ok(at >= 0, 'the folded rules, for windows wider than 900 px only');
-  const block = css.slice(at, css.indexOf('\n}', at + 1));
-  const rule = sel => { const i = block.indexOf(`\n  ${sel}{`); assert.ok(i >= 0, sel); return block.slice(i + sel.length + 4, block.indexOf('}', i)); };
-  assert.equal(rule('.setgrid.collapsed'), 'grid-template-columns:minmax(0,1fr)', 'one column: the content as wide as the page');
-  assert.equal(rule('.setgrid.collapsed > *'), 'grid-area:1 / 1', 'the list shares the content\'s cell: no column, no row of its own');
-  assert.equal(rule('.setgrid.collapsed > .setlist'), 'width:0;max-height:none;overflow:visible;z-index:1');
-  const toggle = rule('.setgrid.collapsed .listtoggle');
-  assert.match(toggle, /^position:absolute;top:0;right:2px;width:22px;margin:0;padding:10px 0;\s*line-height:20px;writing-mode:vertical-rl;white-space:nowrap$/);
-  const px = name => Number(toggle.match(new RegExp(`(?:^|;)${name}:(\\d+)px`))[1]);
+  const { NARROW_PX } = await import('../js/setups/gearList.js');
   const pad = Number(css.match(/\n\.wrap\{max-width:1180px;margin:0 auto;padding:0 (\d+)px 80px\}/)[1]);
-  assert.ok(px('width') <= 24 && px('right') + px('width') <= pad, 'at most 24 px wide, inside the 28 px padding: it covers no content');
-  // still the list's sticky box (it stays in view), and the open list and the narrow window as they were
+  // the Setups tab folds this way over 900 px, the Gearing calculator tab over NARROW_PX (its list's own number)
+  for (const [px, scope] of [[900, '.wrap:not(.gears) '], [NARROW_PX, '.wrap.gears ']]) {
+    const at = css.indexOf(`\n@media (width > ${px}px){\n  ${scope}.setgrid.collapsed{`);
+    assert.ok(at >= 0, `the folded rules, for windows wider than ${px} px only`);
+    const block = css.slice(at, css.indexOf('\n}', at + 1));
+    const rule = sel => { const i = block.indexOf(`\n  ${scope}${sel}{`); assert.ok(i >= 0, sel); return block.slice(i + scope.length + sel.length + 4, block.indexOf('}', i)); };
+    assert.equal(rule('.setgrid.collapsed'), 'grid-template-columns:minmax(0,1fr)', 'one column: the content as wide as the page');
+    assert.equal(rule('.setgrid.collapsed > *'), 'grid-area:1 / 1', 'the list shares the content\'s cell: no column, no row of its own');
+    assert.equal(rule('.setgrid.collapsed > .setlist'), 'width:0;max-height:none;overflow:visible;z-index:1');
+    const toggle = rule('.setgrid.collapsed .listtoggle');
+    assert.match(toggle, /^position:absolute;top:0;right:2px;width:22px;margin:0;padding:10px 0;\s*line-height:20px;writing-mode:vertical-rl;white-space:nowrap$/);
+    const size = name => Number(toggle.match(new RegExp(`(?:^|;)${name}:(\\d+)px`))[1]);
+    assert.ok(size('width') <= 24 && size('right') + size('width') <= pad, 'at most 24 px wide, inside the 28 px padding: it covers no content');
+    assert.equal(block.split('{').length - 1, 5, 'the four rules and nothing else');
+  }
+  // the narrow rules: the exact opposite of each folded rule (max-width, the same number), so one of the two applies at
+  // every width, also between 900 and 901 px
+  assert.match(css, /\n@media \(max-width:900px\)\{\n {2}\.setgrid,\.setgrid\.collapsed\{grid-template-columns:minmax\(0,1fr\)\}\n {2}\.setlist\{position:static;max-height:none\}/);
+  assert.ok(css.includes(`\n@media (max-width:${NARROW_PX}px){\n  .wrap.gears .setgrid,.wrap.gears .setgrid.collapsed{grid-template-columns:minmax(0,1fr)}\n  .wrap.gears .setlist{position:static;max-height:none}\n}`));
+  assert.doesNotMatch(css, /min-width:901px\)\{\n {2}[^\n]*\.setgrid/);
+  // still the list's sticky box (it stays in view), and the open list as it was
   assert.match(css, /\n\.setlist\{position:sticky;top:14px;/);
   assert.match(css, /\n\.setgrid\{display:grid;grid-template-columns:250px minmax\(0,1fr\);gap:26px;align-items:start\}/);
-  assert.match(css, /\n {2}\.setgrid,\.setgrid\.collapsed\{grid-template-columns:minmax\(0,1fr\)\}\n {2}\.setlist\{position:static;max-height:none\}/);
   assert.doesNotMatch(css, /grid-template-columns:96px/);
   // the class names are the ones on the page: the grid and the list (Setups: layout; Gearing calculator: the generated
   // page), the toggle and the list's body (both tabs draw them), the folded class (both tabs set it on #grid)

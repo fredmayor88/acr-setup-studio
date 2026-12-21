@@ -426,15 +426,24 @@ a.act{text-decoration:none}
 
 .setgrid{display:grid;grid-template-columns:250px minmax(0,1fr);gap:26px;align-items:start}
 .setgrid.collapsed .listbody{display:none}
-/* folded, on a window wider than 900 px (both tabs): one column, so the content is as wide as the page. The list takes no
-   column and no row: it shares the content's cell, 0 px wide, and its toggle is a slim upright tab in the page's left
-   padding (.wrap's 28 px; at most 24 px wide, 2 px clear of the content), kept in view while the page scrolls (the list is
-   sticky). The words run top to bottom; Chinese and Japanese stand upright */
-@media (min-width:901px){
-  .setgrid.collapsed{grid-template-columns:minmax(0,1fr)}
-  .setgrid.collapsed > *{grid-area:1 / 1}
-  .setgrid.collapsed > .setlist{width:0;max-height:none;overflow:visible;z-index:1}
-  .setgrid.collapsed .listtoggle{position:absolute;top:0;right:2px;width:22px;margin:0;padding:10px 0;
+/* folded, on a wide window: one column, so the content is as wide as the page. The list takes no column and no row: it
+   shares the content's cell, 0 px wide, and its toggle is a slim upright tab in the page's left padding (.wrap's 28 px; at
+   most 24 px wide, 2 px clear of the content), kept in view while the page scrolls (the list is sticky). The words run top
+   to bottom; Chinese and Japanese stand upright. Wide: over 900 px on the Setups tab, over 1052 px on the Gearing
+   calculator tab (js/setups/gearList.js NARROW_PX). Each rule is written as the exact opposite of its narrow rule (below,
+   max-width), so at every width, a fractional one too, one of the two applies */
+@media (width > 900px){
+  .wrap:not(.gears) .setgrid.collapsed{grid-template-columns:minmax(0,1fr)}
+  .wrap:not(.gears) .setgrid.collapsed > *{grid-area:1 / 1}
+  .wrap:not(.gears) .setgrid.collapsed > .setlist{width:0;max-height:none;overflow:visible;z-index:1}
+  .wrap:not(.gears) .setgrid.collapsed .listtoggle{position:absolute;top:0;right:2px;width:22px;margin:0;padding:10px 0;
+    line-height:20px;writing-mode:vertical-rl;white-space:nowrap}
+}
+@media (width > 1052px){
+  .wrap.gears .setgrid.collapsed{grid-template-columns:minmax(0,1fr)}
+  .wrap.gears .setgrid.collapsed > *{grid-area:1 / 1}
+  .wrap.gears .setgrid.collapsed > .setlist{width:0;max-height:none;overflow:visible;z-index:1}
+  .wrap.gears .setgrid.collapsed .listtoggle{position:absolute;top:0;right:2px;width:22px;margin:0;padding:10px 0;
     line-height:20px;writing-mode:vertical-rl;white-space:nowrap}
 }
 .setlist{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto;font-size:13px}
@@ -495,8 +504,11 @@ a.act{text-decoration:none}
 .setlist.reordering,.setlist.reordering *{cursor:grabbing;user-select:none}
 
 /* the Gearing calculator tab with the list of setups (js/setups/gearList.js): the page as wide as the list's column and
-   the 1124 px the charts had without it (1180 - 2 x 28 + 250 + 26); the charts' column is a container, so the bar is
-   tightened by that column's width, as it is by the window's under 1180 px (above). Its tiles hold no small buttons. */
+   the 1124 px the charts had without it: 1456 = 1180 + 250 + 26 (the page's old width, the list's column and the gap), or
+   1124 + 276 + 56 (the charts, the list and gap, .wrap's two paddings); the content is then 1400 px wide. The charts'
+   column is a container, so the bar is tightened by that column's width, as it is by the window's under 1180 px (above).
+   Up to 1052 px the list sits in a row of its own above the charts (as on a narrow window, below), so beside the open
+   list the charts' column is never under 720 px (1053 - 2 x 28 - 250 - 26 = 721). Its tiles hold no small buttons. */
 .wrap.gears{max-width:1456px}
 .gearmain{container:gearmain / inline-size;min-width:0}
 .wrap.gears .setlist li .t{padding-right:0}
@@ -633,6 +645,12 @@ a.act{text-decoration:none}
   .prow .pref{grid-column:1 / -1}
   .refgap{display:none}
   .prow .reset{grid-column:2}
+}
+/* the Gearing calculator tab: the same up to 1052 px (js/setups/gearList.js NARROW_PX), the exact opposite of its folded
+   rule (above) */
+@media (max-width:1052px){
+  .wrap.gears .setgrid,.wrap.gears .setgrid.collapsed{grid-template-columns:minmax(0,1fr)}
+  .wrap.gears .setlist{position:static;max-height:none}
 }
 /* with a reference (renderEditor's .hasref): its column at least 72 px, the name's gives up room first (down to 140 px);
    in an editor narrower than all four columns at their least (140 + 192 + 72 + 44 px and the gaps: 490 px) the

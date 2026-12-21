@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { currentSource, keptEntry, ownFromSave, pickedSetup, setupFrom, startGearList, startsCollapsed,
+import { NARROW_PX, currentSource, keptEntry, ownFromSave, pickedSetup, setupFrom, startGearList, startsCollapsed,
   unsavedChanges } from '../js/setups/gearList.js';
 import { dateToTicks, serializeSave } from '../js/setups/savefile.js';
 import { paramsForSurface, runSetupOwn, setupCar, startCompound } from '../js/setups/runsetup.js';
@@ -155,12 +155,12 @@ class El {
 
 async function onPage({ store = {}, confirmAnswer = true, during = () => {} } = {}) {
   const mem = new Map(Object.entries(store));
-  const asked = [], shown = [], first = [];
+  const asked = [], shown = [], first = [], queries = [];
   globalThis.document = { createElement: tag => new El(tag) };
   Object.defineProperty(globalThis, 'localStorage', { configurable: true,
     value: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
   globalThis.location = { hostname: 'example.org', search: '' };
-  globalThis.matchMedia = () => ({ matches: false });
+  globalThis.matchMedia = q => { queries.push(q); return { matches: false }; };
   globalThis.confirm = text => { asked.push(text); return confirmAnswer; };
   globalThis.indexedDB = { open: () => { const r = {}; setTimeout(() => r.onerror?.()); return r; } };
   const realFetch = globalThis.fetch;
@@ -176,7 +176,7 @@ async function onPage({ store = {}, confirmAnswer = true, during = () => {} } = 
   }
   const tiles = () => list.all().filter(e => e.tag === 'button' && e.className !== 'listtoggle');
   const click = name => tiles().find(b => b.kids[0].text === name).on.click[0]();
-  return { mem, asked, shown, first, grid, list, tiles, click };
+  return { mem, asked, shown, first, queries, grid, list, tiles, click };
 }
 
 test('on a page: the current tile marked, a pick writes, shares and shows, and asks first when there are changes', async () => {
@@ -185,6 +185,7 @@ test('on a page: the current tile marked, a pick writes, shares and shows, and a
   assert.deepEqual(p.tiles().map(b => [b.kids[0].text, b.attrs['aria-current'] ?? null]),
     [['Tarmac · Balanced', 'true'], ['Gravel · Balanced', null]], 'nothing kept: the first default');
   assert.equal(p.list.querySelector('.hint').text, 'Open the Setups tab to list them.', 'no save file kept in the browser');
+  assert.deepEqual(p.queries, ['(max-width:1052px)'], 'narrow: the CSS\'s number (setupList.test.js)');
   p.click('Gravel · Balanced');
   assert.deepEqual(p.asked, [], 'nothing changed: nothing asked');
   const kept = JSON.parse(p.mem.get(currentKey('lancia-stratos')));
@@ -271,7 +272,11 @@ test('every car\'s Gearing calculator page holds the list beside the charts, in 
   }
   const css = read('app.css');
   const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
-  assert.equal(rule('.wrap.gears'), 'max-width:1456px', '1180 - 2 x 28 + 250 + 26: the charts as wide as before at 1600 px');
+  // 1180 + 250 + 26 (the page's width before, the list's column and the gap): the charts as wide as before at 1600 px
+  assert.equal(rule('.wrap.gears'), 'max-width:1456px', '1456 = 1180 + 250 + 26');
+  // beside the open list the charts' column is never under 720 px: up to NARROW_PX the list has a row of its own
+  const pad = 2 * 28, list = 250 + 26;
+  assert.ok(NARROW_PX + 1 - pad - list >= 720, String(NARROW_PX));
   assert.equal(rule('.gearmain'), 'container:gearmain / inline-size;min-width:0');
   assert.match(css, /@media \(min-width:721px\)\{\n {2}@container gearmain \(max-width:1123\.98px\)\{\n {4}\.bar\{gap:14px\}/);
 });

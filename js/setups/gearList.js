@@ -79,8 +79,13 @@ export function pickedSetup(data, paramsFor, src, own) {
   return { current, record: recordFromSetups(paramsFor(own.surface), own.values, compound) };
 }
 
-/** Whether the list starts folded (`stored`: LIST_KEY's value): on a window of 900 px or less unless it was opened
- *  ('open'), on a wider one only when it was folded ('closed'). */
+/** The widest window, in px, on which the list sits in a row of its own above the charts (app.css: its narrow rule and,
+ *  the exact opposite, its folded rule), so beside the open list the charts' column is never under 720 px. The Setups
+ *  tab's is 900. */
+export const NARROW_PX = 1052;
+
+/** Whether the list starts folded (`stored`: LIST_KEY's value): on a narrow window (NARROW_PX or less) unless it was
+ *  opened ('open'), on a wider one only when it was folded ('closed'). */
 export const startsCollapsed = (stored, narrow) => (narrow ? stored !== 'open' : stored === 'closed');
 
 /** The car's own setups in a save file's bytes (savefile.js), or null when the file cannot be read. */
@@ -139,7 +144,7 @@ export function startGearList({ slug, grid, list, show, first = () => {} }) {
   // data: setups-data/<slug>.json; stages: the game's (.game.json); mine: the own setups (null: not listed); kept: the
   // kept setup; keptExtra: the kept run file's or link's setup (keptEntry), extra: the last one, listed while the page is open
   const L = { data: null, stages: [], paramsFor: null, mine: null, fromApp: false, kept: readCurrent(slug), keptExtra: null, extra: null };
-  const narrow = globalThis.matchMedia?.('(max-width:900px)').matches ?? false;
+  const narrow = globalThis.matchMedia?.(`(max-width:${NARROW_PX}px)`).matches ?? false;
   grid.classList.toggle('collapsed', startsCollapsed(stored(LIST_KEY), narrow));
 
   const listed = () => ({ data: L.data, paramsFor: L.paramsFor, mine: L.mine, extra: L.extra });
