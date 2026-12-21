@@ -6,8 +6,9 @@
 // browser asks nothing. Read only, and silently when that fails: the list then says where to list them.
 
 import { sentences, tr } from '../i18n.js';
-import { LIST_KEY, defaultLine, defaultSetup, defaultTitle, fileOrder, listToggle, ownKey, ownLines, ownSetup, tile } from './setupList.js';
-import { acceptedValues, paramsForSurface, runSetupOwn, saveSetupValues, setupCar, startCompound } from './runsetup.js';
+import { COMPANION_KEY, LIST_KEY, defaultLine, defaultSetup, defaultTitle, fileOrder, keptValues, listToggle, ownKey, ownLines, ownSetup,
+  tile } from './setupList.js';
+import { paramsForSurface, runSetupOwn, saveSetupValues, setupCar, startCompound } from './runsetup.js';
 import { changed, problems, settle } from './model.js';
 import { carSetups, parseSave } from './savefile.js';
 import * as store from './store.js';
@@ -17,8 +18,6 @@ import { track } from '../tracking.js';
 
 const KINDS = ['default', 'save', 'run', 'link'];
 const isRecord = x => !!x && typeof x === 'object' && !Array.isArray(x);
-// localStorage: '1' once a Connect click on the Setups tab worked (page.js COMPANION_KEY)
-const COMPANION_KEY = 'acr-setup-studio-companion';
 
 // ------------------------------------------------------------------ what the list knows (no document)
 
@@ -42,15 +41,6 @@ export function setupFrom(src, { data, paramsFor, mine, extra }) {
     return { name: e.name, values: { ...e.values }, surface: e.surface, track: null, version: null, index: null, entry: e };
   }
   return null;
-}
-
-/** The kept setup's values: its own (`own`) with the kept ones over them, held to the rules the Setups tab holds them to
- *  when it opens on it (page.js restoreCurrent); its own values, settled, when nothing of it is kept. */
-export function keptValues(data, params, own, kept) {
-  const edits = isRecord(kept?.values) ? kept.values : {};
-  const known = kept?.kind === 'run' || kept?.kind === 'link' ? acceptedValues(params, edits)
-    : Object.fromEntries(data.params.filter(p => Object.hasOwn(edits, p.id)).map(p => [p.id, edits[p.id]]));
-  return settle(params, { ...own.values, ...known });
 }
 
 /** Whether two gearing records name a different gear set or a different final-drive ratio (a part only one of them names

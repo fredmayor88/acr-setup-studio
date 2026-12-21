@@ -4,12 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { currentSource, keptEntry, keptValues, ownFromSave, pickedSetup, setupFrom, startGearList, startsCollapsed,
+import { currentSource, keptEntry, ownFromSave, pickedSetup, setupFrom, startGearList, startsCollapsed,
   unsavedChanges } from '../js/setups/gearList.js';
 import { dateToTicks, serializeSave } from '../js/setups/savefile.js';
 import { paramsForSurface, runSetupOwn, setupCar, startCompound } from '../js/setups/runsetup.js';
 import { readRunSetup } from '../js/setups/runfile.js';
-import { ownKey } from '../js/setups/setupList.js';
+import { keptValues, ownKey } from '../js/setups/setupList.js';
 import { currentKey, gearingKey, recordFromSetups } from '../js/gearSync.js';
 import { _queue, resetTracking } from '../js/tracking.js';
 

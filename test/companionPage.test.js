@@ -130,7 +130,10 @@ test('a lost connection keeps the game file as last read and closes the save dia
 });
 
 test('the page never contacts the app on load unless it connected before and the permission is granted', () => {
-  assert.match(src, /const COMPANION_KEY = 'acr-setup-studio-companion';/);
+  // one key for both tabs (the Gearing calculator tab's list looks for the app by it too)
+  assert.match(readFileSync(new URL('../js/setups/setupList.js', import.meta.url), 'utf8'), /\nexport const COMPANION_KEY = 'acr-setup-studio-companion';/);
+  assert.match(src, /import \{[^}]*\bCOMPANION_KEY\b[^}]*\} from '\.\/setupList\.js';/);
+  assert.doesNotMatch(src, /'acr-setup-studio-companion'/);
   const b = body('boot');
   const connect = b.indexOf('connectOnLoad(kept)');
   assert.ok(connect > 0, 'boot connects');

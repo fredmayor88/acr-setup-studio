@@ -4034,7 +4034,8 @@ test('drive round 61: pick takes the tyres given, else a run setup\'s own, else 
 
 test('drive round 61: a run file\'s setup on screen comes back after a reload with its edits, kept with itself', async () => {
   const { readRunSetup } = await import('../js/setups/runfile.js');
-  const { acceptedValues, runSetupOwn: realOwn } = await import('../js/setups/runsetup.js');
+  const { runSetupOwn: realOwn } = await import('../js/setups/runsetup.js');
+  const { keptValues } = await import('../js/setups/setupList.js');
   const { settle } = await import('../js/setups/model.js');
   const data = JSON.parse(readFileSync(new URL('../setups-data/lancia-stratos.json', import.meta.url), 'utf8'));
   const paramsFor = () => data.params;
@@ -4043,10 +4044,10 @@ test('drive round 61: a run file\'s setup on screen comes back after a reload wi
   const runSetupOwn = (...a) => { if (throwing) throw new Error('rebuild failed'); return realOwn(...a); };
   const warned = [];
   const S = { data, mine: [], current: null, compound: null, notes: {}, errors: {}, saved: '', saveName: null };
-  const fns = new Function('S', 'slug', 'writeCurrent', 'readRunSetup', 'runSetupOwn', 'acceptedValues', 'settle', 'paramsFor', 'compoundFor', 'allSurfaces', 'setupOf', 'standIn', 'console',
+  const fns = new Function('S', 'slug', 'writeCurrent', 'readRunSetup', 'runSetupOwn', 'keptValues', 'settle', 'paramsFor', 'compoundFor', 'allSurfaces', 'setupOf', 'standIn', 'console',
     'forgetShareFallback', // round 79 fix 1 (tested in shareLinkPage.test.js)
     `${body('rememberCurrent')}\n${body('restoreCurrent')}\n${body('runCar')}\n${body('runSetupAsOwn')}\nreturn { rememberCurrent, restoreCurrent, runSetupAsOwn, runCar };`)(
-    S, 'car', (_, v) => { stored = JSON.parse(JSON.stringify(v)); }, readRunSetup, runSetupOwn, acceptedValues, settle, paramsFor, compoundFor, () => ['Snow'],
+    S, 'car', (_, v) => { stored = JSON.parse(JSON.stringify(v)); }, readRunSetup, runSetupOwn, keptValues, settle, paramsFor, compoundFor, () => ['Snow'],
     () => { throw new Error('setupOf is not for a run setup'); }, null, { warn: (...a) => warned.push(a) }, () => {});
   const gravel = data.setups.find(d => d.surface === 'Gravel');
   const entry = runSetupOwn({ name: 'From a file', surface: 'Gravel', values: { ...gravel.values, 'Suspensions.Front.SpringStiffness': 57500 }, compound: 'GravelHard' }, fns.runCar());

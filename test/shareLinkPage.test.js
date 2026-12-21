@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decodeShare, encodeShare } from '../js/setups/sharelink.js';
 import { readRunSetup } from '../js/setups/runfile.js';
-import { acceptedValues, runSetupOwn } from '../js/setups/runsetup.js';
+import { runSetupOwn } from '../js/setups/runsetup.js';
 import { changed, problems, settle } from '../js/setups/model.js';
 import * as i18n from '../js/i18n.js';
 import * as setupList from '../js/setups/setupList.js';
@@ -156,10 +156,10 @@ test('the list: a link\'s setup first, with "From a link" under its name, and st
 test('a link\'s setup on screen comes back after a reload with its edits, and in the list', () => {
   let stored = null;
   const S = { data, mine: [], links: [], current: null, compound: null, notes: {}, errors: {}, saved: '', saveName: null };
-  const fns = new Function('S', 'slug', 'writeCurrent', 'readRunSetup', 'runSetupOwn', 'acceptedValues', 'settle', 'paramsFor', 'compoundFor',
+  const fns = new Function('S', 'slug', 'writeCurrent', 'readRunSetup', 'runSetupOwn', 'keptValues', 'settle', 'paramsFor', 'compoundFor',
     'allSurfaces', 'setupOf', 'standIn', 'console', 'forgetShareFallback',
     `${body('rememberCurrent')}\n${body('restoreCurrent')}\n${body('runCar')}\n${body('runSetupAsOwn')}\n${body('addLink')}\nreturn { rememberCurrent, restoreCurrent, runSetupAsOwn, runCar };`)(
-    S, 'car', (_, v) => { stored = JSON.parse(JSON.stringify(v)); }, readRunSetup, runSetupOwn, acceptedValues, settle, paramsFor, compoundFor,
+    S, 'car', (_, v) => { stored = JSON.parse(JSON.stringify(v)); }, readRunSetup, runSetupOwn, setupList.keptValues, settle, paramsFor, compoundFor,
     () => ['Snow'], () => { throw new Error('setupOf is not for a link\'s setup'); }, null, console, () => { forgot++; });
   let forgot = 0;
   const got = decodeShare(goodHash, data.params);

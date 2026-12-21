@@ -5,10 +5,28 @@
 // such a child).
 
 import { dateLocale, gameText, tr } from '../i18n.js';
-import { saveSetupValues } from './runsetup.js';
+import { acceptedValues, saveSetupValues } from './runsetup.js';
+import { settle } from './model.js';
 
 /** localStorage: 'closed' = the list folded to its toggle, 'open' = open; the same choice on both tabs. */
 export const LIST_KEY = 'acr-setup-studio-setlist';
+
+/** localStorage: '1' once a Connect click on the Setups tab worked; both tabs then look for the companion app on load. */
+export const COMPANION_KEY = 'acr-setup-studio-companion';
+
+/**
+ * The kept setup's values (gearSync.js readCurrent's `kept`) as both tabs open on it: the setup's own values (`own`), the
+ * kept ones over them, settled with `params` (the settings of the setup's surface). A run file's or a link's kept values
+ * are held to the rule its own values are held to (runsetup.js acceptedValues: a value refused keeps the setup's own); a
+ * default's or an own setup's are taken for each setting the car has. Its own values, settled, when nothing is kept.
+ */
+export function keptValues(data, params, own, kept) {
+  const edits = kept?.values && typeof kept.values === 'object' ? kept.values : {};
+  const known = kept?.kind === 'run' || kept?.kind === 'link' ? acceptedValues(params, edits)
+    : Object.fromEntries(data.params.filter(p => Object.prototype.hasOwnProperty.call(edits, p.id))
+      .map(p => [p.id, edits[p.id]]));
+  return settle(params, { ...own.values, ...known });
+}
 
 /** An own setup's key (savefile.js carSetups' entry): its time and name, as the tiles and the kept setup know it. */
 export const ownKey = s => s.time.getTime() + s.name;

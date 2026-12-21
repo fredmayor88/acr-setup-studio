@@ -33,10 +33,10 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
 import { arrowHitAt, bodyHits, hitForceText } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { moved } from './setupOrder.js';
-import { defaultLine, defaultSetup, defaultTitle, listToggle, ownLines, ownSetup, tile } from './setupList.js';
+import { COMPANION_KEY, defaultLine, defaultSetup, defaultTitle, keptValues, listToggle, ownLines, ownSetup, tile } from './setupList.js';
 import { refChosen, refMeasuresKey, refRenamed, refStanding, refValueText, sameSetup, sameValue, shortMeasures, usableMeasures } from './reference.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
-import { acceptedValues, paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
+import { paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
 import { decodeShare, encodeShare } from './sharelink.js';
 import { WHEELS, buildReplay, checkSetup, levelFrame, wheelForces, wheelState } from './replay.js';
 import { axleValues, cap, compoundOf, measuresOf, prepareCar, rakeOf, replayGiven, rodOf, setupFor } from './given.js';
@@ -207,12 +207,9 @@ function restoreCurrent(kept) {
     if (!exists) return;
     own = setupOf(src);
   }
-  const edits = kept.values && typeof kept.values === 'object' ? kept.values : {};
-  // a run file's or a link's setup: its kept edits held to the same rule as its values (a value refused keeps the setup's own)
-  const known = src.kind === 'run' || src.kind === 'link' ? acceptedValues(paramsFor(own.surface), edits)
-    : Object.fromEntries(S.data.params.filter(p => Object.prototype.hasOwnProperty.call(edits, p.id))
-      .map(p => [p.id, edits[p.id]]));
-  S.current = { ...src, ...own, base: { ...own.values }, values: settle(paramsFor(own.surface), { ...own.values, ...known }) };
+  // a run file's or a link's setup: its kept edits held to the same rule as its values (a value refused keeps the setup's
+  // own); the same rule as the Gearing calculator tab's (setupList.js)
+  S.current = { ...src, ...own, base: { ...own.values }, values: keptValues(S.data, paramsFor(own.surface), own, kept) };
   S.compound = S.data.compounds.some(c => c.id === kept.compound) ? kept.compound : own.entry?.compound ?? compoundFor(own.surface);
   S.notes = {}; S.errors = {}; S.saved = ''; S.saveName = null;
 }
@@ -562,7 +559,6 @@ function say(el, text, bad) { el.textContent = text; el.classList.toggle('bad', 
 // saves nothing. Never in development mode, which never writes.
 
 const COMPANION = !DEV;
-const COMPANION_KEY = 'acr-setup-studio-companion'; // localStorage: '1' once a Connect click worked
 const STOPPED = sentences(tr('The companion app stopped answering.'), tr('Start it again, then press Connect.'));
 
 const companion = COMPANION ? createCompanion({ fetch: (url, init) => fetch(url, init) }) : null;

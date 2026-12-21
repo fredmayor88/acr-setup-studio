@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LIST_KEY, defaultLine, defaultSetup, defaultTitle, fileOrder, listToggle, ownKey, ownLines, ownSetup, tile } from '../js/setups/setupList.js';
+import { LIST_KEY, defaultLine, defaultSetup, defaultTitle, fileOrder, keptValues, listToggle, ownKey, ownLines, ownSetup, tile } from '../js/setups/setupList.js';
 import { carSetups, dateToTicks, parseSave, serializeSave } from '../js/setups/savefile.js';
 import { paramsForSurface, saveSetupValues } from '../js/setups/runsetup.js';
 
@@ -89,6 +89,33 @@ test('the Setups page reads its setups and draws its tiles through this module',
   assert.match(page, /const toggle = listToggle\(h, /);
   assert.match(page, /return tile\(h, \{ title, sub, warn, on, actions, cls, key, /);
   assert.match(page, /const \{ sub, warn \} = ownLines\(s, \{ stage: stageName\(s\.track\), gameVersion: S\.data\.gameVersion, bad \}\);/);
+  // the kept setup's values: one rule for the Setups page's restoreCurrent and the Gearing calculator tab's question
+  const restore = page.slice(page.indexOf('\nfunction restoreCurrent(kept) {'), page.indexOf('\n}\n', page.indexOf('\nfunction restoreCurrent(kept) {')));
+  assert.match(restore, /values: keptValues\(S\.data, paramsFor\(own\.surface\), own, kept\) \};/);
+  assert.doesNotMatch(restore, /acceptedValues|settle\(/);
+  const list = readFileSync(new URL('../js/setups/gearList.js', import.meta.url), 'utf8');
+  assert.match(list, /keptValues\(data, params, own, kept\)/);
+  assert.doesNotMatch(list, /function keptValues|acceptedValues|'acr-setup-studio-companion'/);
+});
+
+test('the kept values: the setup\'s own with the kept ones over them, settled; a run file\'s held to its own rule', () => {
+  const tarmac = data.setups.find(d => d.surface === 'Tarmac');
+  const own = defaultSetup(data, tarmac.name), params = paramsFor('Tarmac');
+  const BIAS = 'Brakes.BrakesMain.FrontBias';
+  const plain = keptValues(data, params, own, null);
+  // nothing kept, values not an object, or an array: its own values
+  for (const values of [undefined, null, 'x', 3, [1, 2]]) {
+    assert.deepEqual(keptValues(data, params, own, { kind: 'default', key: tarmac.name, values }), plain, JSON.stringify(values));
+  }
+  const kept = { kind: 'default', key: tarmac.name, values: { [BIAS]: 0.6, 'Not.A.Setting': 3 } };
+  const v = keptValues(data, params, own, kept);
+  assert.equal(v[BIAS], 0.6);
+  assert.ok(!('Not.A.Setting' in v));
+  // a run file's or a link's: a value its own rule refuses keeps the setup's own
+  for (const kind of ['run', 'link']) {
+    assert.equal(keptValues(data, params, own, { ...kept, kind, values: { [BIAS]: 'nonsense' } })[BIAS], plain[BIAS], kind);
+    assert.equal(keptValues(data, params, own, { ...kept, kind })[BIAS], 0.6, kind);
+  }
 });
 
 test('folded, on a wide window, the list takes no width on either tab: one column, the toggle a slim upright tab in the page\'s left padding', () => {
