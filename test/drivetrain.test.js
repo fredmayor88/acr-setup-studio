@@ -258,10 +258,10 @@ test('every drivetrain page opens its workings with the speed formulas and where
   }
 });
 
-test('the picker keeps its 20 gears links and links no drivetrain page', () => {
+test('the picker keeps its 20 car links (each car opens on its Setups tab) and links no drivetrain page', () => {
   const html = read('index.html');
-  const gears = [...html.matchAll(/href="([a-z0-9-]+)\/gears\/"/g)].map(m => m[1]);
-  assert.equal(gears.length, 20);
+  const cars = [...html.matchAll(/href="([a-z0-9-]+)\/setups\/"/g)].map(m => m[1]);
+  assert.equal(cars.length, 20);
   assert.doesNotMatch(html, /drivetrain\//);
   assert.doesNotMatch(html, /Drivetrain notes|dtlist/);
 });
