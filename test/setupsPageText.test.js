@@ -133,7 +133,7 @@ async function saveDirectRun(fail, { replace } = {}) {
   [S, async (_, change) => { if (fail) throw fail; change(new Uint8Array(1)); return { bytes: new Uint8Array(1), etag: 'e' }; }, {},
     () => ({ base: 1 }), (...a) => { written.push(a); return null; }, () => 'tpl',
     (...a) => { looked.push(a); return 'old'; }, () => {}, () => {}, () => {}, () => {}, () => {}, async () => {}, (el, t, b) => said.push([t, b]), refusalText, 'f.sav'],
-  `let compRun = 0;\n${body('saveDirect')}\nreturn saveDirect;`);
+  `let compRun = 0, savingSetup = false;\n${body('saveDirect')}\nreturn saveDirect;`);
   const ok = await fn({ name: 'Loose', track: 'T', surface: 'Gravel', params: [], replace }, {});
   return { ok, S, said, looked, written };
 }
@@ -3592,7 +3592,7 @@ test('drive round 140: a save with the line showing leaves one setup of that nam
     [S, async (_, change) => { out = change(file); return { bytes: out, etag: 'e' }; }, {}, sf.parseSave, sf.saveWithSetup,
       sf.sameNamed, () => {}, () => {}, () => {}, () => {}, () => {}, async () => {}, () => {},
       refusalText, 'f.sav'],
-    `let compRun = 0;\n${body('saveDirect')}\n${body('withSetup')}\n${body('templateIn')}\nreturn saveDirect;`);
+    `let compRun = 0, savingSetup = false;\n${body('saveDirect')}\n${body('withSetup')}\n${body('templateIn')}\nreturn saveDirect;`);
     assert.equal(await fn({ name: 'Mine', track: 'Hafren', surface: 'Gravel', params: data.params, replace }, {}), true);
     return sf.listSetups(sf.parseSave(out));
   };
@@ -3630,7 +3630,7 @@ test('task 49: after a save the page shows the setup just saved, found by its ti
       sf.saveWithSetup, sf.sameNamed, sf.carSetups, (_, __, s) => ({ [toe]: Number(s.raw['Wheels.FrontLeft.Toe']) }),
       () => [], () => 'c', () => remembered.push(S.current.key), () => {}, () => {}, () => {}, () => {}, async () => {}, () => {},
       refusalText, 'f.sav'],
-    `let compRun = 0;\n${['saveDirect', 'withSetup', 'templateIn', 'useSave', 'showSaved', 'setupOf'].map(body).join('\n')}\nreturn saveDirect;`);
+    `let compRun = 0, savingSetup = false;\n${['saveDirect', 'withSetup', 'templateIn', 'useSave', 'showSaved', 'setupOf'].map(body).join('\n')}\nreturn saveDirect;`);
     assert.equal(await fn({ name, track: 'Hafren', surface: 'Gravel', params: data.params, replace }, {}), true);
     const list = sf.listSetups(sf.parseSave(out));
     const shown = S.mine.find(s => s.time.getTime() + s.name === S.current.key);

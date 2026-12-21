@@ -9,7 +9,7 @@ import { NARROW_PX, currentSource, keptEntry, ownFromSave, pickedSetup, setupFro
 import { dateToTicks, serializeSave } from '../js/setups/savefile.js';
 import { paramsForSurface, runSetupOwn, setupCar, startCompound } from '../js/setups/runsetup.js';
 import { readRunSetup } from '../js/setups/runfile.js';
-import { keptValues, ownKey } from '../js/setups/setupList.js';
+import { PICKED_FROM, keptValues, ownKey } from '../js/setups/setupList.js';
 import { currentKey, gearingKey, recordFromSetups } from '../js/gearSync.js';
 import { _queue, resetTracking } from '../js/tracking.js';
 
@@ -111,7 +111,8 @@ test('a pick writes the setup as the Setups tab keeps it, with its own values an
   const src = { kind: 'default', key: gravel.name };
   const own = setupFrom(src, { data, paramsFor, mine: null, extra: null });
   const { current, record } = pickedSetup(data, paramsFor, src, own);
-  assert.deepEqual(current, { kind: 'default', key: gravel.name, values: own.values, compound: startCompound(data, 'Gravel') });
+  // marked as a pick here: an open Setups tab follows only such a kept setup (page.js followKept)
+  assert.deepEqual(current, { kind: 'default', key: gravel.name, values: own.values, compound: startCompound(data, 'Gravel'), from: PICKED_FROM });
   assert.deepEqual(record, recordFromSetups(paramsFor('Gravel'), own.values, 'GravelSoft'));
   assert.equal(record.tyre, 'Gravel');
   // a link's setup: its own tyres, and the setup itself kept with it
@@ -120,7 +121,7 @@ test('a pick writes the setup as the Setups tab keeps it, with its own values an
   const link = { kind: 'link', key: entry.key };
   const got = pickedSetup(data, paramsFor, link, setupFrom(link, { data, paramsFor, mine: null, extra: { kind: 'link', entry } }));
   assert.deepEqual(got.current, { kind: 'link', key: entry.key, values: entry.values, compound: 'GravelHard',
-    setup: { name: 'Bravo', surface: 'Gravel', values: entry.values, compound: 'GravelHard' } });
+    setup: { name: 'Bravo', surface: 'Gravel', values: entry.values, compound: 'GravelHard' }, from: PICKED_FROM });
   assert.equal(got.record.set, 1);
 });
 
@@ -189,7 +190,7 @@ test('on a page: the current tile marked, a pick writes, shares and shows, and a
   p.click('Gravel · Balanced');
   assert.deepEqual(p.asked, [], 'nothing changed: nothing asked');
   const kept = JSON.parse(p.mem.get(currentKey('lancia-stratos')));
-  assert.deepEqual([kept.kind, kept.key, kept.compound], ['default', gravel.name, 'GravelSoft']);
+  assert.deepEqual([kept.kind, kept.key, kept.compound, kept.from], ['default', gravel.name, 'GravelSoft', PICKED_FROM]);
   assert.deepEqual(kept.values, gravel.values);
   const rec = recordFromSetups(paramsFor('Gravel'), gravel.values, 'GravelSoft');
   assert.deepEqual(p.shown, [rec]);

@@ -33,7 +33,8 @@ import { MAP_SMALL_PX, RECORD_BYTES, chartSizes, columns, mapBigSide, warningBox
 import { arrowHitAt, bodyHits, hitForceText } from './hits.js';
 import { DEMO_INDEX, demosFor, fetchDemo } from './demoruns.js';
 import { moved } from './setupOrder.js';
-import { COMPANION_KEY, defaultLine, defaultSetup, defaultTitle, keptValues, listToggle, ownLines, ownSetup, tile } from './setupList.js';
+import { COMPANION_KEY, defaultLine, defaultSetup, defaultTitle, keptValues, listToggle, ownLines, ownSetup, pickedOnGearing,
+  tile } from './setupList.js';
 import { refChosen, refMeasuresKey, refRenamed, refStanding, refValueText, sameSetup, sameValue, shortMeasures, usableMeasures } from './reference.js';
 import { RUN_FILE_EXT, RunFileError, appVersionText, decodeRun, runFileName, encodeRun, readRunSetup } from './runfile.js';
 import { paramsForSurface, runSetupChoice, runSetupOwn, saveSetupValues, startCompound } from './runsetup.js';
@@ -152,7 +153,8 @@ async function boot() {
   if (S.game.replay) tabRunKey = claimTab(S.game.replay.carModel);
   if (S.game.replay && !linked) restoreReplay().catch(e => console.error(e));
   onSharedGearing(slug, takeGearing);
-  // a pick in another browser tab of a setup whose gearing is the one shared already publishes no gearing
+  // a pick on the Gearing calculator tab in another browser tab of a setup whose gearing is the one shared already
+  // publishes no gearing (followKept follows only such a pick, by its mark)
   onCurrentChange(slug, () => followKept(null));
   // Back or Forward from the bfcache does not boot again
   window.addEventListener('pageshow', e => { if (e.persisted) takeGearing(readSharedGearing(slug)); });
@@ -248,22 +250,26 @@ function keptSource(kept) {
 }
 
 /**
- * Another browser tab made another setup the kept one (a pick on the Gearing calculator tab, or on another Setups tab):
- * this page shows it as a boot on it would (restoreCurrent, then the gearing `rec` applied, then drawn), without a
- * question (the other tab asked, against the values this page kept) and without writing the setup it showed back. When
- * this page cannot show it now (a run locks the setup, a default stands in for a kept save setup, the list does not have
- * it), it applies nothing and writes nothing: Close (closeReplay) and the game's file read on load (connectOnLoad) read
- * the kept setup again. -> true when the kept setup is another one (the caller does nothing more); false when it is the
- * one on screen, or nothing usable is kept.
+ * A pick on the Gearing calculator tab in another browser tab made another setup the kept one (the kept record carries
+ * its mark, setupList.js pickedOnGearing): this page shows it as a boot on it would (restoreCurrent, then the gearing
+ * `rec` applied, then drawn), without a question (that tab asked, against the values this page kept) and without writing
+ * the setup it showed back. A Save setup dialog still open is closed first, as its Cancel does: its name, stage and surface
+ * were for the setup that was on screen. When this page cannot show it now (a run locks the setup, a default stands in for
+ * a kept save setup, a save is being written, the list does not have it), it applies nothing and writes nothing: Close
+ * (closeReplay) and the game's file read on load (connectOnLoad) read the kept setup again. Another setup kept without
+ * the mark (another Setups tab wrote it) is not followed: the page goes on as before, its gearing applied as changes.
+ * -> true when a marked kept setup is another one (the caller does nothing more); false otherwise.
  */
 function followKept(rec) {
   const kept = readCurrent(slug);
+  if (!pickedOnGearing(kept)) return false;
   const src = keptSource(kept);
   if (!src || !S.current || sameSetup(src, S.current)) return false;
-  if (setupLocked() || standIn) return true;
+  if (setupLocked() || standIn || savingSetup) return true;
   const was = S.current;
   restoreCurrent(kept);
   if (S.current === was) return true; // not in this page's list
+  document.querySelector('dialog.savedlg[aria-labelledby="savedlg-title"]')?.close(); // the save dialog: as its Cancel
   S.linkMsg = ''; // as a pick
   forgetShareFallback(); // the setup on screen changed (rememberCurrent does it on a pick)
   applyGearing(rec);
@@ -684,8 +690,10 @@ async function connectOnLoad(kept) {
   const shown = { current: S.current, values: S.current?.values, compound: S.compound };
   if (!connectsOnLoad(await permissionState(navigator.permissions), location.hostname)) return;
   await connectCompanion({ click: false });
-  // the setup kept now: another browser tab may have picked one while a default stood in (followKept)
-  kept = readCurrent(slug) ?? kept;
+  // the setup kept now: the Gearing calculator tab in another browser tab may have picked one while a default stood in
+  // (followKept); a kept record another Setups tab wrote is not followed
+  const now = readCurrent(slug);
+  if (pickedOnGearing(now)) kept = now;
   if (S.comp.state !== 'connected' || !kept || !S.current) return;
   const untouched = S.current === shown.current && S.current.values === shown.values && S.compound === shown.compound;
   if (!untouched || (S.current.kind === kept.kind && S.current.key === kept.key)) return;
@@ -805,11 +813,16 @@ async function disconnectCompanion() {
   renderAll();
 }
 
+// A Save setup is being written (saveDirect): the values written are read from the setup on screen only once the app
+// has handed over the game's file, so another browser tab's pick is not followed meanwhile (followKept).
+let savingSetup = false;
+
 /**
  * Save the setup into the game through the app: added to the file as it is now (the game may
  * have saved since the page read it; with `replace`, in place of the setup of that name), never while the game runs. `msg` shows why not; -> saved?
  */
 async function saveDirect({ name, track, surface, params, replace }, msg) {
+  savingSetup = true; // until the finally below: nothing before the try can throw
   const now = new Date(); // the new setup's time: with its name, its key in the list once the file is written
   try {
     const { bytes, etag } = await saveThrough(companion, fresh => {
@@ -844,6 +857,8 @@ async function saveDirect({ name, track, surface, params, replace }, msg) {
     }
     say(msg, refusalText(e, !!replace), true);
     return false;
+  } finally {
+    savingSetup = false;
   }
 }
 

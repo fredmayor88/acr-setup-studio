@@ -8,6 +8,8 @@ import { readFileSync } from 'node:fs';
 import { defaultState, parseHash, setPrimary, toHash } from '../js/state.js';
 import { hasRatioSettings, matchingRow, primaryIndex } from '../js/gearing.js';
 import { options } from '../js/setups/model.js';
+import { PICKED_FROM } from '../js/setups/setupList.js';
+import { paramsForSurface } from '../js/setups/runsetup.js';
 import {
   GEARS_SET_ID, PRIMARY_LABEL, applyToGearing, applyToSetups, compoundForSurface, gearingKey,
   isGearingParam, keptInSaveOnly, mergeRecords, onChange, publish, read, readCurrent, recordChanges, sameGearing,
@@ -450,15 +452,16 @@ test('setups/page.js: a default setup standing in for the kept save setup applie
 // ------------------------------------------------------------------ setups/page.js: gearing from another browser tab
 
 /** The Setups page's functions that take gearing from another browser tab, run on the Lancia Stratos with the browser's
- *  storage, the document and the rest of the page stood in for. The setup on screen: its Tarmac default. */
-async function setupsPage({ kept, replay = null, standIn = null, mine = [] } = {}) {
+ *  storage, the document and the rest of the page stood in for. The setup on screen: its Tarmac default. `kept`: the
+ *  kept record in storage (written by the page's own rememberCurrent too); `saveDialog`: a Save setup dialog is open. */
+async function setupsPage({ kept, replay = null, standIn = null, mine = [], saving = false, saveDialog = false } = {}) {
   const src = source('js/setups/page.js');
   const fn = name => {
     const at = src.indexOf(`\nfunction ${name}(`);
     assert.ok(at >= 0, name);
     return src.slice(at, src.indexOf('\n}\n', at) + 2);
   };
-  const { defaultSetup, ownSetup, keptValues } = await import('../js/setups/setupList.js');
+  const { defaultSetup, ownSetup, keptValues, pickedOnGearing } = await import('../js/setups/setupList.js');
   const { paramsForSurface, runSetupOwn, startCompound } = await import('../js/setups/runsetup.js');
   const { readRunSetup } = await import('../js/setups/runfile.js');
   const { changed, settle } = await import('../js/setups/model.js');
@@ -470,72 +473,142 @@ async function setupsPage({ kept, replay = null, standIn = null, mine = [] } = {
   const tarmac = setupOf({ kind: 'default', key: data.setups[0].name });
   S.current = { kind: 'default', key: data.setups[0].name, ...tarmac, base: { ...tarmac.values } };
   S.compound = startCompound(data, 'Tarmac');
-  const writes = [], drawn = [];
+  const store = { kept: kept ? JSON.stringify(kept) : null };
+  const writes = [], drawn = [], closed = [];
+  const dialog = { close: () => closed.push('savedlg') };
+  const doc = { getElementById: () => null,
+    querySelector: sel => (saveDialog && sel === 'dialog.savedlg[aria-labelledby="savedlg-title"]' ? dialog : null) };
   const names = ['S', 'slug', 'readCurrent', 'writeCurrent', 'sameSetup', 'standIn', 'runSetupOwn', 'readRunSetup', 'runCar',
     'runSetupAsOwn', 'addLink', 'setupOf', 'keptValues', 'paramsFor', 'compoundFor', 'P', 'applyToSetups', 'compoundForSurface',
-    'settle', 'sameGearing', 'forgetShareFallback', 'renderAll', 'anchored', 'document', 'console'];
+    'settle', 'sameGearing', 'forgetShareFallback', 'renderAll', 'anchored', 'document', 'console', 'pickedOnGearing', 'savingSetup'];
   const page = new Function(...names, `const setupLocked = () => Boolean(S.replay);
 ${['keptSource', 'followKept', 'takeGearing', 'applyGearing', 'restoreCurrent', 'rememberCurrent'].map(fn).join('')}
-return { takeGearing, followKept };`)(S, 'lancia-stratos', () => (kept ? JSON.parse(JSON.stringify(kept)) : null), (_, v) => writes.push(JSON.parse(JSON.stringify(v))),
+return { takeGearing, followKept, rememberCurrent };`)(S, 'lancia-stratos', () => (store.kept ? JSON.parse(store.kept) : null),
+    (_, v) => { store.kept = JSON.stringify(v); writes.push(JSON.parse(store.kept)); },
     sameSetup, standIn, runSetupOwn, readRunSetup, () => ({}), e => e, () => {}, setupOf, keptValues, paramsFor, s => startCompound(data, s),
     () => paramsFor(S.current.surface), applyToSetups, compoundForSurface, settle, sameGearing, () => {}, () => drawn.push(S.current.key),
-    (_, f) => f(), { getElementById: () => null }, console);
+    (_, f) => f(), doc, console, pickedOnGearing, saving);
   const unsaved = () => changed(paramsFor(S.current.surface), S.current.values, S.current.base).size;
-  return { S, page, writes, drawn, unsaved, data, paramsFor, startCompound };
+  return { S, page, writes, drawn, closed, unsaved, store, data, paramsFor, startCompound };
 }
 
-test('setups/page.js: gearing for the setup on screen is applied as before; a pick of another setup elsewhere is followed, not undone', async () => {
-  const p0 = await setupsPage();
-  const [x, y] = p0.data.setups;
-  const yRec = recordFromSetups(p0.paramsFor('Gravel'), y.values, p0.startCompound(p0.data, 'Gravel'));
-  // the same setup kept (this page wrote it): the gearing is applied to it, as changes, and kept
-  const same = await setupsPage({ kept: { kind: 'default', key: x.name, values: x.values } });
-  same.page.takeGearing(yRec);
-  assert.equal(same.S.current.key, x.name);
-  assert.ok(same.unsaved() > 0, 'the gear set shows as a change');
-  assert.deepEqual(same.writes.map(w => w.key), [x.name]);
-  // another setup kept (the Gearing calculator tab picked it): shown as a boot on it shows it, nothing changed, nothing
-  // written; the reference that is now the setup on screen stops being one when drawn (refSetup), as after a pick
-  const kept = { kind: 'default', key: y.name, values: y.values, compound: p0.startCompound(p0.data, 'Gravel') };
+const STRATOS = setupsOf('lancia-stratos');
+const [X, Y] = STRATOS.setups;
+const Y_REC = recordFromSetups(paramsForSurface(STRATOS.params, 'Gravel'), Y.values, 'GravelSoft');
+/** The kept record of a pick of Y on the Gearing calculator tab (gearList.js pickedSetup's, with its mark). */
+const pickedY = async () => {
+  const { pickedSetup, setupFrom } = await import('../js/setups/gearList.js');
+  const pf = s => paramsForSurface(STRATOS.params, s), src = { kind: 'default', key: Y.name };
+  return pickedSetup(STRATOS, pf, src, setupFrom(src, { data: STRATOS, paramsFor: pf, mine: null, extra: null })).current;
+};
+
+test('setups/page.js: a pick on the Gearing calculator tab of another setup is followed, not undone', async () => {
+  const kept = await pickedY();
+  assert.equal(kept.from, PICKED_FROM, 'the pick marks the kept record');
+  // shown as a boot on it shows it, nothing changed, nothing written; the reference that is now the setup on screen
+  // stops being one when drawn (refSetup), as after a pick
   const other = await setupsPage({ kept });
-  other.page.takeGearing(yRec);
-  assert.deepEqual([other.S.current.kind, other.S.current.key, other.unsaved()], ['default', y.name, 0]);
+  other.page.takeGearing(Y_REC);
+  assert.deepEqual([other.S.current.kind, other.S.current.key, other.unsaved()], ['default', Y.name, 0]);
   assert.deepEqual(other.writes, [], 'the setup it showed is not written back');
-  assert.deepEqual(other.drawn, [y.name]);
+  assert.deepEqual(other.drawn, [Y.name]);
   assert.equal(other.S.linkMsg, '');
-  // the same with no gearing at all (a pick whose gearing was shared already, onCurrentChange)
+  // the same with no gearing at all (a pick whose gearing was shared already: the kept setup's own event)
   const quiet = await setupsPage({ kept });
   assert.equal(quiet.page.followKept(null), true);
-  assert.deepEqual([quiet.S.current.key, quiet.unsaved(), quiet.writes.length], [y.name, 0, 0]);
+  assert.deepEqual([quiet.S.current.key, quiet.unsaved(), quiet.writes.length], [Y.name, 0, 0]);
 });
 
-test('setups/page.js: another setup kept that this page cannot show now: nothing applied, nothing written', async () => {
-  const data = setupsOf('lancia-stratos');
-  const [x, y] = data.setups;
-  const yRec = recordFromSetups(data.params, y.values, 'GravelSoft');
+test('setups/page.js: gearing for the setup on screen, or with another Setups tab\'s kept setup, is applied as before; that tab\'s kept setup alone changes nothing', async () => {
+  // the same setup kept (this page wrote it): the gearing is applied to it, as changes, and kept
+  const same = await setupsPage({ kept: { kind: 'default', key: X.name, values: X.values } });
+  same.page.takeGearing(Y_REC);
+  assert.equal(same.S.current.key, X.name);
+  assert.ok(same.unsaved() > 0, 'the gear set shows as a change');
+  assert.deepEqual(same.writes.map(w => w.key), [X.name]);
+  // another Setups tab picked or edited Y (no mark), with its gearing event: as before, Y's gearing goes onto X as
+  // changes and X is written; X's own edits stay
+  const kept = { kind: 'default', key: Y.name, values: { ...Y.values, 'Brakes.BrakesMain.FrontBias': 0.6 }, compound: 'GravelSoft' };
+  const tab = await setupsPage({ kept });
+  tab.S.current.values = { ...tab.S.current.values, 'Brakes.BrakesMain.FrontBias': 0.7 };
+  tab.S.errors = { 'Suspensions.Front.AdjusterRing': 'typed' };
+  tab.page.takeGearing(Y_REC);
+  assert.equal(tab.S.current.key, X.name);
+  assert.equal(tab.S.current.values['Brakes.BrakesMain.FrontBias'], 0.7, 'its own edit stays');
+  assert.equal(tab.S.current.values['Gearbox.GearboxMain.GearsSet'], Y.values['Gearbox.GearboxMain.GearsSet'], 'the gearing applied');
+  assert.deepEqual(Object.keys(tab.S.errors), ['Suspensions.Front.AdjusterRing'], 'the typed value stays');
+  assert.deepEqual(tab.writes.map(w => [w.key, w.from]), [[X.name, undefined]], 'its own setup written, with no mark');
+  // that tab's kept setup alone (its own event): nothing changes, nothing is written or drawn
+  const alone = await setupsPage({ kept });
+  alone.S.current.values = { ...alone.S.current.values, 'Brakes.BrakesMain.FrontBias': 0.7 };
+  const before = JSON.stringify(alone.S.current);
+  assert.equal(alone.page.followKept(null), false);
+  assert.deepEqual([JSON.stringify(alone.S.current), alone.writes.length, alone.drawn.length], [before, 0, 0]);
+});
+
+test('setups/page.js: the mark is gone after the page\'s next own write; a mark for the setup on screen changes nothing', async () => {
+  const kept = await pickedY();
+  const p = await setupsPage({ kept });
+  p.page.followKept(null);
+  assert.equal(JSON.parse(p.store.kept).from, PICKED_FROM, 'following writes nothing: the mark is still there');
+  p.page.rememberCurrent(); // any own write: an edit, a pick, a save, a rename
+  assert.equal(JSON.parse(p.store.kept).key, Y.name);
+  assert.ok(!('from' in JSON.parse(p.store.kept)), 'rememberCurrent writes no mark');
+  // now another setup kept by another Setups tab, unmarked: not followed
+  p.store.kept = JSON.stringify({ kind: 'default', key: X.name, values: X.values });
+  assert.equal(p.page.followKept(null), false);
+  assert.equal(p.S.current.key, Y.name);
+  // a marked record for the setup on screen: the gearing path as before
+  const q = await setupsPage({ kept: { ...kept, key: X.name, values: X.values } });
+  assert.equal(q.page.followKept(Y_REC), false);
+});
+
+test('setups/page.js: a marked pick this page cannot show now: nothing applied, nothing written', async () => {
+  const kept = await pickedY();
   const cases = {
-    'a run locks the setup': { kept: { kind: 'default', key: y.name, values: y.values }, replay: { cols: {} } },
-    'a default stands in for a kept save setup': { kept: { kind: 'save', key: '1Alpha', values: {} }, standIn: { rec: null } },
-    'an own setup this page does not list': { kept: { kind: 'save', key: '1Alpha', values: {} } },
-    'a default the car does not have': { kept: { kind: 'default', key: 'Gone', values: y.values } },
+    'a run locks the setup': { kept, replay: { cols: {} } },
+    'a save is being written': { kept, saving: true, saveDialog: true },
+    'a default stands in for a kept save setup': { kept: { ...kept, kind: 'save', key: '1Alpha' }, standIn: { rec: null } },
+    'an own setup this page does not list': { kept: { ...kept, kind: 'save', key: '1Alpha' } },
+    'a default the car does not have': { kept: { ...kept, key: 'Gone' } },
   };
   for (const [why, opts] of Object.entries(cases)) {
     const p = await setupsPage(opts);
     const before = JSON.stringify(p.S.current.values);
-    p.page.takeGearing(yRec);
-    assert.deepEqual([p.S.current.key, JSON.stringify(p.S.current.values), p.writes.length, p.drawn.length], [x.name, before, 0, 0], why);
+    p.page.takeGearing(Y_REC);
+    assert.deepEqual([p.S.current.key, JSON.stringify(p.S.current.values), p.writes.length, p.drawn.length, p.closed.length],
+      [X.name, before, 0, 0, 0], why);
   }
 });
 
-test('setups/page.js: Close and the game\'s file read on load follow the kept setup too; a pick elsewhere of the same gearing is followed', () => {
+test('setups/page.js: a Save setup dialog open when the page follows a pick is closed, as its Cancel does', async () => {
+  const p = await setupsPage({ kept: await pickedY(), saveDialog: true });
+  p.page.takeGearing(Y_REC);
+  assert.deepEqual([p.S.current.key, p.closed], [Y.name, ['savedlg']]);
+  // not followed (another Setups tab's kept setup): the dialog stays
+  const q = await setupsPage({ kept: { kind: 'default', key: Y.name, values: Y.values }, saveDialog: true });
+  q.page.takeGearing(Y_REC);
+  assert.deepEqual(q.closed, []);
+  // the save dialog is the one with that title, its Cancel closes it; a save under way is marked around saveDirect
+  const src = source('js/setups/page.js');
+  assert.match(bodyOf(src, 'function openSaveDialog() {'), /h\('dialog', \{ class: 'savedlg', 'aria-labelledby': 'savedlg-title' \},[^]*onclick: \(\) => dlg\.close\(\) \}, tr\('Cancel'\)\)/);
+  const save = bodyOf(src, 'async function saveDirect(');
+  assert.ok(save.indexOf('savingSetup = true;') < save.indexOf('await saveThrough('));
+  assert.match(save, /\} finally \{\n {4}savingSetup = false;\n {2}\}$/);
+});
+
+test('setups/page.js: Close and the game\'s file read on load follow a marked pick too; a pick elsewhere of the same gearing is followed', () => {
   const src = source('js/setups/page.js');
   const close = bodyOf(src, 'function closeReplay() {');
   assert.match(close, /const rec = readSharedGearing\(slug\);\n {2}if \(!followKept\(rec\)\) \{\n {4}applyGearing\(rec\);\n {4}if \(!standIn\) \{ rememberCurrent\(\); shareGearing\(\); \}\n {2}\}\n {2}renderAll\(\);/);
   assert.ok(close.indexOf('S.replay = null;') < close.indexOf('followKept('), 'unlocked first');
   const load = bodyOf(src, 'async function connectOnLoad(kept) {');
-  const reread = load.indexOf('kept = readCurrent(slug) ?? kept;');
-  assert.ok(reread > load.indexOf('await connectCompanion(') && reread < load.indexOf('restoreCurrent(kept);'));
-  assert.match(bodyOf(src, 'async function boot() {'), /onSharedGearing\(slug, takeGearing\);\n[^\n]*\n {2}onCurrentChange\(slug, \(\) => followKept\(null\)\);/);
+  const reread = load.indexOf('const now = readCurrent(slug);\n  if (pickedOnGearing(now)) kept = now;');
+  assert.ok(reread > load.indexOf('await connectCompanion(') && reread < load.indexOf('restoreCurrent(kept);'), 'only a marked kept setup');
+  assert.match(bodyOf(src, 'async function boot() {'), /onSharedGearing\(slug, takeGearing\);\n(?: {2}\/\/[^\n]*\n)+ {2}onCurrentChange\(slug, \(\) => followKept\(null\)\);/);
   assert.match(bodyOf(src, 'function takeGearing(rec) {'), /\{\n {2}if \(followKept\(rec\)\) return;\n {2}const ids = applyGearing\(rec\);/);
-  assert.doesNotMatch(bodyOf(src, 'function followKept(rec) {'), /confirm\(|rememberCurrent\(|shareGearing\(|trackEvent\(/);
+  const follow = bodyOf(src, 'function followKept(rec) {');
+  assert.match(follow, /const kept = readCurrent\(slug\);\n {2}if \(!pickedOnGearing\(kept\)\) return false;/);
+  assert.doesNotMatch(follow, /confirm\(|rememberCurrent\(|shareGearing\(|trackEvent\(/);
+  assert.doesNotMatch(bodyOf(src, 'function rememberCurrent() {'), /from|PICKED/);
 });

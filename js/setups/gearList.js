@@ -6,8 +6,8 @@
 // browser asks nothing. Read only, and silently when that fails: the list then says where to list them.
 
 import { sentences, tr } from '../i18n.js';
-import { COMPANION_KEY, LIST_KEY, defaultLine, defaultSetup, defaultTitle, fileOrder, keptValues, listToggle, ownKey, ownLines, ownSetup,
-  tile } from './setupList.js';
+import { COMPANION_KEY, LIST_KEY, PICKED_FROM, defaultLine, defaultSetup, defaultTitle, fileOrder, keptValues, listToggle, ownKey,
+  ownLines, ownSetup, tile } from './setupList.js';
 import { paramsForSurface, runSetupOwn, saveSetupValues, setupCar, startCompound } from './runsetup.js';
 import { changed, problems, settle } from './model.js';
 import { carSetups, parseSave } from './savefile.js';
@@ -70,12 +70,13 @@ export function unsavedChanges({ data, paramsFor, own, kept, shared }) {
 }
 
 /** What a pick of the list setup `src` (`own`: setupFrom's) writes: the kept setup (`current`, as the Setups tab keeps
- *  one: its own values, its tyres, and a run file's or a link's setup itself) and the gearing it shares (`record`). */
+ *  one: its own values, its tyres, and a run file's or a link's setup itself, marked as a pick here: `from`, which an
+ *  open Setups tab follows) and the gearing it shares (`record`). */
 export function pickedSetup(data, paramsFor, src, own) {
   const e = own.entry ?? null;
   const compound = e ? e.compound : startCompound(data, own.surface);
   const current = { kind: src.kind, key: src.key, values: own.values, compound,
-    ...(e ? { setup: { name: e.name, surface: e.surface, values: e.values, compound: e.compound } } : {}) };
+    ...(e ? { setup: { name: e.name, surface: e.surface, values: e.values, compound: e.compound } } : {}), from: PICKED_FROM };
   return { current, record: recordFromSetups(paramsFor(own.surface), own.values, compound) };
 }
 

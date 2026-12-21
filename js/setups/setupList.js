@@ -11,6 +11,14 @@ import { settle } from './model.js';
 /** localStorage: 'closed' = the list folded to its toggle, 'open' = open; the same choice on both tabs. */
 export const LIST_KEY = 'acr-setup-studio-setlist';
 
+/** The kept setup (gearSync.js) written by a pick on the Gearing calculator tab carries `from: PICKED_FROM` (gearList.js
+ *  pickedSetup). The Setups page follows another setup only when the kept record carries it (page.js followKept); its own
+ *  writes (rememberCurrent) never do, so its next write removes the mark. Every other reader of the kept record ignores it. */
+export const PICKED_FROM = 'gearing-calculator';
+
+/** Whether the kept record `kept` was written by a pick on the Gearing calculator tab (PICKED_FROM). */
+export const pickedOnGearing = kept => kept?.from === PICKED_FROM;
+
 /** localStorage: '1' once a Connect click on the Setups tab worked; both tabs then look for the companion app on load. */
 export const COMPANION_KEY = 'acr-setup-studio-companion';
 

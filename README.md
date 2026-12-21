@@ -454,9 +454,13 @@ floor, ceiling and limit, units).
 It is per browser, in localStorage (`js/gearSync.js`): `acr-setup-studio-gearing:<slug>` holds the
 shared gearing, and `acr-setup-studio-current:<slug>` the setup on the Setups tab with its values and
 tyres, so a return to the tab opens on it. Gearing that arrives from the Gearing calculator tab changes the
-setup's values, not the setup itself: the rows show as changed, and **Save setup…** writes them. When the other
-browser tab picked another setup, an open Setups tab shows that setup instead, as it would open on it, and asks
-nothing; while a run is loaded, or while it waits for the game's file, it shows it only after.
+setup's values, not the setup itself: the rows show as changed, and **Save setup…** writes them. When a pick
+on the Gearing calculator tab in another browser tab made another setup the kept one (that kept record carries
+`from: "gearing-calculator"`, which the Setups tab never writes, so its next write drops it), an open Setups tab
+shows that setup instead, as it would open on it, asks nothing, and closes an open **Save setup** dialog first, as its
+Cancel would. While a run is loaded, or while it waits for the game's file, it shows it only after. While a save is
+being written it does not follow: the setup just saved becomes the kept one. A setup kept by another Setups tab is
+never followed: its gearing arrives as changes, as before.
 A gearing link (a hash someone shared or pasted) wins over what is stored, and is then shared.
 Otherwise the Gearing calculator tab shares only a change made on it: a first visit, or a reload of one,
 shares nothing. A first visit shows the gearing of the setup its list marks, the car's first game default. Values
