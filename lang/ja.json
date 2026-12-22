@@ -16,7 +16,7 @@
   "{0} setups — Assetto Corsa Rally": "{0}のセットアップ — Assetto Corsa Rally",
   "Setup studio for the {0} in Assetto Corsa Rally: the running gear in 3D, ride height, toe in degrees, wheel rates, and every setup value checked against the game.": "Assetto Corsa Rallyの{0}のセットアップスタジオ：足回りの3D表示、車高、トー角（度）、ホイールレート、ゲームと照合済みの全セットアップ値。",
   "Setup studio for Assetto Corsa Rally": "Assetto Corsa Rallyのセットアップスタジオ",
-  "This is an approximation of the game's physics, not the game itself.": "これはゲームの物理演算を近似したもので、ゲームそのものではありません。",
+  "The physics is an approximation, built on the game's own data.": "物理演算は近似で、ゲーム自体のデータをもとにしています。",
   "Power and torque": "パワーとトルク",
   "Engine output against revs. Hover or tap for the values and how far off peak they are.": "回転数に対するエンジン出力です。ホバーまたはタップすると、その点の値とピークからの差が表示されます。",
   "Final drive": "ファイナルギア",

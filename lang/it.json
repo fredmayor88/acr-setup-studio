@@ -16,7 +16,7 @@
   "{0} setups — Assetto Corsa Rally": "Assetti di {0} — Assetto Corsa Rally",
   "Setup studio for the {0} in Assetto Corsa Rally: the running gear in 3D, ride height, toe in degrees, wheel rates, and every setup value checked against the game.": "Setup studio per {0} in Assetto Corsa Rally: sospensioni e ruote in 3D, l'altezza da terra, la convergenza in gradi, la rigidità alla ruota e ogni valore dell'assetto verificato con il gioco.",
   "Setup studio for Assetto Corsa Rally": "Setup studio per Assetto Corsa Rally",
-  "This is an approximation of the game's physics, not the game itself.": "Questa è un'approssimazione della fisica del gioco, non il gioco stesso.",
+  "The physics is an approximation, built on the game's own data.": "La fisica è un'approssimazione, costruita sui dati del gioco stesso.",
   "Power and torque": "Potenza e coppia",
   "Engine output against revs. Hover or tap for the values and how far off peak they are.": "Potenza del motore in base ai giri. Passa il mouse o tocca per vedere i valori e quanto distano dal massimo.",
   "Final drive": "Rapporto finale",

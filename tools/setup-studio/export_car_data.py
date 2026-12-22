@@ -468,7 +468,7 @@ SETUPS_PAGE = """<!doctype html>
     <h1>{name}</h1>
     <div class="subs">
       <p class="sub">Setup studio for Assetto Corsa Rally</p>
-      <p class="sub">This is an approximation of the game's physics, not the game itself.</p>
+      <p class="sub fine">The physics is an approximation, built on the game's own data.</p>
     </div>
     <nav class="tabs" aria-label="Pages of this car">
       <a href="./" aria-current="page">Setups</a>

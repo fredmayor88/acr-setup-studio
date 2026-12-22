@@ -16,7 +16,7 @@
   "{0} setups — Assetto Corsa Rally": "{0} 调校 — Assetto Corsa Rally",
   "Setup studio for the {0} in Assetto Corsa Rally: the running gear in 3D, ride height, toe in degrees, wheel rates, and every setup value checked against the game.": "Assetto Corsa Rally 中 {0} 的调校工作室：3D 底盘、车身高度、以度为单位的束角、车轮刚度，每个调校数值都与游戏核对过。",
   "Setup studio for Assetto Corsa Rally": "Assetto Corsa Rally 调校工作室",
-  "This is an approximation of the game's physics, not the game itself.": "这是对游戏物理的近似，并非游戏本身。",
+  "The physics is an approximation, built on the game's own data.": "物理为近似计算，基于游戏本身的数据。",
   "Power and torque": "功率和扭矩",
   "Engine output against revs. Hover or tap for the values and how far off peak they are.": "发动机输出随转速的变化。将鼠标悬停在图上或点按，可查看数值以及与峰值的差距。",
   "Final drive": "最终传动比",

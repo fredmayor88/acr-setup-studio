@@ -125,6 +125,8 @@ h1{font-size:31px;margin:2px 0 3px;color:var(--fg-strong);letter-spacing:-.015em
 .sub{color:var(--muted-text);font-size:13.5px;margin:0 0 20px}
 .subs{margin:0 0 20px}
 .subs .sub{margin:0 0 3px}
+/* a note under the tagline, smaller than it */
+.subs .sub.fine{font-size:12px}
 .sub .nw{white-space:nowrap;color:inherit}
 .sub .nw span{color:var(--fg)}
 .sub span{color:var(--fg)}
