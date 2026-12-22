@@ -269,7 +269,7 @@ test('renderStatus: one row, the companion line with Share setup and Save setup�
  *  ownInOrder gives them in (task 49: the game's file's), as their names (none: as given). `dev`: development mode (by default
  *  without the companion, as on the page: COMPANION = !DEV); `open`, `close`, `done`: openSaveFile, closeSaveFile, fileDone. */
 function listRun(mine, S0 = {}, { companion = false, dev = !companion, stage = id => `Stage ${id}`, pick = () => {}, rename = () => {}, remove = () => {}, kept = null,
-  open = () => {}, close = () => {}, done = () => {} } = {}) {
+  open = () => {}, close = () => {}, done = () => {}, savesPath = 'P:\\Saves' } = {}) {
   let out = null;
   const time = new Date(2026, 11, 7, 14, 5);
   const S = { data: { gameVersion: '0.7', setups: [{ name: 'Tarmac · Balanced', surface: 'Tarmac', preset: 'Balanced', values: {} }], params: [] },
@@ -285,7 +285,7 @@ function listRun(mine, S0 = {}, { companion = false, dev = !companion, stage = i
     stage, companion, null,
     run(['COMPANION', 'S'], [companion, S], `${constant('canEditList')}return canEditList;`), rename, remove, 'PENCIL', 'TRASH',
     () => (kept ? kept.map(n => S.mine.find(s => s.name === n)) : S.mine), () => {}, null, () => {}, 'GRIP', () => {},
-    dev, 'CarSetupsDataSaveSlot.sav', 'P:\\Saves', open, close, done],
+    dev, 'CarSetupsDataSaveSlot.sav', savesPath, open, close, done],
   `${body('shownName')}\n${body('gripButton')}\n${body('saveFileLines')}\n${body('renderList')}\nreturn renderList;`)();
   return { out, date: time.toLocaleDateString(), time };
 }
@@ -322,7 +322,7 @@ test('renderList: the toggle, the headings, an own setup\'s line and its warning
 
 test('renderList: not connected, the save file as the fallback under Your setups; connected, as before', () => {
   const fallback = '<p.fallback>No companion app? <button.linkbtn>Open your save file</button> instead: <b>CarSetupsDataSaveSlot.sav</b> in '
-    + '<code.path>P:\\Saves</code></p>';
+    + '<code.path>P:\\<wbr></wbr>Saves</code></p>';
   const hint = '<p.hint>Connect the companion app to list them.</p>';
   // no file open, in every state but connected: the hint, then how to open the file
   for (const state of ['idle', 'connecting', 'asking', 'missing', 'blocked', 'lost', 'old']) {
@@ -358,7 +358,7 @@ test('renderList: not connected, the save file as the fallback under Your setups
   assert.equal(yourSetups(listRun([{ name: 'A', version: '0.7.1.0' }], { saveStatus: 'ready', saveFile: { time, fromGame: true }, comp: conn }, { companion: true }).out).length, 1);
   // development mode (no companion): only the save file part
   assert.deepEqual(yourSetups(listRun([], { saveStatus: 'idle' }).out),
-    ['<p.fallback><button.linkbtn>Open your save file</button> to list them: <b>CarSetupsDataSaveSlot.sav</b> in <code.path>P:\\Saves</code></p>']);
+    ['<p.fallback><button.linkbtn>Open your save file</button> to list them: <b>CarSetupsDataSaveSlot.sav</b> in <code.path>P:\\<wbr></wbr>Saves</code></p>']);
 });
 
 test('renderList: the file\'s buttons do what the header\'s did, through fileDone, which gives the focus back to the list', async () => {
@@ -374,20 +374,48 @@ test('renderList: the file\'s buttons do what the header\'s did, through fileDon
   assert.deepEqual(calls, ['open', 'done open', 'open', 'done again', 'close', 'done close']);
   // fileDone: once the press's work is done, the same button drawn anew, else the file's other button, else the list's toggle;
   // never over a focus the visitor put elsewhere
-  const focusAfter = async (present, active = 'body') => {
+  // `present`: the selectors the list has; `refuse`: those whose element does not take the focus (hidden, say); the action
+  // is a promise settled by hand (`fail`: rejected), so the focus is seen to wait for it
+  const focusAfter = async (present, { active = 'body', refuse = [], fail = false } = {}) => {
     const focused = [];
     const body0 = {};
-    const list = { querySelector: sel => (present.includes(sel) ? { focus: () => focused.push(sel) } : null) };
     const document = { body: body0, activeElement: active === 'body' ? body0 : active };
-    await run(['$', 'document'], [sel => (sel === '#list' ? list : null), document], `${body('fileDone')}\nreturn fileDone;`)('close', Promise.resolve());
+    const list = { querySelector: sel => (present.includes(sel) ? { focus() { focused.push(sel); if (!refuse.includes(sel)) document.activeElement = this; } } : null) };
+    let settle;
+    const action = new Promise((ok, no) => { settle = () => (fail ? no(new Error('picker failed')) : ok()); });
+    const p = run(['$', 'document'], [sel => (sel === '#list' ? list : null), document], `${body('fileDone')}\nreturn fileDone;`)('close', action);
+    await new Promise(r => setImmediate(r));
+    assert.deepEqual(focused, [], 'nothing before the action is done');
+    settle();
+    if (fail) await assert.rejects(p, /picker failed/, 'the error goes on');
+    else await p;
     return focused;
   };
   assert.deepEqual(await focusAfter(['[data-file="close"]', '[data-file="open"]']), ['[data-file="close"]']);
   assert.deepEqual(await focusAfter(['[data-file="open"]', '[data-file="again"]']), ['[data-file="open"]']);
   assert.deepEqual(await focusAfter(['[data-file="again"]']), ['[data-file="again"]']);
   assert.deepEqual(await focusAfter(['.listtoggle']), ['.listtoggle']);
-  assert.deepEqual(await focusAfter(['[data-file="open"]'], { other: 1 }), [], 'a focus elsewhere stays');
-  assert.deepEqual(await focusAfter(['[data-file="open"]'], null), ['[data-file="open"]'], 'no focus at all');
+  assert.deepEqual(await focusAfter(['[data-file="open"]'], { active: { other: 1 } }), [], 'a focus elsewhere stays');
+  assert.deepEqual(await focusAfter(['[data-file="open"]'], { active: null }), ['[data-file="open"]'], 'no focus at all');
+  // an element that does not take the focus: the next one is tried
+  assert.deepEqual(await focusAfter(['[data-file="open"]', '.listtoggle'], { refuse: ['[data-file="open"]'] }), ['[data-file="open"]', '.listtoggle']);
+  // a failed action: the focus is given back all the same
+  assert.deepEqual(await focusAfter(['[data-file="open"]'], { fail: true }), ['[data-file="open"]']);
+});
+
+test('the fallback\'s folder: its text is exactly the path, with a break opportunity after each backslash and nowhere else', () => {
+  const PATH = '%LOCALAPPDATA%\\acr\\Saved\\SaveGames';
+  const code = find(listRun([], { saveStatus: 'idle' }, { companion: true, savesPath: PATH }).out[1], n => n.tag === 'code')[0];
+  assert.equal(text(code), PATH, 'what is shown and copied');
+  assert.equal(ser(code), '<code.path>%LOCALAPPDATA%\\<wbr></wbr>acr\\<wbr></wbr>Saved\\<wbr></wbr>SaveGames</code>');
+  const wbrs = code.kids.map((k, i) => (typeof k === 'object' ? i : -1)).filter(i => i >= 0);
+  assert.equal(wbrs.length, 3);
+  for (const i of wbrs) assert.match(code.kids[i - 1], /\\$/, 'after a backslash');
+  assert.equal(code.attrs.title, 'Copy, then paste into the file dialog\'s address bar');
+  // in one piece on a line of its own when it fits; only there (.path elsewhere unchanged)
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.setlist \.fallback \.path\{display:inline-block;max-width:100%;box-sizing:border-box;word-break:normal;overflow-wrap:anywhere\}/);
+  assert.match(css, /\n\.path\{font:11\.5px [^}]*user-select:all;word-break:break-all\}/);
 });
 
 test('the setups header: the filled and outlined buttons only on the companion row; the fallback\'s look; all colours in both themes', () => {
@@ -1003,7 +1031,7 @@ test('in another language: the list\'s fallback moves its elements where the tra
 }, () => {
   const idle = listRun([], { saveStatus: 'idle' }, { companion: true }).out;
   assert.equal(ser(find(idle[1], n => n.attrs?.class === 'fallback')[0]),
-    '<p.fallback>アプリなし：<code.path>P:\\Saves</code>の<b>CarSetupsDataSaveSlot.sav</b>を<button.linkbtn>開く</button></p>');
+    '<p.fallback>アプリなし：<code.path>P:\\<wbr></wbr>Saves</code>の<b>CarSetupsDataSaveSlot.sav</b>を<button.linkbtn>開く</button></p>');
   const time = new Date(2026, 11, 7, 14, 5);
   const when = time.toLocaleString('ja', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const ready = find(listRun([{ name: 'A', version: '0.7.1.0' }], { saveFile: { time } }, { companion: true }).out[1], n => n.attrs?.class === 'fileline')[0];

@@ -586,7 +586,7 @@
   "Open your save file": "Apri il tuo file di salvataggio",
   "Copy, then paste into the file dialog's address bar": "Copia, poi incolla nella barra degli indirizzi della finestra di scelta del file",
   "Connect the companion app to list them.": "Per elencarli, connetti l'app companion.",
-  "No companion app? {0} instead: {1} in {2}": "Niente app companion? {0} al suo posto: {1} in {2}",
+  "No companion app? {0} instead: {1} in {2}": "Niente app companion? {0} invece: {1} in {2}",
   "{0} to list them: {1} in {2}": "{0} per elencarli: {1} in {2}",
   "Set as reference setup": "Usa come assetto di riferimento",
   "Rename this setup": "Rinomina questo assetto",

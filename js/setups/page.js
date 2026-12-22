@@ -6766,7 +6766,9 @@ function saveFileLines() {
   }
   const open = fileBtn('open', openSaveFile, tr('Open your save file'));
   const name = h('b', {}, SAVE_FILE);
-  const path = h('code', { class: 'path', title: tr("Copy, then paste into the file dialog's address bar") }, SAVES_PATH);
+  // the folder breaks only after a backslash (<wbr>: the text, and what is copied, stay exactly the path)
+  const path = h('code', { class: 'path', title: tr("Copy, then paste into the file dialog's address bar") },
+    ...SAVES_PATH.split('\\').flatMap((part, i, all) => (i < all.length - 1 ? [`${part}\\`, h('wbr')] : [part])));
   return [COMPANION && h('p', { class: 'hint' }, tr('Connect the companion app to list them.')),
     h('p', { class: 'fallback' }, ...(COMPANION ? withNodes(tr('No companion app? {0} instead: {1} in {2}'), open, name, path)
       : withNodes(tr('{0} to list them: {1} in {2}'), open, name, path))),
@@ -6777,15 +6779,19 @@ function saveFileLines() {
  *  button pressed with it, so the focus would be left on the page's body. It goes to the same button drawn anew, else
  *  to the file's other button, else to the list's toggle; a focus the visitor put elsewhere meanwhile stays. */
 function fileDone(which, done) {
-  return Promise.resolve(done).then(() => {
+  const restore = () => {
     const now = document.activeElement;
     if (now && now !== document.body) return;
     const list = $('#list');
     for (const sel of [`[data-file="${which}"]`, '[data-file="open"]', '[data-file="again"]', '.listtoggle']) {
       const el = list?.querySelector(sel);
-      if (el) { el.focus(); return; }
+      if (!el) continue;
+      el.focus();
+      if (document.activeElement === el) return; // else (hidden, say) the next one
     }
-  });
+  };
+  // a failed action gives the focus back too, and its error goes on as before
+  return Promise.resolve(done).then(restore, e => { restore(); throw e; });
 }
 
 // The small icons of a tile's buttons, drawn in the text's colour.
