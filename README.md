@@ -26,7 +26,11 @@ checked in the game; what differs on the other cars is listed under "What differ
 
 - **Left:** a collapsible list: the game's default setups, and the player's own, from the game
   through the [companion app](#companion-app) or from a save file opened by hand, flagged when a
-  value is no longer legal in this game version. Your setups are listed in the order of the game's
+  value is no longer legal in this game version. The save file opened by hand is the fallback for a visitor without
+  the app, and lives in the list: while the app is not connected, Your setups says to connect it and, in small grey
+  type under that, **Open your save file** (a text link), with the file's name and its folder to copy; once a file is
+  open, a small line says how many of this car's setups it holds (and when the file is from), with **Open again** and
+  **Close**, above the tiles. Your setups are listed in the order of the game's
   save file, which is the order the game lists them in; a new setup is added at the bottom, and one
   saved over another keeps that one's place. While the app is connected (where rename and delete
   are), with two or more of your own setups, you can change that order: drag a tile with the mouse
@@ -144,8 +148,8 @@ checked in the game; what differs on the other cars is listed under "What differ
   a run is loaded, and is not kept: after a reload there is none. The setup on screen cannot be its own reference.
   Choosing or removing it leaves the rows of setup values where they are on screen. Where the editor is too narrow for
   the reference's column beside the value, its value goes on a second line, under the value, in every row.
-- **Save setup…:** a button on the right of the save-file line (of the companion line while the
-  companion app is connected), whenever a setup is shown. Saving goes only through the
+- **Save setup…:** a button at the right end of the companion line (in development mode, which has no companion line,
+  alone in that row), whenever a setup is shown. Saving goes only through the
   [companion app](#companion-app); without it connected, the button says so beside it and opens
   nothing. Connected, it opens a dialog for the setup's name, the stage it is for and its surface. The stages are the
   game's own (`DT_Tracks`, named from `ST_Track`, shipped in `setups-data/<slug>.game.json`),
@@ -277,7 +281,7 @@ checked in the game; what differs on the other cars is listed under "What differ
 
 The tab needs no game files from the player: the car (geometry, tyres, discs) ships with the
 site as `setups-data/<slug>.game.json`. The save file can come from the player's PC through an
-ordinary file picker for `CarSetupsDataSaveSlot.sav`, to list their setups; the page never writes
+ordinary file picker for `CarSetupsDataSaveSlot.sav` (**Open your save file**, under Your setups), to list their setups; the page never writes
 or downloads it. Any browser. The page keeps the opened file in the browser (IndexedDB,
 `js/setups/store.js`) until another is opened or **Close** is pressed, so it is still there after
 a visit to another page or a reload. (Writing straight into the game is not possible from a web page: Chrome refuses
@@ -424,10 +428,13 @@ writes it the same way, with a backup and never while the game is open. Every ot
 page's client is `js/setups/companion.js`, the wiring the "companion app" section of
 `js/setups/page.js`.
 
-The line above the setups list is the companion line: it offers **Get the app** and **Connect**
+The line above the setups list is the companion line, the one row at the top of the page: while the app is not
+connected it says what the app does (saves setups into the game, records runs, has an MCP server, is free and open
+source) and offers **Get the app** (the page's filled main button) and **Connect** (an outlined button), with **Share
+setup** and **Save setup…** at its right end
 (the first contact is always a click, as the browser may ask for permission to reach apps on this
 PC; nothing is sent to `127.0.0.1` before it). Without the app connected the page lists the
-setups of a picked file and cannot save. Once connected, the list of your
+setups of a file picked under Your setups and cannot save. Once connected, the list of your
 setups comes from the game's own file, read again when the window regains focus and the file has
 changed, and before each save, and **Save setup…** writes into it. Each of your setups in that list also has a pencil
 (rename) and a trashcan (delete) button, shown only while the app is connected; both change the game's file the same way a save

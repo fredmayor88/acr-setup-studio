@@ -1637,6 +1637,8 @@ const SETUPS_NOT_VISITOR_TEXT = new Map([
   ['readsvg readtop', 'CSS class names'],
   ['savedlg runfiles', 'CSS class names'], // the dialog that lists the run files, wider than the other dialogs
   ['rowact grip', 'CSS class names'], // task 45: the grip that changes the order of Your setups
+  ['conntext bad', 'CSS class names'], // the companion line's text in a problem state
+  ['fileerr bad', 'CSS class names'], // why the save file could not be opened, under Your setups
 ]);
 
 /** The Setups tab's modules this net covers: every module under js/setups/, the page itself included (round 88). */

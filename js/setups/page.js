@@ -1116,13 +1116,14 @@ async function moveInGame(list, key, focus) {
   if (focus && (!now || now === document.body || now === gripOf(key))) focusGrip(key);
 }
 
-/** The link to the app's latest release: on the companion line, and after the line under a run's timeline that says
- *  saving a run needs the app. */
-function getAppLink() {
-  return h('a', { class: 'act', href: GET_APP, target: '_blank', rel: 'noopener', onclick: () => trackEvent('setups-companion-get') }, tr('Get the app'));
+/** The link to the app's latest release: on the companion line (`cls`: the page's filled main button), and after the
+ *  line under a run's timeline that says saving a run needs the app (the ordinary act). */
+function getAppLink(cls = 'act') {
+  return h('a', { class: cls, href: GET_APP, target: '_blank', rel: 'noopener', onclick: () => trackEvent('setups-companion-get') }, tr('Get the app'));
 }
 
-/** The companion line of the status bar. `saveAs`: Save setup… and its message, while connected. */
+/** The companion line of the status bar: the page's one row at the top. `saveAs`: Share setup, Save setup… and their
+ *  messages, at its right end, in every state. */
 function companionLine(saveAs) {
   const { state, gameRunning, hasSave, problem } = S.comp;
   if (state === 'connected') {
@@ -1134,7 +1135,8 @@ function companionLine(saveAs) {
       h('button', { type: 'button', class: 'linkbtn', onclick: disconnectCompanion }, tr('Disconnect')), saveAs);
   }
   const intro = sentences(tr('The companion app saves your setups straight into the game and records your runs, so you can replay and analyse them here.'),
-    tr('It is free.'));
+    tr('The app also has an MCP server: ask Claude or ChatGPT about your runs and let it save a setup into the game.'),
+    tr('It is free and open source.'));
   const text = {
     idle: intro,
     connecting: intro,
@@ -1145,12 +1147,13 @@ function companionLine(saveAs) {
     lost: STOPPED,
     old: sentences(tr('This companion app is too old for this page.'), tr('Get the current one.')),
   }[state];
+  // the text wraps in its own box, the two buttons stay beside it: Get the app filled (the thing to do), Connect outlined
   return h('div', { class: 'conn' },
-    h('span', { class: state === 'idle' || state === 'connecting' || state === 'asking' ? null : 'bad' }, text),
-    getAppLink(),
-    h('span', { class: 'hint' }, '·'),
-    h('button', { type: 'button', class: 'linkbtn', disabled: state === 'connecting',
-      onclick: () => connectCompanion({ click: true }) }, tr('Connect')));
+    h('span', { class: state === 'idle' || state === 'connecting' || state === 'asking' ? 'conntext' : 'conntext bad' }, text),
+    getAppLink('btn-fill'),
+    h('button', { type: 'button', class: 'btn-outline', disabled: state === 'connecting',
+      onclick: () => connectCompanion({ click: true }) }, tr('Connect')),
+    saveAs);
 }
 
 // ------------------------------------------------------------------ choosing a setup
@@ -6733,22 +6736,6 @@ function renderAll() {
 function renderStatus() {
   const el = $('#status');
   if (!el) return;
-  const when = d => d.toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const copyable = text => h('code', { class: 'path', title: tr("Copy, then paste into the file dialog's address bar") }, text);
-  const openBtn = label => h('button', { type: 'button', class: 'act', onclick: openSaveFile }, label);
-  // one key per form: one setup or several, with the file's time or without
-  const n = S.mine.length, time = S.saveFile?.time && !DEV ? when(S.saveFile.time) : null;
-  const fileText = time === null
-    ? (n === 1 ? tr('Save file: {0} setup of this car', n) : tr('Save file: {0} setups of this car', n))
-    : (n === 1 ? tr('Save file: {0} setup of this car (file from {1})', n, time) : tr('Save file: {0} setups of this car (file from {1})', n, time));
-  const s = {
-    idle: [openBtn(tr('Open save file')),
-      h('span', { class: 'hint' }, ...withNodes(tr('To list your setups: use the companion app, or open {0} in {1}.'),
-        h('b', {}, SAVE_FILE), copyable(SAVES_PATH)))],
-    ready: [h('span', { class: 'ok' }, '●'), ` ${fileText}`, !DEV && h('button', { type: 'button', class: 'linkbtn', onclick: openSaveFile }, tr('Open again')),
-      !DEV && h('button', { type: 'button', class: 'linkbtn', onclick: closeSaveFile, title: tr('Stop using this file; the page forgets it') }, tr('Close'))],
-    error: [openBtn(tr('Open save file')), h('span', { class: 'bad' }, S.saveError)],
-  }[S.saveStatus];
   // a save reads as done; why the page cannot save is a notice that stands out (told by its kind, not its words)
   const saveAs = S.current && h('span', { class: 'saveas' },
     h('button', { type: 'button', class: 'act', id: 'share-setup', onclick: shareClicked }, SHARE_LABEL),
@@ -6756,10 +6743,49 @@ function renderStatus() {
     h('span', { class: 'savemsg' + (!S.saved ? '' : S.savedKind === 'need' ? ' need' : S.savedKind === 'bad' ? ' bad' : ' good'), id: 'save-msg', role: 'status' }, S.saved),
     // a link that could not be used, said where the page says why it does not save
     h('span', { class: 'savemsg bad', id: 'link-msg', role: 'status' }, S.linkMsg));
-  // while connected the companion line takes the file picker's place, and Save setup… with it
-  const connected = COMPANION && S.comp.state === 'connected';
-  el.replaceChildren(...[COMPANION && companionLine(connected && saveAs),
-    !connected && h('div', { class: 'conn' }, ...s.filter(Boolean), saveAs)].filter(Boolean));
+  // one row: the companion line, these buttons at its right end, connected or not (the save file opened by hand is the
+  // list's, under Your setups: saveFileLines); development mode has no companion: these buttons alone
+  el.replaceChildren(COMPANION ? companionLine(saveAs) : h('div', { class: 'conn' }, saveAs));
+}
+
+/** Under Your setups while the companion app is not connected: the save file opened by hand, the fallback for a visitor
+ *  without the app. No file open: the hint to connect the app, then how to open the file; a failed open: the same, then
+ *  why; a file open: what it holds, with Open again and Close (not in development mode), above its tiles. */
+function saveFileLines() {
+  const fileBtn = (which, act, label, title = null) => h('button', { type: 'button', class: 'linkbtn', 'data-file': which, title,
+    onclick: () => fileDone(which, act()) }, label);
+  if (S.saveStatus === 'ready') {
+    const when = d => d.toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    // one key per form: one setup or several, with the file's time or without
+    const n = S.mine.length, time = S.saveFile?.time && !DEV ? when(S.saveFile.time) : null;
+    const line = time === null
+      ? (n === 1 ? tr('From your save file: {0} setup', n) : tr('From your save file: {0} setups', n))
+      : (n === 1 ? tr('From your save file: {0} setup (file from {1})', n, time) : tr('From your save file: {0} setups (file from {1})', n, time));
+    return [h('p', { class: 'fileline' }, line, !DEV && fileBtn('again', openSaveFile, tr('Open again')),
+      !DEV && fileBtn('close', closeSaveFile, tr('Close'), tr('Stop using this file; the page forgets it')))];
+  }
+  const open = fileBtn('open', openSaveFile, tr('Open your save file'));
+  const name = h('b', {}, SAVE_FILE);
+  const path = h('code', { class: 'path', title: tr("Copy, then paste into the file dialog's address bar") }, SAVES_PATH);
+  return [COMPANION && h('p', { class: 'hint' }, tr('Connect the companion app to list them.')),
+    h('p', { class: 'fallback' }, ...(COMPANION ? withNodes(tr('No companion app? {0} instead: {1} in {2}'), open, name, path)
+      : withNodes(tr('{0} to list them: {1} in {2}'), open, name, path))),
+    S.saveStatus === 'error' && h('p', { class: 'fileerr bad' }, S.saveError)];
+}
+
+/** After Open your save file, Open again or Close (`done`: what the press started): the list was drawn again and the
+ *  button pressed with it, so the focus would be left on the page's body. It goes to the same button drawn anew, else
+ *  to the file's other button, else to the list's toggle; a focus the visitor put elsewhere meanwhile stays. */
+function fileDone(which, done) {
+  return Promise.resolve(done).then(() => {
+    const now = document.activeElement;
+    if (now && now !== document.body) return;
+    const list = $('#list');
+    for (const sel of [`[data-file="${which}"]`, '[data-file="open"]', '[data-file="again"]', '.listtoggle']) {
+      const el = list?.querySelector(sel);
+      if (el) { el.focus(); return; }
+    }
+  });
 }
 
 // The small icons of a tile's buttons, drawn in the text's colour.
@@ -6820,18 +6846,20 @@ function renderList() {
   // the reference checkbox that had the focus has it again in the list drawn anew (the companion app's poll draws it every few seconds)
   const active = el.ownerDocument?.activeElement;
   const focusedRef = active?.closest?.('.refbox') ? active.dataset.ref : null;
+  // Your setups: the tiles, else why there are none. Not connected, the save file opened by hand is the fallback: how to
+  // open it, or the file's line above its tiles (saveFileLines)
+  const connected = COMPANION && S.comp.state === 'connected';
+  const own = S.saveStatus === 'ready' ? (mine.length ? h('ul', { class: 'mine' }, ...mine) : h('p', { class: 'hint' }, tr('None for this car yet.')))
+    // connected with no setups file in the game: there is nothing to open
+    : connected ? h('p', { class: 'hint' }, S.comp.problem ? tr('Not listed: see the line at the top.') : tr('None for this car yet.'))
+      : null;
   el.replaceChildren(toggle,
     h('div', { class: 'listbody' },
       fromLink.length ? h('ul', {}, ...fromLink) : null,
       fromRun.length ? h('ul', {}, ...fromRun) : null,
       h('h3', {}, tr('Game defaults')), h('ul', {}, ...defaults),
       h('h3', {}, tr('Your setups')),
-      S.saveStatus === 'ready' ? (mine.length ? h('ul', { class: 'mine' }, ...mine) : h('p', { class: 'hint' }, tr('None for this car yet.')))
-        // connected with no setups file in the game: there is nothing to open
-        : COMPANION && S.comp.state === 'connected' ? h('p', { class: 'hint' },
-          S.comp.problem ? tr('Not listed: see the line at the top.') : tr('None for this car yet.'))
-          : h('p', { class: 'hint' }, COMPANION ? tr('Connect the companion app, or open your save file above, to list them.')
-            : tr('Open your save file above to list them.'))));
+      ...(connected ? [] : saveFileLines()), own));
   if (focusedRef !== null) [...el.querySelectorAll('input[data-ref]')].find(i => i.dataset.ref === focusedRef)?.focus({ preventScroll: true });
   // the companion app's poll can draw the list again during a drag: it goes on with the new tiles
   if (orderDrag?.on) placeOrderDrag();

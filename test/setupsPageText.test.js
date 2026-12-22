@@ -161,19 +161,35 @@ function companionLineRun(comp, saveAs = null) {
 
 test('companionLine: every state\'s sentence, its style, and the buttons', () => {
   const line = comp => ser(companionLineRun(comp));
-  const intro = 'The companion app saves your setups straight into the game and records your runs, so you can replay and analyse them here. It is free.';
-  const tail = '<a.act>Get the app</a><span.hint>·</span><button.linkbtn>Connect</button></div>';
-  assert.equal(line({ state: 'idle' }), `<div.conn><span>${intro}</span>${tail}`);
-  assert.equal(line({ state: 'connecting' }), `<div.conn><span>${intro}</span>${tail}`);
+  // three sentences, three keys (the setups header change: the MCP server, and free and open source)
+  const intro = 'The companion app saves your setups straight into the game and records your runs, so you can replay and analyse them here. '
+    + 'The app also has an MCP server: ask Claude or ChatGPT about your runs and let it save a setup into the game. It is free and open source.';
+  // Get the app filled, Connect outlined, no · between them
+  const tail = '<a.btn-fill>Get the app</a><button.btn-outline>Connect</button></div>';
+  assert.equal(line({ state: 'idle' }), `<div.conn><span.conntext>${intro}</span>${tail}`);
+  assert.equal(line({ state: 'connecting' }), `<div.conn><span.conntext>${intro}</span>${tail}`);
   assert.equal(line({ state: 'asking' }),
-    `<div.conn><span>Your browser is asking if this page may reach apps on this PC. Allow it, then press Connect again.</span>${tail}`);
+    `<div.conn><span.conntext>Your browser is asking if this page may reach apps on this PC. Allow it, then press Connect again.</span>${tail}`);
   assert.equal(line({ state: 'missing' }),
-    `<div.conn><span.bad>The companion app did not answer. Start acr-setup-studio-companion.exe, then press Connect again.</span>${tail}`);
+    `<div.conn><span.conntext.bad>The companion app did not answer. Start acr-setup-studio-companion.exe, then press Connect again.</span>${tail}`);
   assert.equal(line({ state: 'blocked' }),
-    `<div.conn><span.bad>Your browser is blocking this page from reaching apps on this PC. Allow it in the site settings (the icon left of the address), then press Connect again.</span>${tail}`);
+    `<div.conn><span.conntext.bad>Your browser is blocking this page from reaching apps on this PC. Allow it in the site settings (the icon left of the address), then press Connect again.</span>${tail}`);
   assert.equal(line({ state: 'lost' }),
-    `<div.conn><span.bad>The companion app stopped answering. Start it again, then press Connect.</span>${tail}`);
-  assert.equal(line({ state: 'old' }), `<div.conn><span.bad>This companion app is too old for this page. Get the current one.</span>${tail}`);
+    `<div.conn><span.conntext.bad>The companion app stopped answering. Start it again, then press Connect.</span>${tail}`);
+  assert.equal(line({ state: 'old' }), `<div.conn><span.conntext.bad>This companion app is too old for this page. Get the current one.</span>${tail}`);
+  // Share setup and Save setup… at the row's right end, in every state
+  for (const state of ['idle', 'connecting', 'asking', 'missing', 'blocked', 'lost', 'old', 'connected']) {
+    assert.equal(companionLineRun({ state }, h('span', { class: 'saveas' })).kids.at(-1).attrs.class, 'saveas', state);
+  }
+  // the link: the same address, target, rel and event as before; Connect disabled while connecting
+  const events = [];
+  const S = { comp: { state: 'connecting', gameRunning: false, hasSave: true, problem: '' } };
+  const kids = run(['S', 'h', 'GET_APP', 'STOPPED', 'trackEvent', 'disconnectCompanion', 'connectCompanion'],
+    [S, h, 'https://get', '', e => events.push(e), () => {}, () => {}], `${body('getAppLink')}\n${body('companionLine')}\nreturn companionLine;`)(null).kids;
+  assert.deepEqual([kids[1].attrs.href, kids[1].attrs.target, kids[1].attrs.rel], ['https://get', '_blank', 'noopener']);
+  kids[1].attrs.onclick();
+  assert.deepEqual(events, ['setups-companion-get']);
+  assert.equal(kids[2].attrs.disabled, true);
   const on = '<div.conn><span.ok>●</span>';
   const off = '<button.linkbtn>Disconnect</button></div>';
   assert.equal(line({ state: 'connected' }), `${on}Companion app connected. Setups are read from the game and saved into it.${off}`);
@@ -199,39 +215,46 @@ test('applyCompanion: the app\'s problem and a file the page cannot read, said o
 
 // ------------------------------------------------------------------ the status bar and the list
 
-/** renderStatus's elements: one `div` per line. */
+/** renderStatus's elements: one `div` per line. `line`: companionLine; 'real' runs the page's own. */
 function statusRun(S0, { dev = false, companion = true, line = () => h('div', { class: 'companion' }) } = {}) {
   let out = null;
   const S = { current: { kind: 'default' }, mine: [], saveFile: null, saveStatus: 'idle', saved: '', saveError: '', linkMsg: '',
-    comp: { state: 'idle' }, ...S0 };
+    comp: { state: 'idle', gameRunning: false, hasSave: true, problem: '' }, ...S0 };
+  const real = line === 'real';
   run(['$', 'h', 'S', 'DEV', 'COMPANION', 'SAVE_FILE', 'SAVES_PATH', 'NO_SAVE', 'openSaveFile', 'closeSaveFile', 'saveClicked',
-    'shareClicked', 'companionLine', 'SHARE_LABEL'],
+    'shareClicked', 'SHARE_LABEL', 'GET_APP', 'STOPPED', 'trackEvent', 'disconnectCompanion', 'connectCompanion', ...(real ? [] : ['companionLine'])],
   [() => ({ replaceChildren: (...k) => { out = k; } }), h, S, dev, companion, 'CarSetupsDataSaveSlot.sav', 'P:\\Saves',
-    run(['COMPANION'], [companion], `${constant('NO_SAVE')}return NO_SAVE;`), () => {}, () => {}, () => {}, () => {}, line, 'Share setup'],
-  `${body('renderStatus')}\nreturn renderStatus;`)();
+    run(['COMPANION'], [companion], `${constant('NO_SAVE')}return NO_SAVE;`), () => {}, () => {}, () => {}, () => {}, 'Share setup',
+    'https://get', 'stopped', () => {}, () => {}, () => {}, ...(real ? [] : [line])],
+  `${real ? `${body('getAppLink')}\n${body('companionLine')}\n` : ''}${body('renderStatus')}\nreturn renderStatus;`)();
   return out;
 }
 
-test('renderStatus: the file picker\'s hint, the file\'s line in its four forms, the error, the save\'s message and its style', () => {
-  const idle = statusRun({}, { companion: false });
-  assert.equal(ser(idle[0]).replace(/<span\.saveas>.*<\/span>/, ''),
-    '<div.conn><button.act>Open save file</button><span.hint>To list your setups: use the companion app, or open '
-    + '<b>CarSetupsDataSaveSlot.sav</b> in <code.path>P:\\Saves</code>.</span></div>');
-  assert.equal(find(idle[0], n => n.tag === 'code')[0].attrs.title, 'Copy, then paste into the file dialog\'s address bar');
-  const time = new Date(2026, 11, 7, 14, 5);
-  const when = time.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const ready = (n, withTime, dev = false) => ser(statusRun({ saveStatus: 'ready', mine: Array(n).fill({}),
-    saveFile: withTime ? { time } : null }, { dev, companion: false })[0]).replace(/<span\.saveas>.*<\/span>/, '');
-  const buttons = '<button.linkbtn>Open again</button><button.linkbtn>Close</button></div>';
-  assert.equal(ready(1, false), `<div.conn><span.ok>●</span> Save file: 1 setup of this car${buttons}`);
-  assert.equal(ready(2, false), `<div.conn><span.ok>●</span> Save file: 2 setups of this car${buttons}`);
-  assert.equal(ready(1, true), `<div.conn><span.ok>●</span> Save file: 1 setup of this car (file from ${when})${buttons}`);
-  assert.equal(ready(0, true), `<div.conn><span.ok>●</span> Save file: 0 setups of this car (file from ${when})${buttons}`);
-  assert.equal(ready(3, true, true), '<div.conn><span.ok>●</span> Save file: 3 setups of this car</div>', 'development mode: no time');
-  const closeBtn = find(statusRun({ saveStatus: 'ready', saveFile: { time } }, { companion: false })[0], n => text(n) === 'Close')[0];
-  assert.equal(closeBtn.attrs.title, 'Stop using this file; the page forgets it');
-  assert.equal(ser(statusRun({ saveStatus: 'error', saveError: 'E' }, { companion: false })[0]).replace(/<span\.saveas>.*<\/span>/, ''),
-    '<div.conn><button.act>Open save file</button><span.bad>E</span></div>');
+test('renderStatus: one row, the companion line with Share setup and Save setup… at its right end; no file controls in any state; the save\'s message and its style', () => {
+  // not connected, whatever the file: the companion line only, with the two buttons; nothing of the save file
+  for (const state of ['idle', 'connecting', 'asking', 'missing', 'blocked', 'lost', 'old']) {
+    for (const file of [{}, { saveStatus: 'ready', mine: [{}], saveFile: { time: new Date(2026, 11, 7) } }, { saveStatus: 'error', saveError: 'E' }]) {
+      const out = statusRun({ ...file, comp: { state, gameRunning: false, hasSave: true, problem: '' } }, { line: 'real' });
+      assert.equal(out.length, 1, state);
+      const bar = out[0];
+      assert.equal(bar.attrs.class, 'conn');
+      assert.deepEqual(find(bar, n => n.tag === 'button' || n.tag === 'a').map(text), ['Get the app', 'Connect', 'Share setup', 'Save setup…'], state);
+      assert.equal(find(bar, n => n.tag === 'code' || n.tag === 'b' || n.attrs['data-file']).length, 0, `${state}: no file name, path or file button`);
+      assert.doesNotMatch(text(bar), /save file|Save file|Open again|\bE\b|CarSetups/, state);
+      assert.equal(bar.kids.at(-1).attrs.class, 'saveas', `${state}: at the row's right end`);
+    }
+  }
+  // connected: as before, the companion line with the buttons
+  const on = statusRun({ saveStatus: 'ready', comp: { state: 'connected', gameRunning: false, hasSave: true, problem: '' } }, { line: 'real' });
+  assert.equal(on.length, 1);
+  assert.equal(ser(on[0]).replace(/<span\.saveas>.*<\/span>/, ''),
+    '<div.conn><span.ok>●</span>Companion app connected. Setups are read from the game and saved into it.<button.linkbtn>Disconnect</button></div>');
+  // development mode (no companion): the two buttons alone, in one row
+  for (const saveStatus of ['idle', 'ready', 'error']) {
+    const dev = statusRun({ saveStatus, saveError: 'E' }, { companion: false, dev: true });
+    assert.equal(dev.length, 1);
+    assert.equal(ser(dev[0]).replace(/<span\.saveas>.*<\/span>/, '<span.saveas></span>'), '<div.conn><span.saveas></span></div>', saveStatus);
+  }
   // the buttons and the message beside them
   const saveAs = S => find(statusRun(S, { companion: false })[0], n => n.attrs.class === 'saveas')[0];
   assert.equal(ser(saveAs({})), '<span.saveas><button.act>Share setup</button><button.act>Save setup…</button>'
@@ -243,8 +266,10 @@ test('renderStatus: the file picker\'s hint, the file\'s line in its four forms,
 });
 
 /** renderList's body, with own setups given as [{ name, version, bad }] (bad: how many values are not legal); `kept`: the order
- *  ownInOrder gives them in (task 49: the game's file's), as their names (none: as given). */
-function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`, pick = () => {}, rename = () => {}, remove = () => {}, kept = null } = {}) {
+ *  ownInOrder gives them in (task 49: the game's file's), as their names (none: as given). `dev`: development mode (by default
+ *  without the companion, as on the page: COMPANION = !DEV); `open`, `close`, `done`: openSaveFile, closeSaveFile, fileDone. */
+function listRun(mine, S0 = {}, { companion = false, dev = !companion, stage = id => `Stage ${id}`, pick = () => {}, rename = () => {}, remove = () => {}, kept = null,
+  open = () => {}, close = () => {}, done = () => {} } = {}) {
   let out = null;
   const time = new Date(2026, 11, 7, 14, 5);
   const S = { data: { gameVersion: '0.7', setups: [{ name: 'Tarmac · Balanced', surface: 'Tarmac', preset: 'Balanced', values: {} }], params: [] },
@@ -254,14 +279,19 @@ function listRun(mine, S0 = {}, { companion = false, stage = id => `Stage ${id}`
   const $ = sel => (sel === '#grid' ? { classList: { contains: () => collapsed } } : { replaceChildren: (...k) => { out = k; } });
   run(['$', 'h', 'S', 'runEntries', 'pick', 'trackEvent', 'saveSetupValues', 'paramsFor', 'problems', 'stageName',
     'COMPANION', 'localStorage', 'canEditList', 'openRenameDialog', 'deleteClicked', 'PENCIL_ICON', 'TRASH_ICON',
-    'ownInOrder', 'orderPress', 'orderDrag', 'placeOrderDrag', 'GRIP_ICON', 'gripKey'],
+    'ownInOrder', 'orderPress', 'orderDrag', 'placeOrderDrag', 'GRIP_ICON', 'gripKey',
+    'DEV', 'SAVE_FILE', 'SAVES_PATH', 'openSaveFile', 'closeSaveFile', 'fileDone'],
   [$, h, S, () => [], pick, () => {}, (data, paramsFor, s) => ({ bad: s.raw }), () => [], (ps, v) => Array(v.bad ?? 0).fill({}),
     stage, companion, null,
     run(['COMPANION', 'S'], [companion, S], `${constant('canEditList')}return canEditList;`), rename, remove, 'PENCIL', 'TRASH',
-    () => (kept ? kept.map(n => S.mine.find(s => s.name === n)) : S.mine), () => {}, null, () => {}, 'GRIP', () => {}],
-  `${body('shownName')}\n${body('gripButton')}\n${body('renderList')}\nreturn renderList;`)();
+    () => (kept ? kept.map(n => S.mine.find(s => s.name === n)) : S.mine), () => {}, null, () => {}, 'GRIP', () => {},
+    dev, 'CarSetupsDataSaveSlot.sav', 'P:\\Saves', open, close, done],
+  `${body('shownName')}\n${body('gripButton')}\n${body('saveFileLines')}\n${body('renderList')}\nreturn renderList;`)();
   return { out, date: time.toLocaleDateString(), time };
 }
+
+/** What listRun draws under Your setups, from the heading on, each element as ser gives it. */
+const yourSetups = out => { const kids = out[1].kids; return kids.slice(kids.findIndex(k => text(k) === 'Your setups') + 1).map(ser); };
 
 test('renderList: the toggle, the headings, an own setup\'s line and its warning in every form, the hints', () => {
   const { out, date } = listRun([{ name: 'A', version: '0.7.1.0' }, { name: 'B', version: '0.7.1.0', bad: 1 },
@@ -284,11 +314,108 @@ test('renderList: the toggle, the headings, an own setup\'s line and its warning
   ]);
   const hint = (S0, opts) => text(find(listRun([], S0, opts).out[1], n => n.attrs.class === 'hint')[0]);
   assert.equal(hint({}), 'None for this car yet.');
-  assert.equal(hint({ saveStatus: 'idle' }), 'Open your save file above to list them.');
-  assert.equal(hint({ saveStatus: 'idle' }, { companion: true }), 'Connect the companion app, or open your save file above, to list them.');
+  assert.equal(hint({ saveStatus: 'idle' }, { companion: true }), 'Connect the companion app to list them.');
   assert.equal(hint({ saveStatus: 'idle', comp: { state: 'connected', problem: '' } }, { companion: true }), 'None for this car yet.');
   assert.equal(hint({ saveStatus: 'idle', comp: { state: 'connected', problem: 'x' } }, { companion: true }),
     'Not listed: see the line at the top.');
+});
+
+test('renderList: not connected, the save file as the fallback under Your setups; connected, as before', () => {
+  const fallback = '<p.fallback>No companion app? <button.linkbtn>Open your save file</button> instead: <b>CarSetupsDataSaveSlot.sav</b> in '
+    + '<code.path>P:\\Saves</code></p>';
+  const hint = '<p.hint>Connect the companion app to list them.</p>';
+  // no file open, in every state but connected: the hint, then how to open the file
+  for (const state of ['idle', 'connecting', 'asking', 'missing', 'blocked', 'lost', 'old']) {
+    assert.deepEqual(yourSetups(listRun([], { saveStatus: 'idle', comp: { state } }, { companion: true }).out), [hint, fallback], state);
+  }
+  // a failed open: the same two, then why, in the warning colour
+  assert.deepEqual(yourSetups(listRun([], { saveStatus: 'error', saveError: 'E' }, { companion: true }).out),
+    [hint, fallback, '<p.fileerr.bad>E</p>']);
+  // a file open: its line with Open again and Close (no green dot), then the tiles, or None for this car yet.
+  const time = new Date(2026, 11, 7, 14, 5);
+  const when = time.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const buttons = '<button.linkbtn>Open again</button><button.linkbtn>Close</button></p>';
+  const line = (mine, saveFile, opts = { companion: true }) => yourSetups(listRun(mine, { saveFile }, opts).out)[0];
+  assert.equal(line([{ name: 'A', version: '0.7.1.0' }], null), `<p.fileline>From your save file: 1 setup${buttons}`);
+  assert.equal(line([{ name: 'A', version: '0.7.1.0' }, { name: 'B', version: '0.7.1.0' }], null), `<p.fileline>From your save file: 2 setups${buttons}`);
+  assert.equal(line([{ name: 'A', version: '0.7.1.0' }], { time }), `<p.fileline>From your save file: 1 setup (file from ${when})${buttons}`);
+  assert.equal(line([], { time }), `<p.fileline>From your save file: 0 setups (file from ${when})${buttons}`);
+  assert.equal(line([], { time }, { companion: false }), '<p.fileline>From your save file: 0 setups</p>', 'development mode: no time, no buttons');
+  const ready = yourSetups(listRun([{ name: 'A', version: '0.7.1.0' }], { saveFile: { time } }, { companion: true }).out);
+  assert.equal(ready.length, 2);
+  assert.match(ready[1], /^<ul\.mine>/);
+  assert.equal(yourSetups(listRun([], { saveFile: { time } }, { companion: true }).out)[1], '<p.hint>None for this car yet.</p>');
+  const close = find(listRun([], { saveFile: { time } }, { companion: true }).out[1], n => text(n) === 'Close' && n.tag === 'button')[0];
+  assert.equal(close.attrs.title, 'Stop using this file; the page forgets it');
+  // the path's tooltip, as before
+  const code = find(listRun([], { saveStatus: 'idle' }, { companion: true }).out[1], n => n.tag === 'code')[0];
+  assert.equal(code.attrs.title, 'Copy, then paste into the file dialog\'s address bar');
+  // connected: exactly as before, nothing of the fallback
+  const conn = { state: 'connected', problem: '' };
+  assert.deepEqual(yourSetups(listRun([], { saveStatus: 'idle', comp: conn }, { companion: true }).out), ['<p.hint>None for this car yet.</p>']);
+  assert.deepEqual(yourSetups(listRun([], { saveStatus: 'ready', saveFile: { time, fromGame: true }, comp: conn }, { companion: true }).out),
+    ['<p.hint>None for this car yet.</p>']);
+  assert.equal(yourSetups(listRun([{ name: 'A', version: '0.7.1.0' }], { saveStatus: 'ready', saveFile: { time, fromGame: true }, comp: conn }, { companion: true }).out).length, 1);
+  // development mode (no companion): only the save file part
+  assert.deepEqual(yourSetups(listRun([], { saveStatus: 'idle' }).out),
+    ['<p.fallback><button.linkbtn>Open your save file</button> to list them: <b>CarSetupsDataSaveSlot.sav</b> in <code.path>P:\\Saves</code></p>']);
+});
+
+test('renderList: the file\'s buttons do what the header\'s did, through fileDone, which gives the focus back to the list', async () => {
+  const calls = [];
+  const opts = { companion: true, open: () => calls.push('open'), close: () => calls.push('close'), done: (which, r) => calls.push(`done ${which}`) };
+  const btn = (out, label) => find(out[1], n => n.tag === 'button' && text(n) === label)[0];
+  const idle = listRun([], { saveStatus: 'idle' }, opts).out;
+  assert.equal(btn(idle, 'Open your save file').attrs['data-file'], 'open');
+  btn(idle, 'Open your save file').attrs.onclick();
+  const ready = listRun([], { saveFile: { time: new Date() } }, opts).out;
+  btn(ready, 'Open again').attrs.onclick();
+  btn(ready, 'Close').attrs.onclick();
+  assert.deepEqual(calls, ['open', 'done open', 'open', 'done again', 'close', 'done close']);
+  // fileDone: once the press's work is done, the same button drawn anew, else the file's other button, else the list's toggle;
+  // never over a focus the visitor put elsewhere
+  const focusAfter = async (present, active = 'body') => {
+    const focused = [];
+    const body0 = {};
+    const list = { querySelector: sel => (present.includes(sel) ? { focus: () => focused.push(sel) } : null) };
+    const document = { body: body0, activeElement: active === 'body' ? body0 : active };
+    await run(['$', 'document'], [sel => (sel === '#list' ? list : null), document], `${body('fileDone')}\nreturn fileDone;`)('close', Promise.resolve());
+    return focused;
+  };
+  assert.deepEqual(await focusAfter(['[data-file="close"]', '[data-file="open"]']), ['[data-file="close"]']);
+  assert.deepEqual(await focusAfter(['[data-file="open"]', '[data-file="again"]']), ['[data-file="open"]']);
+  assert.deepEqual(await focusAfter(['[data-file="again"]']), ['[data-file="again"]']);
+  assert.deepEqual(await focusAfter(['.listtoggle']), ['.listtoggle']);
+  assert.deepEqual(await focusAfter(['[data-file="open"]'], { other: 1 }), [], 'a focus elsewhere stays');
+  assert.deepEqual(await focusAfter(['[data-file="open"]'], null), ['[data-file="open"]'], 'no focus at all');
+});
+
+test('the setups header: the filled and outlined buttons only on the companion row; the fallback\'s look; all colours in both themes', () => {
+  // made in one place each: the companion line
+  assert.equal(src.split("'btn-fill'").length, 2);
+  assert.equal(src.split("'btn-outline'").length, 2);
+  assert.ok(body('companionLine').includes("getAppLink('btn-fill'),"));
+  assert.ok(body('companionLine').includes("class: 'btn-outline', disabled: state === 'connecting',"));
+  // the line under a run's timeline keeps the ordinary link
+  assert.match(body('replayLines'), /getAppLink\(\)\] : \[\]\)/);
+  assert.match(body('getAppLink'), /function getAppLink\(cls = 'act'\)/);
+  // nothing of the file in the header any more
+  for (const gone of ['openSaveFile', 'closeSaveFile', 'SAVE_FILE', 'SAVES_PATH', 'saveError']) assert.ok(!body('renderStatus').includes(gone), gone);
+  const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  const rule = sel => { const i = css.indexOf(`\n${sel}{`); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 2, css.indexOf('}', i)); };
+  const has = (sel, ...parts) => { const r = rule(sel).split(';'); for (const p of parts) assert.ok(r.includes(p), `${sel}: ${p}`); };
+  has('.conn .conntext', 'min-width:0', 'max-width:820px', 'font-size:14px', 'color:var(--fg-strong)');
+  has('.conn .conntext.bad', 'color:var(--warn-text)');
+  has('.btn-fill', 'font-size:13.5px', 'font-weight:700', 'color:var(--bg)', 'background:var(--accent-text)', 'border:0', 'padding:9px 18px');
+  has('.btn-outline', 'font-size:13px', 'color:var(--accent-text)', 'background:transparent', 'border:1px solid var(--accent-edge)', 'padding:8px 16px');
+  has('.btn-outline:disabled', 'opacity:.4');
+  has('.setlist .fallback', 'font-size:11.5px', 'color:var(--muted-text)', 'overflow-wrap:anywhere');
+  has('.setlist .fileline', 'font-size:11px', 'color:var(--muted-text)');
+  assert.match(css, /\.path\{[^}]*word-break:break-all/);
+  // every colour used is set in the light theme and in both dark ones
+  const used = [...new Set([...css.matchAll(/var\((--[\w-]+)\)/g)].map(m => m[1]))]
+    .filter(v => ['--fg-strong', '--warn-text', '--bg', '--accent-text', '--accent-edge', '--accent', '--muted-text', '--fg'].includes(v));
+  for (const v of used) assert.ok(css.split(`${v}:`).length >= 4, `${v} in every theme`);
 });
 
 // ------------------------------------------------------------------ the measurements, their tips and the warnings
@@ -868,18 +995,19 @@ test('in another language: the plural form\'s own key, and the reasons the page 
   assert.equal(await say({ connected: false }), 'アプリが必要。入手して接続。', 'no space after a Japanese sentence');
 }));
 
-test('in another language: the status bar moves its elements where the translation puts them, dates in that language, the notice told by its kind', () => withTable({
-  'To list your setups: use the companion app, or open {0} in {1}.': '一覧：{1}の{0}を開く。',
-  'Save file: {0} setup of this car (file from {1})': 'ファイル：{0}件（{1}）',
+test('in another language: the list\'s fallback moves its elements where the translation puts them, dates in that language, the notice told by its kind', () => withTable({
+  'No companion app? {0} instead: {1} in {2}': 'アプリなし：{2}の{1}を{0}',
+  'Open your save file': '開く',
+  'From your save file: {0} setup (file from {1})': 'ファイル：{0}件（{1}）',
   'Saving a setup needs the companion app connected: see the line at the top.': '接続が必要。',
 }, () => {
-  const idle = statusRun({}, { companion: false });
-  assert.equal(ser(find(idle[0], n => n.attrs?.class === 'hint')[0]),
-    '<span.hint>一覧：<code.path>P:\\Saves</code>の<b>CarSetupsDataSaveSlot.sav</b>を開く。</span>');
+  const idle = listRun([], { saveStatus: 'idle' }, { companion: true }).out;
+  assert.equal(ser(find(idle[1], n => n.attrs?.class === 'fallback')[0]),
+    '<p.fallback>アプリなし：<code.path>P:\\Saves</code>の<b>CarSetupsDataSaveSlot.sav</b>を<button.linkbtn>開く</button></p>');
   const time = new Date(2026, 11, 7, 14, 5);
   const when = time.toLocaleString('ja', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const ready = statusRun({ saveStatus: 'ready', mine: [{}], saveFile: { time } }, { companion: false })[0];
-  assert.equal(ready.kids[1], ` ファイル：1件（${when}）`);
+  const ready = find(listRun([{ name: 'A', version: '0.7.1.0' }], { saveFile: { time } }, { companion: true }).out[1], n => n.attrs?.class === 'fileline')[0];
+  assert.equal(ready.kids[0], `ファイル：1件（${when}）`);
   // the translated reason is a notice, by its kind: nothing compares its words
   const msg = find(statusRun({ saved: '接続が必要。', savedKind: 'need' }, { companion: false })[0], n => n.attrs?.id === 'save-msg')[0];
   assert.deepEqual([msg.attrs.class, msg.kids[0]], ['savemsg need', '接続が必要。']);

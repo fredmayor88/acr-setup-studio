@@ -199,9 +199,11 @@ test('saving goes only through the companion app: the page never downloads the s
 
 test('Save setup… is there whenever a setup is, and without the app says why instead of opening the dialog', () => {
   const status = body('renderStatus');
-  // the file picker is for reading: one hint for every mode
-  assert.ok(status.includes("h('span', { class: 'hint' }, ...withNodes(tr('To list your setups: use the companion app, or open {0} in {1}.'),\n"
-    + "        h('b', {}, SAVE_FILE), copyable(SAVES_PATH)))"));
+  // the file picker is for reading, and is the list's now (under Your setups, while not connected): one way to open it in every mode
+  assert.ok(!status.includes('openSaveFile'));
+  assert.ok(body('saveFileLines').includes("withNodes(tr('No companion app? {0} instead: {1} in {2}'), open, name, path)"));
+  assert.match(body('renderList'), /\.\.\.\(connected \? \[\] : saveFileLines\(\)\), own\)\);/);
+  assert.match(status, /el\.replaceChildren\(COMPANION \? companionLine\(saveAs\) : h\('div', \{ class: 'conn' \}, saveAs\)\);/);
   assert.match(status, /const saveAs = S\.current && h\('span', \{ class: 'saveas' \},/);
   assert.match(status, /onclick: saveClicked \}, tr\('Save setup…'\)\)/);
   assert.doesNotMatch(src, /onclick: openSaveDialog/);
@@ -227,19 +229,46 @@ test('Save setup… is there whenever a setup is, and without the app says why i
 
 test('not connected, the companion line offers Get the app first and Connect second', () => {
   const b = body('companionLine');
-  assert.match(b, /const intro = sentences\(tr\('The companion app saves your setups straight into the game and records your runs, so you can replay and analyse them here\.'\),\n\s*tr\('It is free\.'\)\);/);
-  // the link is made in one place (the line under a run's timeline uses it too)
-  assert.ok(body('getAppLink').includes("h('a', { class: 'act', href: GET_APP, target: '_blank', rel: 'noopener'," +
+  // three sentences, each its own key
+  assert.match(b, /const intro = sentences\(tr\('The companion app saves your setups straight into the game and records your runs, so you can replay and analyse them here\.'\),\n\s*tr\('The app also has an MCP server: ask Claude or ChatGPT about your runs and let it save a setup into the game\.'\),\n\s*tr\('It is free and open source\.'\)\);/);
+  // the link is made in one place (the line under a run's timeline uses it too, in its ordinary look)
+  assert.ok(body('getAppLink').includes("h('a', { class: cls, href: GET_APP, target: '_blank', rel: 'noopener'," +
     " onclick: () => trackEvent('setups-companion-get') }, tr('Get the app'))"));
-  const get = b.indexOf('getAppLink(),');
-  const dot = b.indexOf("h('span', { class: 'hint' }, '·')", get);
-  const connect = b.indexOf("h('button', { type: 'button', class: 'linkbtn', disabled: state === 'connecting',", dot);
-  assert.ok(get > 0 && dot > get && connect > dot, 'Get the app, then ·, then Connect');
-  assert.match(b.slice(connect), /^[^\n]*\n\s*onclick: \(\) => connectCompanion\(\{ click: true \}\) \}, tr\('Connect'\)\)/);
+  const get = b.indexOf("getAppLink('btn-fill'),");
+  const connect = b.indexOf("h('button', { type: 'button', class: 'btn-outline', disabled: state === 'connecting',", get);
+  assert.ok(get > 0 && connect > get, 'Get the app, then Connect');
+  assert.ok(!b.includes("'·'"), 'no · between them');
+  assert.match(b.slice(connect), /^[^\n]*\n\s*onclick: \(\) => connectCompanion\(\{ click: true \}\) \}, tr\('Connect'\)\),\n\s*saveAs\);/);
   const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
   assert.match(css, /a\.act\{text-decoration:none\}/);
   // Connect is disabled while an attempt runs: it must look it, like the page's other disabled buttons
+  assert.match(css, /\.btn-outline:disabled\{opacity:\.4;cursor:default\}/);
   assert.match(css, /\.linkbtn:disabled\{opacity:\.4;cursor:default\}/);
+});
+
+test('the setups header: its new texts are in all six language files, the ones that went are in none', () => {
+  const added = ['The app also has an MCP server: ask Claude or ChatGPT about your runs and let it save a setup into the game.',
+    'It is free and open source.', 'Connect the companion app to list them.', 'No companion app? {0} instead: {1} in {2}', 'Open your save file',
+    '{0} to list them: {1} in {2}', 'From your save file: {0} setup', 'From your save file: {0} setups',
+    'From your save file: {0} setup (file from {1})', 'From your save file: {0} setups (file from {1})'];
+  const gone = ['It is free.', 'Open save file', 'To list your setups: use the companion app, or open {0} in {1}.',
+    'Save file: {0} setup of this car', 'Save file: {0} setups of this car', 'Save file: {0} setup of this car (file from {1})',
+    'Save file: {0} setups of this car (file from {1})', 'Connect the companion app, or open your save file above, to list them.',
+    'Open your save file above to list them.'];
+  for (const key of added) assert.ok(src.includes(`tr('${key}'`), `the page uses ${key}`);
+  for (const key of gone) assert.ok(!src.includes(`'${key}'`), `the page no longer uses ${key}`);
+  for (const l of ['de', 'es', 'fr', 'it', 'ja', 'zh']) {
+    const lang = JSON.parse(readFileSync(new URL(`../lang/${l}.json`, import.meta.url), 'utf8'));
+    for (const key of added) {
+      assert.ok(lang[key], `${l}: ${key}`);
+      for (const p of key.match(/\{\d\}/g) ?? []) assert.ok(lang[key].includes(p), `${l}: ${key} keeps ${p}`);
+    }
+    for (const key of gone) assert.ok(!(key in lang), `${l}: ${key} removed`);
+    // the names stay as they are
+    assert.match(lang[added[0]], /MCP/);
+    assert.match(lang[added[0]], /Claude/);
+    assert.match(lang[added[0]], /ChatGPT/);
+  }
 });
 
 test('drive round 143: the tiles of Your setups get a rename and a delete button, only while the page can write the game\'s file', () => {
