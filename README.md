@@ -24,6 +24,9 @@ Get the [companion app](https://github.com/fredmayor88/acr-setup-studio-companio
 
 
 ## Screenshots
+**Build and manage setups**
+
+[![Build and manage setups](docs/build-manage.png)](docs/build-manage.png)
 
 **Suspension details**
 
