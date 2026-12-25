@@ -24,20 +24,26 @@ Get the [companion app](https://github.com/fredmayor88/acr-setup-studio-companio
 
 
 ## Screenshots
-Suspension details
-[![Suspension details](docs/suspension-details.png)](docs/suspension-details.png)  
 
-Real value measurements
-[![Value measurements](docs/value-measurements.png)](docs/value-measurements.png)  
+**Suspension details**
 
-Gearing calculator
-[![Gearing calculator](docs/gearing-calculator.png)](docs/gearing-calculator.png)  
+[![Suspension details](docs/suspension-details.png)](docs/suspension-details.png)
 
-Details
-[![Details](docs/details.png)](docs/details.png)  
+**Real value measurements**
 
-Analyze your driving with charts (g-chart, slides, suspension travel)
-[![Charts](docs/charts.png)](docs/charts.png)  
+[![Value measurements](docs/value-measurements.png)](docs/value-measurements.png)
+
+**Gearing calculator**
+
+[![Gearing calculator](docs/gearing-calculator.png)](docs/gearing-calculator.png)
+
+**Details**
+
+[![Details](docs/details.png)](docs/details.png)
+
+**Analyze your driving with charts (g-chart, slides, suspension travel)**
+
+[![Charts](docs/charts.png)](docs/charts.png)
 
 
 ## (AI) Description
