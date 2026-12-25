@@ -1,6 +1,46 @@
 # ACR Setup Studio
 
+## Go here
 **→ https://acr-setup-studio.fredmayor.me/**
+
+## TL;DR
+Build, analyze, debug, and manage car setups for Assetto Corsa Rally.  
+Also integrates with LLMs via an MCP.  
+Get the [companion app](https://github.com/fredmayor88/acr-setup-studio-companion) for full experience.
+
+
+## Features (the most important ones)
+- shows actual measurements e.g. ride height, rake, toe angle, camber angle, ride frequency, motion ratio etc, not just game slider values
+- gearing calculator that shows what e.g. "gearset 2" really does. You can read exact speed in any gear at any revs
+- manage setups - create, reorder, rename, delete
+- play with the suspension via an interactive wireframe. Understand how it works and see it in action
+- record and replay your run to analyze, understand and improve your setup:
+  - see detailed suspension work and related parameters
+  - G-chart
+  - sideways chart (rate your slides)
+  - suspension chart - analyze suspension utilization
+  - quickly identify where you bottom out
+  - use built-in MCP to analyze your runs with AI software like Claude or ChatGPT
+
+
+## Screenshots
+Suspension details
+[![Suspension details](docs/suspension-details.png)](docs/suspension-details.png)  
+
+Real value measurements
+[![Value measurements](docs/value-measurements.png)](docs/value-measurements.png)  
+
+Gearing calculator
+[![Gearing calculator](docs/gearing-calculator.png)](docs/gearing-calculator.png)  
+
+Details
+[![Details](docs/details.png)](docs/details.png)  
+
+Analyze your driving with charts (g-chart, slides, suspension travel)
+[![Charts](docs/charts.png)](docs/charts.png)  
+
+
+## (AI) Description
 
 Interactive gearing and power charts, a setup editor and a replay of your own driving, for 20
 cars in Assetto Corsa Rally.
